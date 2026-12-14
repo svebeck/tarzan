@@ -1,0 +1,171 @@
+import { cases, ring } from './contour.ts';
+
+// A band is a continuous vertical run in one simulation column. Keep air gaps
+// (e.g. behind a waterfall or under an overhang) separate from the water above.
+type Band = { bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number };
+export type Section = { x:number; bottom:number; top:number; cap:number };
+export type Ribbon = { left:Section; right:Section };
+
+export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
+    width:number, height:number, time:number, lava=false):Ribbon[] {
+  const columns:Band[][]=Array.from({length:width},()=>[]);
+  const wet=(i:number)=>mass[i]>=.008 && !solid[i];
+  for(let x=1;x<width-1;x++){
+    for(let y=1;y<height-1;y++){
+      if(!wet(x+y*width)) continue;
+      const bottom=y;
+      let depth=mass[x+y*width];
+      while(y+1<height-1 && wet(x+(y+1)*width)) {
+        y++;
+        depth+=mass[x+y*width];
+      }
+      const topCell=x+y*width;
+      const floor=!!solid[x+(bottom-1)*width];
+      const open=!solid[topCell+width] || bottom+depth<y+1-.0001;
+      const wave=lava && open ? Math.sin(time*2.3+(x+.5)*1.9)*Math.min(.035,depth*.20) : 0;
+      // A settled pool also wets the full front-to-back depth of the cave.
+      // Blend towards that depth as vertical voids and sideways flow disappear.
+      let imbalance=1;
+      if(floor) {
+        imbalance=0;
+        for(let row=bottom;row<=y;row++) {
+          const i=x+row*width;
+          if(row<y) imbalance=Math.max(imbalance,1-mass[i]);
+          for(const j of [i-1,i+1]) if(!solid[j]) imbalance=Math.max(imbalance,Math.abs(mass[i]-mass[j]));
+        }
+      }
+      const calm=Math.max(0,1-imbalance/.02);
+      columns[x].push({bottom,top:bottom+depth+wave,topRow:y,floor,open,calm});
+    }
+  }
+
+  const result:Ribbon[]=[];
+  function connected(a:Band,b:Band) {
+    if(Math.min(a.top,b.top)>Math.max(a.bottom,b.bottom)) return true;
+    // Film on consecutive steps follows the same diagonal as marching squares.
+    return a.floor && b.floor && Math.abs(a.bottom-b.bottom)===1;
+  }
+  function section(x:number,bottom:number,top:number,open:boolean,calm=0):Section {
+    const film=Math.max(0,Math.min(1,(top-bottom)*1.25));
+    return {x,bottom,top,cap:open ? film+(1-film)*calm : 0};
+  }
+  function split(band:Band, lower:Band, upper:Band) {
+    return Math.max(band.bottom,Math.min(band.top,(lower.top+upper.bottom)*.5));
+  }
+  for(let x=1;x<width-1;x++) for(const band of columns[x]) {
+    const center=x+.5;
+    for(const direction of [-1,1]){
+      const neighbors=columns[x+direction].filter(other=>connected(band,other));
+      function emit(a:Section,b:Section) {
+        result.push(direction===1 ? {left:a,right:b} : {left:b,right:a});
+      }
+      if(!neighbors.length){
+        const face=section(center,band.bottom,band.top,band.open,band.calm);
+        // Extend to the bank sample; fluidPatches clips at the rock face.
+        // At an open edge the film narrows to a point and the top face vanishes.
+        let bank=false;
+        for(let y=band.bottom;y<=band.topRow;y++) {
+          if(solid[x+direction+y*width]) { bank=true; break; }
+        }
+        const endX=center+direction*(bank ? 1 : .5);
+        const tip=band.floor ? band.bottom : (band.bottom+band.top)*.5;
+        emit(face,bank ? section(endX,band.bottom,band.top,band.open,band.calm) : section(endX,tip,tip,false));
+        continue;
+      }
+      // When a single column feeds two passages, split it at the intervening
+      // gap. Only its outermost upper edge may receive a highlight.
+      let bottom=band.bottom;
+      for(let k=0;k<neighbors.length;k++){
+        const other=neighbors[k];
+        const last=k===neighbors.length-1;
+        const top=last ? band.top : split(band,other,neighbors[k+1]);
+        const opposite=columns[x].filter(b=>connected(other,b));
+        const index=opposite.indexOf(band);
+        const otherBottom=index===0 ? other.bottom : split(other,opposite[index-1],band);
+        const otherTop=index===opposite.length-1 ? other.top : split(other,band,opposite[index+1]);
+        const open=last && band.open;
+        const otherOpen=index===opposite.length-1 && other.open;
+        const side=section(center,bottom,top,open,band.calm);
+        // A steep submerged cliff has two different floor heights at the
+        // shared face. Each side meets its own bevel on the rock contour.
+        const step=otherBottom-bottom;
+        const midBottom=band.floor && other.floor && bottom===band.bottom &&
+          otherBottom===other.bottom && Math.abs(step)>1 ? bottom+Math.sign(step)*.5 : (bottom+otherBottom)*.5;
+        const mid=section(center+direction*.5,midBottom,(top+otherTop)*.5,open && otherOpen,(band.calm+other.calm)*.5);
+        emit(side,mid);
+        bottom=top;
+      }
+    }
+  }
+  return result;
+}
+
+type Point = { x:number; y:number };
+type SurfacePoint = Point & { cap:number };
+export type FluidPatch = { face:Point[]; surface?:[SurfacePoint,SurfacePoint]; lip?:Point[] };
+
+// Cases 5 and 10 join the two solid corners. The remaining air consists of
+// two separate triangles, so simply inverting the mask would cross a rock wall.
+const airPolygons = cases.map((_, mask) => {
+  if(mask===15) return [];
+  const polygons = mask===5 ? [cases[8],cases[2]] : mask===10 ? [cases[1],cases[4]] : [cases[15-mask]];
+  return polygons.map(polygon=>polygon.map(i=>ring[i]));
+});
+
+function clip(points:Point[], distance:(p:Point)=>number):Point[] {
+  const output:Point[]=[];
+  if(!points.length) return output;
+  let prev=points[points.length-1], d0=distance(prev);
+  for(const curr of points) {
+    const d1=distance(curr);
+    if((d0<0 && d1>0) || (d0>0 && d1<0)) {
+      const t=d0/(d0-d1);
+      output.push({x:prev.x+(curr.x-prev.x)*t,y:prev.y+(curr.y-prev.y)*t});
+    }
+    if(d1>=0) output.push(curr);
+    prev=curr; d0=d1;
+  }
+  return output;
+}
+
+export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
+    width:number, height:number, time:number, lava=false):FluidPatch[] {
+  const patches:FluidPatch[]=[];
+  for(const {left,right} of fluidRibbons(mass,solid,width,height,time,lava)) {
+    // Every half-ribbon (including its extension into a bank) lies between
+    // two terrain sample centers, so it only crosses squares in one column.
+    const x=Math.floor((left.x+right.x)*.5-.5);
+    const firstY=Math.max(0,Math.floor(Math.min(left.bottom,right.bottom)-.5));
+    const lastY=Math.min(height-2,Math.floor(Math.max(left.top,right.top)-.5));
+    const interpolate=(u:number,a:number,b:number)=>a+(b-a)*(u-left.x)/(right.x-left.x);
+    const level=(p:Point)=>interpolate(p.x,left.top,right.top)-p.y;
+    const cap=(u:number)=>interpolate(u,left.cap,right.cap);
+    for(let y=firstY;y<=lastY;y++) {
+      const i=x+y*width;
+      const mask=Number(!!solid[i])+2*Number(!!solid[i+1])+4*Number(!!solid[i+width+1])+8*Number(!!solid[i+width]);
+      for(const polygon of airPolygons[mask]) {
+        let face=polygon.map(([u,v])=>({x:x+.5+u,y:y+.5+v}));
+        face=clip(face,p=>p.x-left.x);
+        face=clip(face,p=>right.x-p.x);
+        face=clip(face,p=>p.y-interpolate(p.x,left.bottom,right.bottom));
+        face=clip(face,level);
+        if(face.length<3) continue;
+        const patch:FluidPatch={face};
+        patches.push(patch);
+        if(!left.cap && !right.cap) continue;
+        // Only a left-to-right upper edge on the actual waterline has a top
+        // face. Its endpoints are the exact intersections with the rock.
+        for(let k=0;k<face.length;k++){
+          const a=face[k], b=face[(k+1)%face.length];
+          if(b.x-a.x>1e-8 && Math.abs(level(a))<1e-8 && Math.abs(level(b))<1e-8){
+            patch.surface=[{...a,cap:cap(a.x)},{...b,cap:cap(b.x)}];
+            break;
+          }
+        }
+        const lipDepth=lava ? .085 : .045;
+        patch.lip=clip(face,p=>lipDepth*cap(p.x)-level(p));
+      }
+    }
+  }
+  return patches;
+}
