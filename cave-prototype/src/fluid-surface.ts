@@ -1,15 +1,16 @@
 import { cases, ring } from './contour.ts';
+import { VISIBLE_FLUID } from './cave.ts';
 
 // A band is a continuous vertical run in one simulation column. Keep air gaps
 // (e.g. behind a waterfall or under an overhang) separate from the water above.
-type Band = { bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number };
+type Band = { bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number; streamWidth:number };
 export type Section = { x:number; bottom:number; top:number; cap:number };
 export type Ribbon = { left:Section; right:Section };
 
 export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
     width:number, height:number, time:number, lava=false):Ribbon[] {
   const columns:Band[][]=Array.from({length:width},()=>[]);
-  const wet=(i:number)=>mass[i]>=.008 && !solid[i];
+  const wet=(i:number)=>mass[i]>=VISIBLE_FLUID && !solid[i];
   for(let x=1;x<width-1;x++){
     for(let y=1;y<height-1;y++){
       if(!wet(x+y*width)) continue;
@@ -35,7 +36,16 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         }
       }
       const calm=Math.max(0,1-imbalance/.02);
-      columns[x].push({bottom,top:bottom+depth+wave,topRow:y,floor,open,calm});
+      const wetTop=y+mass[topCell];
+      const poolTop=bottom+depth;
+      // Join a draining lava band to its neighbors at the occupied height.
+      // Compacting it first disconnects the fall from the pool feeding it.
+      const draining=lava && wetTop-poolTop>.12;
+      const streamWidth=draining ? .09+.26*depth/(y-bottom+1) : 0;
+      columns[x].push({
+        bottom,top:draining ? wetTop : poolTop+wave,topRow:y,floor,
+        open:open && !draining,calm,streamWidth
+      });
     }
   }
 
@@ -61,6 +71,12 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
       }
       if(!neighbors.length){
         const face=section(center,band.bottom,band.top,band.open,band.calm);
+        if(band.streamWidth) {
+          // A free edge narrows into a stream. Any side touching the pool
+          // still meets it at the shared boundary below.
+          emit(face,section(center+direction*band.streamWidth,band.bottom,band.top,false));
+          continue;
+        }
         // Extend to the bank sample; fluidPatches clips at the rock face.
         // At an open edge the film narrows to a point and the top face vanishes.
         let bank=false;
@@ -102,7 +118,31 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
 
 type Point = { x:number; y:number };
 type SurfacePoint = Point & { cap:number };
-export type FluidPatch = { face:Point[]; surface?:[SurfacePoint,SurfacePoint]; lip?:Point[] };
+export type FluidSurface = [SurfacePoint,SurfacePoint];
+export type FluidPatch = { face:Point[]; surface?:FluidSurface; lip?:Point[] };
+
+// Find the first exposed surface crossed by a moving point. Using the clipped
+// edges keeps splashes off banks and lets them work in separate stacked pools.
+export function waterCrossing(surfaces:readonly FluidSurface[], from:Point, to:Point) {
+  let first=Infinity;
+  let crossing: (SurfacePoint & { entering:boolean }) | undefined;
+  for(const [a,b] of surfaces) {
+    if(Math.max(from.x,to.x)<a.x || Math.min(from.x,to.x)>b.x) continue;
+    const slope=(b.y-a.y)/(b.x-a.x);
+    const before=from.y-a.y-(from.x-a.x)*slope;
+    const after=to.y-a.y-(to.x-a.x)*slope;
+    if((before<0)===(after<0)) continue;
+    const t=before/(before-after);
+    if(t>=first) continue;
+    const x=from.x+(to.x-from.x)*t;
+    if(x<a.x || x>b.x) continue;
+    const cap=a.cap+(b.cap-a.cap)*(x-a.x)/(b.x-a.x);
+    if(cap<=0) continue;
+    crossing={x,y:a.y+(x-a.x)*slope,cap,entering:after<0};
+    first=t;
+  }
+  return crossing;
+}
 
 // Cases 5 and 10 join the two solid corners. The remaining air consists of
 // two separate triangles, so simply inverting the mask would cross a rock wall.

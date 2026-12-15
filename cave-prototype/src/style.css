@@ -36,16 +36,23 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 #status:empty { display:none }
 .touch { display: none }
 #gear { position:absolute; right:32px; top:82px; padding:9px 12px; color:#dfdfd3; border:1px solid #71858445; border-radius:5px; background:#102027dd; pointer-events:none; font-size:12px }
+#tool-select { display:flex; gap:4px; margin-bottom:8px }
+#tool-select button { display:flex; align-items:center; gap:4px; min-height:30px; padding:3px 6px; border-radius:4px; font-size:inherit }
+#tool-select button[aria-pressed="true"] { border-color:#e3b27e; background:#514237; color:#fff1d2 }
+#tool-select button:disabled,.touch button:disabled { opacity:.5; cursor:default }
+#tool-select kbd { padding:0 3px; font-size:10px; color:#e3b27e }
 #loadout { display:grid; grid-template-columns:repeat(2,auto); column-gap:16px; row-gap:6px }
 .gear-slot { display:flex; align-items:center; gap:5px; color:#a0aba7 }
 .gear-slot::before { content:''; width:6px; height:6px; border:1px solid var(--tint); transform:rotate(45deg) }
 .gear-slot.owned { color:#f3ecdb }.gear-slot.owned::before { background:var(--tint) }
 .gear-slot small { font:600 10px system-ui; letter-spacing:0; color:var(--tint) }
-#nearest,#fuel { margin-top:7px; color:#c2d0c8; font-size:11px }
-#fuel meter { width:80px; height:10px; margin-left:6px; accent-color:#68dbef }
+#nearest,#fuel,#oxygen { margin-top:7px; color:#c2d0c8; font-size:11px }
+#fuel meter,#oxygen meter { width:80px; height:10px; margin-left:6px; accent-color:#68dbef }
+#oxygen[data-low] { color:#ffd2af }
 @media(max-width:860px) { #gear { right:17px;top:69px } }
 @media(max-width:540px), (max-height:480px) { #gear { right:12px; top:auto; bottom:82px; padding:5px 8px; font-size:10px }.touch button { font-size:11px } }
 @media(pointer:coarse) { .touch > div { max-width:48%; display:flex; align-items:end; flex-wrap:wrap } .touch > div:last-child { justify-content:flex-end } #gear { top:64px;bottom:auto } }
+@media(pointer:coarse) { #tool-select kbd { display:none } #tool-select button { min-height:44px; padding:4px 8px } }
 @media (max-width: 860px) { footer { flex-wrap: wrap; padding: 14px 18px }.controls { gap: 10px } header { padding: 17px }.mission { left: 17px; top: 86px } }
 @media (pointer:coarse) { .controls { display:none }.touch { display:flex; position:absolute; bottom:50px; left:14px; right:14px; justify-content:space-between; pointer-events:none }.touch button { min-width:44px; height:44px; margin:2px; touch-action:none; user-select:none } }
 @media (max-height: 480px) { header { padding: 10px 15px }.emblem { width:30px; height:35px }.mission { top:12px; left:50%; transform:translateX(-50%); padding:7px 12px }.mission p { margin:4px 0 }.touch { bottom:30px } footer { padding:8px 15px } }

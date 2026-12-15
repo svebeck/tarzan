@@ -1,8 +1,9 @@
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Cave, WIDTH, SPAWN, Material } from './cave.ts';
+import { Cave, WIDTH, SPAWN, Material, VISIBLE_FLUID } from './cave.ts';
 import { FUEL_SECONDS, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 
 export const STEP = 1 / 60;
+export const OXYGEN_SECONDS = 12;
 
 export class Game {
   cave: Cave;
@@ -16,6 +17,8 @@ export class Game {
   spinning = false;
   jetting = false;
   fuel = FUEL_SECONDS;
+  oxygen = OXYGEN_SECONDS;
+  inWater = false;
   drillDirection: {x:number;y:number} | null = null;
   drilling = false;
   private drillCoast = 0;
@@ -31,6 +34,7 @@ export class Game {
   completed = false;
   facing = -1;
   respawns = 0;
+  respawnReason: 'oxygen' | 'hazard' = 'hazard';
   digCooldown = 0;
 
   constructor(seed?:number) {
@@ -93,7 +97,7 @@ export class Game {
     this.rolling=wanted;
   }
 
-  private updateDrill(held:boolean, axis:number, vertical:number) {
+  private updateDrill(held:boolean, axis:number, vertical:number, aim?:AbilityInput['drillAim']) {
     this.drilling=false;
     if (!held || !this.owned.has('drill')) {
       this.drillDirection=null;
@@ -103,8 +107,9 @@ export class Game {
     if (!this.drillDirection) {
       const velocity=this.player.linvel();
       const useVelocity=!axis && !vertical && Math.hypot(velocity.x,velocity.y)>1;
-      const dx=useVelocity ? velocity.x : axis || (vertical ? 0 : this.facing);
-      const dy=useVelocity ? velocity.y : vertical;
+      const aimed=aim && Math.hypot(aim.x,aim.y)>.001;
+      const dx=aimed ? aim.x : useVelocity ? velocity.x : axis || (vertical ? 0 : this.facing);
+      const dy=aimed ? aim.y : useVelocity ? velocity.y : vertical;
       const length=Math.hypot(dx,dy);
       this.drillDirection={x:dx/length,y:dy/length};
     }
@@ -121,10 +126,14 @@ export class Game {
     this.digCooldown = Math.max(0, this.digCooldown - STEP);
     if (axis) this.facing = Math.sign(axis);
     if (this.frame % 2 === 0) this.cave.flow();
-    this.updateDrill(!!input.drill,axis,input.vertical ?? 0);
+    this.updateDrill(!!input.drill,axis,input.vertical ?? 0,input.drillAim);
     if (this.revision !== this.cave.revision) this.rebuild();
     this.jetting=!!input.jet && this.owned.has('jet') && this.fuel>0 && !this.drilling;
     this.updateRoll(!!input.roll && this.owned.has('roll') && !this.jetting && !this.drilling);
+    const start=this.player.translation();
+    const bodyOffset=this.rolling ? .25 : .35;
+    const inWater=this.cave.isWaterAt(start.x,start.y-bodyOffset);
+    const headOffset=this.rolling ? .31 : .58;
     const velocity = this.player.linvel();
     const fast=this.rolling || this.rollFlight;
     const target = axis * (fast ? 17 : 6.2);
@@ -135,7 +144,10 @@ export class Game {
     // miner can stop to aim without sliding down the slope between strokes.
     let vy=this.grounded ? -vx*this.normal.x/this.normal.y : velocity.y;
     if(this.grounded && Math.abs(this.normal.x)>.01 && !axis) vy+=25*STEP;
-    if (this.grace > 0 && this.jumpBuffer > 0 && !this.drilling && !this.jetting) {
+    const jumping=this.grace>0 && this.jumpBuffer>0 && !this.drilling && !this.jetting
+      && (!inWater || !this.cave.isWaterAt(start.x,start.y+headOffset));
+    const swimming=inWater && !jumping;
+    if (jumping) {
       this.rollFlight=this.rolling && Math.abs(vx)>9;
       this.spinning=!!axis && this.owned.has('spin');
       vy = this.rollFlight ? Math.max(9.2,Math.abs(vx)*.72) : 9.2;
@@ -150,10 +162,15 @@ export class Game {
       vy=Math.min(8,vy+34*STEP);
       this.fuel=Math.max(0,this.fuel-STEP);
       this.spinning=this.rollFlight=false;
-    } else if (this.grounded && !input.jet && this.owned.has('jet')) {
+    } else if (swimming) {
+      const rising=input.swim || (input.vertical ?? 0)>0 || this.jumpBuffer>0;
+      vy=rising ? Math.min(5.2,Math.max(-2.8,velocity.y)+26*STEP) : Math.max(-2.8,velocity.y*Math.exp(-STEP*4));
+      if(rising) this.spinning=this.rollFlight=false;
+    }
+    if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
       this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*1.5);
     }
-    const gravity=this.drilling ? 0 : this.jetting ? .35 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
+    const gravity=this.drilling ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
     this.player.setGravityScale(gravity,true);
     const climb=this.grounded ? -vx*this.normal.x/this.normal.y : 0;
     this.player.setLinvel({ x:vx, y:vy }, true);
@@ -183,8 +200,12 @@ export class Game {
       if (!this.owned.has(pickup.kind) && Math.hypot(p.x-pickup.x,p.y-pickup.y)<.9)
         this.owned.add(pickup.kind);
     }
+    this.inWater=this.cave.isWaterAt(p.x,p.y-bodyOffset);
+    const headUnderwater=this.cave.isWaterAt(p.x,p.y+headOffset);
+    this.oxygen=headUnderwater ? Math.max(0,this.oxygen-STEP) : Math.min(OXYGEN_SECONDS,this.oxygen+STEP*5);
     const foot = Math.floor(p.x) + Math.floor(p.y - (this.rolling ? .33 : .65)) * WIDTH;
-    if (this.cave.lava[foot] || p.y < -2) {
+    if (this.cave.lava[foot]>=VISIBLE_FLUID || p.y < -2 || this.oxygen<=0) {
+      this.respawnReason=this.oxygen<=0 ? 'oxygen' : 'hazard';
       this.player.setTranslation(SPAWN, true);
       this.player.setLinvel({ x: 0, y: 0 }, true);
       this.airborne = this.grounded = false;
@@ -192,6 +213,7 @@ export class Game {
       this.player.setGravityScale(1,true);
       this.rolling=this.spinning=this.jetting=this.drilling=this.rollFlight=false;
       this.drillDirection=null; this.drillCoast=0; this.fuel=FUEL_SECONDS;
+      this.oxygen=OXYGEN_SECONDS;this.inWater=false;
       this.grace = this.jumpBuffer = 0;
       this.respawns++;
     }

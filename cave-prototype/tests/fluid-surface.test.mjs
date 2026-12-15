@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fluidRibbons, fluidPatches } from '../src/fluid-surface.ts';
+import { fluidRibbons, fluidPatches, waterCrossing } from '../src/fluid-surface.ts';
 
 function channel() {
   const width=10, height=10;
@@ -9,7 +9,7 @@ function channel() {
     fill(x,y,amount) { water[x+y*width]=amount; },
     floor(x,top) { for(let y=0;y<top;y++) stone[x+y*width]=1; },
     rock(x,y) { stone[x+y*width]=1; },
-    render(time=0) { return fluidRibbons(water,stone,width,height,time); },
+    render(time=0,lava=false) { return fluidRibbons(water,stone,width,height,time,lava); },
     patches(time=0) { return fluidPatches(water,stone,width,height,time); },
   };
 }
@@ -98,4 +98,40 @@ test('branching water at an overhang preserves the gap and emits no internal top
   assert.deepEqual(left.map(r=>r.right),right.map(r=>r.left));
   assert.equal(left[0].left.cap,0);
   assert.ok(left[0].right.top<left[1].right.bottom);
+});
+
+test('lava undercut across adjacent columns stays joined to the pool feeding it', () => {
+  const c=channel();
+  for(const x of [2,3,6,7]) {
+    c.floor(x,5);
+    c.fill(x,5,.9); c.fill(x,6,.9);
+  }
+  for(const x of [4,5]) for(let y=2;y<=6;y++) c.fill(x,y,.16);
+
+  const ribbons=c.render(0,true);
+  for(const x of [4,5,6]) {
+    const left=ribbons.filter(r=>r.right.x===x).map(r=>r.right);
+    const right=ribbons.filter(r=>r.left.x===x).map(r=>r.left);
+    assert.equal(left.length,1);
+    assert.deepEqual(left,right);
+    assert.ok(left[0].top>6 && left[0].bottom<5);
+    assert.equal(left[0].cap,0,'no pool highlight across the falling lava');
+  }
+});
+
+test('a splash follows the exposed waterline when entering or leaving a sloped pool', () => {
+  const c=channel();
+  for(let x=3;x<=5;x++) {
+    c.floor(x,7-x);
+    c.fill(x,7-x,.8);
+  }
+  const surfaces=c.patches().flatMap(p=>p.surface ? [p.surface] : []);
+  const above={x:4,y:5}, below={x:4,y:3};
+  const entry=waterCrossing(surfaces,above,below);
+  const exit=waterCrossing(surfaces,below,above);
+  assert.ok(entry.entering);
+  assert.deepEqual(exit,{...entry,entering:false});
+  assert.ok(Math.abs(entry.y-4.3)<1e-6);
+  assert.equal(waterCrossing(surfaces,{x:2,y:5},{x:2,y:3}),undefined);
+  assert.equal(waterCrossing(surfaces,{x:3.75,y:3.5},{x:4.25,y:3.6}),undefined);
 });

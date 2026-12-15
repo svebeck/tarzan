@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { WIDTH, HEIGHT, Material, type Cave } from './cave.ts';
+import { Material } from './cave.ts';
 import type { Chunk, Vertex } from './contour.ts';
-import { fluidPatches } from './fluid-surface.ts';
+import type { FluidPatch } from './fluid-surface.ts';
 
 export function noise(x: number, y: number) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -95,20 +95,20 @@ export function geology(chunk:Chunk) {
   return geometry;
 }
 
-export function liquids(cave: Cave, t: number) {
+export const LIQUID_FRONT=.59;
+export const CAVE_BACK=-1.7;
+
+export function liquidGeometry(patches:readonly FluidPatch[], hot=false) {
   const f = new Facets();
-  const z=.59;
-  for(const hot of [false,true]) {
-    const patches=fluidPatches(hot ? cave.lava : cave.water,cave.solid,WIDTH,HEIGHT,t,hot);
-    for(const {face,surface,lip} of patches) {
-      f.polygon(face,z,hot?0xe9602e:0x358a97);
-      if(lip) f.polygon(lip,z+.002,hot?0xffc564:0x91e2d9);
-      if(surface) {
-        const [a,b]=surface;
-        const caveDepth=z+1.7;
-        f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,z-caveDepth*b.cap],[a.x,a.y,z-caveDepth*a.cap],
-          hot?0xff963e:0x55aaa9);
-      }
+  const z=LIQUID_FRONT;
+  for(const {face,surface,lip} of patches) {
+    f.polygon(face,z,hot?0xe9602e:0x358a97);
+    if(lip) f.polygon(lip,z+.002,hot?0xffc564:0x91e2d9);
+    if(surface) {
+      const [a,b]=surface;
+      const caveDepth=z-CAVE_BACK;
+      f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,z-caveDepth*b.cap],[a.x,a.y,z-caveDepth*a.cap],
+        hot?0xff963e:0x55aaa9);
     }
   }
   return f.geometry();
@@ -170,21 +170,44 @@ export function glow(texture:T.Texture,color:number,w:number,h:number,x:number,y
 
 export function miner() {
   const group=new T.Group();
-  function part(w:number,h:number,d:number,x:number,y:number,z:number,color:number) {
-    const obj=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color,flatShading:true,roughness:.88}));
-    obj.position.set(x,y,z);group.add(obj);return obj;
+  const box=new T.BoxGeometry();
+  const finish={flatShading:true,roughness:.88};
+  function movingPart(w:number,h:number,d:number,x:number,y:number,z:number,color:number) {
+    const obj=new T.Mesh(box,new T.MeshStandardMaterial({color,...finish}));
+    obj.scale.set(w,h,d);obj.position.set(x,y,z);group.add(obj);return obj;
   }
-  const boots=[part(.23,.41,.38,-.15,-.57,0,0x384849),part(.23,.41,.38,.15,-.57,.02,0x495956)];
-  part(.48,.52,.36,0,-.12,0,0xbc8949);
-  part(.53,.10,.39,0,-.29,.02,0x463d34);
-  part(.2,.41,.42,-.31,-.04,-.03,0x56625b);
-  part(.35,.34,.32,.035,.31,0,0xd8ad86);
-  part(.5,.12,.43,0,.13,0,0x9e5140);
-  part(.53,.22,.44,0,.56,0,0xf2bc62);
-  part(.66,.09,.49,.04,.45,0,0xffcf75);
-  part(.13,.14,.12,.235,.54,.22,0xffe6aa);
-  const tool=part(.068,.58,.08,.36,-.05,.26,0x775637);
-  tool.rotation.z=-.36;
-  const pick=part(.43,.07,.095,.46,.20,.26,0xa9bab8);pick.rotation.z=-.20;
-  return {group,boots,tool,pick};
+  const parts=[
+    [.48,.52,.36,0,-.12,0,0xbc8949],
+    [.53,.10,.39,0,-.29,.02,0x463d34],
+    [.2,.41,.42,-.31,-.04,-.03,0x56625b],
+    [.35,.34,.32,.035,.31,0,0xd8ad86],
+    [.5,.12,.43,0,.13,0,0x9e5140],
+    [.53,.22,.44,0,.56,0,0xf2bc62],
+    [.66,.09,.49,.04,.45,0,0xffcf75],
+    [.13,.14,.12,.235,.54,.22,0xffe6aa]
+  ];
+  const blockMaterial=new T.MeshStandardMaterial(finish);
+  function blocks(layout:number[][]) {
+    const mesh=new T.InstancedMesh(box,blockMaterial,layout.length);
+    layout.forEach(([w,h,d,x,y,z,color,angle=0],i)=>{
+      const matrix=new T.Matrix4().makeRotationZ(angle).scale(new T.Vector3(w,h,d)).setPosition(x,y,z);
+      mesh.setMatrixAt(i,matrix);
+      mesh.setColorAt(i,new T.Color(color));
+    });
+    return mesh;
+  }
+  group.add(blocks(parts));
+  const boots=[movingPart(.23,.41,.38,-.15,-.57,0,0x384849),movingPart(.23,.41,.38,.15,-.57,.02,0x495956)];
+  const arm=new T.Group();
+  arm.position.set(.19,.035,.23);
+  arm.add(blocks([[.32,.16,.17,.13,0,0,0x56625b],[.15,.14,.15,.32,0,.01,0xd8ad86]]));
+  const pickaxe=blocks([
+    [.60,.066,.081,.43,0,.025,0x886343],
+    [.108,.27,.11,.69,0,.025,0x9caea9],
+    [.081,.18,.09,.665,.195,.025,0xc0cfcb,.34],
+    [.073,.16,.08,.655,-.19,.025,0xb3c3bd,-.48]
+  ]);
+  arm.add(pickaxe);
+  group.add(arm);
+  return {group,boots,arm,pickaxe};
 }

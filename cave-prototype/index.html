@@ -7,7 +7,7 @@
 </head>
 <body>
   <main id="stage" aria-label="Basalt Hollow cave game">
-    <canvas id="cave" aria-label="Side-view cave. Move with A and D, jump with Space, and hold E to dig." tabindex="0"></canvas>
+    <canvas id="cave" aria-label="Side-view cave. Move with A and D, jump or swim up with Space, select a tool with 1 to 3, and use it with E." tabindex="0"></canvas>
     <header>
       <div class="identity"><span class="emblem" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m6 23 11-12-6-4 10 2 6 8-8-4L9 26z"/></svg></span>
         <div><small>TARZAN</small><h1>Basalt Hollow</h1></div>
@@ -15,10 +15,19 @@
       <div class="tools"><button id="new-cave" title="Generate a different cave">New cave</button><button id="restart" title="Restart cave (R)" aria-label="Restart cave"><svg viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 1.2 7M4.5 4v6H10"/></svg></button></div>
     </header>
     <section class="mission" aria-live="polite"><div class="mission-label"><i></i><span id="objective-label">OBJECTIVE</span></div><p id="objective">Explore the cave and cut a tunnel</p><div class="progress" aria-hidden="true"><b></b><b></b><b></b></div></section>
-    <aside id="gear" aria-label="Power-ups"><div id="loadout"></div><div id="fuel" hidden><label for="tank">Fuel</label><meter id="tank" min="0" max="3" value="3"></meter></div><div id="nearest"></div></aside>
+    <aside id="gear" aria-label="Loadout">
+      <div id="tool-select" role="group" aria-label="Active tool">
+        <button data-tool="hands" aria-pressed="false" aria-keyshortcuts="1"><span>Hands</span><kbd aria-hidden="true">1</kbd></button>
+        <button data-tool="pickaxe" aria-pressed="true" aria-keyshortcuts="2"><span>Pickaxe</span><kbd aria-hidden="true">2</kbd></button>
+        <button data-tool="drill" aria-pressed="false" aria-keyshortcuts="3" title="Find the Drill pickup to unlock" disabled><span>Drill</span><kbd aria-hidden="true">3</kbd></button>
+      </div>
+      <div id="loadout" aria-label="Power-ups"></div><div id="fuel" hidden><label for="tank">Fuel</label><meter id="tank" min="0" max="3" value="3"></meter></div>
+      <div id="oxygen" hidden><label for="air">Oxygen</label><meter id="air" min="0" max="1" low=".25" optimum="1" value="1"></meter></div>
+      <div id="nearest"></div>
+    </aside>
     <div id="status" role="status">Loading cave…</div>
-    <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Aim up">▴</button><button data-key="KeyS" aria-label="Aim down">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button data-key="KeyX" data-gear="drill" hidden>Drill</button><button data-key="KeyE">Dig</button><button data-key="Space">Jump</button></div></div>
-    <footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump</span><span><kbd>E</kbd> Dig ahead</span><span class="mouse-control">Aim with the mouse · Hold to mine</span></div>
+    <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Aim or swim up">▴</button><button data-key="KeyS" aria-label="Aim down">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Dig</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
+    <footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span><span><kbd>E</kbd> or click to use tool</span></div>
     <div class="legend"><span><i class="stone"></i>Stone</span><span><i class="clay"></i>Clay</span><span><i class="water"></i>Water</span><span><i class="lava"></i>Lava</span><span><i class="rock"></i>Obsidian</span></div></footer>
   </main>
   <script type="module" src="/src/main.ts"></script>

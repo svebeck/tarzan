@@ -2,7 +2,8 @@ import { WIDTH, HEIGHT, SHELF, Material, generate } from './generator.ts';
 import { CHUNK_SIZE, contour, type Chunk } from './contour.ts';
 export { WIDTH, HEIGHT, SHELF, SPAWN, Material } from './generator.ts';
 export const REACH = 3.25;
-
+export const VISIBLE_FLUID = .008;
+type Liquid = 'water' | 'lava';
 
 export class Cave {
   solid: Uint8Array;
@@ -11,8 +12,11 @@ export class Cave {
   private cache = new Map<number,Chunk>();
   readonly columns = Math.ceil((WIDTH-1)/CHUNK_SIZE);
   water = new Float32Array(WIDTH * HEIGHT);
-  lava = new Uint8Array(WIDTH * HEIGHT);
+  lava = new Float32Array(WIDTH * HEIGHT);
   revision = 0;
+  waterRevision = 0;
+  lavaRevision = 0;
+  private settled = false;
   mined = 0;
   cooled = 0;
   private odd = false;
@@ -35,6 +39,7 @@ export class Cave {
 
   private change(x:number,y:number,material:number) {
     this.solid[x+y*WIDTH]=material;
+    this.settled=false;
     this.revision++;
     // A changed sample can touch four squares, including across chunk seams.
     for(let sy=y-1;sy<=y;sy++) for(let sx=x-1;sx<=x;sx++){
@@ -45,6 +50,20 @@ export class Cave {
 
   inside(x: number, y: number) {
     return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
+  }
+
+  isWaterAt(x:number,y:number) {
+    const column=Math.floor(x),row=Math.floor(y);
+    if(!this.inside(column,row)) return false;
+    const wet=(r:number)=>!this.solid[column+r*WIDTH] && this.water[column+r*WIDTH]>=VISIBLE_FLUID;
+    if(!wet(row)) return false;
+    let bottom=row;
+    while(bottom>0 && wet(bottom-1)) bottom--;
+    // Like the water mesh, compress a connected band of partial cells to its
+    // actual fill height while leaving gaps under ledges and between pools.
+    let surface=bottom;
+    for(let r=bottom;r<HEIGHT && wet(r);r++) surface+=this.water[column+r*WIDTH];
+    return y<surface;
   }
 
   canDig(x: number, y: number, px: number, py: number) {
@@ -85,39 +104,66 @@ export class Cave {
     return removed;
   }
 
-  // A finite volume of water falls, then levels out between adjacent cells.
-  // Alternating the horizontal sweep prevents a permanent left/right bias.
+  // Both liquids fall, then level out. Lava moves less mass per step.
   flow() {
+    // A full sweep without a transfer leaves both sweep directions at rest.
+    // Digging, drilling and cooling all invalidate this through change().
+    if(!this.settled) {
+      const cooledBefore=this.cooled;
+      const waterMoved=this.sweep('water',1,.48);
+      const lavaMoved=this.sweep('lava',.18,.08);
+      const cooled=this.cooled!==cooledBefore;
+      if(waterMoved || cooled) this.waterRevision++;
+      if(lavaMoved || cooled) this.lavaRevision++;
+      this.settled=!waterMoved && !lavaMoved;
+    }
+    this.odd=!this.odd;
+  }
+
+  private sweep(liquid:Liquid, fallRate:number, levelRate:number) {
+    const mass=this[liquid];
+    let moved=false;
+    // Visit lower rows first so new fluid cannot fall twice in one sweep.
     for (let y = 1; y < HEIGHT; y++) {
       for (let x = 1; x < WIDTH - 1; x++) {
         const i = x + y * WIDTH;
-        this.transfer(i, i - WIDTH, this.water[i]);
+        if(mass[i] && this.transfer(liquid,i,i-WIDTH,mass[i]*fallRate)) moved=true;
       }
     }
+    // Alternate direction to avoid a permanent left/right bias.
     for (let y = 1; y < HEIGHT; y++) {
       for (let n = 1; n < WIDTH - 2; n++) {
         const x = this.odd ? WIDTH - 2 - n : n;
         const a = x + y * WIDTH, b = a + 1;
-        const diff = (this.water[a] - this.water[b]) * 0.48;
-        if (diff > 0) this.transfer(a, b, diff);
-        else this.transfer(b, a, -diff);
+        const diff=(mass[a]-mass[b])*levelRate;
+        if(diff>0 ? this.transfer(liquid,a,b,diff) : diff<0 && this.transfer(liquid,b,a,-diff))
+          moved=true;
       }
     }
-    this.odd = !this.odd;
+    return moved;
   }
 
-  private transfer(from: number, to: number, requested: number) {
-    if (this.solid[to] || requested < 0.0001) return;
-    if (this.lava[to]) {
-      if (requested < 0.04) return;
-      this.water[from] -= Math.min(0.18, requested);
-      this.lava[to] = 0;
-      this.change(to%WIDTH,Math.floor(to/WIDTH),Material.Obsidian);
+  private transfer(liquid:Liquid, from:number, to:number, requested:number) {
+    if(this.solid[to] || requested<.0001) return false;
+    const waterCell=liquid==='water' ? from : to;
+    const lavaCell=liquid==='lava' ? from : to;
+    const other=liquid==='water' ? this.lava : this.water;
+    if(other[to]>0) {
+      const minimum=liquid==='water' ? .04 : VISIBLE_FLUID;
+      // Stop mixing at the boundary. Obsidian always replaces the lava cell.
+      if(requested<minimum) return false;
+      const coolingWater=liquid==='water' ? requested : this.water[waterCell];
+      this.water[waterCell]-=Math.min(.18,coolingWater);
+      this.lava[lavaCell]=0;
+      this.change(lavaCell%WIDTH,Math.floor(lavaCell/WIDTH),Material.Obsidian);
       this.cooled++;
-      return;
+      return true;
     }
-    const amount = Math.min(requested, 1 - this.water[to]);
-    this.water[from] -= amount;
-    this.water[to] += amount;
+    const mass=this[liquid];
+    const amount=Math.min(requested,1-mass[to]);
+    if(amount<=0) return false;
+    mass[from]-=amount;
+    mass[to]+=amount;
+    return true;
   }
 }

@@ -1,0 +1,64 @@
+import { Vector4 } from 'three';
+import { CAVE_BACK, LIQUID_FRONT, facetMaterial } from './art.ts';
+
+const COUNT=4;
+const DURATION=.72;
+
+export class WaterRipples {
+  readonly material=facetMaterial.clone();
+  private readonly impacts=Array.from({length:COUNT},()=>new Vector4(0,0,0,-10));
+  private readonly clock={value:0};
+  private next=0;
+
+  constructor() {
+    this.material.onBeforeCompile=shader=>{
+      shader.uniforms.waterImpacts={value:this.impacts};
+      shader.uniforms.waterTime=this.clock;
+      shader.vertexShader='varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n vWaterPoint = position;'
+      );
+      shader.fragmentShader=`
+        varying vec3 vWaterPoint;
+        uniform vec4 waterImpacts[${COUNT}];
+        uniform float waterTime;
+      `+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        // Shade the existing top faces so ripples follow slopes and stop at rock.
+        if (vWaterPoint.z < ${LIQUID_FRONT-.0005}) {
+          float crest = 0.0;
+          float trough = 0.0;
+          for (int i = 0; i < ${COUNT}; i++) {
+            vec4 impact = waterImpacts[i];
+            float age = waterTime - impact.w;
+            if (age < 0.0 || age > ${DURATION}) continue;
+            vec2 offset = vWaterPoint.xz - impact.xz;
+            float distanceFromCenter = length(offset * vec2(1.0, 1.8));
+            float radius = 0.12 + 1.65 * age;
+            float edge = distanceFromCenter - radius;
+            float ring = 1.0 - smoothstep(0.028, 0.098, abs(edge));
+            float wake = 1.0 - smoothstep(0.015, 0.085, abs(edge + 0.16));
+            float heightFade = 1.0 - smoothstep(0.14, 0.42, abs(vWaterPoint.y - impact.y));
+            float fade = heightFade * (1.0 - age / ${DURATION});
+            crest = max(crest, ring * fade);
+            trough = max(trough, wake * fade);
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - trough * 0.24), vec3(0.55, 0.95, 0.89), crest * 0.85);
+        }
+      `);
+    };
+  }
+
+  add(x:number,y:number,cap:number,time:number) {
+    const depth=(LIQUID_FRONT-CAVE_BACK)*cap;
+    this.impacts[this.next].set(x,y,LIQUID_FRONT-Math.min(.45,depth*.5),time);
+    this.next=(this.next+1)%COUNT;
+  }
+
+  update(time:number) { this.clock.value=time; }
+
+  clear() {
+    for(const impact of this.impacts) impact.w=-10;
+    this.next=0;
+  }
+}

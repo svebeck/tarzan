@@ -23,25 +23,27 @@ The reservoir is to the left of the starting ledge, across the lava basin. Jump 
 | --- | --- |
 | Run | A / D or left / right arrows |
 | Jump | Space |
-| Dig nearby terrain | Hold the mouse on a spot, or hold E to dig ahead |
+| Swim up | Hold Space, W, or Up while in water |
+| Choose a tool | 1 for Hands, 2 for Pickaxe, 3 for Drill once collected, or click the loadout |
+| Use the selected tool | Hold the mouse on a spot, or hold E to aim with the movement keys |
 | Dig up or down | Hold W or S with E. Add A or D for a diagonal cut. |
 | Restart the same layout | R or the circular arrow |
 | Generate another layout | New cave |
 
-Touchscreens have movement, jump, and dig buttons. Touching lava returns the miner to the ledge and preserves your tunnels.
+Touchscreens have movement, jump/swim, and tool controls. The miner has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Touching lava or running out of oxygen returns the miner to the ledge and preserves your tunnels.
 
 ## Power-ups
 
-Touch a glowing pickup to equip it. The gear panel points to the nearest missing upgrade. Ball roll sits uphill to the right of spawn and spin jump downhill to the left. Look for the jet pack and drill on dry ledges elsewhere in the cave.
+Touch a glowing pickup to unlock it. The gear panel points to the nearest missing upgrade. Ball roll sits uphill to the right of spawn and spin jump downhill to the left. Look for the jet pack and drill on dry ledges elsewhere in the cave.
 
 | Pickup | How to use it |
 | --- | --- |
 | Ball roll | Hold Shift and steer to gather speed. A fast roll carries you into the air over a crest. Jump while rolling for a deliberate launch. |
 | Spin jump | Hold left or right as you press Space. The miner spins and falls more slowly until landing. |
 | Jet pack | Hold F to thrust and steer left or right. The tank holds three seconds of thrust. Land and release F to recharge. |
-| Drill | Hold X with a movement direction to bore straight into the rock, including diagonals. Without direction keys, the bit follows your velocity or facing. Release and press again to aim a new cut. |
+| Drill | Equip it in the loadout and hold E or click to bore straight ahead. Hold X to equip and use it with the movement keys. Release and press again to aim a new cut. |
 
-On touchscreens, collecting equipment reveals its action button. Use the direction buttons to aim the drill. Upgrades survive a lava respawn. Restarting or generating a cave puts them back on their ledges.
+On touchscreens, tap a tool in the loadout and use the direction buttons to aim. Upgrades survive a respawn. Restarting or generating a cave puts them back on their ledges.
 
 ## Terrain port
 

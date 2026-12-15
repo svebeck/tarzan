@@ -4,12 +4,13 @@ export const upgrades = {
   roll: { name: 'Ball roll', key: 'Shift', color: '#f5bc63', hint: 'Hold Shift and steer. Carry speed over a crest to launch.' },
   spin: { name: 'Spin jump', key: 'Move + Space', color: '#a8df89', hint: 'Move as you jump to spin and stay airborne longer.' },
   jet: { name: 'Jet pack', key: 'F', color: '#68dbef', hint: 'Hold F to fly. Land and release F to refuel.' },
-  drill: { name: 'Drill', key: 'X', color: '#d8a1f2', hint: 'Aim with movement keys and hold X. Release to change course.' },
+  drill: { name: 'Drill', key: '3 / X', color: '#d8a1f2', hint: 'Select Drill with 3, then use E or click. Hold X for quick access.' },
 } as const;
 
 export type Upgrade = keyof typeof upgrades;
+export type Tool = 'hands' | 'pickaxe' | 'drill';
 export type Pickup = { kind: Upgrade; x: number; y: number };
-export type AbilityInput = { roll?: boolean; jet?: boolean; drill?: boolean; vertical?: number };
+export type AbilityInput = { roll?: boolean; jet?: boolean; drill?: boolean; swim?: boolean; vertical?: number; drillAim?: {x:number;y:number} };
 export const FUEL_SECONDS = 3;
 
 export function placePickups(cave: Cave): Pickup[] {
