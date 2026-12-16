@@ -1,13 +1,75 @@
 import * as T from 'three';
 import { CAVE_BACK, noise } from './art.ts';
-import { HEIGHT, WIDTH, type Cave } from './cave.ts';
-import type { MountainSettings } from './mountain-levels.ts';
+import { HEIGHT, Material, WIDTH, type Cave } from './cave.ts';
+import { CHUNK_SIZE, contour, type Vertex } from './contour.ts';
+import { mountainInteriorCeiling, type MountainMouth, type MountainSettings } from './mountain-levels.ts';
+
+function mouthInset(mouth:MountainMouth|undefined,y:number) {
+  if(!mouth) return 0;
+  const {edge}=mouth;
+  for(let i=1;i<edge.length;i++) {
+    const [high,inset]=edge[i];
+    if(y>high) continue;
+    const [low,previous]=edge[i-1];
+    return T.MathUtils.lerp(previous,inset,T.MathUtils.clamp((y-low)/(high-low),0,1));
+  }
+  return edge[edge.length-1][1];
+}
+
+function mountainRockGeometry(originalRock:Uint8Array) {
+  const solid=originalRock.map(material=>material===Material.Wood ? Material.Air : material);
+  const faces:Vertex[][]=[],rimNormals=new Map<number,T.Vector2>();
+  const vertexKey=({x,y}:Vertex)=>2*x+(2*WIDTH+1)*2*y;
+  for(let y=0;y<HEIGHT-1;y+=CHUNK_SIZE) for(let x=0;x<WIDTH-1;x+=CHUNK_SIZE) {
+    const section=contour(solid,WIDTH,HEIGHT,x,y,0);
+    faces.push(...section.faces);
+    for(const [a,b] of section.edges) {
+      // The solid is to the right of each clockwise edge. Share its inset across chunks.
+      for(const point of [a,b]) {
+        const key=vertexKey(point),normal=rimNormals.get(key) ?? new T.Vector2();
+        normal.x+=b.y-a.y;
+        normal.y+=a.x-b.x;
+        rimNormals.set(key,normal);
+      }
+    }
+  }
+
+  const positions:number[]=[],colors:number[]=[],indices:number[]=[],vertices=new Map<number,number>();
+  const stone=new T.Color(0x303d48),rim=new T.Color(0x4b5a65),shade=new T.Color();
+  function addVertex(point:Vertex) {
+    const key=vertexKey(point),existing=vertices.get(key);
+    if(existing!==undefined) return existing;
+    const {x,y}=point,normal=rimNormals.get(key);
+    // Break up straight skylines with a recessed, chipped rock lip.
+    const inset=normal?.normalize().multiplyScalar(.07+.28*noise(x,y));
+    const index=positions.length/3;
+    positions.push(x+(inset?.x ?? 0),y+(inset?.y ?? 0),0);
+    const seam=.11*Math.sin(y*2.7+x*.43+Math.sin(x*.71));
+    shade.copy(normal ? rim : stone).multiplyScalar(.83+seam+.22*noise(x+17,y));
+    colors.push(shade.r,shade.g,shade.b);
+    vertices.set(key,index);
+    return index;
+  }
+  for(const face of faces) {
+    const polygon=face.map(addVertex);
+    for(let i=1;i<polygon.length-1;i++) indices.push(polygon[0],polygon[i+1],polygon[i]);
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  return geometry;
+}
 
 export function mountainWeather() {
   const root=new T.Group(),ridges=new T.Group(),clouds=new T.Group(),dropClouds=new T.Group();
-  const tunnel=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({vertexColors:true})),supports=new T.Group();
+  const backingMaterial=new T.MeshBasicMaterial({vertexColors:true});
+  const rockBacking=new T.Mesh(new T.BufferGeometry(),backingMaterial);
+  const tunnel=new T.Mesh(new T.BufferGeometry(),backingMaterial),supports=new T.Group();
   const supportMaterials=[0x3c4b57,0x4a5861,0x55646b].map(color=>new T.MeshBasicMaterial({color,side:T.DoubleSide}));
-  root.add(ridges,clouds,dropClouds,tunnel,supports);
+  rockBacking.position.z=CAVE_BACK-.08;
+  rockBacking.renderOrder=1;
+  root.add(ridges,clouds,dropClouds,rockBacking,tunnel,supports);
   root.visible=false;
   const ridgeColors=[0x8297ad,0x6d839b,0x586e87];
   const snowColors=[0xdce9f3,0xe3eef5,0xe8f2f8];
@@ -64,49 +126,64 @@ export function mountainWeather() {
   let drift=0;
   const wrap=(value:number,min:number,span:number)=>min+T.MathUtils.euclideanModulo(value-min,span);
   return {root,
-    activate(settings?:MountainSettings) {
+    activate(settings?:MountainSettings,originalRock?:Uint8Array) {
       root.visible=!!settings;
       drift=0;dropClouds.clear();
+      rockBacking.geometry.dispose();
+      rockBacking.geometry=settings && originalRock ? mountainRockGeometry(originalRock) : new T.BufferGeometry();
       const interior=settings?.interior;
       tunnel.visible=!!interior;
       for(const piece of supports.children) if(piece instanceof T.Mesh) piece.geometry.dispose();
       supports.clear();
       if(interior) {
         tunnel.geometry.dispose();
-        const {left,right,floor,ceiling}=interior;
-        const geometry=new T.PlaneGeometry(right-left,ceiling-floor,Math.ceil((right-left)*2),12);
+        const {left,right,floor,ceiling,leftMouth,rightMouth}=interior;
+        const centerX=(left+right)*.5,centerY=(floor+ceiling)*.5;
+        const width=right-left,height=ceiling-floor,columns=Math.ceil(width*2);
+        const geometry=new T.PlaneGeometry(width,height,columns,Math.ceil(height*4));
         const vertices=geometry.getAttribute('position'),colors=[];
-        const stone=new T.Color(0x303d48),shade=new T.Color();
+        const stone=new T.Color(0x303d48),rockEdge=new T.Color(0x536571),shade=new T.Color();
         for(let i=0;i<vertices.count;i++) {
           const x=vertices.getX(i),y=vertices.getY(i);
-          const upper=T.MathUtils.smoothstep(y,0,(ceiling-floor)*.5);
-          vertices.setY(i,y+upper*(.22*Math.sin(x*2.8)+.11*noise(x,12)));
+          const upper=T.MathUtils.smoothstep(y,0,height*.5);
+          const rise=mountainInteriorCeiling(interior,x+centerX)-ceiling;
+          const worldY=centerY+y+upper*(rise+.22*Math.sin(x*2.8)+.11*noise(x,12));
+          // Pull the outer vertices into an uneven rock silhouette and keep the opening opaque.
+          const column=i%(columns+1);
+          const edgeLeft=left+mouthInset(leftMouth,worldY),edgeRight=right-mouthInset(rightMouth,worldY);
+          const worldX=T.MathUtils.lerp(edgeLeft,edgeRight,column/columns);
+          vertices.setXYZ(i,worldX-centerX,worldY-centerY,0);
           const ridge=Math.sin(y*3.1+.64*Math.sin(x*.45));
-          shade.copy(stone).multiplyScalar(.86+.12*ridge+.18*noise(x,y));
+          const rim=column===0 && leftMouth || column===columns && rightMouth;
+          shade.copy(rim ? rockEdge : stone).multiplyScalar(.86+.12*ridge+.18*noise(x,y));
           colors.push(shade.r,shade.g,shade.b);
         }
         geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
         tunnel.geometry=geometry;
-        tunnel.position.set((left+right)*.5,(floor+ceiling)*.5,CAVE_BACK-.02);
+        tunnel.position.set(centerX,centerY,CAVE_BACK-.02);
         for(const x of interior.supports ?? []) {
           const width=1.05+.45*noise(x,3),lean=(noise(x,11)-.5)*.8;
-          const foot=x+lean,mid=(ceiling+floor)*.5;
-          facet(supports,[[x-width,ceiling+.24],[x+width,ceiling+.24],[x+width*.48,mid+.34],
+          const roof=mountainInteriorCeiling(interior,x),foot=x+lean,mid=(roof+floor)*.5;
+          facet(supports,[[x-width,roof+.24],[x+width,roof+.24],[x+width*.48,mid+.34],
             [foot+width*.76,floor+.72],[foot+width*.88,floor],[foot-width,floor],
-            [foot-width*.62,mid-.60],[x-width*.61,ceiling-.88]],CAVE_BACK+.025,supportMaterials[0]);
-          facet(supports,[[x+.06,ceiling+.24],[x+width,ceiling+.24],[x+width*.48,mid+.34],
+            [foot-width*.62,mid-.60],[x-width*.61,roof-.88]],CAVE_BACK+.025,supportMaterials[0]);
+          facet(supports,[[x+.06,roof+.24],[x+width,roof+.24],[x+width*.48,mid+.34],
             [foot+width*.76,floor+.72],[foot+.1,floor],[x-width*.18,mid-.48]],CAVE_BACK+.04,supportMaterials[1]);
-          facet(supports,[[x+.06,ceiling+.24],[x+width*.50,ceiling+.24],[x+width*.20,ceiling-1.6],
+          facet(supports,[[x+.06,roof+.24],[x+width*.50,roof+.24],[x+width*.20,roof-1.6],
             [x-width*.18,mid-.48]],CAVE_BACK+.055,supportMaterials[2]);
         }
       }
       for(const {left,right,bottom,kind} of settings?.drops ?? []) if(kind==='cloud') {
-        const width=Math.min(right,WIDTH+12)-left,center=left+width/2;
-        for(const [x,y,z,extra,height] of [[-.7,2.1,2.2,4,5],[.6,1.05,2.4,6,6],[0,-1.2,2.6,7,8]]) {
-          const cloud=new T.Sprite(dropFog);
-          cloud.position.set(center+x,bottom+y,z);
-          cloud.scale.set(width+extra,height,1);
-          dropClouds.add(cloud);
+        const span=Math.min(right,WIDTH+12)-left,clusters=Math.ceil(span/24),width=span/clusters;
+        for(let i=0;i<clusters;i++) {
+          const center=left+(i+.5)*width;
+          const lift=clusters>1 ? (noise(i,62)-.4)*2.1 : 0;
+          for(const [x,y,z,extra,height] of [[-.7,2.1,2.2,4,5],[.6,1.05,2.4,6,6],[0,-1.2,2.6,7,8]]) {
+            const cloud=new T.Sprite(dropFog);
+            cloud.position.set(center+x,bottom+y+lift,z);
+            cloud.scale.set(width+extra,height,1);
+            dropClouds.add(cloud);
+          }
         }
       }
     },

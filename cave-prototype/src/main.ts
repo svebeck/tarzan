@@ -4,14 +4,14 @@ import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, HURT_TICKS, MAX_HEARTS, OXYG
 import { MAX_ROPE_BENDS } from './grapple.ts';
 import { Material, WIDTH, HEIGHT, SHELF, MATERIAL_HARDNESS, type DigTool } from './cave.ts';
 import { CRATE_HALF, CRATE_LAVA_BURN_SECONDS, type Crate } from './crates.ts';
-import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, idleSpeechBubble, lavaGlow, LIQUID_FRONT, liquidGeometry, miner, noise, strata, terrainMaterial } from './art.ts';
+import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, idleSpeechBubble, lavaAnimation, lavaGlow, LIQUID_FRONT, liquidGeometry, miner, noise, strata, terrainMaterial } from './art.ts';
 import { fluidPatches, waterCrossing, type FluidSurface } from './fluid-surface.ts';
 import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
 import { Decorations } from './decorations.ts';
 import { caveLight } from './cave-light.ts';
 import { mountainWeather } from './mountain-weather.ts';
-import { MOUNTAIN_GEAR_LOSS, MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START } from './mountain-levels.ts';
+import { MOUNTAIN_GEAR_LOSS, MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START, mountainInteriorCeiling, mountainInteriorShade } from './mountain-levels.ts';
 import { RenderScale } from './render-scale.ts';
 import { gearModel, grappleModels, heatedDrillModel, pickupMarker, rollingMinerModel, shovelModel } from './gear-art.ts';
 import { PickupEffects } from './pickup-effects.ts';
@@ -30,6 +30,7 @@ import { storyArt } from './story-art.ts';
 import { patrolSpiderModel, spiderWebArt } from './spider-art.ts';
 import { TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
 import { snowTrollModel } from './snow-troll-art.ts';
+import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { GameAudio } from './audio.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
@@ -169,7 +170,8 @@ async function start() {
   waterTint.renderOrder=4;
   const bubbles=new WaterBubbles(),mouth=new T.Vector3();
   bubbles.mesh.position.copy(waterTint.position);
-  const lava=new T.Mesh(new T.BufferGeometry(),facetMaterial);
+  const moltenSurface=lavaAnimation();
+  const lava=new T.Mesh(new T.BufferGeometry(),moltenSurface.material);
   const lavaTint=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({
     vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.76,depthWrite:false
   }));
@@ -208,8 +210,11 @@ async function start() {
   const markers=new Map((Object.keys(upgrades) as Upgrade[]).map(kind=>[kind,pickupMarker(kind,texture)]));
   const storyVisuals=storyArt(texture,rockSurface);
   type MonsterView=ReturnType<typeof patrolSpiderModel>;
-  const monsterViews:Record<PatrolMonster['kind'],MonsterView[]>={spider:[],webSpider:[],troll:[]};
+  const monsterViews:Record<PatrolMonster['kind']|'iceSpider'|'iceWebSpider',MonsterView[]>={
+    spider:[],webSpider:[],troll:[],iceSpider:[],iceWebSpider:[]
+  };
   let activeMonsterViews:{monster:PatrolMonster;view:MonsterView}[]=[];
+  const fallingIce=icicleArt();
   const spiderWebs=spiderWebArt();
   const starShape=new T.Shape(Array.from({length:10},(_,i)=>{
     const angle=Math.PI/2+i*Math.PI/5,radius=i%2 ? .044 : .10;
@@ -237,7 +242,7 @@ async function start() {
   hookFlash.visible=hook.visible=launcher.visible=false;
   let hookImpactTime=-Infinity;
   const exhaust=glow(texture,0x68dbef,.45,1.3,0,0,0,.9);
-  scene.add(...markers.values(),storyVisuals.root,spiderWebs.root,
+  scene.add(...markers.values(),storyVisuals.root,spiderWebs.root,fallingIce.root,
     stunStars,rollBall,pickupEffects.group,lavaBurn.group,rope,hook,hookFlash,arrivalBlink.mesh);
   avatar.torso.add(pack,exhaust);
   avatar.grip.add(bit,launcher,shovel);
@@ -392,6 +397,17 @@ async function start() {
   }
   game.cave.onTileBroken=shatterTile;
 
+  function scatterIce(x:number,y:number,shattered:boolean) {
+    const colors=rockColors[Material.Ice],count=shattered ? 15 : 4;
+    for(let i=0;i<count && bursts.length<fragments.instanceMatrix.count;i++) {
+      const spread=(Math.random()-.5)*2;
+      bursts.push({x:x+spread*.12,y:y+.025,z:1.04,color:colors[i%colors.length],gravity:10,
+        vx:spread*(shattered ? 3.8 : .9),vy:shattered ? .85+Math.random()*2.9 : -.55-Math.random()*.4,
+        angle:Math.random()*Math.PI,spin:spread*9,life:.27+Math.random()*.23,
+        size:shattered ? .82+Math.random()*.93 : .53+Math.random()*.28,stretch:1.55});
+    }
+  }
+
   function flashImpact(x:number,y:number,strength:number) {
     impactFlash.position.set(x,y,1.46);
     impactFlash.material.color.setHex(0xffc777).lerp(sparkWhite,strength*.60);
@@ -543,12 +559,7 @@ async function start() {
   const pointer=new T.Vector2(),hit=new T.Vector3(),facePlane=new T.Plane(new T.Vector3(0,0,1),-.66);
   const aimModeButton=document.querySelector<HTMLButtonElement>('#aim-mode')!;
   const aimModeLabel=aimModeButton.querySelector('span')!;
-  const aimTilesButton=document.querySelector<HTMLButtonElement>('#aim-tiles')!;
   let showAimTiles=false;
-  aimTilesButton.onclick=()=>{
-    showAimTiles=!showAimTiles;
-    aimTilesButton.setAttribute('aria-pressed',String(showAimTiles));
-  };
   let aimMode:AimMode='keyboard';
   try { if(localStorage.getItem(AIM_MODE_STORAGE)==='mouse') aimMode='mouse'; } catch { /* Storage is optional. */ }
   let pointerKnown=false,pressed=false,seenRevision=-1,flowFrame=0,time=0,last=0,acc=0,lastPhase=-1,messageUntil=0;
@@ -693,11 +704,13 @@ async function start() {
     equippedTools.set(game,tool);
     game=next;chapter=nextChapter;lastSolid=game.cave.solid.slice();
     for(const {view} of activeMonsterViews) view.group.visible=false;
-    const used={spider:0,webSpider:0,troll:0};
+    const used={spider:0,webSpider:0,troll:0,iceSpider:0,iceWebSpider:0};
     activeMonsterViews=game.monsters.map(monster=>{
-      const {kind}=monster,pool=monsterViews[kind],index=used[kind]++;
+      const {kind}=monster,icy=chapter?.mountain!==undefined && kind!=='troll';
+      const skin=icy ? kind==='webSpider' ? 'iceWebSpider' : 'iceSpider' : kind;
+      const pool=monsterViews[skin],index=used[skin]++;
       if(!pool[index]) {
-        const view=kind==='troll' ? snowTrollModel() : patrolSpiderModel(kind==='webSpider');
+        const view=kind==='troll' ? snowTrollModel() : patrolSpiderModel(kind==='webSpider',icy);
         pool.push(view);
         scene.add(view.group);
       }
@@ -705,7 +718,8 @@ async function start() {
     });
     playerSnow=0;
     storyVisuals.lostGear.clear();
-    weather.activate(chapter?.level.mountain);
+    // Use the authored rock for the rear wall, since mining changes only the foreground.
+    weather.activate(chapter?.level.mountain,chapter?.level.layout.solid);
     stage.toggleAttribute('data-mountain',chapter?.mountain!==undefined);
     audio.setUnderwater(game.isHeadUnderwater());
     stage.toggleAttribute('data-menu-preview',game===cottagePreview?.game);
@@ -1178,7 +1192,7 @@ async function start() {
     if(!keys.includes(e.code) || (e.target instanceof HTMLButtonElement && e.code==='Space')) return;
     if(aimMode==='mouse' && (e.code==='AltLeft' || e.code==='AltRight')) return;
     e.preventDefault();
-    if(e.code==='KeyG'){if(!e.repeat) aimTilesButton.click();return;}
+    if(e.code==='KeyG'){if(!e.repeat) showAimTiles=!showAimTiles;return;}
     if(TOOL_KEYS[e.code]){if(!e.repeat) selectTool(TOOL_KEYS[e.code]);return;}
     if(e.repeat) return;
     keyDown(e.code,e.timeStamp);
@@ -1354,6 +1368,12 @@ async function start() {
       const lostHeart=game.hearts<heartsBefore;
       const drowning=lostHeart && game.lastDamage==='oxygen';
       if(lostHeart && !drowning) playWorldEffect('hurt');
+      for(const icicle of game.icicles) if(icicle.event) {
+        const shattered=icicle.event==='shatter';
+        const point={x:icicle.x,y:shattered ? icicle.tipY : icicle.anchorY-.18};
+        playWorldEffect(shattered ? 'landHard' : 'hookPlink',point,shattered ? .61 : .46);
+        scatterIce(point.x,point.y,shattered);
+      }
       if(alive && game.webs) {
         if(game.webs.fired && game.monster) playWorldEffect('hookFire',game.monster.center,.68);
         const impact=game.webs.impact;
@@ -1498,6 +1518,7 @@ async function start() {
       status.textContent={
         oxygen:'You ran out of oxygen.',lava:'You burned up.',poison:'You succumbed to the poison.',
         fall:'The fall was fatal.',club:'The snow troll knocked you out.',web:'You were caught in the spider’s web.',
+        icicle:'The falling ice knocked you out.',
         hazard:chapter?.mountain!==undefined ? 'You fell from the mountain.' : 'Back at the start.'
       }[game.respawnReason];
       messageUntil=time+1.4;
@@ -1719,6 +1740,7 @@ async function start() {
     const carrying=!!game.crates.carried;
     const dead=game.dead;
     for(const {monster,view} of activeMonsterViews) view.update(monster,time,acc);
+    fallingIce.update(game.icicles,time,alpha);
     spiderWebs.update(game.webs,{x:renderX,y:renderY},game.webbed && !dead,game.stolenPickup,time);
     const drillRunning=tool==='drill' && time<drillSpinUntil;
     const drillCutting=drillRunning && (game.drilling || !!game.drillImpact);
@@ -1808,7 +1830,8 @@ async function start() {
     hipAdjustment=T.MathUtils.lerp(hipAdjustment,targetHipAdjustment,1-Math.exp(-dt*11));
     hipY+=hipAdjustment+walkCycle.torsoBob*(1-slideBlend);
     const strideRock=.075*walkCycle.strideSwing*(1-slideBlend)*(1-.5*crouchBlend);
-    avatar.group.position.set(renderX-facing*collapse*.34,baseY+.80-soot*.11-collapse*.52,1);
+    const collapseDip=game.deathCause==='oxygen' ? .10 : .52;
+    avatar.group.position.set(renderX-facing*collapse*.34,baseY+.80-soot*.11-collapse*collapseDip,1);
     avatar.group.visible=!game.rolling;
     avatar.group.scale.set(facing,1-soot*.15,1);
     avatar.group.rotation.z=burn!==null ? facing*(Math.sin(burn*29)*.16*(1-soot)-soot*.35) :
@@ -2075,14 +2098,16 @@ async function start() {
     storyVisuals.update(chapter,storyIndex,chapter ? introTime : null,portalGlimpseTime,
       !!chapter && !!storySave && storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled),time,Math.sin(departure*Math.PI),game.crateGateOpen);
     const interior=chapter?.level.mountain?.interior;
-    const tunnelSurface=interior && renderX>=interior.left && renderX<=interior.right ? interior.ceiling : 0;
+    const tunnelSurface=interior && renderX>=interior.left && renderX<=interior.right ? mountainInteriorCeiling(interior,renderX) : 0;
     const outdoorSurface=chapter?.outdoors ? chapter.mountain===undefined ? SURFACE_Y : tunnelSurface : undefined;
     // Portals restart local map coordinates, so offset the entry depth by story progress.
     const surface=outdoorSurface ?? (chapter ? game.spawn.y+11+STORY_ORDER.indexOf(storyIndex)*1.65 : HEIGHT-2);
-    headlamp.update(camera,renderX,renderY+(game.rolling ? .2 : .58),1,surface-renderY,outdoorSurface);
+    const depth=(surface-renderY)*(interior ? mountainInteriorShade(interior,renderX) : 1);
+    headlamp.update(camera,renderX,renderY+(game.rolling ? .2 : .58),1,depth,outdoorSurface);
     if(dt || changed) decorations.animate(time,camera.position.x,halfWidth,focusY,camera.top,game.cave);
     weather.update(time,dt,game.wind,camera,focusY);
     ripples.update(time);
+    moltenSurface.update(time);
     lavaInView=false;
     renderer.render(scene,camera);
     if(!loading.hidden) {finishLoading();openMenu();}

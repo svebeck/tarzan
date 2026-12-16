@@ -6,7 +6,7 @@ import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
 import { touchesLava } from '../src/fluid-surface.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
 import { AMBUSH_CHAPTER, BURIED_STEPS_CHAPTER, COTTAGE_LEFT_X, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER, INTRO_QUIET_SECONDS, LAST_CHAPTER, MOUNTAIN_CHAPTERS, STORY_ORDER, SURFACE_Y, completeStoryMap, formatMapTime, introLineAt, newStorySave, nextStoryChapter, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults } from '../src/story.ts';
-import { MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START, mountainGust, mountainLevel } from '../src/mountain-levels.ts';
+import { MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START, mountainGust, mountainInteriorShade, mountainLevel } from '../src/mountain-levels.ts';
 
 await RAPIER.init();
 
@@ -59,7 +59,7 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
   for(const name of ['The Long Seam','The Old Quarry','The Drowned Grotto','The Ember Crossing',
     'Sandfall Cavern','The Troll Den','The Hanging Gallery','The Flooded Mine','The Cinder Shaft','The Split Basin',
     'The Tollworks','The Twin Sluices','The Wizard’s Lock','Whitecap Pass','Gale Ridge','The Frozen Divide',
-    'Frostfang Hollow','The Avalanche Run']) {
+    'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing']) {
     chapter=nextStoryChapter(chapter);
     assert.equal(storyChapter(chapter).name,name);
   }
@@ -128,7 +128,7 @@ test('Story saves record one split per cleared map and sum them in route order',
     level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'52:42.5');
+  assert.equal(formatMapTime(result.total),'62:30.0');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
@@ -203,21 +203,30 @@ test('saves from the previous mountain ending open the first new pass with their
   assert.deepEqual(continued.gear,saved.gear);
   assert.deepEqual(continued.mapTimes,saved.mapTimes);
   assert.equal(readStorySave(JSON.stringify({...saved,mapTimes:{...saved.mapTimes,21:14040}})).chapter,MOUNTAIN_CHAPTERS[4]);
+  assert.equal(readStorySave(JSON.stringify({...saved,mapTimes:{...saved.mapTimes,21:14040,22:16500}})).chapter,MOUNTAIN_CHAPTERS[5]);
+  assert.equal(readStorySave(JSON.stringify({...saved,mapTimes:{...saved.mapTimes,21:14040,22:16500,23:18000}})).chapter,MOUNTAIN_CHAPTERS[6]);
 });
 
-test('Frostfang Hollow can be cleared by fighting four patrols through the tunnel', () => {
+test('Frostfang Hollow can be cleared by swimming the tunnel pool, jumping its pit, and fighting the patrols', () => {
   const chapter=chapterNamed('Frostfang Hollow'),game=new Game(undefined,chapter.level);
   try {
-    let sheltered=false;
-    advanceUntil(game,()=>reachedPortal(game,chapter),1600,1,{},()=>{
+    let sheltered=false,swam=false,jumpedPit=false;
+    const ridgeHeight=game.player.translation().y;
+    advanceUntil(game,()=>reachedPortal(game,chapter),1600,1,{swim:true,stroke:true},()=>{
       const {x,y}=game.player.translation();
-      if(x>23 && x<82) {
-        assert.ok(y<37);
+      if(x>46 && x<58 && game.grounded) {
+        assert.ok(ridgeHeight-y>=14);
         sheltered ||= !game.isSkyExposed();
+      }
+      swam ||= game.inWater;
+      if(!jumpedPit && x>=59.66 && game.grounded) {
+        game.jump();
+        jumpedPit=true;
       }
       if(game.owned.has('pickaxe')) game.strikeMonster(right,'pickaxe',true);
     });
     assert.ok(sheltered);
+    assert.ok(swam && jumpedPit);
     assert.deepEqual(game.monsters.map(monster=>monster.kind),['spider','troll','spider','troll']);
     assert.ok(game.monsters.every(monster=>!monster.hearts));
     assert.equal(game.hearts,3);
@@ -225,9 +234,18 @@ test('Frostfang Hollow can be cleared by fighting four patrols through the tunne
   } finally { game.dispose(); }
 });
 
+test('a missed jump into the Frostfang Hollow pit respawns the miner', () => {
+  const chapter=chapterNamed('Frostfang Hollow'),game=new Game(undefined,chapter.level);
+  try {
+    game.player.setTranslation({x:58.7,y:25.81},true);
+    advanceUntil(game,()=>game.respawns===1,150,1);
+    assert.equal(game.respawnReason,'fall');
+  } finally { game.dispose(); }
+});
+
 test('Frostfang Hollow can also be crossed on the exposed pillars', () => {
   const chapter=chapterNamed('Frostfang Hollow'),game=new Game(undefined,chapter.level);
-  const lips=[15.82,25.75,33.73,41.72,48.73,56.72,63.73,72.72];
+  const lips=[15.78,25.72,31.72,41.72,47.70,57.72,63.72,73.72];
   try {
     for(const lip of lips) {
       advanceUntil(game,()=>game.grounded && game.player.translation().x>=lip,180,1);
@@ -244,6 +262,10 @@ test('Frostfang Hollow can also be crossed on the exposed pillars', () => {
 
 test('Avalanche Run requires a ball-speed jump across the final chasm', () => {
   const chapter=chapterNamed('The Avalanche Run');
+  const alcove=chapter.level.mountain.interior;
+  assert.equal(mountainInteriorShade(alcove,chapter.level.spawn.x),1);
+  assert.ok(mountainInteriorShade(alcove,14)>0 && mountainInteriorShade(alcove,14)<1);
+  assert.equal(mountainInteriorShade(alcove,16),0);
   for(const ball of [true,false]) {
     const game=new Game(undefined,chapter.level),position=()=>game.player.translation();
     try {
@@ -267,6 +289,92 @@ test('Avalanche Run requires a ball-speed jump across the final chasm', () => {
       } else {
         advanceUntil(game,()=>game.respawns===1,185,1);
         assert.equal(game.respawnReason,'hazard');
+      }
+    } finally { game.dispose(); }
+  }
+});
+
+test('the Icicle Vault can be crossed by keeping moving and swimming the meltwater pool', () => {
+  const chapter=chapterNamed('The Icicle Vault'),game=new Game(undefined,chapter.level);
+  try {
+    let swam=false;
+    advanceUntil(game,()=>reachedPortal(game,chapter),1600,1,{swim:true,stroke:true},()=>{
+      swam ||= game.inWater;
+      if(game.owned.has('pickaxe')) game.strikeMonster(right,'pickaxe',true);
+    });
+    assert.ok(swam);
+    assert.ok(game.icicles.every(icicle=>icicle.state==='shattered'));
+    assert.equal(game.hearts,3);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('Cloudspire Crossing needs the jet pack and each landing offers room to refuel', () => {
+  const chapter=chapterNamed('Cloudspire Crossing'),game=new Game(undefined,chapter.level);
+  const landings=[
+    [12.3,25.5,45,Material.Snow],[28.3,43.5,49,Material.Ice],[47.3,60.9,44,Material.Snow],
+    [63.3,78.3,51,Material.Ice],[81.3,94.1,47,Material.Snow],
+  ];
+  try {
+    for(let i=0;i<landings.length;i++) {
+      const [launchX,landingX,top,material]=landings[i];
+      const position=()=>game.player.translation();
+      advanceUntil(game,()=>position().x>=launchX && game.grounded,190,1);
+      assert.ok(game.owned.has('jet') && game.fuel===FUEL_SECONDS);
+      if(i===0) {
+        game.jump();
+        advanceUntil(game,()=>game.respawns===1,150,1);
+        assert.equal(game.respawnReason,'hazard');
+        advanceUntil(game,()=>position().x>=launchX && game.grounded,190,1);
+      }
+      let jetUsed=false,landed=false;
+      for(let step=0;step<260 && !landed;step++) {
+        const {x,y}=position();
+        const approach=x<landingX-.65;
+        const jet=approach && y+game.player.linvel().y*.19<top+2;
+        game.step(approach ? 1 : 0,{jet});
+        jetUsed ||= game.jetting;
+        landed=position().x>=landingX-1 && game.grounded;
+      }
+      assert.ok(landed && jetUsed,`crossing ${i+1}`);
+      assert.equal(game.groundMaterial,material);
+      assert.ok(game.fuel<FUEL_SECONDS);
+      advanceUntil(game,()=>game.fuel===FUEL_SECONDS,150);
+    }
+    advanceUntil(game,()=>reachedPortal(game,chapter),90,1);
+    assert.equal(game.hearts,3);
+    assert.equal(game.respawns,1);
+  } finally { game.dispose(); }
+});
+
+test('an icicle warns before falling, hits once, and can be dodged or blocked by terrain', () => {
+  for(const scenario of ['hit','dodge','shield']) {
+    const chapter=chapterNamed('The Icicle Vault');
+    if(scenario==='shield') chapter.level.layout.solid.fill(Material.Stone,23+35*WIDTH,27+35*WIDTH);
+    const game=new Game(undefined,chapter.level);
+    try {
+      const icicle=game.icicles[0];
+      game.player.setTranslation({x:icicle.x,y:32.81},true);
+      if(scenario==='shield') {
+        for(let i=0;i<80;i++) game.step(0);
+        assert.equal(icicle.state,'hanging');
+        assert.equal(game.hearts,3);
+        continue;
+      }
+      advanceUntil(game,()=>icicle.state==='warning',5);
+      assert.equal(icicle.y,icicle.anchorY);
+      assert.equal(icicle.event,'crack');
+      assert.equal(game.hearts,3);
+      advanceUntil(game,()=>icicle.state==='shattered',90,scenario==='dodge' ? -1 : 0);
+      assert.equal(game.hearts,scenario==='hit' ? 2 : 3);
+      if(scenario==='hit') {
+        assert.equal(game.lastDamage,'icicle');
+        for(let i=0;i<30;i++) game.step(0);
+        assert.equal(game.hearts,2);
+        game.player.setTranslation({x:24.5,y:-3},true);
+        game.step(0);
+        assert.equal(game.respawns,1);
+        assert.equal(icicle.state,'hanging');
       }
     } finally { game.dispose(); }
   }

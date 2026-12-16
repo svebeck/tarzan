@@ -45,7 +45,6 @@ button:hover,button:focus-visible { background: #364448; border-color: #e2b77f }
 .tools #new-cave svg { display:none }
 .tools #aim-mode { display:flex; justify-content:center; gap:6px; width:auto; padding:0 9px; white-space:nowrap }
 #aim-mode[aria-pressed="false"] .mouse-icon,#aim-mode[aria-pressed="true"] .keyboard-icon { display:none }
-#aim-tiles[aria-pressed="true"] { border-color:#6ce4f7; background:#204854; color:#aff4ff }
 .tools svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .mission { --mission-left:34px; --mission-y:calc(var(--mission-top,77px) + var(--heart-size) + var(--hud-gap)); left:var(--mission-left); top:var(--mission-y); max-width: 275px; padding: 13px 15px 11px; background: linear-gradient(90deg,#121f25e5,#16252acf); border-left: 2px solid #d6a56c; border-radius: 0 5px 5px 0; pointer-events: none }
 .mission-label { display: flex; align-items: center; gap: 7px; color: #d7b48a; font-size: 9px }
@@ -146,6 +145,7 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 #gear > :not([hidden]) ~ :not([hidden]) { margin-top:7px }
 #fuel:not([hidden]) { display:grid; grid-template-columns:20px auto; align-items:center; gap:1px 7px }
 #fuel svg { grid-row:1 / span 2; width:20px; fill:none; stroke:#68dbef; stroke-width:1.75; stroke-linecap:round }
+#fuel kbd { display:inline-block; padding:0 4px }
 #fuel meter,#oxygen meter { width:80px; height:10px; accent-color:#68dbef }
 #oxygen meter { margin-left:6px }
 #oxygen[data-low] { color:#ffd2af }
@@ -171,4 +171,3 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 @media (max-width: 380px) { .tools button,.tools #aim-mode,.tools #new-cave { width:32px } }
 @media(max-width:540px) and (min-height:481px) { #gear { top:auto;bottom:115px }.mission { max-width:calc(100% - 34px) } #status { bottom:31% } }
 .tools #new-cave[hidden], #gear[hidden] { display:none }
-@media (max-width:350px) { .tools #aim-tiles { display:none } }

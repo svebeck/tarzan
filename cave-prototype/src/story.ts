@@ -45,7 +45,7 @@ const WIZARDS_LOCK_CHAPTER=17;
 export const AMBUSH_SPELL_SECONDS=1.65;
 export const AMBUSH_LAUGH_SECONDS=2.16;
 export const AMBUSH_SECONDS=4.4;
-export const MOUNTAIN_CHAPTERS=[18,19,20,21,22] as const;
+export const MOUNTAIN_CHAPTERS=[18,19,20,21,22,23,24] as const;
 export const FIRST_MOUNTAIN_CHAPTER=MOUNTAIN_CHAPTERS[0];
 // Chapter numbers are saved IDs. Keep existing checkpoints when inserting a map.
 export const STORY_ORDER:readonly number[]=[
@@ -63,6 +63,7 @@ const CHAPTER_NAMES:Readonly<Record<number,string>>={
   [AMBUSH_CHAPTER]:'The Tollworks',[TWIN_SLUICES_CHAPTER]:'The Twin Sluices',[WIZARDS_LOCK_CHAPTER]:'The Wizard’s Lock',
   [MOUNTAIN_CHAPTERS[0]]:MOUNTAIN_NAMES[0],[MOUNTAIN_CHAPTERS[1]]:MOUNTAIN_NAMES[1],[MOUNTAIN_CHAPTERS[2]]:MOUNTAIN_NAMES[2],
   [MOUNTAIN_CHAPTERS[3]]:MOUNTAIN_NAMES[3],[MOUNTAIN_CHAPTERS[4]]:MOUNTAIN_NAMES[4],
+  [MOUNTAIN_CHAPTERS[5]]:MOUNTAIN_NAMES[5],[MOUNTAIN_CHAPTERS[6]]:MOUNTAIN_NAMES[6],
 };
 export const SURFACE_Y=37;
 export const COTTAGE_X=19;

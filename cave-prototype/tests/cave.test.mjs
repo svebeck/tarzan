@@ -375,7 +375,7 @@ test('swamp stains expire after two seconds, and clear water only wets clothes',
   } finally { game.dispose(); }
 });
 
-test('running out of oxygen removes one heart per second before respawning', () => {
+test('drowning costs one heart per second, then the body floats until the water recedes', () => {
   const game=new Game();
   try {
     game.player.setTranslation({x:9.5,y:SHELF+1.4},true);
@@ -388,7 +388,17 @@ test('running out of oxygen removes one heart per second before respawning', () 
       assert.equal(game.hearts,MAX_HEARTS-Math.floor(i/60));
     }
     assert.equal(game.deathCause,'oxygen');
-    for(let i=0;i<DEATH_TICKS;i++) game.step(0);
+    const start=game.player.translation();
+    for(let i=0;i<20;i++) game.step(1,{swim:true,stroke:true});
+    const floating=game.player.translation();
+    assert.ok(game.inWater);
+    assert.equal(floating.x,start.x);
+    assert.ok(floating.y-start.y>.22 && floating.y-start.y<.4);
+    game.cave.water.fill(0);
+    for(let i=20;i<DEATH_TICKS-1;i++) game.step(0);
+    assert.equal(game.inWater,false);
+    assert.ok(game.player.translation().y<floating.y-.25);
+    game.step(0);
     assert.equal(game.respawns,1);
     assert.equal(game.respawnReason,'oxygen');
     assert.equal(game.oxygen,OXYGEN_SECONDS);

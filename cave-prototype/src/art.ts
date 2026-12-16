@@ -230,9 +230,48 @@ export function glow(texture:T.Texture,color:number,w:number,h:number,x:number,y
   sprite.scale.set(w,h,1);sprite.position.set(x,y,z);return sprite;
 }
 
+export function lavaAnimation() {
+  const material=facetMaterial.clone(),moltenTime={value:0};
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.moltenTime=moltenTime;
+    shader.vertexShader=`varying vec2 lavaPoint;\n`+shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      lavaPoint = vec2(position.x, position.y + position.z * 0.53);
+    `);
+    shader.fragmentShader=/* glsl */`
+      uniform float moltenTime;
+      varying vec2 lavaPoint;
+
+      float lavaHash(vec2 tile) {
+        vec3 p = fract(vec3(tile.xyx) * vec3(0.1031, 0.1030, 0.0973));
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+
+      float lavaNoise(vec2 point) {
+        vec2 cell = floor(point);
+        vec2 blend = smoothstep(0.0, 1.0, fract(point));
+        float bottom = mix(lavaHash(cell), lavaHash(cell + vec2(1.0, 0.0)), blend.x);
+        float top = mix(lavaHash(cell + vec2(0.0, 1.0)), lavaHash(cell + vec2(1.0, 1.0)), blend.x);
+        return mix(bottom, top, blend.y);
+      }
+    `+shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      // Sample in cave coordinates so the heat crosses the seams between fluid patches.
+      vec2 drift = lavaPoint - vec2(0.14, 0.075) * moltenTime;
+      float warp = lavaNoise(drift * 0.27 + vec2(18.9, 7.3)) - 0.5;
+      float broad = lavaNoise(drift * vec2(0.38, 0.62) + vec2(warp, -warp) * 1.8);
+      float detail = lavaNoise(mat2(0.8, 0.6, -0.6, 0.8) * drift * 0.91 + vec2(4.2, 19.7));
+      float heat = smoothstep(0.39, 0.79, 0.72 * broad + 0.28 * detail);
+      diffuseColor.rgb = diffuseColor.rgb * (0.82 + 0.28 * broad) + vec3(0.22, 0.17, 0.028) * heat;
+    `);
+  };
+  return {material,update(time:number) {moltenTime.value=time;}};
+}
+
 export function lavaGlow(texture:T.Texture,width:number,height:number) {
   const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
-    map:texture,transparent:true,opacity:.56,depthWrite:false,blending:T.AdditiveBlending
+    map:texture,transparent:true,opacity:.21,depthWrite:false,blending:T.AdditiveBlending
   }),Math.ceil(width/2)*Math.ceil(height/2));
   mesh.count=0;
   mesh.frustumCulled=false;
@@ -255,8 +294,10 @@ export function lavaGlow(texture:T.Texture,width:number,height:number) {
         centerY+=(row+.5)*amount;
       }
       if(!heat) continue;
-      const strength=Math.min(1,heat/.95),radius=2.1+2.6*Math.sqrt(strength);
-      matrix.makeScale(radius*1.18,radius,1).setPosition(centerX/heat,centerY/heat+.18,.85);
+      const strength=Math.min(1,heat/.95);
+      const radius=(2.65+3.1*Math.sqrt(strength))*(.89+.22*noise(x,y));
+      const offsetX=(noise(x+13,y)-.5)*.8,offsetY=(noise(x,y+21)-.5)*.65;
+      matrix.makeScale(radius*1.28,radius,1).setPosition(centerX/heat+offsetX,centerY/heat+.18+offsetY,.85);
       mesh.setMatrixAt(mesh.count,matrix);
       mesh.setColorAt(mesh.count++,tint.copy(amber).multiplyScalar(.18+.82*strength));
     }

@@ -8,6 +8,7 @@ import { drillAim, pickaxeAim } from './tool-aim.ts';
 import { PatrolMonster, type PatrolArea, type MonsterWeapon } from './patrol-monster.ts';
 import { mountainGust, type MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
+import { FallingIcicle, type IciclePlacement } from './icicles.ts';
 
 export const STEP = 1 / 60;
 export const OXYGEN_SECONDS = 12;
@@ -41,6 +42,7 @@ const CROUCH_HALF_HEIGHT = .48;
 const BALL_RADIUS = .43;
 const FOOT_RADIUS = .29;
 const WATER_SINK_SPEED = 1.15;
+const DROWNED_RISE_SPEED = 1.2;
 const SWIM_STROKE_TICKS=26;
 const LAVA_SINK_SPEED = .48;
 const BOOTS_LAVA_SINK_SPEED = 1.8;
@@ -48,7 +50,7 @@ const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
-type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web';
+type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle';
 type CrateGate = {
   plate:RAPIER.Vector;
   crateHome:RAPIER.Vector;
@@ -67,6 +69,7 @@ export type AuthoredLevel = {
   webSpider?:PatrolArea & {dropSpots:readonly RAPIER.Vector[]};
   crateGate?:CrateGate;
   mountain?:MountainSettings;
+  icicles?:readonly IciclePlacement[];
 };
 
 export class Game {
@@ -80,6 +83,7 @@ export class Game {
   crateGateOpen=false;
   readonly grapple:Grapple;
   readonly monsters:readonly PatrolMonster[];
+  readonly icicles:readonly FallingIcicle[];
   get monster() { return this.monsters[0] ?? null; }
   readonly webs:SpiderWebs|null;
   private readonly webDropSpots:readonly RAPIER.Vector[];
@@ -190,6 +194,7 @@ export class Game {
   constructor(seed?:number,level?:AuthoredLevel) {
     this.spawn=level?.spawn ?? SPAWN;
     this.mountain=level?.mountain;
+    this.icicles=level?.icicles?.map(placement=>new FallingIcicle(placement)) ?? [];
     this.monsters=level?.webSpider ? [new PatrolMonster('webSpider',level.webSpider)] :
       level?.patrols ? level.patrols.map(area=>new PatrolMonster(area.kind,area)) :
       level?.troll ? [new PatrolMonster('troll',level.troll)] :
@@ -568,6 +573,7 @@ export class Game {
     this.chilledUntil=this.muddyUntil=this.dampUntil=0;
     this.inLava=false;
     this.webs?.clear();
+    for(const icicle of this.icicles) icicle.reset(this.icicleSupported(icicle));
     if(this.stolenPickup) this.owned.add(this.stolenPickup.kind);
     this.stolenPickup=null;
     this.cleanseStatusEffects();
@@ -585,9 +591,18 @@ export class Game {
     this.deathTicks=DEATH_TICKS;
     this.onFire=cause==='lava';
     const p=this.player.translation();
+    const velocity=this.player.linvel();
     const standingY=p.y-this.footOffset+STAND_HALF_HEIGHT;
     this.dropCarriedCrate();
     this.stopPlayer();
+    if(cause==='oxygen') {
+      // The limp body floats roughly horizontally and can rise under low ceilings.
+      this.setPlayerCollider(this.headProbe);
+      this.inWater=true;
+      this.player.setGravityScale(0,true);
+      this.player.setLinvel({x:velocity.x*.4,y:Math.max(-.3,Math.min(.6,velocity.y))},true);
+      return;
+    }
     this.player.setTranslation({x:p.x,y:standingY},false);
     this.player.setEnabled(false);
     this.lavaSinkFloor=standingY-Math.max(0,(lavaDepth ?? 0)-.02);
@@ -689,6 +704,20 @@ export class Game {
     this.takeDamage(1,'web');
   }
 
+  private icicleSupported(icicle:FallingIcicle) {
+    return !!this.cave.solid[Math.floor(icicle.x)+Math.floor(icicle.anchorY)*WIDTH];
+  }
+
+  private updateIcicles(position?:RAPIER.Vector) {
+    if(!this.icicles.length) return;
+    const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
+    const target=position ? {position,shape,headY:position.y+this.footOffset} : undefined;
+    for(const icicle of this.icicles) {
+      if(icicle.step(this.physics,STEP,this.icicleSupported(icicle),this.dead ? undefined : target))
+        this.takeDamage(1,'icicle');
+    }
+  }
+
   step(axis: number, input: AbilityInput = {}) {
     this.frame++;
     this.pickedUp.length=0;
@@ -707,8 +736,19 @@ export class Game {
     const time=this.frame*STEP;
     if(this.dead) {
       if(this.revision!==this.cave.revision) this.rebuild();
+      if(this.deathCause==='oxygen') {
+        const {x,y}=this.player.translation();
+        this.inWater=this.cave.isWaterAt(x,y-.22);
+        this.player.setGravityScale(this.inWater ? 0 : 1,true);
+        if(this.inWater) {
+          const velocity=this.player.linvel();
+          const rise=this.cave.isWaterAt(x,y+.10) ? DROWNED_RISE_SPEED : 0;
+          this.player.setLinvel({x:velocity.x*.93,y:velocity.y+(rise-velocity.y)*.18},true);
+        }
+      }
       this.crates.step(this.player,time);
       for(const monster of this.monsters) monster.step(this.physics,STEP);
+      this.updateIcicles();
       if(this.deathCause==='lava' && this.deathTicks<=DEATH_TICKS-LAVA_SINK_DELAY_TICKS) {
         const p=this.player.translation();
         const speed=this.owned.has('gravityBoots') ? BOOTS_LAVA_SINK_SPEED : LAVA_SINK_SPEED;
@@ -883,6 +923,11 @@ export class Game {
       this.respawn('hazard');
       return;
     }
+    if(drop?.fallLimit!==undefined && p.y<=drop.fallLimit) {
+      this.landingSpeed=Math.max(17,-incoming.y);
+      this.takeDamage(MAX_HEARTS,'fall');
+      return;
+    }
     if(!wasGrounded && this.grounded && hit && !this.inWater && lavaDepth===null) {
       const speed=(-incoming.x*hit.normal.x+(25*gravity*STEP-incoming.y)*hit.normal.y)*
         (this.groundMaterial===Material.Snow ? .62 : 1);
@@ -893,6 +938,7 @@ export class Game {
     }
     if(!this.dead) this.updateHazards(p,v,headUnderwater,lavaDepth,start.x);
     if(!this.dead) this.updateSpiderWebs(p);
+    this.updateIcicles(p);
     if(this.grounded) {
       const below=Math.floor(p.x)+Math.floor(p.y-(hit?.timeOfImpact ?? this.footOffset+.06)-.08)*WIDTH;
       if(this.airborne && this.cave.solid[below]===Material.Obsidian) this.completed=true;

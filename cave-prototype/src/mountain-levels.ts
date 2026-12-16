@@ -1,19 +1,40 @@
 import { HEIGHT, Material, WIDTH } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
 
-export const MOUNTAIN_NAMES=['Whitecap Pass','Gale Ridge','The Frozen Divide','Frostfang Hollow','The Avalanche Run'] as const;
+export const MOUNTAIN_NAMES=['Whitecap Pass','Gale Ridge','The Frozen Divide','Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing'] as const;
 export const MOUNTAIN_SLIP_START=.18;
 export const MOUNTAIN_GEAR_LOSS=.62;
 export const MOUNTAIN_INTRO_SECONDS=2.15;
 
 type Stretch = [left:number,right:number,firstHeight:number,lastHeight:number,material:number];
 type Pool = [left:number,right:number,surface:number];
-export type MountainDrop = {left:number;right:number;bottom:number;kind:'cloud'|'rock'};
-export type MountainInterior = {left:number;right:number;floor:number;ceiling:number;supports?:readonly number[]};
+export type MountainDrop = {left:number;right:number;bottom:number;kind:'cloud'|'rock';fallLimit?:number};
+export type MountainMouth = {ceiling:number;edge:readonly [height:number,inset:number][]};
+export type MountainInterior = {
+  left:number;right:number;floor:number;ceiling:number;
+  supports?:readonly number[];
+  leftMouth?:MountainMouth;
+  rightMouth?:MountainMouth;
+};
 export type MountainSettings = {wind:number;phase:number;drops:readonly MountainDrop[];interior?:MountainInterior};
 const snow=Material.Snow,ice=Material.Ice;
-const frostfangPillars=[[19,26,40,ice],[28,34,41,snow],[36,42,40,ice],[44,49,41,snow],
-  [51,57,40,ice],[59,64,41,snow],[66,73,40,ice],[75,82,40,snow]];
+const frostfangPillars:Stretch[]=[[19,26,39,41,ice],[28,32,42,42,snow],[35,42,40,39,ice],[44,48,39,40,snow],
+  [51,58,40,42,ice],[60,64,43,43,snow],[67,74,41,40,ice],[76,85,40,43,snow]];
+const vaultRoof=[
+  [15,22,42,38],[22,30,38,38],[30,35,38,40],[35,43,40,42],[43,49,42,38],
+  [49,62,38,38],[62,69,38,39],[69,77,39,39],[77,88,39,43],
+];
+const vaultIcicles=[
+  [24.5,1.35],[27.5,1.60],[33.5,1.45],[39.5,2.30],[44.5,1.80],[49.5,1.60],
+  [54.5,2.15],[59.5,1.40],[64.5,1.80],[72.5,2.25],[79.5,1.10],[83.5,1.40],
+];
+// Trace the top and underside of each landing column to give every pillar a different silhouette.
+const cloudspirePillars:readonly {left:number;cap:typeof snow|typeof ice;profile:readonly [top:number,bottom:number][]}[]=[
+  {left:22,cap:snow,profile:[[43,40],[44,37],[45,33],[45,30],[45,29],[44,32],[44,36]]},
+  {left:39,cap:ice,profile:[[46,42],[48,39],[49,35],[49,31],[49,30],[49,30],[48,34],[48,38],[47,43]]},
+  {left:58,cap:snow,profile:[[43,40],[44,36],[44,33],[44,31],[43,35],[42,38]]},
+  {left:74,cap:ice,profile:[[48,44],[49,40],[50,36],[51,32],[51,28],[51,29],[50,35],[49,40]]},
+];
 const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?:[number,number,number];wind:number;objective:string}[]=[
   {
     land:[[3,9,40,40,ice],[9,17,40,36,ice],[17,27,36,36,snow],[27,30,34,35,snow],
@@ -43,11 +64,13 @@ const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?
     objective:'Cross the icy pools and reach the summit. Jump past the snow troll or fight it with your shovel.',
   },
   {
-    land:[[3,12,40,40,snow],[12,16,40,40,ice],[16,23,34,32,snow],[23,82,32,32,Material.Stone],
-      [82,86,32,34,snow],[86,96,34,34,snow]],
-    pools:[],wind:14,
-    drops:[{left:96,right:Infinity,bottom:23,kind:'cloud'}],
-    objective:'Jump across the ice pillars, or drop into the mountain and fight or dodge the trolls and spiders.',
+    land:[[3,12,40,40,snow],[12,16,40,40,ice],[16,28,36,25,snow],[28,32,25,25,Material.Stone],
+      [32,36,25,21,Material.Stone],[36,41,21,21,Material.Stone],[41,46,21,25,Material.Stone],
+      [46,60,25,25,Material.Stone],[64,74,25,25,Material.Stone],
+      [74,89,25,39,snow],[89,96,39,39,snow]],
+    pools:[[32,46,24.65]],wind:14,
+    drops:[{left:60,right:64,bottom:14,kind:'rock',fallLimit:16.45},{left:96,right:Infinity,bottom:27,kind:'cloud'}],
+    objective:'Jump the ridge pillars or take the tunnel. Swim the meltwater pocket and jump the pit to reach daylight.',
   },
   {
     land:[[3,12,51,51,snow],[12,23,51,45,ice],[23,25,45,45,ice],[28,31,43,43,ice],
@@ -58,13 +81,30 @@ const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?
       {left:69,right:91,bottom:14,kind:'cloud'},{left:98,right:Infinity,bottom:18,kind:'cloud'}],
     objective:'Time two jumps down the icy slope. Then roll down the long runway and jump off the last ramp.',
   },
+  {
+    land:[[3,11,39,39,snow],[11,22,39,32,snow],[22,30,32,32,Material.Stone],
+      [30,34,32,28,ice],[34,41,28,28,Material.Stone],[41,47,28,32,ice],[47,62,32,32,Material.Stone],
+      [62,68,32,33,ice],[68,76,33,33,Material.Stone],[76,91,33,39,snow],[91,97,39,39,snow]],
+    pools:[[30,47,31.45]],wind:11,
+    drops:[{left:97,right:Infinity,bottom:29,kind:'cloud'}],
+    objective:'Keep moving when the icicles crack. Swim the meltwater pool and climb back to daylight.',
+  },
+  {
+    land:[[3,13,40,40,snow],[92,98,47,47,snow]],pools:[],wind:6,
+    drops:[{left:0,right:Infinity,bottom:34,kind:'cloud'}],
+    objective:'Hold F or Fly to cross the gaps. Land on each pillar and release to refuel.',
+  },
 ];
+
+function slopeHeight(x:number,left:number,right:number,first:number,last:number) {
+  return Math.round(first+(last-first)*(x-left)/Math.max(1,right-left-1));
+}
 
 export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number;y:number};objective:string} {
   const {land,pools,drops,shelter,wind,objective}=passes[pass];
   const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length),lava=new Float32Array(solid.length);
   for(const [left,right,first,last,surface] of land) for(let x=left;x<right;x++) {
-    const height=Math.round(first+(last-first)*(x-left)/Math.max(1,right-left-1));
+    const height=slopeHeight(x,left,right,first,last);
     for(let y=0;y<height-1;y++) solid[x+y*WIDTH]=Material.Stone;
     if(surface===snow && (x+pass*5)%17>=12) solid[x+(height-2)*WIDTH]=ice;
     solid[x+(height-1)*WIDTH]=surface;
@@ -95,17 +135,41 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
   }
   if(pass===3) {
     // The tunnel runs below the pillars. The slots between pillars open into it.
-    for(const [left,right,height,cap] of frostfangPillars) for(let x=left;x<right;x++) {
-      for(let y=37;y<height-1;y++) solid[x+y*WIDTH]=Material.Stone;
+    for(const [left,right,first,last,cap] of frostfangPillars) for(let x=left;x<right;x++) {
+      const height=slopeHeight(x,left,right,first,last);
+      const ceiling=x<28 ? 38-Math.round((x-19)*.78) :
+        x>=76 ? 32+Math.round((x-76)*.9) : 31+Number(x%9<5);
+      for(let y=ceiling;y<height-1;y++) solid[x+y*WIDTH]=Material.Stone;
       solid[x+(height-1)*WIDTH]=cap;
     }
   }
   if(pass===4) {
-    // The descent starts under a snowy rock shelf and runs out onto the open slope.
-    for(let x=2;x<12;x++) {
-      const top=61-Math.floor((x-2)/4);
-      for(let y=x===2 ? 0 : 56;y<top-1;y++) solid[x+y*WIDTH]=Material.Stone;
+    // Let the roof thin and lift as the ice track descends out of the cave.
+    const shelf=[[56,61],[56,61],[55,61],[55,60],[55,60],[55,60],[55,59],
+      [55,59],[55,59],[56,59],[56,58],[57,58],[57,58]];
+    for(let i=0;i<shelf.length;i++) {
+      const x=2+i,[ceiling,top]=shelf[i];
+      for(let y=x===2 ? 0 : ceiling;y<top-1;y++) solid[x+y*WIDTH]=Material.Stone;
       solid[x+(top-1)*WIDTH]=snow;
+    }
+  }
+  const icicles:NonNullable<AuthoredLevel['icicles']>[number][]=[];
+  if(pass===5) {
+    for(const [left,right,first,last] of vaultRoof) {
+      for(let x=left;x<right;x++) {
+        const ceiling=slopeHeight(x,left,right,first,last);
+        const top=ceiling+4+Math.round(1.6*Math.sin(x*.31)**2);
+        for(let y=ceiling;y<top-1;y++) solid[x+y*WIDTH]=Material.Stone;
+        solid[x+(top-1)*WIDTH]=snow;
+      }
+      for(const [x,length] of vaultIcicles) if(x>=left && x<right)
+        icicles.push({x,y:slopeHeight(Math.floor(x),left,right,first,last)+.025,length});
+    }
+  }
+  if(pass===6) for(const {left,cap,profile} of cloudspirePillars) {
+    for(let i=0;i<profile.length;i++) {
+      const x=left+i,[top,bottom]=profile[i],capDepth=cap===ice ? 2 : 1;
+      for(let y=bottom;y<top;y++) solid[x+y*WIDTH]=y>=top-capDepth ? cap : Material.Stone;
     }
   }
   return {
@@ -113,19 +177,50 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
       startingGear:[],crates:[],
       pickups:pass===2 ? [{kind:'shovel',x:55.5,y:42.85}] :
         pass===3 ? [{kind:'pickaxe',x:11.5,y:40.85}] :
-        pass===4 ? [{kind:'roll',x:9.5,y:51.85}] : [],
+        pass===4 ? [{kind:'roll',x:9.5,y:51.85}] :
+        pass===5 ? [{kind:'pickaxe',x:8.5,y:39.85}] :
+        pass===6 ? [{kind:'jet',x:8.5,y:40.85}] : [],
       troll:pass===2 ? {x:90.6,y:46,left:89,right:91.85} : undefined,
       patrols:pass===3 ? [
-        {kind:'spider',x:30.3,y:32,left:28.7,right:33.5},
-        {kind:'troll',x:43.9,y:32,left:41.5,right:46.5},
-        {kind:'spider',x:56.2,y:32,left:54,right:59},
-        {kind:'troll',x:69.5,y:32,left:67,right:72},
+        {kind:'spider',x:29.8,y:25,left:28.2,right:31.4},
+        {kind:'troll',x:49.7,y:25,left:47,right:52},
+        {kind:'spider',x:55.5,y:25,left:53,right:58},
+        {kind:'troll',x:70,y:25,left:67,right:73},
+      ] : pass===5 ? [
+        {kind:'spider',x:28,y:32,left:26.3,right:29.4},
+        {kind:'spider',x:57,y:32,left:54,right:60.5},
+        {kind:'spider',x:71.5,y:33,left:69.5,right:74},
       ] : undefined,
+      icicles,
       mountain:{wind,phase:pass*2.15,drops,interior:pass===3 ?
-        {left:19,right:82,floor:31,ceiling:37,supports:frostfangPillars.map(([left,right])=>(left+right)*.5)} :
-        pass===4 ? {left:3,right:12,floor:50,ceiling:56} : undefined}},
-    portal:{x:pass===4 ? 95.5 : 92.5,y:land.at(-1)![3]+.88},objective,
+        {left:15,right:88,floor:13,ceiling:32,
+          leftMouth:{ceiling:38,edge:[[13,0],[28,0],[30.4,.65],[32.6,1.84],[34.1,1.35],[36.1,2.4],[37.1,2.1],[38.3,3.8]]},
+          rightMouth:{ceiling:42,edge:[[13,0],[29,.45],[32.8,.90],[34.7,1.8],[36.5,.95],[38.5,1.55],[39.35,1.6],[40.1,2.7],[41.1,2.35],[42.15,3.1]]},
+          supports:frostfangPillars.map(([left,right])=>(left+right)*.5)} :
+        pass===4 ? {left:3,right:16,floor:48,ceiling:56,
+          rightMouth:{ceiling:57,edge:[[48,.15],[49,.5],[50.2,1.35],[51.1,.72],[52.15,1.45],[52.88,1.1],
+            [54.1,1.86],[54.85,1.37],[55.65,1.9],[56.26,1.38],[57.2,1.12]]}} :
+        pass===5 ? {left:12,right:91,floor:26,ceiling:41,
+          leftMouth:{ceiling:43,edge:[[26,.5],[35,.8],[37,1.7],[38.1,1.05],[39.1,2.2],[40,1.7],[41.4,2.8],[43.2,3.8]]},
+          rightMouth:{ceiling:44,edge:[[26,0],[36,.35],[37.5,.9],[38.9,1.8],[40,1.25],[41.4,2.6],[42.7,2.15],[44.25,3.65]]},
+          supports:[21.4,31.5,47.5,62.2,77.4]} : undefined}},
+    portal:{x:pass===4 || pass===6 ? 95.5 : 92.5,y:land.at(-1)![3]+.88},objective,
   };
+}
+
+export function mountainInteriorCeiling(interior:MountainInterior,x:number) {
+  const {left,right,ceiling,leftMouth,rightMouth}=interior;
+  const entry=Math.max(0,1-(x-left)/9),exit=Math.max(0,1-(right-x)/11);
+  return ceiling+entry*((leftMouth?.ceiling ?? ceiling)-ceiling)+exit*((rightMouth?.ceiling ?? ceiling)-ceiling);
+}
+
+export function mountainInteriorShade(interior:MountainInterior,x:number) {
+  const {left,right,leftMouth,rightMouth}=interior;
+  if(x<left || x>right) return 0;
+  const fromLeft=leftMouth ? x-left : Infinity;
+  const fromRight=rightMouth ? right-x : Infinity;
+  const t=Math.min(1,Math.min(fromLeft,fromRight)/4.2);
+  return t*t*(3-2*t);
 }
 
 export function mountainGust(time:number,strength:number,phase:number) {

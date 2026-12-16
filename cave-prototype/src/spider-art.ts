@@ -121,7 +121,7 @@ export function spiderModel(part:SpiderPart,sphere:T.BufferGeometry,cone:T.Buffe
   return {group:spider,pose};
 }
 
-export function patrolSpiderModel(boss=false) {
+export function patrolSpiderModel(boss=false,icy=false) {
   const materials=new Map<number,T.MeshStandardMaterial>();
   const model=spiderModel((parent,color,x,y,z,w,h,d,geometry)=>{
     let material=materials.get(color);
@@ -142,6 +142,16 @@ export function patrolSpiderModel(boss=false) {
 
   const grey=new T.Color(0x55595d);
   const white=new T.Color(0xfff8ec);
+  if(icy) {
+    const shadow=new T.Color(0x6991ad),snow=new T.Color(0xe4f6ff),hsl={h:0,s:0,l:0};
+    for(const material of materials.values()) {
+      const litEyes=material.emissiveIntensity>1;
+      material.color.getHSL(hsl,T.SRGBColorSpace);
+      material.color.lerpColors(shadow,snow,litEyes ? 1 : T.MathUtils.smoothstep(hsl.l,.05,.80));
+      if(litEyes) material.emissive.setHex(0x52c9ff);
+      else if(material.emissive.getHex()>0) material.emissive.setHex(0x305b83);
+    }
+  }
   const finishes=Array.from(materials.values(),material=>({
     material,color:material.color.clone(),emissive:material.emissive.clone(),glow:material.emissiveIntensity
   }));
