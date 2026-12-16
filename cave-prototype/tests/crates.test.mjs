@@ -152,3 +152,30 @@ test('crates survive a gentle drop or fast slide and break on a hard landing',()
     assert.ok(crates.broken.length>0);
   } finally { crates.dispose();world.free(); }
 });
+
+test('a crate dropped into lava ignites and burns away without shattering',()=>{
+  const game=new Game();
+  try {
+    const crate=game.crates.active.values().next().value;
+    const handle=crate.collider.handle;
+    assert.ok(game.crates.grab(crate));
+    game.player.setTranslation({x:26.3,y:SHELF+1.25},true);
+    assert.ok(game.crates.drop(game.player,-1));
+    game.player.setTranslation({x:32.5,y:SHELF+2.15},true);
+
+    for(let i=0;i<35 && !crate.burnRemaining;i++) game.step(0);
+    assert.ok(game.crates.active.has(handle) && crate.burnRemaining>0);
+    assert.equal(crate.collider.isEnabled(),false);
+    assert.equal(game.crates.grab(crate),false);
+    assert.ok(game.crates.hasBurningCrate);
+    assert.equal(game.crates.broken.length,0);
+
+    const initialBurn=crate.burnRemaining;
+    for(let i=0;i<20;i++) game.step(0);
+    assert.ok(game.crates.active.has(handle) && crate.burnRemaining<initialBurn);
+    for(let i=0;i<45;i++) game.step(0);
+    assert.equal(game.crates.active.has(handle),false);
+    assert.equal(game.crates.hasBurningCrate,false);
+    assert.equal(game.crates.broken.length,0);
+  } finally { game.dispose(); }
+});

@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Material } from './cave.ts';
 import type { Chunk, Vertex } from './contour.ts';
 import type { FluidPatch } from './fluid-surface.ts';
+import type { IdlePose, IdleSpeech } from './idle-animation.ts';
 
 export function noise(x: number, y: number) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -168,6 +169,43 @@ export function glow(texture:T.Texture,color:number,w:number,h:number,x:number,y
   sprite.scale.set(w,h,1);sprite.position.set(x,y,z);return sprite;
 }
 
+export function idleSpeechBubble() {
+  const textures=new Map<IdleSpeech,T.CanvasTexture>();
+  const material=new T.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
+  const sprite=new T.Sprite(material);
+  sprite.renderOrder=12;
+  sprite.visible=false;
+  return {sprite,show(speech:IdleSpeech|undefined,weight=0) {
+    sprite.visible=!!speech && weight>.05;
+    if(!speech || !sprite.visible) return;
+    let texture=textures.get(speech);
+    if(!texture) {
+      const canvas=document.createElement('canvas');
+      canvas.width=176;canvas.height=112;
+      const ctx=canvas.getContext('2d')!;
+      ctx.fillStyle='#fff';
+      ctx.shadowColor='#17232b99';ctx.shadowBlur=6;
+      ctx.beginPath();ctx.roundRect(11,7,154,79,31);ctx.fill();
+      ctx.shadowBlur=0;
+      ctx.beginPath();ctx.moveTo(65,80);ctx.lineTo(83,103);ctx.lineTo(104,80);ctx.fill();
+      ctx.fillStyle='#263743';
+      ctx.font=`700 ${speech==='♪' ? 63 : 50}px system-ui, sans-serif`;
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(speech,88,speech==='...' ? 43 : 47);
+      texture=new T.CanvasTexture(canvas);
+      texture.colorSpace=T.SRGBColorSpace;
+      textures.set(speech,texture);
+    }
+    if(material.map!==texture) {
+      material.map=texture;
+      material.needsUpdate=true;
+    }
+    material.opacity=weight;
+    const size=.92+.13*weight;
+    sprite.scale.set(size,size*112/176,1);
+  }};
+}
+
 export function crateGeometry(half:number) {
   const f=new Facets(), h=half, z=.27;
   const a:Point=[-h,-h,z], b:Point=[h,-h,z], c:Point=[h,h,z], d:Point=[-h,h,z];
@@ -223,10 +261,14 @@ export function miner() {
     [.66,.09,.49,.04,.25,0,0xffcf75],
     [.13,.14,.12,.235,.34,.22,0xffe6aa]
   ]));
+  const closedEye=blocks([[.10,.023,.02,.128,.145,.165,0x64503d,-.06]]);
+  const whistleMouth=blocks([[.036,.054,.024,.185,.049,.166,0x74523e]]);
+  closedEye.visible=whistleMouth.visible=false;
+  head.add(closedEye,whistleMouth);
   torso.add(head);
   const legs=new T.InstancedMesh(box,blockMaterial,6);
   legs.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  legs.boundingSphere=new T.Sphere(new T.Vector3(0,-.5,0),.7);
+  legs.boundingSphere=new T.Sphere(new T.Vector3(0,-.5,0),.85);
   const legColors=[0x495754,0x384849,0x344447,0x59655e,0x495956,0x405253];
   legColors.forEach((color,i)=>legs.setColorAt(i,new T.Color(color)));
   let wearingBoots=false;
@@ -239,29 +281,44 @@ export function miner() {
   }
   group.add(legs);
   const legMatrix=new T.Matrix4(),legScale=new T.Vector3();
-  const thighLength=.21,shinLength=.19;
+  const thighLength=.24,shinLength=.22,bootHeight=.13;
+  function ankleOffset(angle:number) {
+    const sin=Math.sin(angle),cos=Math.cos(angle);
+    return {x:-.048*cos-.09*sin,y:-.048*sin+.09*cos};
+  }
+  function legHipLimit(i:number,hipOffset:number,x:number,y:number,angle:number) {
+    const ankle=ankleOffset(angle);
+    const dx=x+ankle.x-(i ? .14 : -.14)-hipOffset;
+    const reach=thighLength+shinLength;
+    return y+ankle.y+Math.sqrt(Math.max(0,reach*reach-dx*dx));
+  }
   function legPart(slot:number,w:number,h:number,d:number,x:number,y:number,z:number,angle:number) {
     legMatrix.makeRotationZ(angle).scale(legScale.set(w,h,d)).setPosition(x,y,z);
     legs.setMatrixAt(slot,legMatrix);
   }
-  function poseLeg(i:number,hipOffset:number,hipY:number,step:number,lift:number,bootAngle:number) {
+  function poseLeg(i:number,hipOffset:number,hipY:number,x:number,y:number,bootAngle:number,grounded=false) {
     const side=i ? .14 : -.14,z=i ? .075 : -.075;
     const hipX=side+hipOffset;
-    const dx=step-hipOffset,dy=-.70+lift-hipY;
+    const ankle=ankleOffset(bootAngle);
+    const dx=x+ankle.x-hipX,dy=y+ankle.y-hipY;
     const distance=Math.hypot(dx,dy);
-    const reach=Math.min(distance,thighLength+shinLength);
-    const ux=dx/distance,uy=dy/distance;
-    // Solve the two rigid links from hip and ankle, with the knee pointing forward.
-    const along=(thighLength**2-shinLength**2+reach**2)/(2*reach);
-    const bend=Math.sqrt(Math.max(0,thighLength**2-along**2));
+    // Give the planted leg a little extra reach while the torso settles.
+    const stretch=grounded ? T.MathUtils.clamp(distance/(thighLength+shinLength),1,1.14) : 1;
+    const thigh=thighLength*stretch,shin=shinLength*stretch;
+    const reach=T.MathUtils.clamp(distance,thigh-shin+.001,thigh+shin);
+    const ux=distance>.001 ? dx/distance : 0,uy=distance>.001 ? dy/distance : -1;
+    // Solve the two links from hip and ankle, with the knee pointing forward.
+    const along=(thigh**2-shin**2+reach**2)/(2*reach);
+    const bend=Math.sqrt(Math.max(0,thigh**2-along**2));
     const kneeX=hipX+ux*along-uy*bend,kneeY=hipY+uy*along+ux*bend;
     const ankleX=hipX+ux*reach,ankleY=hipY+uy*reach;
     const slot=i*3;
-    legPart(slot,.20,thighLength+.025,.30,(hipX+kneeX)/2,(hipY+kneeY)/2,z,
+    legPart(slot,.20,thigh+.025,.30,(hipX+kneeX)/2,(hipY+kneeY)/2,z,
       Math.atan2(kneeX-hipX,hipY-kneeY));
-    legPart(slot+1,.18,shinLength+.025,.31,(kneeX+ankleX)/2,(kneeY+ankleY)/2,z,
+    legPart(slot+1,.18,shin+.025,.31,(kneeX+ankleX)/2,(kneeY+ankleY)/2,z,
       Math.atan2(ankleX-kneeX,kneeY-ankleY));
-    legPart(slot+2,.26,.13,.36,ankleX+.048,ankleY-.025,z,bootAngle);
+    legPart(slot+2,.26,bootHeight,.36,
+      ankleX-ankle.x-Math.sin(bootAngle)*bootHeight/2,ankleY-ankle.y+Math.cos(bootAngle)*bootHeight/2,z,bootAngle);
   }
   const clean=new T.Color(0xffffff),charcoal=new T.Color(0x454249),ember=new T.Color(0xff541c);
   let charred=false;
@@ -342,18 +399,44 @@ export function miner() {
   backArm.add(blocks([[.32,.15,.16,.13,0,0,0x52605a]]),backHand.root);
   backHand.root.position.x=.32;
   torso.add(backArm,arm);
-  function poseGrab(active:boolean,reach:number,closed:number,angle:number) {
-    fist.visible=!active;
-    frontHand.root.visible=backArm.visible=active;
+  function poseHands(grabbing:boolean,reach:number,closed:number,angle:number,backSwing?:number) {
+    fist.visible=!grabbing;
+    frontHand.root.visible=grabbing;
+    backArm.visible=grabbing || backSwing!==undefined;
     arm.position.x=.19+reach*.12;
-    if(!active) return;
-    backArm.position.set(.13+reach*.11,.29,-.16);
-    backArm.rotation.z=angle+.13;
+    if(!backArm.visible) return;
+    backArm.position.set(grabbing ? .13+reach*.11 : -.13,grabbing ? .29 : .265,-.16);
+    backArm.rotation.z=backSwing ?? angle+.13;
+    const spread=grabbing ? .45-.73*closed : -.21;
     for(const {fingers} of [frontHand,backHand]) {
-      const spread=.45-.73*closed;
       fingers[0].rotation.z=-spread;
       fingers[1].rotation.z=spread;
     }
   }
-  return {group,legs,poseLeg,torso,head,arm,grip,pickaxe,posePickaxe,poseGrab,setBurn,setGravityBoots};
+
+  function idleArm(back:boolean) {
+    const upper=new T.Group(),forearm=new T.Group();
+    const cloth=back ? 0x52605a : 0x56625b;
+    upper.position.set(back ? -.14 : .19,.265,back ? -.19 : .23);
+    upper.visible=false;
+    upper.add(blocks([[.26,.15,.16,.105,0,0,cloth]]),forearm);
+    forearm.position.x=.21;
+    forearm.add(blocks([[.14,.135,.14,.064,0,0,cloth],[.13,.14,.15,.167,0,.01,0xd8ad86]]));
+    torso.add(upper);
+    return {upper,forearm};
+  }
+  const idleFront=idleArm(false),idleBack=idleArm(true);
+  function poseIdle(pose:IdlePose|undefined) {
+    arm.visible=!pose;
+    idleFront.upper.visible=idleBack.upper.visible=!!pose;
+    closedEye.visible=pose?.move==='sleep' && pose.weight>.55;
+    whistleMouth.visible=pose?.move==='whistle' && pose.weight>.5;
+    if(!pose) return;
+    idleFront.upper.rotation.z=T.MathUtils.lerp(-1.35,pose.frontArm,pose.weight);
+    idleBack.upper.rotation.z=T.MathUtils.lerp(-1.65,pose.backArm,pose.weight);
+    idleFront.forearm.rotation.z=pose.frontElbow*pose.weight;
+    idleBack.forearm.rotation.z=pose.backElbow*pose.weight;
+  }
+
+  return {group,legs,poseLeg,legHipLimit,torso,head,arm,grip,pickaxe,posePickaxe,poseHands,poseIdle,setBurn,setGravityBoots};
 }

@@ -345,7 +345,78 @@ test('releasing Up makes a keyboard dig choose the wall at player height', () =>
   } finally { game.dispose(); }
 });
 
-test('the miner runs up the starter slope and excavates a traversable tunnel across a chunk seam', () => {
+test('foot probes sample the cave slope under each sole and miss beyond a ledge', () => {
+  const game=new Game();
+  try {
+    for(let x=43;x<=50;x++) for(let y=37;y<=44;y++) {
+      const floor=x>=47 ? 41 : 40;
+      game.cave.change(x,y,x<50 && y<floor ? Material.Stone : Material.Air);
+    }
+    game.step(0);
+    const lower=game.footGround(46.75,40.5),upper=game.footGround(47.25,40.5);
+    assert.ok(lower && upper);
+    assert.ok(Math.abs(upper.y-lower.y-.5)<.001);
+    assert.ok(Math.abs(lower.angle-Math.PI/4)<.001);
+    assert.ok(Math.abs(upper.angle-lower.angle)<.001);
+    assert.equal(game.footGround(50.5,41),null);
+  } finally { game.dispose(); }
+});
+
+test('releasing movement skids farther at running speed and stops without drifting', () => {
+  const game=new Game();
+  try {
+    for(let x=42;x<=53;x++) for(let y=37;y<=44;y++) {
+      game.cave.change(x,y,y<40 ? Material.Stone : Material.Air);
+    }
+    const resetPosition=()=>{
+      game.player.setTranslation({x:47.5,y:40.8},true);
+      game.player.setLinvel({x:0,y:0},true);
+      for(let i=0;i<20;i++) game.step(0);
+      assert.ok(game.grounded);
+    };
+    const skidDistance=(direction,steps)=>{
+      resetPosition();
+      for(let i=0;i<steps;i++) game.step(direction);
+      const start=game.player.translation().x;
+      game.step(0);
+      assert.equal(Math.sign(game.slideSpeed),direction);
+      for(let i=0;i<16;i++) game.step(0);
+      assert.equal(game.slideSpeed,0);
+      const stop=game.player.translation().x;
+      for(let i=0;i<20;i++) game.step(0);
+      assert.ok(Math.abs(game.player.translation().x-stop)<.001);
+      return (stop-start)*direction;
+    };
+    const slow=skidDistance(-1,2),fast=skidDistance(1,20);
+    assert.ok(slow>0 && slow<.12);
+    assert.ok(fast>.35 && fast<.55);
+
+    resetPosition();
+    for(let i=0;i<20;i++) game.step(1);
+    game.jump();
+    game.step(0);
+    assert.ok(game.player.linvel().y>0);
+    assert.equal(game.slideSpeed,0);
+  } finally { game.dispose(); }
+});
+
+test('the miner stays grounded at a slope edge while resting or pushing uphill into a wall', () => {
+  const game=new Game();
+  try {
+    game.player.setTranslation({x:37.681,y:30.17},true);
+    for(let i=0;i<20;i++) game.step(0);
+    for(const axis of [0,1,0]) {
+      const start=game.player.translation();
+      for(let i=0;i<70;i++) {
+        game.step(axis);
+        assert.ok(game.grounded);
+        assert.ok(Math.abs(game.player.translation().y-start.y)<.06);
+      }
+    }
+  } finally { game.dispose(); }
+});
+
+test('the miner runs up the starter slope, jumps the gap and excavates a tunnel across a chunk seam', () => {
   const game = new Game();
   try {
     for (let i=0;i<50;i++) game.step(0);
@@ -354,8 +425,11 @@ test('the miner runs up the starter slope and excavates a traversable tunnel acr
     const floor=game.digTarget(0,-1);
     assert.ok(floor);
     assert.equal(game.dig(floor.x,floor.y),false);
-    for (let i=0;i<35;i++) game.step(1);
+    for (let i=0;i<22;i++) game.step(1);
     assert.ok(game.player.translation().y > base+1);
+    assert.ok(game.grounded && Math.abs(game.player.linvel().y)<1);
+    game.jump();
+    for(let i=0;i<60;i++) game.step(1);
     assert.ok(game.owned.has('pickaxe'));
     const original = game.cave.solid.slice();
     let reachedExcavation = false;

@@ -32,7 +32,7 @@ The reservoir is to the left of the starting ledge, across the lava basin. Jump 
 | Show targeted tiles | G or the crosshair button. Gold marks the first tile, and cyan marks additional tiles. |
 | Carry or drop a crate | Equip Hands and aim at a nearby crate. Use Hands once to pick it up, then again to drop it. |
 | Grapple | Use the grappling hook to fire at rock. The rope pulls you in briefly when it catches. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or use the hook again to release. |
-| Restart the same layout | R or the circular arrow |
+| Restart the same layout | Ctrl+R or the circular arrow |
 | Generate another layout | New cave |
 
 Hands can slowly dig through soft clay, and the pickaxe can smash crates. Dropped crates carry the miner’s momentum and shatter on hard impacts. Switching tools puts a carried crate down when there’s room and releases an active grapple. The rope wraps around rock as you swing, and the hook comes loose if you mine away its anchor.
@@ -49,7 +49,7 @@ Touch a glowing pickup to unlock it. The pickaxe, drill, and grappling hook equi
 | Spin jump | Hold left or right as you press Space. The miner spins and falls more slowly until landing. |
 | Jet pack | Hold F to thrust and steer left or right. The tank holds three seconds of thrust. Land and release F to recharge. |
 | Pickaxe | Strike reachable clay, stone, or obsidian. |
-| Drill | Hold Ctrl, E, X, or the left mouse button to bore. Steer with the direction keys in Keyboard aim or move the mouse in Mouse aim. An overheated drill pauses for 2.5 seconds to cool. |
+| Drill | Hold Ctrl, E, X, or the left mouse button to bore. Steer with the direction keys in Keyboard aim or move the mouse in Mouse aim. An overheated drill pauses for 2.5 seconds in air. Water cools the bit while you drill and shortens the pause. |
 | Grappling hook | Fire at rock. Use Up and Down to adjust the rope and Space to jump off. |
 | Gravity Boots | Run and jump normally on the cave floor underwater. You still need to surface for air. |
 

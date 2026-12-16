@@ -240,6 +240,63 @@ test('a sustained cut through ordinary stone can overheat the drill', () => {
   } finally { game.dispose(); }
 });
 
+test('a submerged drill keeps cutting obsidian without overheating', () => {
+  const game=new Game();
+  try {
+    game.owned.add('drill');
+    for(let x=34;x<=65;x++) for(let y=37;y<=47;y++) {
+      const wall=x===34 || x===65 || y<40;
+      game.cave.change(x,y,wall ? Material.Bedrock : y===40 ? Material.Obsidian : Material.Air);
+      if(!wall && y>=41 && y<=44) game.cave.water[x+y*WIDTH]=1;
+    }
+    moveTo(game,38.5,41.82);
+    for(let i=0;i<80;i++) {
+      game.step(1,{drill:true,drillAim:{x:1,y:0}});
+      assert.ok(!game.drillCoolingDown);
+      assert.equal(game.drillHeat,0);
+    }
+    assert.ok(game.inWater && game.drilling);
+    assert.ok(game.cave.mined>10);
+    assert.ok(game.player.translation().x>48);
+  } finally { game.dispose(); }
+});
+
+test('dipping the bit into water cools an overheated drill even above the waterline', () => {
+  const game=new Game();
+  try {
+    game.owned.add('drill');
+    for(let x=38;x<=49;x++) for(let y=38;y<=46;y++) {
+      game.cave.change(x,y,x>=41 && y<=42 ? Material.Obsidian : Material.Air);
+    }
+    const bore={drill:true,drillAim:{x:1,y:0}};
+    moveTo(game,40.5,40.5);
+    for(let i=0;i<30 && !game.drillCoolingDown;i++) game.step(1,bore);
+    assert.equal(game.drillHeat,1);
+
+    for(let x=59;x<=66;x++) for(let y=37;y<=46;y++) {
+      const wall=x===59 || x===66 || y<40;
+      game.cave.change(x,y,wall ? Material.Bedrock : Material.Air);
+      if(!wall && y<42) game.cave.water[x+y*WIDTH]=1;
+    }
+    const dip={drillAim:{x:0,y:-1}};
+    const shortCooldown=Math.floor(DRILL_COOLDOWN_SECONDS/(4*STEP));
+    for(let i=0;i<shortCooldown;i++) {
+      moveTo(game,62.5,42.44);
+      game.step(0,dip);
+      assert.ok(!game.inWater);
+    }
+    assert.ok(!game.drillCoolingDown);
+    assert.equal(game.drillHeat,0);
+
+    const tile=63+41*WIDTH;
+    game.cave.change(63,41,Material.Obsidian);
+    moveTo(game,62.5,42.44);
+    game.step(0,{...dip,drill:true});
+    assert.equal(game.cave.solid[tile],Material.Air);
+    assert.equal(game.drillHeat,0);
+  } finally { game.dispose(); }
+});
+
 test('an overheated drill stops cutting and resumes after its cooldown even if held', () => {
   const game=new Game();
   try {

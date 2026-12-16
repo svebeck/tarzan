@@ -132,34 +132,40 @@ test('at the reservoir, dig a channel, run, jump, and land on solidified lava', 
   } finally { g.dispose(); }
 });
 
-test('lava holds the miner in place through a short burn before respawning', () => {
-  const g = new Game();
-  try {
-    g.owned.add('pickaxe');
-    g.player.setTranslation({x:16.45,y:SHELF+.93},true);
-    assert.ok(g.dig(15,SHELF));
-    g.player.setTranslation({x:25.5,y:SHELF+.15},true);
-    g.step(0);
-    const contact=g.player.translation(), mined=g.cave.mined;
-    assert.equal(g.lavaBurnTicks,LAVA_BURN_TICKS);
-    assert.equal(g.respawns,0);
-    assert.equal(g.player.isEnabled(),false);
-    g.owned.add('drill');
-    for(let i=1;i<LAVA_BURN_TICKS;i++) {
-      g.jump();
-      g.step(1,{drill:true,jet:true});
-    }
-    assert.deepEqual(g.player.translation(),contact);
-    assert.equal(g.cave.mined,mined);
-    assert.equal(g.respawns,0);
-    g.step(0);
-    assert.equal(g.respawns,1);
-    assert.equal(g.lavaBurnTicks,0);
-    assert.equal(g.respawnReason,'lava');
-    assert.equal(g.player.isEnabled(),true);
-    assert.ok(g.player.translation().x>30);
-    assert.equal(g.cave.solid[15+SHELF*WIDTH],Material.Air);
-  } finally { g.dispose(); }
+test('lava kills the miner and the charcoal sinks faster with Gravity Boots', () => {
+  for(const boots of [false,true]) {
+    const g = new Game();
+    try {
+      g.owned.add('pickaxe');
+      if(boots) g.owned.add('gravityBoots');
+      g.player.setTranslation({x:16.45,y:SHELF+.93},true);
+      assert.ok(g.dig(15,SHELF));
+      g.player.setTranslation({x:25.5,y:SHELF+.15},true);
+      g.step(0);
+      const contact=g.player.translation(),mined=g.cave.mined;
+      assert.equal(g.lavaBurnTicks,LAVA_BURN_TICKS);
+      assert.equal(g.respawns,0);
+      assert.equal(g.player.isEnabled(),false);
+      g.owned.add('drill');
+      for(let i=1;i<LAVA_BURN_TICKS;i++) {
+        g.jump();
+        g.step(1,{drill:true,jet:true});
+      }
+      const sunk=g.player.translation();
+      const depth=contact.y-sunk.y;
+      assert.equal(sunk.x,contact.x);
+      assert.ok(boots ? depth>.6 && depth<.8 : depth>.15 && depth<.25);
+      assert.equal(g.cave.mined,mined);
+      assert.equal(g.respawns,0);
+      g.step(0);
+      assert.equal(g.respawns,1);
+      assert.equal(g.lavaBurnTicks,0);
+      assert.equal(g.respawnReason,'lava');
+      assert.equal(g.player.isEnabled(),true);
+      assert.ok(g.player.translation().x>30);
+      assert.equal(g.cave.solid[15+SHELF*WIDTH],Material.Air);
+    } finally { g.dispose(); }
+  }
 });
 
 test('the miner can stand in a shallow lava residue', () => {

@@ -3,8 +3,8 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, DRILL_COOLDOWN_SECONDS, LAVA_BURN_TICKS, OXYGEN_SECONDS, STEP } from './game.ts';
 import { MAX_ROPE_BENDS } from './grapple.ts';
 import { Material, WIDTH, HEIGHT, SHELF, SPAWN } from './cave.ts';
-import { CRATE_HALF, type Crate } from './crates.ts';
-import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, LIQUID_FRONT, liquidGeometry, miner, noise, strata, terrainMaterial } from './art.ts';
+import { CRATE_HALF, CRATE_LAVA_BURN_SECONDS, type Crate } from './crates.ts';
+import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, idleSpeechBubble, LIQUID_FRONT, liquidGeometry, miner, noise, strata, terrainMaterial } from './art.ts';
 import { fluidPatches, waterCrossing, type FluidSurface } from './fluid-surface.ts';
 import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
@@ -14,6 +14,8 @@ import { PickupEffects } from './pickup-effects.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
 import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
 import { upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
+import { WalkCycle } from './walk-cycle.ts';
+import { IdleAnimation } from './idle-animation.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
 const loading=document.querySelector<HTMLElement>('#loading')!;
@@ -27,6 +29,8 @@ const PICKAXE_WINDUP_END=4;
 const PICKAXE_FOLLOW_THROUGH_END=10;
 const SWING_TICKS=14;
 const TOOL_KEYS:Record<string,Tool>={Digit1:'hands',Digit2:'pickaxe',Digit3:'drill',Digit4:'grapple'};
+const WALK_ARM_SWING:Record<Tool,number>={hands:Math.PI*.295,pickaxe:Math.PI/4,grapple:Math.PI/6,drill:Math.PI/12};
+const WALK_ARM_RATE:Record<Tool,number>={hands:1,pickaxe:.90,grapple:1,drill:.86};
 const WHEEL_STEP=36;
 const DOWN_DOUBLE_TAP_MS=300;
 const AIM_MODE_STORAGE='basalt-hollow-aim-mode';
@@ -34,6 +38,7 @@ const CAMERA_LIFT=5;
 const CAMERA_DISTANCE=35;
 const WATER_TINT_OFFSET=1.12;
 type ToolTarget = {x:number;y:number;crate?:Crate};
+type CrateVisual = {mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;fire?:ReturnType<typeof lavaBurnEffect>};
 type Aim = ToolAim;
 
 function sameDirection(a:Aim['direction'], b:Aim['direction']) {
@@ -74,6 +79,7 @@ async function start() {
   keyLight.position.set(-5,12,8);scene.add(keyLight);
   let seed=1479;
   let game=new Game(seed);
+  let priorPosition=game.player.translation(),priorFoot=game.footOffset;
   const terrain=new T.Group(), rockSurface=terrainMaterial();
   const sections=new Map<number,T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>>();
   const ripples=new WaterRipples();
@@ -88,15 +94,32 @@ async function start() {
   const bubbles=new WaterBubbles(),mouth=new T.Vector3();
   bubbles.mesh.position.copy(waterTint.position);
   const lava=new T.Mesh(new T.BufferGeometry(),facetMaterial);
+  const lavaTint=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({
+    vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.76,depthWrite:false
+  }));
+  lavaTint.position.copy(waterTint.position);
+  lavaTint.renderOrder=waterTint.renderOrder;
+  lavaTint.visible=false;
   let waterSurfaces:FluidSurface[]=[];
   let nextSplash=0,nextBubble=0;
   let lavaInView=false;
   lava.onAfterRender=()=>{lavaInView=true;};
   let waterRevision=-1,lavaRevision=-1;
   const avatar=miner();
+  const walkCycle=new WalkCycle();
+  const idleAnimation=new IdleAnimation(),speechBubble=idleSpeechBubble();
+  scene.add(speechBubble.sprite);
   const shoulder=new T.Vector3();
-  const crateMeshes=new Map<Crate,T.Mesh>();
+  const crateMeshes=new Map<Crate,CrateVisual>();
   const woodenCrate=crateGeometry(CRATE_HALF);
+  const unburnedWood=new T.Color(0xffffff),charredWood=new T.Color(0x302a31);
+  function removeCrateVisual({mesh,fire}:CrateVisual) {
+    scene.remove(mesh);
+    if(fire) {
+      fire.dispose();
+      mesh.material.dispose();
+    }
+  }
   const carryGrips=new T.InstancedMesh(new T.BoxGeometry(.15,.125,.11),
     new T.MeshStandardMaterial({color:0xd8ad86,roughness:.88}),2);
   carryGrips.frustumCulled=false;
@@ -161,7 +184,7 @@ async function start() {
   const lamp=glow(texture,0xffdb91,1.3,1.3,0,0,0,.68);
   avatar.head.add(lamp);
   lamp.position.set(.24,.34,.38);
-  scene.add(terrain,water,waterTint,bubbles.mesh,lava,avatar.group,poolGlow,
+  scene.add(terrain,water,waterTint,bubbles.mesh,lava,lavaTint,avatar.group,poolGlow,
     glow(texture,0x90d5bb,17,14,9,SHELF+6,-9,.22),
     glow(texture,0xffbb69,2.0,2.5,26,SHELF+1.3,-2,.2));
   const bracketPoints:number[]=[];
@@ -201,6 +224,7 @@ async function start() {
     map:texture,transparent:true,opacity:.74,depthWrite:false,side:T.DoubleSide
   }),96);
   const normalSmokeColor=new T.Color(0xd5dbd2),overheatedSmokeColor=new T.Color(0x121216);
+  const skidDustColor=new T.Color(0xd7beb0);
   smoke.frustumCulled=false;
   smoke.count=0;
   smoke.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -209,7 +233,7 @@ async function start() {
   scene.add(motes,fragments,smoke);
   const transform=new T.Matrix4(),scale=new T.Vector3();
   const smokeOrigin=new T.Vector3();
-  const puffs:{x:number;y:number;z:number;vx:number;vy:number;age:number;life:number;size:number;overheated:boolean}[]=[];
+  const puffs:{x:number;y:number;z:number;vx:number;vy:number;age:number;life:number;size:number;color:T.Color}[]=[];
   const debrisColor=new T.Color(0xdfa877),steamColor=new T.Color(0xabcbc8),splashColor=new T.Color(0xa6eff1);
   const woodColor=new T.Color(0xbf8048);
   const sparkColors=[new T.Color(0xfff1b3),new T.Color(0xffa343)];
@@ -283,7 +307,17 @@ async function start() {
     }
   }
 
-  function updateDrillSmoke(dt:number) {
+  function skidDust(x:number,y:number,angle:number,speed:number) {
+    const strength=Math.abs(speed),direction=Math.sign(speed),slope=Math.tan(angle);
+    for(let i=0;i<Math.ceil(strength*.9) && puffs.length<smoke.instanceMatrix.count;i++) {
+      const offset=(Math.random()-.5)*.12;
+      const vx=-direction*(.7+Math.random()*1.5+strength*.26);
+      puffs.push({x:x+offset,y:y+.11+offset*slope,z:1.28,vx,vy:vx*slope+.35+Math.random()*.95,
+        age:0,life:.27+Math.random()*.21,size:.52+strength*.045+Math.random()*.4,color:skidDustColor});
+    }
+  }
+
+  function updatePuffs(dt:number) {
     smoke.count=0;
     for(let i=puffs.length-1;i>=0;i--) {
       const puff=puffs[i];
@@ -294,7 +328,7 @@ async function start() {
       const t=puff.age/puff.life;
       const size=puff.size*(.26+.54*t)*Math.min(1,(1-t)*4);
       transform.makeScale(size,size,1).setPosition(puff.x,puff.y,puff.z);
-      smoke.setColorAt(smoke.count,puff.overheated ? overheatedSmokeColor : normalSmokeColor);
+      smoke.setColorAt(smoke.count,puff.color);
       smoke.setMatrixAt(smoke.count++,transform);
     }
     smoke.visible=smoke.count>0;
@@ -351,12 +385,14 @@ async function start() {
   let pointerKnown=false,pressed=false,seenRevision=-1,flowFrame=0,time=0,last=0,acc=0,lastPhase=-1,messageUntil=0;
   let drillMouseMoved=false;
   let nextDrillSparks=0,nextDrillSmoke=0,drillSpinUntil=0;
-  let lastDownTap=-Infinity,crouchBlend=0;
+  let nextSkidDust=0;
+  let lastDownTap=-Infinity,crouchBlend=0,hipAdjustment=0;
   let tool:Tool='hands', drillTap=false,handPressHandled=false;
   let pendingEquip:Equipment|null=null;
   let swing:{target:ToolTarget|null;aim:Aim;facing:number;angle:number;tick:number;strikeTick:number} | undefined;
   let queuedAim:Aim|undefined;
   let lastSolid=game.cave.solid.slice();
+  function itemUseHeld() { return pressed || useKeys.some(code=>held.has(code)); }
   function clearToolInput() {
     pressed=drillTap=false;
     for(const code of useKeys) held.delete(code);
@@ -393,6 +429,7 @@ async function start() {
     aimMode=aimMode==='keyboard' ? 'mouse' : 'keyboard';
     try { localStorage.setItem(AIM_MODE_STORAGE,aimMode); } catch { /* Storage is optional. */ }
     swing=queuedAim=undefined;
+    idleAnimation.cancel();
     clearToolInput();
     updateAimModeButton();
     canvas.focus({preventScroll:true});
@@ -448,6 +485,7 @@ async function start() {
     if(next!=='hands' && !game.owned.has(next)) return false;
     if(game.crates.carried && !dropCrate()) return false;
     game.grapple.release();
+    idleAnimation.cancel();
     pendingEquip=null;
     tool=next;swing=queuedAim=undefined;
     drillSpinUntil=nextDrillSmoke=0;
@@ -473,21 +511,25 @@ async function start() {
   },{passive:false});
   function reset() {
     game.dispose();game=new Game(seed);lastSolid=game.cave.solid.slice();
+    priorPosition=game.player.translation();priorFoot=game.footOffset;
     game.cave.onTileBroken=shatterTile;
     for(const mesh of sections.values()){terrain.remove(mesh);mesh.geometry.dispose();}
     sections.clear();focusY=SPAWN.y+1.5;
     seenRevision=-1;lastPhase=-1;focus=SPAWN.x+1;pressed=drillMouseMoved=false;held.clear();
-    for(const mesh of crateMeshes.values()) scene.remove(mesh);
+    for(const visual of crateMeshes.values()) removeCrateVisual(visual);
     crateMeshes.clear();
+    lavaTint.visible=false;
     bursts.length=0;waterSurfaces=[];nextSplash=nextBubble=nextDrillSparks=pickFlashLife=0;
     ripples.clear();bubbles.clear();pickupEffects.clear();
     hookImpactTime=-Infinity;
-    puffs.length=0;drillSpinUntil=nextDrillSmoke=0;
-    lastDownTap=-Infinity;crouchBlend=0;
+    puffs.length=0;drillSpinUntil=nextDrillSmoke=nextSkidDust=0;
+    lastDownTap=-Infinity;crouchBlend=hipAdjustment=0;
+    walkCycle.reset();
+    idleAnimation.cancel();
     tool='hands';swing=queuedAim=undefined;drillTap=handPressHandled=false;pendingEquip=null;wheelDistance=0;updateToolHud();
     messageUntil=0;status.textContent='';placeCamera();canvas.focus({preventScroll:true});
   }
-  const keys=['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyR','KeyG',...useKeys,
+  const keys=['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyG',...useKeys,
     'ShiftLeft','ShiftRight','AltLeft','AltRight','KeyF','KeyX',...Object.keys(TOOL_KEYS)];
   function toolTarget({direction,keyboard}:Aim):ToolTarget|null {
     if(game.lavaBurnTicks || game.crates.carried || tool==='grapple') return null;
@@ -561,6 +603,7 @@ async function start() {
   }
   function useTool() {
     if(game.lavaBurnTicks) return;
+    idleAnimation.cancel();
     handPressHandled=false;
     if(tool==='drill'){drillTap=true;return;}
     if(tool==='grapple') {
@@ -582,6 +625,7 @@ async function start() {
   function keyDown(code:string,at:number) {
     const usesTool=useKeys.includes(code);
     if(game.lavaBurnTicks && (usesTool || code==='KeyX')) return;
+    idleAnimation.cancel();
     if(!game.lavaBurnTicks && !held.has(code) && !game.grapple.deployed) {
       if((code==='ArrowDown' || code==='KeyS') && !downHeld()) {
         const doubleTap=at-lastDownTap<=DOWN_DOUBLE_TAP_MS;
@@ -601,23 +645,33 @@ async function start() {
     held.add(code);
   }
   window.addEventListener('keydown',e=>{
+    if(e.code==='KeyR' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      if(!e.repeat) reset();
+      return;
+    }
     if(!keys.includes(e.code) || (e.target instanceof HTMLButtonElement && e.code==='Space')) return;
     if(aimMode==='mouse' && (e.code==='AltLeft' || e.code==='AltRight')) return;
     e.preventDefault();
-    if(e.code==='KeyR'){if(!e.repeat) reset();return;}
     if(e.code==='KeyG'){if(!e.repeat) aimTilesButton.click();return;}
     if(TOOL_KEYS[e.code]){if(!e.repeat) selectTool(TOOL_KEYS[e.code]);return;}
     if(e.repeat) return;
     keyDown(e.code,e.timeStamp);
   });
   window.addEventListener('keyup',e=>held.delete(e.code));
-  function clearInput(){held.clear();pressed=drillTap=drillMouseMoved=false;queuedAim=undefined;lastDownTap=-Infinity;last=0;acc=0;}
+  function clearInput() {
+    held.clear();pressed=drillTap=drillMouseMoved=false;queuedAim=undefined;
+    lastDownTap=-Infinity;last=0;acc=0;idleAnimation.cancel();
+    priorPosition=game.player.translation();priorFoot=game.footOffset;
+  }
   window.addEventListener('blur',clearInput);
   document.addEventListener('visibilitychange',clearInput);
   function point(e:PointerEvent) {
     const r=canvas.getBoundingClientRect();
     const x=(e.clientX-r.left)/r.width*2-1,y=1-(e.clientY-r.top)/r.height*2;
-    drillMouseMoved ||= !pointerKnown || x!==pointer.x || y!==pointer.y;
+    const moved=!pointerKnown || x!==pointer.x || y!==pointer.y;
+    drillMouseMoved ||= moved;
+    if(moved && aimMode==='mouse') idleAnimation.cancel();
     pointer.set(x,y);
     pointerKnown=true;
   }
@@ -656,7 +710,7 @@ async function start() {
       const axis=alive ? horizontalMovement() : 0,vertical=alive ? verticalMovement() : 0;
       const aim=readToolAim(game.player.translation(),axis,vertical);
       const facing=Math.abs(aim.direction.x)>.06 ? Math.sign(aim.direction.x) : game.facing;
-      const usingTool=alive && (pressed || useKeys.some(code=>held.has(code)));
+      const usingTool=alive && itemUseHeld();
       if(alive && !handPressHandled && (tool==='hands' || tool==='pickaxe') && !game.crates.carried) {
         const swingAim=usingTool ? aim : queuedAim;
         if(swingAim) {
@@ -668,13 +722,14 @@ async function start() {
       const drill=tool==='drill' && (usingTool || drillTap || held.has('KeyX'));
       const newDrillPress=drillTap;
       drillTap=false;
-      const before=alive && waterSurfaces.length && time>=nextSplash ? game.player.translation() : undefined;
-      const beforeFoot=game.footOffset;
+      priorPosition=game.player.translation();priorFoot=game.footOffset;
+      const before=alive && waterSurfaces.length && time>=nextSplash ? priorPosition : undefined;
+      const beforeFoot=priorFoot;
       const drillRetarget=drill && !!game.drillDirection && (newDrillPress ||
         aim.keyboard && !!(axis || vertical) && !sameDirection(game.drillDirection,aim.direction));
       // Re-aim on pointer movement, then keep the line when the cursor stops.
-      const drillDirection=drill && (!game.drillDirection || drillRetarget || !aim.keyboard && drillMouseMoved)
-        ? aim.direction : undefined;
+      const drillDirection=(drill && (!game.drillDirection || drillRetarget || !aim.keyboard && drillMouseMoved) ||
+        tool==='drill' && !drill && game.drillHeat>0) ? aim.direction : undefined;
       drillMouseMoved=false;
       const respawnCount=game.respawns;
       const onRope=game.grapple.deployed;
@@ -704,7 +759,11 @@ async function start() {
         clearToolInput();
         pickupEffects.clear();
       }
-      if(respawnCount!==game.respawns) {swing=queuedAim=undefined;drillSpinUntil=0;lastDownTap=-Infinity;crouchBlend=0;}
+      if(respawnCount!==game.respawns) {
+        priorPosition=game.player.translation();priorFoot=game.footOffset;
+        swing=queuedAim=undefined;drillSpinUntil=0;lastDownTap=-Infinity;crouchBlend=hipAdjustment=0;
+        walkCycle.reset();
+      }
       if(before && !game.lavaBurnTicks && respawnCount===game.respawns) {
         const after=game.player.translation();
         const vx=(after.x-before.x)/STEP,vy=(after.y-before.y)/STEP;
@@ -758,6 +817,12 @@ async function start() {
     if(tool==='grapple') updateToolAction();
     if(messageUntil && time>messageUntil){status.textContent='';messageUntil=0;}
     const p=game.player.translation(),v=game.player.linvel();
+    // Interpolate the visible avatar between fixed physics ticks. Foot and
+    // body height are sampled separately because changing stance moves the capsule center.
+    const alpha=T.MathUtils.clamp(acc/STEP,0,1);
+    const renderX=T.MathUtils.lerp(priorPosition.x,p.x,alpha);
+    const renderY=T.MathUtils.lerp(priorPosition.y,p.y,alpha);
+    const baseY=T.MathUtils.lerp(priorPosition.y-priorFoot,p.y-game.footOffset,alpha);
     pickupEffects.update(time,p.x,p.y+(game.rolling ? .30 : 0));
     let closestDistance=Infinity, next='';
     for(let i=0;i<game.pickups.length;i++) {
@@ -807,7 +872,10 @@ async function start() {
         burst(i%WIDTH+.5,Math.floor(i/WIDTH)+1,'steam');
       lastSolid.set(game.cave.solid);seenRevision=game.cave.revision;
     }
-    if(flowFrame>=3||changed){
+    const showLavaTint=game.lavaBurnTicks>0 || game.crates.hasBurningCrate;
+    const newLavaTint=showLavaTint && !lavaTint.visible;
+    lavaTint.visible=showLavaTint;
+    if(flowFrame>=3||changed||newLavaTint){
       if(changed || waterRevision!==game.cave.waterRevision) {
         const patches=fluidPatches(game.cave.water,game.cave.solid,WIDTH,HEIGHT,0);
         waterSurfaces=patches.flatMap(patch=>patch.surface ? [patch.surface] : []);
@@ -815,28 +883,53 @@ async function start() {
         waterTint.geometry.dispose();waterTint.geometry=liquidGeometry(patches,false,true);
         waterRevision=game.cave.waterRevision;
       }
-      if(changed || lavaInView || lavaRevision!==game.cave.lavaRevision) {
+      if(changed || lavaInView || lavaRevision!==game.cave.lavaRevision || newLavaTint) {
+        const patches=fluidPatches(game.cave.lava,game.cave.solid,WIDTH,HEIGHT,time,true);
         lava.geometry.dispose();
-        lava.geometry=liquidGeometry(fluidPatches(game.cave.lava,game.cave.solid,WIDTH,HEIGHT,time,true),true);
+        lava.geometry=liquidGeometry(patches,true);
+        if(showLavaTint) {
+          lavaTint.geometry.dispose();
+          lavaTint.geometry=liquidGeometry(patches,true,true);
+        }
         lavaRevision=game.cave.lavaRevision;
       }
       flowFrame=0;
     }
     for(const p of game.crates.broken) burst(p.x,p.y,'wood');
     game.crates.broken.length=0;
-    for(const [crate,mesh] of crateMeshes){
+    for(const [crate,visual] of crateMeshes){
       if(game.crates.active.has(crate.collider.handle)) continue;
-      scene.remove(mesh);crateMeshes.delete(crate);
+      removeCrateVisual(visual);crateMeshes.delete(crate);
     }
     const carryPosition=game.crates.carried ? game.crates.carryPosition(game.player,game.facing) : null;
+    if(carryPosition) {
+      carryPosition.x+=renderX-p.x;
+      carryPosition.y+=renderY-p.y;
+    }
     carryGrips.visible=!!carryPosition;
     for(const crate of game.crates.active.values()){
-      let mesh=crateMeshes.get(crate);
-      if(!mesh){mesh=new T.Mesh(woodenCrate,facetMaterial);scene.add(mesh);crateMeshes.set(crate,mesh);}
+      let visual=crateMeshes.get(crate);
+      if(!visual) {
+        visual={mesh:new T.Mesh(woodenCrate,facetMaterial)};
+        scene.add(visual.mesh);crateMeshes.set(crate,visual);
+      }
+      const {mesh}=visual;
       const carried=game.crates.carried===crate;
       const position=carried && carryPosition ? carryPosition : crate.body.translation();
       mesh.position.set(position.x,position.y,carried ? 1.20 : .99);
       mesh.rotation.z=carried ? 0 : crate.body.rotation();
+      if(crate.burnRemaining>0) {
+        if(!visual.fire) {
+          visual.fire=lavaBurnEffect(texture);
+          visual.fire.group.scale.setScalar(.68);
+          scene.add(visual.fire.group);
+          mesh.material=facetMaterial.clone();
+        }
+        const progress=T.MathUtils.clamp(1-(crate.burnRemaining-acc)/CRATE_LAVA_BURN_SECONDS,0,1);
+        mesh.material.color.lerpColors(unburnedWood,charredWood,T.MathUtils.smoothstep(progress,.12,.65));
+        mesh.scale.setScalar(1-.90*T.MathUtils.smoothstep(progress,.55,1));
+        visual.fire.update(progress,position.x,position.y+.09);
+      }
       if(carried) {
         carryGrips.setMatrixAt(0,transform.makeTranslation(position.x-.245,position.y-.26,1.48));
         carryGrips.setMatrixAt(1,transform.makeTranslation(position.x+.245,position.y-.26,1.48));
@@ -880,10 +973,10 @@ async function start() {
     }
     motes.instanceMatrix.needsUpdate=true;
     poolGlow.material.opacity=.38*poolLevel/8;
-    const follow=Math.max(Math.min(halfWidth-1,WIDTH/2),Math.min(Math.max(WIDTH-halfWidth+1,WIDTH/2),p.x+1));
+    const follow=Math.max(Math.min(halfWidth-1,WIDTH/2),Math.min(Math.max(WIDTH-halfWidth+1,WIDTH/2),renderX+1));
     const ease=1-Math.exp(-dt*5);
     focus+=(follow-focus)*ease;
-    focusY+=(p.y+1.5-focusY)*ease;
+    focusY+=(renderY+1.5-focusY)*ease;
     placeCamera();
 
     const axis=horizontalMovement(),vertical=verticalMovement();
@@ -894,37 +987,79 @@ async function start() {
     const isAiming=(inputAim.keyboard ? vertical!==0 : pointerKnown) || tool==='drill' || tool==='grapple';
     const carrying=!!game.crates.carried;
     const burning=game.lavaBurnTicks>0;
+    const drillRunning=tool==='drill' && time<drillSpinUntil;
+    const overheat=game.drillCoolingDown ? game.drillHeat : 0;
+    const toolHeld=itemUseHeld() || held.has('KeyX');
+    const idle=idleAnimation.update(dt,game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
+      !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
+      !carrying && !burning && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
+      !swing && !queuedAim && !toolHeld && !held.has('Space'));
+    const idleWeight=idle?.weight ?? 0;
     const burn=burning ? 1-(game.lavaBurnTicks-acc/STEP)/LAVA_BURN_TICKS : null;
     const soot=burn===null ? 0 : T.MathUtils.smoothstep(burn,.15,.65);
     const facing=carrying || burning ? game.facing : swing?.facing ?? (isAiming && Math.abs(direction.x)>.06 ? Math.sign(direction.x) : game.facing);
     const pitch=carrying || burning ? 0 : swing?.angle ?? (isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : 0);
     const poseEase=1-Math.exp(-dt*19);
-    const posePitch=game.spinning ? 0 : pitch;
+    const posePitch=game.spinning ? 0 : pitch*(1-idleWeight);
     crouchBlend=T.MathUtils.lerp(crouchBlend,game.crouching ? 1 : 0,poseEase);
     const aimDip=Math.max(0,-posePitch)/(Math.PI/2);
     const stretch=Math.max(0,posePitch)/(Math.PI/2);
-    const hipX=-.19*crouchBlend;
-    const hipY=-.31-.355*crouchBlend-.05*aimDip*(1-crouchBlend);
-    avatar.group.position.set(p.x,p.y-game.footOffset+.80-soot*.11,1);
+    const slideDirection=Math.sign(game.slideSpeed);
+    const slideBlend=T.MathUtils.smoothstep(Math.abs(game.slideSpeed),0,3.8);
+    if(!slideDirection) nextSkidDust=0;
+    const hipX=-.19*crouchBlend-.07*slideDirection*facing*slideBlend;
+    let hipY=-.31-.355*crouchBlend-.05*aimDip*(1-crouchBlend)-(idle?.dip ?? 0)*idleWeight;
+    const walking=game.grounded && !game.rolling && !burning && !game.drilling && !game.jetting && !game.spinning;
+    let targetHipAdjustment=0;
+    let feet:{x:number;y:number;angle:number}[]|undefined;
+    if(walking) {
+      walkCycle.update(renderX,slideDirection ? 0 : v.x,dt,crouchBlend,game.groundSlope,WALK_ARM_RATE[tool]);
+      feet=[0,1].map(i=>{
+        const index=facing>0 ? i : 1-i;
+        const step=walkCycle.foot(index);
+        const leading=index===(slideDirection>0 ? 1 : 0);
+        const braced=(index ? .14 : -.14)+slideDirection*(leading ? .17 : -.06);
+        const offset=T.MathUtils.lerp(step.x,braced,slideBlend),x=renderX+offset;
+        const floor=game.footGround(x,baseY);
+        if(floor && leading && Math.abs(game.slideSpeed)>.85 && time>=nextSkidDust && !game.cave.isWaterAt(x,floor.y+.09)) {
+          skidDust(x,floor.y,floor.angle,game.slideSpeed);
+          nextSkidDust=time+.045;
+        }
+        // The boots are in front of the cave face and project slightly lower.
+        const sole=floor ? floor.y-baseY+.06 : .05;
+        const toeLift=i===1 ? (idle?.toeLift ?? 0)*idleWeight : 0;
+        return {x:offset*facing,y:-.80+sole+step.lift*(1-slideBlend)+toeLift,
+          angle:((floor?.angle ?? 0)+step.pitch*(1-slideBlend))*facing};
+      });
+      const [left,right]=feet;
+      const reach=Math.min(avatar.legHipLimit(0,hipX,left.x,left.y,left.angle),
+        avatar.legHipLimit(1,hipX,right.x,right.y,right.angle));
+      const strideDip=.065*T.MathUtils.smoothstep(Math.abs(v.x),0,4)*(1-crouchBlend);
+      targetHipAdjustment=Math.max(left.y+.13,right.y+.13,hipY-.25,Math.min(hipY-strideDip,reach))-hipY;
+    } else walkCycle.reset();
+    hipAdjustment=T.MathUtils.lerp(hipAdjustment,targetHipAdjustment,1-Math.exp(-dt*11));
+    hipY+=hipAdjustment+walkCycle.torsoBob*(1-slideBlend);
+    const strideRock=.075*walkCycle.strideSwing*(1-slideBlend)*(1-.5*crouchBlend);
+    avatar.group.position.set(renderX,baseY+.80-soot*.11,1);
     avatar.group.visible=!game.rolling;
     avatar.group.scale.set(facing,1-soot*.15,1);
     avatar.group.rotation.z=burn!==null ? facing*(Math.sin(burn*29)*.16*(1-soot)-soot*.35) :
       game.spinning ? avatar.group.rotation.z-game.facing*dt*14 : 0;
     avatar.setBurn(soot,burn===null ? 0 : 1-T.MathUtils.smoothstep(burn,.15,.70));
-    lavaBurn.update(burn,p.x,p.y);
-    const lean=T.MathUtils.lerp(avatar.torso.rotation.z,posePitch*.21*(1-.5*crouchBlend)-.54*crouchBlend,poseEase);
+    lavaBurn.update(burn,renderX,renderY);
+    const lean=T.MathUtils.lerp(avatar.torso.rotation.z,
+      posePitch*.21*(1-.5*crouchBlend)-.54*crouchBlend+.23*slideDirection*facing*slideBlend+
+      strideRock+(idle?.lean ?? 0)*idleWeight,poseEase);
     avatar.torso.rotation.z=lean;
     avatar.torso.position.set(hipX-Math.sin(lean)*.08,hipY+Math.cos(lean)*.08+.025*stretch,0);
-    avatar.head.rotation.z=T.MathUtils.lerp(avatar.head.rotation.z,posePitch*.28+.18*crouchBlend,poseEase);
+    avatar.head.rotation.z=T.MathUtils.lerp(avatar.head.rotation.z,posePitch*.28+.18*crouchBlend+(idle?.head ?? 0)*idleWeight,poseEase);
     rollBall.visible=game.rolling;
-    rollBall.position.set(p.x,p.y,1);
+    rollBall.position.set(renderX,renderY,1);
     rollBall.rotation.z-=v.x*dt/.43;
     pack.visible=!burning && game.owned.has('jet') && !game.rolling && !game.spinning;
     exhaust.visible=game.jetting;
     exhaust.scale.y=1+.22*Math.sin(time*42);
-    const drillRunning=tool==='drill' && time<drillSpinUntil;
-    const overheat=game.drillCoolingDown ? game.drillHeat : 0;
-    bit.visible=!burning && tool==='drill' && !game.rolling && (!game.spinning || drillRunning || overheat>0);
+    bit.visible=!idle && !burning && tool==='drill' && !game.rolling && (!game.spinning || drillRunning || overheat>0);
     if(bit.visible) {
       if(drillRunning) bit.rotation.x+=dt*28;
       bit.position.set(.25+Math.sin(time*93)*.07*overheat,Math.sin(time*71)*.12*overheat,0);
@@ -936,20 +1071,31 @@ async function start() {
     avatar.setGravityBoots(game.owned.has('gravityBoots'));
     for(let i=0;i<2;i++) {
       const side=i ? 1 : -1;
-      if(game.swimming && !game.grounded) {
+      if(feet) {
+        const {x,y,angle}=feet[i];
+        avatar.poseLeg(i,hipX,hipY,x,y,angle,true);
+      } else if(game.swimming && !game.grounded) {
         const kick=Math.sin(time*19+i*Math.PI);
-        avatar.poseLeg(i,hipX,hipY,kick*.15,Math.max(0,kick)*.10,kick*.46);
-      } else if(game.grounded) {
-        const stride=Math.sin(time*16+i*Math.PI)*Math.min(1,Math.abs(v.x)/6.2);
-        avatar.poseLeg(i,hipX,hipY,stride*(.18-.045*crouchBlend),Math.max(0,stride)*.115,stride*.30);
+        avatar.poseLeg(i,hipX,hipY,side*.14+.048+kick*.15,-.79+Math.max(0,kick)*.10,kick*.46);
       } else {
-        avatar.poseLeg(i,hipX,hipY,side*.055,.045,side*.16);
+        avatar.poseLeg(i,hipX,hipY,side*.195+.048,-.745,side*.16);
       }
     }
     avatar.legs.instanceMatrix.needsUpdate=true;
-    avatar.pickaxe.visible=!burning && tool==='pickaxe';
+    avatar.pickaxe.visible=!idle && !burning && tool==='pickaxe';
     const restingArm=isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : tool==='hands' ? -1.32 : -.64;
-    let armAngle=restingArm;
+    const swingArms=walking && !idle && !carrying && !toolHeld && !swing && !queuedAim &&
+      !drillRunning && !(tool==='drill' && overheat>0) && !game.grapple.deployed;
+    const armWalkBlend=swingArms ? T.MathUtils.smoothstep(Math.abs(v.x),.2,2.4)*(1-slideBlend) : 0;
+    const armSwing=walkCycle.armSwing;
+    const swingRange=WALK_ARM_SWING[tool];
+    const armCenter=tool==='hands' ? -swingRange : -Math.PI/2;
+    const crouchArm=tool==='hands' ? -1.075+.425*armSwing : -.115+.225*swingRange*armSwing;
+    const crouchBack=-1.25-(tool==='hands' ? .35 : .50*swingRange)*armSwing;
+    const walkArm=T.MathUtils.lerp(armCenter+swingRange*armSwing,crouchArm,crouchBlend);
+    const walkBack=T.MathUtils.lerp(armCenter-swingRange*armSwing,crouchBack,crouchBlend);
+    const backSwing=armWalkBlend>.01 ? T.MathUtils.lerp(-1.63,walkBack,armWalkBlend)-lean : undefined;
+    let armAngle=T.MathUtils.lerp(restingArm,walkArm,armWalkBlend);
     let reach=0,closed=0;
     let pickaxeSize=1,trailLead=0,trailTail=0,trailOpacity=0;
     if(carryPosition) {
@@ -981,9 +1127,20 @@ async function start() {
     }
     // Cancel the torso's lean at the arm so the tool stays on its aim line.
     avatar.arm.rotation.z=armAngle-avatar.torso.rotation.z;
+    // Keep the tool angled forward at the wrist so its tip clears the ground.
+    const carriedToolAngle=T.MathUtils.lerp(-.42+.32*swingRange*armSwing,-.06+.16*swingRange*armSwing,crouchBlend);
+    avatar.grip.rotation.z=tool==='hands' ? 0 : armWalkBlend*(carriedToolAngle-armAngle);
     avatar.posePickaxe(pickaxeSize,trailLead,trailTail,trailOpacity);
-    avatar.poseGrab(tool==='hands' && !!swing,reach,closed,avatar.arm.rotation.z);
-    launcher.visible=tool==='grapple' && !burning && !game.rolling;
+    avatar.poseHands(tool==='hands' && !!swing,reach,closed,avatar.arm.rotation.z,backSwing);
+    avatar.poseIdle(idle);
+    speechBubble.show(idle?.speech,idleWeight);
+    if(idle?.speech && speechBubble.sprite.visible) {
+      avatar.head.getWorldPosition(speechBubble.sprite.position);
+      speechBubble.sprite.position.x+=facing*.42;
+      speechBubble.sprite.position.y+=.86+Math.sin(idle.time*4)*.045;
+      speechBubble.sprite.position.z=1.8;
+    }
+    launcher.visible=!idle && tool==='grapple' && !burning && !game.rolling;
     rope.visible=hook.visible=launcher.visible && ropePoints.length>0;
     if(rope.visible) {
       launcher.localToWorld(ropeGrip.set(.4,0,0));
@@ -1018,11 +1175,11 @@ async function start() {
           z:smokeOrigin.z+.16,vx:-direction.x*.65+(Math.random()-.5)*(overheated ? 2 : .4),
           vy:1.35+Math.random()*(overheated ? 1.9 : .55),age:0,
           life:overheated ? .95+Math.random()*.45 : .46+Math.random()*.15,
-          size:overheated ? 1.65+overheat*.75+Math.random()*.5 : 1,overheated});
+          size:overheated ? 1.65+overheat*.75+Math.random()*.5 : 1,color:overheated ? overheatedSmokeColor : normalSmokeColor});
       }
       nextDrillSmoke=time+(overheated ? .13-overheat*.07 : .06);
     }
-    updateDrillSmoke(dt);
+    updatePuffs(dt);
     if(!burning && time>=nextBubble) {
       if(game.rolling) mouth.set(p.x,p.y+.14,1.10);
       else avatar.head.localToWorld(mouth.set(.19,.035,.16));

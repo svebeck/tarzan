@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, WIDTH, HEIGHT, SPAWN, Material, HAND_REACH, inPickaxeReach, MATERIAL_HARDNESS } from './cave.ts';
-import { touchesLava } from './fluid-surface.ts';
+import { lavaDepthAt } from './fluid-surface.ts';
 import { Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
@@ -13,6 +13,9 @@ export const DRILL_COOLDOWN_SECONDS = 2.5;
 const DRILL_COOLDOWN_TICKS = DRILL_COOLDOWN_SECONDS / STEP;
 const DRILL_OVERHEAT = .94;
 const DRILL_HEAT_PER_HARDNESS = .012;
+const DRILL_WATER_COOLING_RATE = 2.6;
+const DRILL_WATER_COOLDOWN_TICKS = 6;
+const DRILL_WATER_SAMPLES = [.32,.66,1.05];
 const MAX_STEP_UP = .55;
 const STEP_CLEARANCE = .02;
 const STEP_FORWARD = .24;
@@ -22,6 +25,9 @@ const CROUCH_HALF_HEIGHT = .48;
 const BALL_RADIUS = .43;
 const FOOT_RADIUS = .29;
 const WATER_SINK_SPEED = 1.15;
+const LAVA_SINK_SPEED = .48;
+const BOOTS_LAVA_SINK_SPEED = 1.8;
+const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 
 export class Game {
@@ -63,6 +69,7 @@ export class Game {
   private rollFlight = false;
   private terrain = new Map<number,{version:number; collider?:RAPIER.Collider}>();
   private normal={x:0,y:1};
+  get groundSlope() { return -this.normal.x/this.normal.y; }
   private revision = -1;
   private frame = 0;
   private grace = 0;
@@ -70,11 +77,14 @@ export class Game {
   private grappleJumpPending = false;
   private airborne = false;
   grounded = false;
+  slideSpeed = 0;
+  private moveAxis = 0;
   completed = false;
   facing = -1;
   respawns = 0;
   respawnReason: 'oxygen' | 'hazard' | 'lava' = 'hazard';
   lavaBurnTicks = 0;
+  private lavaSinkFloor = 0;
   digCooldown = 0;
 
   constructor(seed?:number) {
@@ -129,6 +139,14 @@ export class Game {
     }
     if(!target || !this.cave.canDig(target.x,target.y,p.x,p.y)) return null;
     return {...target,overhead:head.normal1.y<-.05};
+  }
+
+  footGround(x:number,baseY:number) {
+    const ray=new RAPIER.Ray({x,y:baseY+.5},{x:0,y:-1});
+    const hit=this.physics.castRayAndGetNormal(ray,1.05,true,RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined,undefined,this.player);
+    if(!hit || hit.normal.y<=.65) return null;
+    return {y:baseY+.5-hit.timeOfImpact,angle:Math.atan2(-hit.normal.x,hit.normal.y)};
   }
 
   diagonalDigHits(x:number,y:number,direction:{x:number;y:number},p=this.player.translation()) {
@@ -219,17 +237,33 @@ export class Game {
   };
 
   private updateDrill(held:boolean, axis:number, vertical:number, aim?:AbilityInput['drillAim']) {
+    const wasDrilling=this.drilling;
     this.drilling=false;
     this.drillImpact=null;
-    if (!held || !this.owned.has('drill') || this.drillCoolingDown) {
+    const activated=held && this.owned.has('drill');
+    if(!activated && this.drillHeat===0) {
       this.drillDirection=null;
       this.drillCoast=0;
       return;
     }
-    if (!this.drillDirection || aim)
-      this.drillDirection=drillAim(axis,vertical,this.facing,this.player.linvel(),aim);
-    const p=this.player.translation(), dir=this.drillDirection;
-    const removed=this.cave.drillAhead(p.x,p.y,dir.x,dir.y,this.heatDrill);
+    const p=this.player.translation();
+    const dir=aim || !this.drillDirection ? drillAim(axis,vertical,this.facing,this.player.linvel(),aim) : this.drillDirection;
+    const submerged=DRILL_WATER_SAMPLES.some(distance=>this.cave.isWaterAt(p.x+dir.x*distance,p.y+dir.y*distance));
+    if(this.drillCoolingDown) {
+      this.drillCooldownTicks=Math.max(0,this.drillCooldownTicks-(submerged ? DRILL_WATER_COOLDOWN_TICKS : 1));
+      this.drillHeat=this.drillCooldownTicks/DRILL_COOLDOWN_TICKS;
+    } else {
+      // Short gaps in a dry bore shed less heat than a break from drilling.
+      const coolingRate=submerged ? DRILL_WATER_COOLING_RATE : activated && wasDrilling ? .12 : .55;
+      this.drillHeat=Math.max(0,this.drillHeat-STEP*coolingRate);
+    }
+    if(!activated || this.drillCoolingDown) {
+      this.drillDirection=null;
+      this.drillCoast=0;
+      return;
+    }
+    this.drillDirection=dir;
+    const removed=this.cave.drillAhead(p.x,p.y,dir.x,dir.y,submerged ? undefined : this.heatDrill);
     // The existing colliders still show the face before the cut. The ray
     // also catches bedrock, and the bore can cut its sides even if the ray misses.
     const hit=this.physics.castRay(new RAPIER.Ray(p,dir),1.2,true,
@@ -272,15 +306,14 @@ export class Game {
     return {position,normal:support.normal1,timeOfImpact:this.footOffset};
   }
 
-  private uphillSupport(p:RAPIER.Vector, axis:number) {
-    // At the foot of a ramp the round toe can meet the slope while the
-    // center ray still sees the flat floor. Probe the actual foot area.
+  private footSupport(p:RAPIER.Vector) {
+    // The rounded foot can rest on a bevel even when the center ray misses it.
     const offset=this.footOffset-PLAYER_RADIUS;
     const hit=this.physics.castShape({x:p.x,y:p.y-offset},0,{x:0,y:-1},this.footProbe,0,.17,true,
       undefined,undefined,undefined,this.player);
     if(!hit) return null;
     const normal={x:-hit.normal2.x,y:-hit.normal2.y};
-    if(normal.y<=.65 || normal.x*axis>=-.05) return null;
+    if(normal.y<=.65) return null;
     return {normal,timeOfImpact:offset+hit.time_of_impact+FOOT_RADIUS*normal.y};
   }
 
@@ -295,6 +328,7 @@ export class Game {
     this.grappleJumpPending=false;
     this.player.setLinvel({x:0,y:0},true);
     this.airborne=this.grounded=this.inWater=false;
+    this.slideSpeed=this.moveAxis=0;
     this.stance='stand';
     this.rollLatched=false;
     this.spinning=this.jetting=this.drilling=this.rollFlight=false;
@@ -318,19 +352,17 @@ export class Game {
   step(axis: number, input: AbilityInput = {}) {
     this.frame++;
     this.grappleImpact=null;
-    if(this.drillCoolingDown) {
-      this.drillCooldownTicks--;
-      this.drillHeat=this.drillCooldownTicks/DRILL_COOLDOWN_TICKS;
-    } else {
-      // Short gaps in a continuous bore shed less heat than a break from drilling.
-      const coolingRate=input.drill && this.drilling ? .12 : .55;
-      this.drillHeat=Math.max(0,this.drillHeat-STEP*coolingRate);
-    }
     this.digCooldown = Math.max(0, this.digCooldown - STEP);
     if (this.frame % 2 === 0) this.cave.flow();
+    const time=this.frame*STEP;
     if(this.lavaBurnTicks) {
       if(this.revision!==this.cave.revision) this.rebuild();
-      this.crates.step(this.player);
+      this.crates.step(this.player,time);
+      if(this.lavaBurnTicks<=LAVA_BURN_TICKS-LAVA_SINK_DELAY_TICKS) {
+        const p=this.player.translation();
+        const speed=this.owned.has('gravityBoots') ? BOOTS_LAVA_SINK_SPEED : LAVA_SINK_SPEED;
+        this.player.setTranslation({x:p.x,y:Math.max(this.lavaSinkFloor,p.y-speed*STEP)},false);
+      }
       if(--this.lavaBurnTicks===0) this.respawn('lava');
       return;
     }
@@ -357,17 +389,29 @@ export class Game {
     const headOffset=this.stance==='stand' ? .58 : .31;
     const velocity = this.player.linvel();
     const fast=this.rolling || this.rollFlight;
-    const target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * (waterDrag ? .65 : 1);
-    const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : (this.grounded ? 65 : 36);
-    const change=grappleJump || (this.grapple.attached && !axis && !this.grounded) ? 0 : acceleration*STEP*(waterDrag ? .72 : 1);
-    let vx=velocity.x + Math.max(-change,Math.min(change,target-velocity.x));
-    // Follow the ground tangent. Cancel gravity along a resting incline so the
-    // miner can stop to aim without sliding down the slope between strokes.
-    let vy=this.grounded ? -vx*this.normal.x/this.normal.y : velocity.y;
-    if(this.grounded && Math.abs(this.normal.x)>.01 && !axis) vy+=25*STEP;
     const jumping=grappleJump || (this.grace>0 && this.jumpBuffer>0 && !this.drilling && !this.jetting
       && (!waterDrag || !this.cave.isWaterAt(start.x,start.y+headOffset)));
     const swimming=waterDrag && !jumping;
+    const walking=!this.rolling && !jumping && !swimming && !this.drilling && !this.jetting;
+    const followingGround=this.grounded && walking && !fast && !this.grapple.attached;
+    const sliding=!axis && this.grounded && walking && !fast && !inWater && !this.grapple.attached &&
+      (this.slideSpeed*velocity.x>0 || velocity.x*Math.sign(this.moveAxis)>1.3);
+    this.moveAxis=axis;
+    const target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * (waterDrag ? .65 : 1);
+    const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
+    const change=grappleJump || (this.grapple.attached && !axis && !this.grounded) ? 0 : acceleration*STEP*(waterDrag ? .72 : 1);
+    let vx=velocity.x + Math.max(-change,Math.min(change,target-velocity.x));
+    // Follow the ground tangent and let the miner rest on an incline.
+    let vy=this.grounded ? -vx*this.normal.x/this.normal.y : velocity.y;
+    const restingSlope=followingGround && !axis && Math.abs(vx)<.001 && Math.abs(this.normal.x)>.01;
+    if(followingGround && vy>.15) {
+      // An uphill velocity is only useful while the miner can move forward.
+      // A wall would otherwise turn it into a repeated vertical hop.
+      const direction=Math.sign(vx);
+      const ahead=this.physics.castShape(start,0,{x:direction,y:0},this.crouching ? this.crouchProbe : this.stepProbe,
+        0,Math.abs(vx)*STEP,true,undefined,undefined,undefined,this.player);
+      if(ahead && ahead.normal1.y<=.65 && ahead.normal1.x*direction<-.05) vy=0;
+    }
     if (jumping) {
       this.rollFlight=this.rolling && Math.abs(vx)>9;
       this.spinning=!!axis && this.owned.has('spin');
@@ -393,15 +437,14 @@ export class Game {
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
       this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*1.5);
     }
-    const gravity=this.drilling ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
+    const gravity=this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
     this.player.setGravityScale(gravity,true);
     const climb=this.grounded ? -vx*this.normal.x/this.normal.y : 0;
     this.player.setLinvel(this.grapple.constrain(start,{x:vx,y:vy},STEP),true);
-    this.crates.step(this.player);
+    this.crates.step(this.player,time);
     let p=this.player.translation(), v=this.player.linvel();
     const stopped=axis!==0 && v.x*axis<vx*axis*.45;
-    const stepUp=stopped && this.grounded && !this.rolling && !jumping && !swimming && !this.drilling && !this.jetting
-      ? this.stepOntoLedge(p,Math.sign(axis)) : null;
+    const stepUp=stopped && this.grounded && walking ? this.stepOntoLedge(p,Math.sign(axis)) : null;
     if(stepUp) {
       p=stepUp.position;v={x:vx,y:0};
       this.player.setTranslation(p,true);
@@ -410,11 +453,19 @@ export class Game {
     const ray = new RAPIER.Ray(p, { x: 0, y: -1 });
     const centerHit=stepUp ?? this.physics.castRayAndGetNormal(ray,this.rolling ? .67 : this.footOffset+.19,true,
       undefined,undefined,undefined,this.player);
-    const walking=!this.rolling && !jumping && !swimming && !this.drilling && !this.jetting;
-    const uphill=!stepUp && walking && axis && (!centerHit || centerHit.normal.x*axis>=-.05)
-      ? this.uphillSupport(p,axis) : null;
-    const hit=uphill ?? centerHit;
-    this.grounded=!!stepUp || (!!hit && hit.normal.y>.65 && v.x*hit.normal.x+v.y*hit.normal.y<.6 &&
+    const checkingRamp=!stepUp && walking && axis && (!centerHit || centerHit.normal.x*axis>=-.05);
+    const support=!stepUp && (followingGround || checkingRamp) ? this.footSupport(p) : null;
+    const stayingOnGround=followingGround && !!support;
+    const hit=support && (stayingOnGround || support.normal.x*axis<-.05) ? support : centerHit;
+    if(stayingOnGround) {
+      const tangentY=-v.x*support.normal.x/support.normal.y;
+      if(v.y>tangentY+.15) {
+        // Keep ordinary footsteps against the next slope as it levels out.
+        v={x:v.x,y:tangentY};
+        this.player.setLinvel(v,true);
+      }
+    }
+    this.grounded=!!stepUp || stayingOnGround || (!!hit && hit.normal.y>.65 && v.x*hit.normal.x+v.y*hit.normal.y<.6 &&
       !(this.jetting && v.y>0));
     if(this.rolling && !this.jetting && !this.drilling && Math.abs(vx)>9 && climb>4 &&
         (!this.grounded || (hit && -vx*hit.normal.x/hit.normal.y < climb*.55))) {
@@ -436,13 +487,18 @@ export class Game {
         this.owned.add(pickup.kind);
     }
     this.inWater=this.cave.isWaterAt(p.x,p.y-bodyOffset);
+    this.slideSpeed=sliding && this.grounded && !this.inWater && v.x*velocity.x>0 ? v.x : 0;
     const headUnderwater=this.cave.isWaterAt(p.x,p.y+headOffset);
     this.oxygen=headUnderwater ? Math.max(0,this.oxygen-STEP) : Math.min(OXYGEN_SECONDS,this.oxygen+STEP*5);
     const foot={x:p.x,y:p.y-this.footOffset};
-    if (touchesLava(this.cave.lava,this.cave.solid,WIDTH,HEIGHT,this.frame*STEP,foot)) {
+    const lavaDepth=lavaDepthAt(this.cave.lava,this.cave.solid,WIDTH,HEIGHT,time,foot);
+    if (lavaDepth!==null) {
       this.dropCarriedCrate();
+      const burnY=foot.y+STAND_HALF_HEIGHT;
       this.stopPlayer();
+      this.player.setTranslation({x:p.x,y:burnY},false);
       this.player.setEnabled(false);
+      this.lavaSinkFloor=burnY-Math.max(0,lavaDepth-.02);
       this.lavaBurnTicks=LAVA_BURN_TICKS;
     } else if (p.y < -2 || this.oxygen<=0) {
       this.respawn(this.oxygen<=0 ? 'oxygen' : 'hazard');

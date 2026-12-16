@@ -31,7 +31,16 @@ export function lavaBurnEffect(texture:T.Texture) {
   group.add(...smoke,light,flames,embers);
   const matrix=new T.Matrix4(),scale=new T.Vector3();
 
-  return {group,update(t:number|null,x:number,y:number) {
+  return {group,dispose() {
+    group.removeFromParent();
+    for(const mesh of [flames,embers]) {
+      mesh.dispose();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    light.material.dispose();
+    for(const puff of smoke) puff.material.dispose();
+  },update(t:number|null,x:number,y:number) {
     group.visible=t!==null;
     if(t===null) return;
     group.position.set(x,y,1.32);

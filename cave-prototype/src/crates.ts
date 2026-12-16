@@ -1,8 +1,10 @@
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Material, PICKAXE_REACH, SHELF, WIDTH, type Cave } from './cave.ts';
+import { HEIGHT, Material, PICKAXE_REACH, SHELF, WIDTH, type Cave } from './cave.ts';
+import { touchesLava } from './fluid-surface.ts';
 import type { Pickup } from './upgrades.ts';
 
 export const CRATE_HALF = .36;
+export const CRATE_LAVA_BURN_SECONDS = .9;
 const GRAB_REACH = 1.75;
 const BREAK_SPEED = 8;
 const MOMENTUM_BOOST = 1.35;
@@ -10,12 +12,16 @@ const AIM_BELOW_CENTER = .14;
 const AIM_RADIUS = .17;
 const STILL = {x:0,y:0};
 
-export type Crate = {body:RAPIER.RigidBody;collider:RAPIER.Collider};
+export type Crate = {body:RAPIER.RigidBody;collider:RAPIER.Collider;burnRemaining:number};
 
 export class Crates {
   readonly active = new Map<number,Crate>();
   readonly broken:RAPIER.Vector[] = [];
   carried:Crate|null = null;
+  get hasBurningCrate() {
+    for(const crate of this.active.values()) if(crate.burnRemaining>0) return true;
+    return false;
+  }
   private readonly events = new RAPIER.EventQueue(true);
   private readonly shape = new RAPIER.Cuboid(CRATE_HALF,CRATE_HALF);
   private readonly aimShape = new RAPIER.Ball(AIM_RADIUS);
@@ -50,7 +56,7 @@ export class Crates {
       .setFriction(.65).setRestitution(.12)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
       .setContactForceEventThreshold(65),body);
-    this.active.set(collider.handle,{body,collider});
+    this.active.set(collider.handle,{body,collider,burnRemaining:0});
   }
 
   target(player:RAPIER.RigidBody, direction:RAPIER.Vector, tool:'hands'|'pickaxe') {
@@ -64,7 +70,7 @@ export class Crates {
   }
 
   grab(crate:Crate) {
-    if(this.carried || !this.active.has(crate.collider.handle)) return false;
+    if(this.carried || crate.burnRemaining>0 || !this.active.has(crate.collider.handle)) return false;
     this.carried=crate;
     crate.collider.setEnabled(false);
     crate.body.setEnabled(false);
@@ -72,7 +78,7 @@ export class Crates {
   }
 
   strike(crate:Crate,player:RAPIER.RigidBody) {
-    if(!this.active.has(crate.collider.handle)) return false;
+    if(crate.burnRemaining>0 || !this.active.has(crate.collider.handle)) return false;
     const p=player.translation(),box=crate.body.translation();
     const dx=box.x-p.x,dy=box.y-p.y+AIM_BELOW_CENTER,distance=Math.hypot(dx,dy);
     if(distance<=.001 || this.target(player,{x:dx/distance,y:dy/distance},'pickaxe')!==crate)
@@ -119,19 +125,44 @@ export class Crates {
   }
 
   smash(crate:Crate, at=crate.body.translation()) {
-    if(!this.active.delete(crate.collider.handle)) return;
-    if(this.carried===crate) this.carried=null;
+    if(!this.remove(crate)) return;
     this.broken.push(at);
-    this.world.removeRigidBody(crate.body);
   }
 
-  step(player:RAPIER.RigidBody) {
+  private remove(crate:Crate) {
+    if(!this.active.delete(crate.collider.handle)) return false;
+    if(this.carried===crate) this.carried=null;
+    this.world.removeRigidBody(crate.body);
+    return true;
+  }
+
+  private inLava(crate:Crate,time:number) {
+    const p=crate.body.translation();
+    const angle=crate.body.rotation(),sin=Math.sin(angle),cos=Math.cos(angle);
+    for(const u of [-CRATE_HALF,0,CRATE_HALF]) for(const v of [-CRATE_HALF,0,CRATE_HALF]) {
+      const point={x:p.x+u*cos-v*sin,y:p.y+u*sin+v*cos};
+      if(touchesLava(this.cave.lava,this.cave.solid,WIDTH,HEIGHT,time,point)) return true;
+    }
+    return false;
+  }
+
+  step(player:RAPIER.RigidBody,time=0) {
     // Use the pre-impact velocity along the contact normal. A fast slide
     // along a wall, a gentle landing and resting weight do not shatter crates.
     const speeds=new Map<number,RAPIER.Vector>([[player.collider(0).handle,player.linvel()]]);
     for(const [handle,crate] of this.active) if(crate!==this.carried)
       speeds.set(handle,crate.body.linvel());
     this.world.step(this.events);
+    for(const crate of this.active.values()) {
+      if(crate.burnRemaining>0) {
+        crate.burnRemaining-=this.world.timestep;
+        if(crate.burnRemaining<=0) this.remove(crate);
+      } else if(crate!==this.carried && this.inLava(crate,time)) {
+        crate.burnRemaining=CRATE_LAVA_BURN_SECONDS;
+        crate.collider.setEnabled(false);
+        crate.body.setEnabled(false);
+      }
+    }
     const smashed=new Set<Crate>();
     this.events.drainContactForceEvents(event=>{
       const a=event.collider1(), b=event.collider2();
@@ -140,8 +171,8 @@ export class Crates {
       const va=speeds.get(a)??STILL, vb=speeds.get(b)??STILL;
       const normal=event.maxForceDirection();
       if(Math.abs((va.x-vb.x)*normal.x+(va.y-vb.y)*normal.y)<BREAK_SPEED) return;
-      if(first) smashed.add(first);
-      if(second) smashed.add(second);
+      if(first && !first.burnRemaining) smashed.add(first);
+      if(second && !second.burnRemaining) smashed.add(second);
     });
     for(const crate of smashed) this.smash(crate);
   }

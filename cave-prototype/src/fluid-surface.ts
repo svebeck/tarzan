@@ -220,10 +220,10 @@ export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
   return patches;
 }
 
-export function touchesLava(mass:Float32Array, solid:Uint8Array, width:number, height:number,
+export function lavaDepthAt(mass:Float32Array, solid:Uint8Array, width:number, height:number,
     time:number, foot:Point) {
   const {x,y}=foot;
-  if(x<0 || x>=width || y<0 || y>=height) return false;
+  if(x<0 || x>=width || y<0 || y>=height) return null;
   const col=Math.floor(x),row=Math.floor(y);
   let nearby=false;
   for(let u=Math.max(1,col-1);u<=Math.min(width-2,col+1) && !nearby;u++) {
@@ -231,7 +231,7 @@ export function touchesLava(mass:Float32Array, solid:Uint8Array, width:number, h
       if(mass[u+v*width]>=VISIBLE_FLUID) {nearby=true;break;}
     }
   }
-  if(!nearby) return false;
+  if(!nearby) return null;
 
   // Use the exposed face after clipping against rock, so a pool beside a
   // bevel cannot ignite boots standing on the dry side of the same tile.
@@ -254,10 +254,14 @@ export function touchesLava(mass:Float32Array, solid:Uint8Array, width:number, h
   const hazardous=()=>top-bottom>=MIN_HAZARDOUS_LAVA_DEPTH && y>=bottom-FOOT_CONTACT_TOLERANCE && y<top;
   for(const [low,high] of spans) {
     if(low>top+1e-8) {
-      if(hazardous()) return true;
+      if(hazardous()) return Math.max(0,y-bottom);
       bottom=low;
     }
     top=Math.max(top,high);
   }
-  return hazardous();
+  return hazardous() ? Math.max(0,y-bottom) : null;
+}
+
+export function touchesLava(mass:Float32Array, solid:Uint8Array, width:number, height:number,time:number,point:Point) {
+  return lavaDepthAt(mass,solid,width,height,time,point)!==null;
 }
