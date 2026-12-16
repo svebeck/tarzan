@@ -19,6 +19,9 @@ button:hover,button:focus-visible { background: #364448; border-color: #e2b77f }
 .tools button { width: 39px; height: 39px; display: grid; place-items: center }
 .tools { display:flex; gap:8px }
 .tools #new-cave { width:auto; padding:0 12px }
+.tools #new-cave svg { display:none }
+.tools #aim-mode { display:flex; justify-content:center; gap:6px; width:auto; padding:0 9px; white-space:nowrap }
+#aim-mode[aria-pressed="false"] .mouse-icon,#aim-mode[aria-pressed="true"] .keyboard-icon { display:none }
 #aim-tiles[aria-pressed="true"] { border-color:#6ce4f7; background:#204854; color:#aff4ff }
 .stone { background:#778580 }
 .tools svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
@@ -77,8 +80,9 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 @media(pointer:coarse) { #tool-select button { width:44px; height:44px } }
 @media (max-width: 860px) { footer { flex-wrap: wrap; padding: 14px 18px }.controls { gap: 10px } header { padding: 16px 17px }.mission { left: 17px; top: 69px } }
 @media (max-width: 640px) { .controls .tool-cycle-hint { display:none } }
-@media (max-width: 390px) { header { padding-inline:8px }.tools { gap:4px }.tools #new-cave { padding-inline:6px } }
-@media (max-width: 350px) { #tool-select { gap:3px } #tool-select button { width:36px } .tools button { width:32px } }
+@media (max-width: 620px) { .tools #aim-mode { width:39px; padding:0 } #aim-mode span { display:none } }
 @media (pointer:coarse) { .controls { display:none }.touch { display:flex; position:absolute; bottom:50px; left:14px; right:14px; justify-content:space-between; pointer-events:none }.touch button { min-width:44px; height:44px; margin:2px; touch-action:none; user-select:none } }
 @media (max-height: 480px) { header { padding:10px 15px }.mission { top:66px; left:15px; padding:7px 12px }.mission p { margin:4px 0 }.touch { bottom:30px } footer { padding:8px 15px } }
+@media (max-width: 420px) { header { padding-inline:8px } .tools { gap:4px } .tools #new-cave { width:39px; padding:0 } #new-cave span { display:none } .tools #new-cave svg { display:block } }
+@media (max-width: 380px) { #tool-select { gap:3px } #tool-select button { width:36px } .tools button,.tools #aim-mode,.tools #new-cave { width:32px } }
 @media(max-width:540px) and (min-height:481px) { #gear { top:auto;bottom:115px }.mission { max-width:calc(100% - 34px) } #status { bottom:31% } }

@@ -158,20 +158,41 @@ test('a level pickaxe swing clears the low overhang blocking the miner before th
   }
 });
 
-test('a downward swing previews and hits the corner above the far tile on a slope', () => {
+test('mouse diagonals preview and hit the adjacent triangle even when the ray crosses a side tile first', () => {
+  const game=gameWithPickaxe();
+  try {
+    for(const side of [-1,1]) for(const vertical of [-1,1]) for(const slope of [.4,2.5]) {
+      game.cave.solid.fill(Material.Air);
+      game.digCooldown=0;
+      game.player.setTranslation({x:20.5+side*.4,y:20.5-vertical*.4},true);
+      const direction={x:side,y:vertical*slope};
+      const x=20+side,y=20+vertical,corner=x+y*WIDTH;
+      const triangle=[corner,corner-side,corner-vertical*WIDTH];
+      const beyond=[corner+side,corner+vertical*WIDTH];
+      for(const tile of [...triangle,...beyond]) game.cave.solid[tile]=Material.Clay;
+      assert.deepEqual(game.digTarget(direction.x,direction.y),{x,y});
+      const p=game.player.translation();
+      assert.deepEqual(game.cave.digTiles(x,y,p.x,p.y,false,direction),triangle);
+      assert.ok(game.dig(x,y,false,direction));
+      for(const tile of triangle) assert.equal(game.cave.solid[tile],Material.Air);
+      for(const tile of beyond) assert.equal(game.cave.solid[tile],Material.Clay);
+    }
+  } finally { game.dispose(); }
+});
+
+test('slightly off-axis mouse aim keeps a horizontal column or a single vertical tile', () => {
   const game=gameWithPickaxe();
   try {
     game.cave.solid.fill(Material.Air);
-    game.player.setTranslation({x:20.5,y:20.8},true);
-    const direction={x:-.25,y:-1};
-    const x=20,y=19,i=x+y*WIDTH;
-    const triangle=[i,i-1,i-1+WIDTH];
-    for(const tile of triangle) game.cave.solid[tile]=Material.Clay;
-    assert.deepEqual(game.digTarget(direction.x,direction.y),{x,y});
-    const p=game.player.translation();
-    assert.deepEqual(game.cave.digTiles(x,y,p.x,p.y,false,direction),triangle);
-    assert.ok(game.dig(x,y,false,direction));
-    for(const tile of triangle) assert.equal(game.cave.solid[tile],Material.Air);
+    const p={x:20.5,y:20.8};
+    game.player.setTranslation(p,true);
+    const wall=19+20*WIDTH, corner=wall+WIDTH, ceiling=corner+1;
+    for(const tile of [wall,corner,ceiling]) game.cave.solid[tile]=Material.Clay;
+    const across={x:-1,y:.2}, up={x:-.2,y:1};
+    assert.deepEqual(game.digTarget(across.x,across.y),{x:19,y:20});
+    assert.deepEqual(game.cave.digTiles(19,20,p.x,p.y,false,across),[wall,corner]);
+    assert.deepEqual(game.digTarget(up.x,up.y),{x:20,y:21});
+    assert.deepEqual(game.cave.digTiles(20,21,p.x,p.y,false,up),[ceiling]);
   } finally { game.dispose(); }
 });
 
@@ -292,13 +313,13 @@ test('a straight up or down pickaxe swing hits only the first tile', () => {
 test('additional tiles in a pickaxe swing must also be reachable and mineable', () => {
   const cave=new Cave();
   cave.solid.fill(Material.Air);
-  const x=21,y=20,i=x+y*WIDTH;
+  const x=21,y=21,i=x+y*WIDTH;
   const direction={x:1,y:1};
-  cave.solid[i]=cave.solid[i+1]=cave.solid[i+1-WIDTH]=Material.Clay;
+  cave.solid[i]=cave.solid[i+1]=cave.solid[i+1+WIDTH]=Material.Clay;
   assert.ok(cave.dig(x,y,20.5,20.5,false,direction));
   assert.equal(cave.solid[i],Material.Air);
   assert.equal(cave.solid[i+1],Material.Clay);
-  assert.equal(cave.solid[i+1-WIDTH],Material.Clay);
+  assert.equal(cave.solid[i+1+WIDTH],Material.Clay);
 
   cave.solid[i]=Material.Clay;
   cave.solid[i-WIDTH]=cave.solid[i-1]=Material.Bedrock;

@@ -28,19 +28,21 @@ function drillModel() {
 export function heatedDrillModel(texture:T.Texture) {
   const {group,enamel}=drillModel();
   const cold=new T.Color(upgrades.drill.color),hotMetal=new T.Color(0xc92d17),hotLight=new T.Color(0xff2409);
+  const warmGlow=new T.Color(0xff3616),overheatGlow=new T.Color(0xff100c);
   const halo=glow(texture,0xff3616,1,1,.34,0,0,0);
   halo.visible=false;
   group.add(halo);
-  let lastHeat=0;
-  return {group,setHeat(heat:number) {
-    if(heat===lastHeat) return;
-    lastHeat=heat;
+  let lastHeat=0,lastOverheat=0;
+  return {group,setHeat(heat:number,overheat:number) {
+    if(heat===lastHeat && overheat===lastOverheat) return;
+    lastHeat=heat;lastOverheat=overheat;
     enamel.color.lerpColors(cold,hotMetal,Math.min(1,heat*2));
     enamel.emissive.lerpColors(cold,hotLight,Math.min(1,heat*2.75));
-    enamel.emissiveIntensity=.30+heat*1.45;
+    enamel.emissiveIntensity=.30+heat*1.45+overheat*2;
     halo.visible=heat>.015;
-    halo.material.opacity=heat*.78;
-    const spread=.80+heat*.95;
+    halo.material.color.lerpColors(warmGlow,overheatGlow,Math.min(1,overheat*2));
+    halo.material.opacity=Math.min(1,heat*.78+overheat*.54);
+    const spread=.80+heat*.95+overheat*1.5;
     halo.scale.set(spread,spread*.85,1);
   }};
 }

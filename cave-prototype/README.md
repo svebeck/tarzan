@@ -26,11 +26,12 @@ The reservoir is to the left of the starting ledge, across the lava basin. Jump 
 | Jump | Space |
 | Swim up | Hold Space, W, or Up while in water. With Gravity Boots, press Space to jump off the bottom. |
 | Choose an unlocked tool | Scroll or click a badge. Press 1 for Hands, 2 for Pickaxe, 3 for Drill, or 4 for Grappling hook. |
-| Use the selected tool | Left-click to use the tool along the mouse aim, or press E to aim with the movement keys. Hold either input to repeat. Tools animate even in open air. |
-| Aim up or down | Hold W / S or Up / Down. Add Left / Right to aim diagonally. Hold E to use the aimed tool. |
+| Choose aim controls | The toolbar button switches between Keyboard aim and Mouse aim. WASD still controls movement in both modes. |
+| Use the selected tool | Press Ctrl or E, or left-click. Mouse aim follows the cursor. In Keyboard aim, use W / S or Up / Down to aim vertically and add Left / Right for a diagonal. |
+| Backpedal | In Keyboard aim, hold Alt with A / D or Left / Right to move backward while facing the other way. |
 | Show targeted tiles | G or the crosshair button. Gold marks the first tile, and cyan marks additional tiles. |
-| Carry or drop a crate | Equip Hands and aim at a nearby crate. Press E or click once to pick it up, then press again to drop it. |
-| Grapple | Equip the grappling hook and press E or left-click to fire at rock. The rope pulls you in briefly when it catches. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or press E or click again to release. |
+| Carry or drop a crate | Equip Hands and aim at a nearby crate. Use Hands once to pick it up, then again to drop it. |
+| Grapple | Use the grappling hook to fire at rock. The rope pulls you in briefly when it catches. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or use the hook again to release. |
 | Restart the same layout | R or the circular arrow |
 | Generate another layout | New cave |
 
@@ -47,9 +48,9 @@ Touch a glowing pickup to unlock it. The pickaxe, drill, and grappling hook equi
 | Ball roll | Double-tap S / Down, then steer to gather speed. W / Up returns you to standing. Hold Shift for a temporary roll. A fast roll can launch off a crest. |
 | Spin jump | Hold left or right as you press Space. The miner spins and falls more slowly until landing. |
 | Jet pack | Hold F to thrust and steer left or right. The tank holds three seconds of thrust. Land and release F to recharge. |
-| Pickaxe | Strike reachable clay, stone, or obsidian with E or left-click. |
-| Drill | Hold left click and move the mouse to steer while boring. Hold E or X to bore and steer with the movement keys or mouse. An overheated drill pauses for 2.5 seconds to cool. |
-| Grappling hook | Fire at rock with E or left-click. Use Up and Down to adjust the rope and Space to jump off. |
+| Pickaxe | Strike reachable clay, stone, or obsidian. |
+| Drill | Hold Ctrl, E, X, or the left mouse button to bore. Steer with the direction keys in Keyboard aim or move the mouse in Mouse aim. An overheated drill pauses for 2.5 seconds to cool. |
+| Grappling hook | Fire at rock. Use Up and Down to adjust the rope and Space to jump off. |
 | Gravity Boots | Run and jump normally on the cave floor underwater. You still need to surface for air. |
 
 On touchscreens, tap a tool in the loadout and use the direction buttons to aim. Upgrades survive a respawn. Restarting or generating a cave puts them back on their ledges.

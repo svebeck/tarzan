@@ -4,9 +4,9 @@ export const upgrades = {
   roll: { name: 'Ball roll', key: 'Down ×2', color: '#f5bc63', hint: 'Double-tap Down to roll. Press Up to stand. Carry speed over a crest to launch.' },
   spin: { name: 'Spin jump', key: 'Move + Space', color: '#a8df89', hint: 'Move as you jump to spin and stay airborne longer.' },
   jet: { name: 'Jet pack', key: 'F', color: '#68dbef', hint: 'Hold F to fly. Land and release F to refuel.' },
-  pickaxe: { name: 'Pickaxe', key: '2', color: '#ccd7d2', hint: 'Press E or click to dig. Use the direction keys to aim.' },
-  drill: { name: 'Drill', key: '3 / X', color: '#d8a1f2', hint: 'Hold left click and move the mouse to steer. Hold E or X to bore with the keys or mouse.' },
-  grapple: { name: 'Grappling hook', key: '4', color: '#ffe2a8', hint: 'Press E or click to fire. Use Up and Down to adjust the rope, or press Space to jump off.' },
+  pickaxe: { name: 'Pickaxe', key: '2', color: '#ccd7d2', hint: 'Press Ctrl or E, or left-click to dig.' },
+  drill: { name: 'Drill', key: '3 / X', color: '#d8a1f2', hint: 'Hold Ctrl, E, X, or the left mouse button to bore.' },
+  grapple: { name: 'Grappling hook', key: '4', color: '#ffe2a8', hint: 'Press Ctrl or E, or left-click to fire. Use Up and Down to adjust the rope, or press Space to jump off.' },
   gravityBoots: { name: 'Gravity Boots', key: '', color: '#90b4ff', hint: 'Run and jump underwater with your normal controls.' },
 } as const;
 
@@ -14,7 +14,7 @@ export type Upgrade = keyof typeof upgrades;
 export type Equipment = 'pickaxe' | 'drill' | 'grapple';
 export type Tool = 'hands' | Equipment;
 export type Pickup = { kind: Upgrade; x: number; y: number };
-export type AbilityInput = { roll?: boolean; jet?: boolean; drill?: boolean; swim?: boolean; vertical?: number; drillAim?: {x:number;y:number}; drillRetarget?:boolean; grappleReel?:number };
+export type AbilityInput = { facing?:number; roll?: boolean; jet?: boolean; drill?: boolean; swim?: boolean; vertical?: number; drillAim?: {x:number;y:number}; drillRetarget?:boolean; grappleReel?:number };
 export const FUEL_SECONDS = 3;
 
 export function placePickups(cave: Cave): Pickup[] {

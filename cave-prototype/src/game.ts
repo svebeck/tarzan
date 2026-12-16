@@ -4,7 +4,7 @@ import { touchesLava } from './fluid-surface.ts';
 import { Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
-import { drillAim } from './tool-aim.ts';
+import { drillAim, pickaxeAim } from './tool-aim.ts';
 
 export const STEP = 1 / 60;
 export const OXYGEN_SECONDS = 12;
@@ -138,10 +138,11 @@ export class Game {
   digTarget(dx:number, dy:number, byHand=false, keyboard=false) {
     const length=Math.hypot(dx,dy);
     if(!Number.isFinite(length) || length<.001) return null;
-    dx/=length;dy/=length;
+    if(byHand) {dx/=length;dy/=length;}
+    else ({x:dx,y:dy}=pickaxeAim({x:dx,y:dy},keyboard));
     const p = this.player.translation();
     const column=Math.floor(p.x);
-    if(keyboard && !byHand && dx && dy) {
+    if(!byHand && dx && dy) {
       const x=column+Math.sign(dx), y=Math.floor(p.y)+Math.sign(dy);
       return this.diagonalDigHits(x,y,{x:dx,y:dy},p).length ? {x,y} : null;
     }
@@ -333,7 +334,8 @@ export class Game {
       if(--this.lavaBurnTicks===0) this.respawn('lava');
       return;
     }
-    if (axis) this.facing = Math.sign(axis);
+    const facing=input.facing ?? axis;
+    if(facing) this.facing=Math.sign(facing);
     if(input.drillRetarget) {
       this.drillDirection=null;
       this.drillCoast=0;

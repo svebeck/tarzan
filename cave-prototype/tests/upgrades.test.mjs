@@ -165,7 +165,7 @@ test('the drill locks a diagonal line through solid terrain, then re-aims and st
     game.step(0);
     assert.equal(game.drillDirection,null);
     assert.equal(game.drillImpact,null);
-    game.step(0,{drill:true,vertical:1,drillAim:{x:1,y:0}});
+    game.step(0,{drill:true,vertical:1});
     assert.deepEqual(game.drillDirection,{x:0,y:1});
     game.step(0);
     ticks(game,240,0,{drill:true,vertical:-1});
@@ -183,7 +183,7 @@ test('mouse aim steers a held drill without interrupting its thrust', () => {
     game.step(0,{drill:true,drillAim:{x:-1,y:-1}});
     assert.ok(game.drilling && game.drillDirection.y<0);
 
-    game.step(0,{drill:true,drillAim:{x:-1,y:0}});
+    game.step(1,{drill:true,vertical:1,drillAim:{x:-1,y:0}});
     assert.deepEqual(game.drillDirection,{x:-1,y:0});
     assert.ok(game.drilling && game.player.linvel().x<0);
 

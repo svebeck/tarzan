@@ -1,5 +1,6 @@
 import { WIDTH, HEIGHT, SHELF, Material, generate } from './generator.ts';
 import { CHUNK_SIZE, contour, type Chunk } from './contour.ts';
+import { pickaxeAim } from './tool-aim.ts';
 export { WIDTH, HEIGHT, SHELF, SPAWN, Material } from './generator.ts';
 export const PICKAXE_REACH = 1;
 export const HAND_REACH = 1.8;
@@ -7,7 +8,6 @@ export const VISIBLE_FLUID = .008;
 export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
   [Material.Air]:0,[Material.Bedrock]:4,[Material.Clay]:1,[Material.Stone]:2,[Material.Obsidian]:3
 };
-const STRAIGHT_AIM_SLOPE = .12;
 type Liquid = 'water' | 'lava';
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
 
@@ -129,27 +129,15 @@ export class Cave {
   }
 
   digTiles(x: number, y: number, px: number, py: number, byHand=false, direction?:{x:number;y:number}, keyboard=false, headY=py) {
-    if(!byHand && keyboard && direction?.x && direction.y) {
-      return this.diagonalDigHits(x,y,px,py,direction,headY).map(hit=>hit.tile);
+    const aim=!byHand && direction ? pickaxeAim(direction,keyboard) : undefined;
+    if(aim?.x && aim.y) {
+      return this.diagonalDigHits(x,y,px,py,aim,headY).map(hit=>hit.tile);
     }
     if(!this.canDig(x,y,px,py,byHand)) return [];
     const tiles=[x+y*WIDTH];
-    if(!byHand && direction && Math.abs(direction.x)>Math.abs(direction.y)*STRAIGHT_AIM_SLOPE) {
-      const level=Math.abs(direction.y)<=Math.abs(direction.x)*STRAIGHT_AIM_SLOPE;
-      if(level) {
-        const nextY=y+(py<y+.5 ? -1 : 1);
-        if(this.canDig(x,nextY,px,py)) tiles.push(x+nextY*WIDTH);
-      } else {
-        const side=Math.sign(direction.x), ahead=x+side;
-        // Keep the side-by-side cut inside reach when the first tile is
-        // already in the outer column.
-        const aheadInReach=inPickaxeReach(ahead,y,px,py);
-        const nextX=aheadInReach ? ahead : x-side;
-        if(this.canDig(nextX,y,px,py)) tiles.push(nextX+y*WIDTH);
-        // The third corner opens the slope toward the miner's height.
-        const cornerX=aheadInReach ? ahead : x, cornerY=y-Math.sign(direction.y);
-        if(this.canDig(cornerX,cornerY,px,py)) tiles.push(cornerX+cornerY*WIDTH);
-      }
+    if(aim?.x) {
+      const nextY=y+(py<y+.5 ? -1 : 1);
+      if(this.canDig(x,nextY,px,py)) tiles.push(x+nextY*WIDTH);
     }
     return tiles;
   }
