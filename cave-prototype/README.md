@@ -35,6 +35,8 @@ You start on a sloped ledge with Hands equipped. Walk uphill to pick up the pick
 
 The reservoir is to the left of the starting ledge, across the lava basin. Jump the basin after cooling it or tunnel underneath to reach the clay bank from below. Breaching the bank releases water that turns exposed lava into solid obsidian.
 
+Head right past the ball roll pickup to reach knee-deep snow, ice, gravel, and a wooden bridge over a swamp. Snow slows you down and cushions landings. Ice keeps you sliding much farther than gravel. The swamp flows and is slower to swim through than clear water. Use a shovel for snow and gravel, or a pickaxe or drill for ice and wood.
+
 | Action | Control |
 | --- | --- |
 | Run | A / D or left / right arrows |
@@ -47,7 +49,7 @@ The reservoir is to the left of the starting ledge, across the lava basin. Jump 
 | Backpedal | In Keyboard aim, hold Alt with A / D or Left / Right to move backward while facing the other way. |
 | Show targeted tiles | G or the crosshair button. Gold marks the first tile, and cyan marks additional tiles. |
 | Carry or drop a crate | Equip Hands and aim at a nearby crate. Use Hands once to pick it up, then again to drop it. |
-| Grapple | Use the grappling hook to fire at rock. The rope pulls you in briefly when it catches. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or use the hook again to release. |
+| Grapple | Fire the hook at stone or wood. It bounces off foundation, obsidian, and bedrock. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or use the hook again to release. |
 | Restart the same layout | Ctrl+R or the circular arrow |
 | Generate another layout | New cave |
 
@@ -63,7 +65,7 @@ Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling h
 | --- | --- |
 | Ball roll | Double-tap S / Down, then steer to gather speed. W / Up returns you to standing. Hold Shift for a temporary roll. A fast roll can launch off a crest. |
 | Spin jump | Hold left or right as you press Space. The miner spins and falls more slowly until landing. |
-| Jet pack | Hold F to thrust and steer left or right. The tank holds three seconds of thrust. Land and release F to recharge. |
+| Jet pack | Hold F to thrust above water and steer left or right. The tank holds three seconds of thrust. Land and release F to recharge. |
 | Pickaxe | Strike reachable clay, stone, or obsidian. |
 | Drill | Hold Ctrl, E, or the left mouse button to bore. Steer with the direction keys in Keyboard aim or move the mouse in Mouse aim. An overheated drill pauses for 2.5 seconds in air. Water cools the bit while you drill and shortens the pause. |
 | Grappling hook | Fire at rock. Use Up and Down to adjust the rope and Space to jump off. |

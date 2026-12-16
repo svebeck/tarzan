@@ -1,6 +1,6 @@
 import * as T from 'three';
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, MAX_HEARTS, OXYGEN_SECONDS, STEP } from './game.ts';
+import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, HURT_TICKS, MAX_HEARTS, OXYGEN_SECONDS, STEP } from './game.ts';
 import { MAX_ROPE_BENDS } from './grapple.ts';
 import { Material, WIDTH, HEIGHT, SHELF, MATERIAL_HARDNESS, type DigTool } from './cave.ts';
 import { CRATE_HALF, CRATE_LAVA_BURN_SECONDS, type Crate } from './crates.ts';
@@ -8,8 +8,10 @@ import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, idleS
 import { fluidPatches, waterCrossing, type FluidSurface } from './fluid-surface.ts';
 import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
+import { Decorations } from './decorations.ts';
+import { caveLight } from './cave-light.ts';
 import { RenderScale } from './render-scale.ts';
-import { gearModel, grappleModels, heatedDrillModel, pickupMarker, shovelModel } from './gear-art.ts';
+import { gearModel, grappleModels, heatedDrillModel, pickupMarker, rollingMinerModel, shovelModel } from './gear-art.ts';
 import { PickupEffects } from './pickup-effects.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
 import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
@@ -19,7 +21,7 @@ import { IdleAnimation } from './idle-animation.ts';
 import {
   AMBUSH_CHAPTER, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X,
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
-  STORY_ORDER, STORY_STORAGE, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
+  STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
   storyChapter, storyChapterName, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
@@ -104,6 +106,8 @@ async function start() {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
   renderer.setClearColor(0,0);
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-16,16,10,-10,.1,110);
+  const headlamp=caveLight();
+  scene.add(headlamp.mesh);
   const backdrop=cavern();
   backdrop.renderOrder=1; // Let foreground rock occlude the overlapping ridges first.
   scene.add(backdrop,new T.HemisphereLight(0xffeed4,0x6d8486,2.1));
@@ -146,6 +150,8 @@ async function start() {
   const equippedTools=new WeakMap<Game,Tool>();
   let priorPosition=game.player.translation(),priorFoot=game.footOffset;
   const terrain=new T.Group(), rockSurface=terrainMaterial();
+  const decorations=new Decorations();
+  scene.add(decorations.root);
   const sections=new Map<number,T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>>();
   const ripples=new WaterRipples();
   const water=new T.Mesh(new T.BufferGeometry(),ripples.material);
@@ -197,7 +203,7 @@ async function start() {
   const portalScreen=new T.Vector3();
   const pickupEffects=new PickupEffects();
   const lavaBurn=lavaBurnEffect(texture);
-  const rollBall=gearModel('roll'),pack=gearModel('jet');
+  const rollingMiner=rollingMinerModel(),rollBall=rollingMiner.group,pack=gearModel('jet');
   const shovel=shovelModel();
   const heatedDrill=heatedDrillModel(texture),bit=heatedDrill.group;
   const {launcher,hook}=grappleModels();
@@ -219,9 +225,7 @@ async function start() {
   pack.scale.setScalar(.68);
   exhaust.position.set(-.28,-.35,.05);
   bit.position.x=.25;
-  const loadout=document.querySelector<HTMLElement>('#loadout')!;
   const gearPanel=document.querySelector<HTMLElement>('#gear')!;
-  const slots=new Map<Upgrade,HTMLElement>();
   const fuel=document.querySelector<HTMLElement>('#fuel')!;
   const tank=document.querySelector<HTMLMeterElement>('#tank')!;
   const oxygen=document.querySelector<HTMLElement>('#oxygen')!;
@@ -238,19 +242,12 @@ async function start() {
   const touchGear=document.querySelectorAll<HTMLButtonElement>('[data-gear]');
   const touch=window.matchMedia('(pointer:coarse)').matches;
   const touchHints={roll:'Double-tap Down to roll. Tap Up to stand.',spin:'Move as you tap Jump to spin.',
-    jet:'Hold Fly to thrust. Land and release to refuel.',pickaxe:'Aim with the direction buttons and tap Dig.',
+    jet:'Hold Fly above water. Land and release to refuel.',pickaxe:'Aim with the direction buttons and tap Dig.',
     shovel:'Aim at soft ground with the direction buttons and tap Dig.',
     drill:'Aim with the direction buttons and hold Drill.',
     grapple:'Aim with the direction buttons and tap Hook. Use Up and Down to adjust the rope.',
     gravityBoots:upgrades.gravityBoots.hint};
   const pickupHint=(kind:Upgrade)=>touch ? touchHints[kind] : upgrades[kind].hint;
-  for(const {kind} of game.pickups) {
-    const info=upgrades[kind], slot=document.createElement('span');
-    slot.className='gear-slot';
-    slot.style.setProperty('--tint',info.color);
-    slot.textContent=info.name;
-    loadout.append(slot); slots.set(kind,slot);
-  }
   const poolGlow=glow(texture,0xf57836,13,6,26,SHELF-.2,.82,.39);
   const lamp=glow(texture,0xffdb91,1.3,1.3,0,0,0,.68);
   avatar.head.add(lamp);
@@ -316,6 +313,7 @@ async function start() {
   const smokeOrigin=new T.Vector3();
   const puffs:{x:number;y:number;z:number;vx:number;vy:number;age:number;life:number;size:number;color:T.Color}[]=[];
   const debrisColor=new T.Color(0xdfa877),steamColor=new T.Color(0xabcbc8),splashColor=new T.Color(0xa6eff1);
+  const swampSplashColor=new T.Color(0xb69769);
   const woodColor=new T.Color(0xbf8048);
   const ashColor=new T.Color(0x62686c);
   const sparkColors=[new T.Color(0xfff1b3),new T.Color(0xffa343)];
@@ -446,10 +444,12 @@ async function start() {
   function splash(x:number,y:number,cap:number,entering:boolean,vx:number,vy:number) {
     ripples.add(x,y,cap,time);
     const speed=Math.min(1,Math.hypot(vx,vy)/12),count=entering?9:6;
+    const mud=game.cave.swampAt(x,y-.12);
+    const color=mud>0 ? splashColor.clone().lerp(swampSplashColor,mud) : splashColor;
     audio.playEffect(entering ? 'waterEnter' : 'waterExit',.35+.65*speed);
     for(let i=0;i<count && bursts.length<fragments.instanceMatrix.count;i++) {
       const spread=2*i/(count-1)-1;
-      bursts.push({x:x+spread*.15,y:y+.025,z:.64,color:splashColor,gravity:10,stretch:1.55,
+      bursts.push({x:x+spread*.15,y:y+.025,z:.64,color,gravity:10,stretch:1.55,
         angle:-spread*.7,vx:vx*.18+spread*(1.45+1.45*speed),
         vy:1.7+Math.random()*(1.15+1.6*speed),life:.34+Math.random()*.16});
     }
@@ -565,14 +565,8 @@ async function start() {
       button.disabled=kind!=='hands' && !game.owned.has(kind);
       button.setAttribute('aria-pressed',String(kind===tool));
     }
-    for(const [kind,slot] of slots) {
-      const owned=game.owned.has(kind);
-      slot.hidden=!!chapter && !owned && !game.pickups.some(pickup=>pickup.kind===kind);
-      slot.classList.toggle('owned',owned);
-    }
-    gearPanel.hidden=!!chapter && !game.owned.size && !game.pickups.length;
     pickaxeButton.title=pickaxeButton.disabled ? 'Find the pickaxe pickup to unlock' : 'Pickaxe (2) · Best on rock and hard materials';
-    shovelButton.title=shovelButton.disabled ? 'Find the shovel pickup to unlock' : 'Shovel (5) · Digs grass, dirt, sand, clay, and snow';
+    shovelButton.title=shovelButton.disabled ? 'Find the shovel pickup to unlock' : 'Shovel (5) · Digs grass, dirt, sand, clay, snow, and gravel';
     drillButton.toggleAttribute('data-cooling',game.drillCoolingDown);
     drillHeatMeter.hidden=drillButton.disabled;
     if(drillButton.disabled) drillButton.title='Find the Drill pickup to unlock';
@@ -1278,11 +1272,13 @@ async function start() {
       if(spider && previousDefeat<SPIDER_CRUMBLE_PROGRESS && spider.defeat>=SPIDER_CRUMBLE_PROGRESS)
         crumbleMonster(spider.x,spider.y);
       if(game.grappleImpact) {
-        const {point,direction}=game.grappleImpact;
-        playWorldEffect('hookHit',{x:point.x-direction.x*.08,y:point.y-direction.y*.08});
+        const {point,direction,kind,material}=game.grappleImpact;
+        const bounced=kind==='bounce';
+        playWorldEffect(bounced ? 'hookPlink' : 'hookHit',{x:point.x-direction.x*.08,y:point.y-direction.y*.08});
         hookImpactTime=time;
         hookFlash.position.set(point.x,point.y,1.43);
-        drillSparks(point.x,point.y,direction.x,direction.y);
+        hookFlash.material.color.setHex(bounced ? 0xfff1cc : 0xffd393);
+        drillSparks(point.x,point.y,direction.x,direction.y,bounced ? material : undefined);
       }
       if(game.drillCoolingDown) drillSpinUntil=0;
       else if(game.drillDirection) drillSpinUntil=time+.17;
@@ -1396,6 +1392,7 @@ async function start() {
     if(!fuel.hidden && tank.value!==game.fuel) tank.value=game.fuel;
     const showOxygen=game.inWater || game.oxygen<OXYGEN_SECONDS;
     if(oxygen.hidden===showOxygen) oxygen.hidden=!showOxygen;
+    gearPanel.hidden=fuel.hidden && oxygen.hidden && nearest.hidden;
     const airLevel=game.oxygen/OXYGEN_SECONDS;
     if(showOxygen && air.value!==airLevel) {
       air.value=airLevel;
@@ -1405,7 +1402,7 @@ async function start() {
     if(touchJump.textContent!==jumpLabel) touchJump.textContent=jumpLabel;
     const changed=seenRevision!==game.cave.revision;
     if(changed){
-      if(chapter?.outdoors) storyVisuals.updateSurfaceGrass(game.cave.solid);
+      decorations.rebuildTerrain(game.cave,chapter?.outdoors ? SURFACE_Y : undefined);
       for(const [id,chunk] of game.cave.chunks) {
         let mesh=sections.get(id);
         if(mesh && mesh.userData.version===chunk.version) continue;
@@ -1437,8 +1434,9 @@ async function start() {
     lavaTint.visible=showLavaTint;
     if(flowFrame>=3||changed||newLavaTint){
       if(changed || waterRevision!==game.cave.waterRevision) {
-        const patches=fluidPatches(game.cave.water,game.cave.solid,WIDTH,HEIGHT,0);
+        const patches=fluidPatches(game.cave.water,game.cave.solid,WIDTH,HEIGHT,0,false,undefined,game.cave.swamp);
         waterSurfaces=patches.flatMap(patch=>patch.surface ? [patch.surface] : []);
+        decorations.rebuildWater(game.cave,waterSurfaces);
         water.geometry.dispose();water.geometry=liquidGeometry(patches);
         waterTint.geometry.dispose();waterTint.geometry=liquidGeometry(patches,false,true);
         waterRevision=game.cave.waterRevision;
@@ -1592,7 +1590,7 @@ async function start() {
     const jetting=held.has('KeyF') && game.jetting;
     audio.setEffectActive('drillMotor',drillRunning && !drillCutting,1,drillSubmerged);
     audio.setEffectActive('drillCut',drillCutting,1,drillSubmerged);
-    audio.setEffectActive('jetThrust',jetting,1,jetting && game.cave.isWaterAt(p.x,p.y-.30));
+    audio.setEffectActive('jetThrust',jetting);
     const overheat=game.drillCoolingDown ? game.drillHeat : 0;
     const toolHeld=itemUseHeld();
     const watchingIntro=attackTime!==null || spellTime!==null;
@@ -1615,7 +1613,8 @@ async function start() {
     const soot=burn===null ? 0 : T.MathUtils.smoothstep(burn,.15,.65);
     const collapse=dead && burn===null ? T.MathUtils.smoothstep(death,.07,.63) : 0;
     const poison=game.deathCause==='poison' ? T.MathUtils.smoothstep(death,0,.25) :
-      game.lastDamage==='poison' ? game.hurtTicks/18*.69 : 0;
+      game.lastDamage==='poison' ? game.hurtTicks/HURT_TICKS*.69 : 0;
+    const hurtFlash=portalTravel ? 0 : T.MathUtils.smoothstep(game.hurtTicks-acc/STEP,HURT_TICKS-10,HURT_TICKS-2);
     const facing=carrying || dead ? game.facing : swing?.facing ??
       (stroke!==null && axis && !toolHeld ? Math.sign(axis) : isAiming && Math.abs(direction.x)>.06 ? Math.sign(direction.x) : game.facing);
     const pitch=carrying || dead ? 0 : swing?.angle ?? (isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : 0);
@@ -1666,7 +1665,8 @@ async function start() {
     avatar.group.rotation.z=burn!==null ? facing*(Math.sin(burn*29)*.16*(1-soot)-soot*.35) :
       dead ? facing*collapse*1.52 : game.spinning ? avatar.group.rotation.z-game.facing*dt*14 : 0;
     const heat=burn===null ? (game.onFire ? .53 : 0) : 1-T.MathUtils.smoothstep(burn,.15,.70);
-    avatar.setInjury(soot,heat,poison);
+    avatar.setInjury(soot,heat,poison,hurtFlash);
+    rollingMiner.setHitFlash(game.rolling ? hurtFlash : 0);
     lavaBurn.update(burn,renderX,renderY,!dead && game.onFire ? time : undefined);
     const lean=T.MathUtils.lerp(avatar.torso.rotation.z,
       posePitch*.21*(1-.5*crouchBlend)-.54*crouchBlend+.23*slideDirection*facing*slideBlend+
@@ -1905,6 +1905,11 @@ async function start() {
     const storyIndex=game===cottagePreview?.game ? 0 : storySave?.chapter ?? 0;
     storyVisuals.update(chapter,storyIndex,chapter ? introTime : null,portalGlimpseTime,
       !!chapter && !!storySave && storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled),time,Math.sin(departure*Math.PI),game.crateGateOpen);
+    const outdoorSurface=chapter?.outdoors ? SURFACE_Y : undefined;
+    // Portals restart local map coordinates, so offset the entry depth by story progress.
+    const surface=outdoorSurface ?? (chapter ? game.spawn.y+11+STORY_ORDER.indexOf(storyIndex)*1.65 : HEIGHT-2);
+    headlamp.update(camera,renderX,renderY+(game.rolling ? .2 : .58),1,surface-renderY,outdoorSurface);
+    if(dt || changed) decorations.animate(time,camera.position.x,halfWidth,focusY,camera.top,game.cave);
     ripples.update(time);
     lavaInView=false;
     renderer.render(scene,camera);

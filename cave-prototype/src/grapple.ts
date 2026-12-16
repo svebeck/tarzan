@@ -1,13 +1,18 @@
-import type { Cave } from './cave.ts';
+import { MATERIAL_HARDNESS, Material, type Cave } from './cave.ts';
 import { CHUNK_SIZE } from './contour.ts';
 
 type Point = {x:number;y:number};
 type Corner = {point:Point; outside:Point; edges:TerrainEdge[]};
-type TerrainEdge = {a:Corner; b:Corner; normal:Point};
-type Contact = {point:Point; edge:TerrainEdge; fraction:number};
+type TerrainEdge = {a:Corner; b:Corner; normal:Point; materialA:number; materialB:number};
+type Contact = {point:Point; edge:TerrainEdge; fraction:number; material:number};
+type Flight = {point:Point; direction:Point; remaining:number};
+type GrappleImpact = {point:Point; direction:Point; kind:'attach'|'bounce'; material:number};
 
 const RANGE=15;
 const SHOT_SPEED=38;
+const BOUNCE_SPEED=12;
+const BOUNCE_DISTANCE=1.35;
+const MAX_GRIP_HARDNESS=MATERIAL_HARDNESS[Material.Stone];
 const REEL_SPEED=5.5;
 const ATTACH_REEL_DISTANCE=2;
 const ATTACH_REEL_SPEED=8;
@@ -21,7 +26,8 @@ const cornerKey=({x,y}:Point)=>`${x},${y}`;
 
 export class Grapple {
   private readonly cave:Cave;
-  private flight:{point:Point; direction:Point; remaining:number}|null=null;
+  private flight:Flight|null=null;
+  private rebound:Flight|null=null;
   private anchor:{point:Point; contact:Point; normal:Point}|null=null;
   private bends:Corner[]=[];
   private length=0;
@@ -30,11 +36,12 @@ export class Grapple {
   private previousEnd:Point|null=null;
   private revision=-1;
   private chunks=new Map<number,TerrainEdge[]>();
-  get deployed() { return !!(this.flight || this.anchor); }
+  get deployed() { return !!(this.flight || this.rebound || this.anchor); }
   get attached() { return !!this.anchor; }
-  get direction() { return this.flight?.direction ?? this.anchor?.normal; }
+  get direction() { return this.flight?.direction ?? this.rebound?.direction ?? this.anchor?.normal; }
   get points() {
-    return this.anchor ? [this.anchor.point,...this.bends.map(bend=>bend.outside)] : this.flight ? [this.flight.point] : [];
+    const tip=this.flight ?? this.rebound;
+    return this.anchor ? [this.anchor.point,...this.bends.map(bend=>bend.outside)] : tip ? [tip.point] : [];
   }
 
   constructor(cave:Cave) { this.cave=cave; }
@@ -46,7 +53,7 @@ export class Grapple {
   }
 
   release() {
-    this.flight=this.anchor=this.previousEnd=null;
+    this.flight=this.rebound=this.anchor=this.previousEnd=null;
     this.bends.length=0;
     this.remainingPull=0;
   }
@@ -68,7 +75,8 @@ export class Grapple {
       const edges=chunk.edges.map(([a,b])=>{
         const span=distance(a,b);
         // Contour edges are clockwise, so the left normal points into air.
-        const edge={a:getCorner(a),b:getCorner(b),normal:{x:(a.y-b.y)/span,y:(b.x-a.x)/span}};
+        const edge={a:getCorner(a),b:getCorner(b),normal:{x:(a.y-b.y)/span,y:(b.x-a.x)/span},
+          materialA:a.material,materialB:b.material};
         edge.a.edges.push(edge);edge.b.edges.push(edge);
         return edge;
       });
@@ -84,7 +92,8 @@ export class Grapple {
     this.revision=this.cave.revision;
     if(!this.anchor) return;
     const {point,contact,normal}=this.anchor;
-    if(!this.trace(point,{x:contact.x-normal.x*CLEARANCE,y:contact.y-normal.y*CLEARANCE})) {
+    const hit=this.trace(point,{x:contact.x-normal.x*CLEARANCE,y:contact.y-normal.y*CLEARANCE});
+    if(!hit || MATERIAL_HARDNESS[hit.material]>MAX_GRIP_HARDNESS) {
       this.release();
       return;
     }
@@ -115,7 +124,8 @@ export class Grapple {
         const fraction=cross(ax,ay,ex,ey)/det;
         const alongEdge=cross(ax,ay,dx,dy)/det;
         if(fraction<0 || fraction>(hit?.fraction ?? 1) || alongEdge<0 || alongEdge>1) continue;
-        hit={point:{x:from.x+fraction*dx,y:from.y+fraction*dy},edge,fraction};
+        hit={point:{x:from.x+fraction*dx,y:from.y+fraction*dy},edge,fraction,
+          material:alongEdge<=.5 ? edge.materialA : edge.materialB};
       }
     }
     return hit;
@@ -190,9 +200,34 @@ export class Grapple {
     this.length=Math.max(MIN_LENGTH,Math.min(RANGE,this.length-change));
   }
 
-  step(player:Point,reel:number,dt:number) {
+  private stepRebound(rebound:Flight,player:Point,dt:number) {
+    const {point}=rebound;
+    if(rebound.remaining>0) {
+      const travel=Math.min(rebound.remaining,BOUNCE_SPEED*dt);
+      const end={x:point.x+rebound.direction.x*travel,y:point.y+rebound.direction.y*travel};
+      if(this.trace(point,end)) rebound.remaining=0;
+      else {
+        rebound.point=end;
+        rebound.remaining-=travel;
+      }
+      return;
+    }
+    const span=distance(point,player),travel=SHOT_SPEED*dt;
+    if(span<=travel) { this.release();return; }
+    const direction={x:(player.x-point.x)/span,y:(player.y-point.y)/span};
+    const end={x:point.x+direction.x*travel,y:point.y+direction.y*travel};
+    if(this.trace(point,end)) { this.release();return; }
+    rebound.direction=direction;
+    rebound.point=end;
+  }
+
+  step(player:Point,reel:number,dt:number):GrappleImpact|null {
     if(!this.deployed) return null;
     this.syncTerrain();
+    if(this.rebound) {
+      this.stepRebound(this.rebound,player,dt);
+      return null;
+    }
     const shot=this.flight;
     if(shot) {
       const travel=Math.min(shot.remaining,SHOT_SPEED*dt);
@@ -206,8 +241,14 @@ export class Grapple {
       }
       const contact=hit.point,normal=hit.edge.normal;
       const point={x:contact.x+normal.x*CLEARANCE,y:contact.y+normal.y*CLEARANCE};
-      this.anchor={point,contact,normal};
       this.flight=null;
+      if(MATERIAL_HARDNESS[hit.material]>MAX_GRIP_HARDNESS) {
+        const dot=shot.direction.x*normal.x+shot.direction.y*normal.y;
+        this.rebound={point,direction:{x:shot.direction.x-2*dot*normal.x,y:shot.direction.y-2*dot*normal.y},
+          remaining:Math.min(BOUNCE_DISTANCE,distance(point,player)*.75)};
+        return {point:contact,direction:shot.direction,kind:'bounce',material:hit.material};
+      }
+      this.anchor={point,contact,normal};
       this.follow(player);
       if(this.anchor) {
         const span=distance(this.bends.at(-1)?.outside ?? point,player);
@@ -215,7 +256,7 @@ export class Grapple {
         this.remainingPull=Math.min(ATTACH_REEL_DISTANCE,Math.max(0,span-MIN_LENGTH));
         this.adjustLength(0,dt);
       }
-      return {point:contact,direction:shot.direction};
+      return {point:contact,direction:shot.direction,kind:'attach',material:hit.material};
     }
     this.follow(player);
     if(this.anchor) this.adjustLength(reel,dt);

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Material } from './cave.ts';
+import { SNOW_DEPTH } from './generator.ts';
 import type { Chunk, Vertex } from './contour.ts';
 import type { FluidPatch } from './fluid-surface.ts';
 import type { IdlePose } from './idle-animation.ts';
@@ -38,22 +39,52 @@ class Facets {
   }
 }
 export const facetMaterial = new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide });
+export const HIT_FLASH_COLOR = new T.Color(0xfff3e5);
 
 export const strata:Record<number,number> = {
   [Material.Bedrock]:0x39464a, [Material.Stone]:0x61716d,
   [Material.Clay]:0xb77b55, [Material.Obsidian]:0x9479a3,
   [Material.Grass]:0x7d994d, [Material.Dirt]:0x956447, [Material.Sand]:0xc5a171,
-  [Material.Snow]:0xd9e8e4, [Material.Foundation]:0x777368
+  [Material.Snow]:0xd9e8e4, [Material.Foundation]:0x777368,
+  [Material.Ice]:0x77bad1, [Material.Wood]:0xa46e40, [Material.Gravel]:0x88857d
 };
 
 export function terrainMaterial() {
   const material=facetMaterial.clone();
-  // Preserve the material colors while taking the rock grain from the Unity asset.
   material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>', `
+    shader.vertexShader=`attribute vec4 terrainFinish;
+      varying vec4 vTerrainFinish;
+      varying vec3 vTerrainPoint;
+    `+shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      vTerrainFinish = terrainFinish;
+      vTerrainPoint = position;
+    `);
+    shader.fragmentShader=`varying vec4 vTerrainFinish;
+      varying vec3 vTerrainPoint;
+    `+shader.fragmentShader.replace('#include <map_fragment>', `
       #ifdef USE_MAP
         vec3 stone = texture2D(map, vMapUv).rgb;
-        diffuseColor.rgb *= 0.62 + 1.02 * dot(stone, vec3(0.299, 0.587, 0.114));
+        float grain = dot(stone, vec3(0.299, 0.587, 0.114));
+        float rock = 0.62 + 1.02 * grain;
+        float shade = rock + vTerrainFinish.x * (0.96 + 0.12 * grain - rock);
+        if (vTerrainFinish.y > 0.0) {
+          float ice = 0.94 + 0.14 * grain + 0.22 * pow(0.5 + 0.5 * sin(vTerrainPoint.y * 11.0 + vTerrainPoint.x * 2.4), 12.0);
+          shade += vTerrainFinish.y * (ice - rock);
+        }
+        if (vTerrainFinish.z > 0.0) {
+          vec2 timber = vec2(vTerrainPoint.x + vTerrainPoint.z, vTerrainPoint.y);
+          float plank = timber.y * 3.0;
+          float joint = min(fract(plank), fract(timber.x * 0.62 + floor(plank) * 0.5));
+          float wood = (0.86 + 0.23 * grain + 0.09 * sin(timber.y * 83.0 + sin(timber.x * 3.0))) *
+            mix(0.46, 1.0, smoothstep(0.0, 0.065, joint));
+          shade += vTerrainFinish.z * (wood - rock);
+        }
+        if (vTerrainFinish.w > 0.0) {
+          float gravel = 0.48 + 1.33 * dot(texture2D(map, vMapUv * 4.0).rgb, vec3(0.299, 0.587, 0.114));
+          shade += vTerrainFinish.w * (gravel - rock);
+        }
+        diffuseColor.rgb *= shade;
       #endif
     `);
   };
@@ -67,6 +98,11 @@ export function terrainMaterial() {
 
 export function geology(chunk:Chunk) {
   const f=new Facets(), z=.65;
+  const finishes:number[]=[];
+  function finish(material:number,count:number) {
+    for(let i=0;i<count;i++) finishes.push(Number(material===Material.Snow),Number(material===Material.Ice),
+      Number(material===Material.Wood),Number(material===Material.Gravel));
+  }
   function colorAt(v:Vertex) {
     // Layering in world coordinates continues across both material and chunk seams.
     const band=Math.sin(v.y*2.7+.6*Math.sin(v.x*.55)+v.x*.2);
@@ -78,6 +114,7 @@ export function geology(chunk:Chunk) {
       const v=polygon[k], c=colors[k];
       f.positions.push(v.x,v.y,z);
       f.colors.push(c.r,c.g,c.b);
+      finish(v.material,1);
     }
   }
   for(const [a,b] of chunk.edges) {
@@ -87,8 +124,21 @@ export function geology(chunk:Chunk) {
     const ix=dy/len*.075,iy=-dx/len*.075;
     f.quad([a.x,a.y,z+.002],[b.x,b.y,z+.002],[b.x+ix,b.y+iy,z+.002],[a.x+ix,a.y+iy,z+.002],
       color,1.4+.22*dx/len);
+    finish(a.material,12);
+    if(dx>0 && (a.material===Material.Snow || b.material===Material.Snow)) {
+      // The soft part sits above the compacted base and in front of the boots.
+      const front=1.36, lift=.10;
+      const depth=(v:Vertex)=>v.material===Material.Snow ? SNOW_DEPTH*(.82+.18*noise(v.x,v.y)) : 0;
+      const ha=depth(a),hb=depth(b);
+      f.quad([a.x,a.y+lift,front],[b.x,b.y+lift,front],
+        [b.x,b.y+lift+hb,front],[a.x,a.y+lift+ha,front],0xc6dadd);
+      f.quad([a.x,a.y+lift+ha*.78,front+.001],[b.x,b.y+lift+hb*.78,front+.001],
+        [b.x,b.y+lift+hb,front+.001],[a.x,a.y+lift+ha,front+.001],0xe1edea);
+      finish(Material.Snow,12);
+    }
   }
   const geometry=f.geometry();
+  geometry.setAttribute('terrainFinish',new T.Float32BufferAttribute(finishes,4));
   const uv:number[]=[];
   for(let i=0;i<f.positions.length;i+=3) {
     const [x,y,z]=[f.positions[i],f.positions[i+1],f.positions[i+2]];
@@ -100,18 +150,24 @@ export function geology(chunk:Chunk) {
 
 export const LIQUID_FRONT=.59;
 export const CAVE_BACK=-1.7;
+const WATER_COLORS=[0x358a97,0x91e2d9,0x55aaa9];
+const SWAMP_COLORS=[0x5b412c,0xa28b5b,0x795b36];
+const LAVA_COLORS=[0xe9602e,0xffc564,0xff963e];
+const waterToSwamp=Array.from({length:17},(_,i)=>WATER_COLORS.map((color,j)=>
+  new T.Color(color).lerp(new T.Color(SWAMP_COLORS[j]),i/16).getHex()));
 
 export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false) {
   const f = new Facets();
   const z=LIQUID_FRONT;
-  for(const {face,surface,lip} of patches) {
-    f.polygon(face,z,hot?0xe9602e:0x358a97);
-    if(lip) f.polygon(lip,z+.002,hot?0xffc564:0x91e2d9);
+  for(const {face,surface,lip,mud=0} of patches) {
+    const [body,edge,top]=hot ? LAVA_COLORS : waterToSwamp[Math.min(16,Math.round(mud*16))];
+    f.polygon(face,z,body);
+    if(lip) f.polygon(lip,z+.002,edge);
     if(surface && !frontOnly) {
       const [a,b]=surface;
       const caveDepth=z-CAVE_BACK;
       f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,z-caveDepth*b.cap],[a.x,a.y,z-caveDepth*a.cap],
-        hot?0xff963e:0x55aaa9);
+        top);
     }
   }
   return f.geometry();
@@ -328,12 +384,12 @@ export function miner() {
   const clean=new T.Color(0xffffff),charcoal=new T.Color(0x454249),ember=new T.Color(0xff541c);
   const poisoned=new T.Color(0x67ed38),poisonGlow=new T.Color(0x51b80d);
   let tinted=false;
-  function setInjury(soot:number,heat:number,poison:number) {
-    if(!tinted && soot===0 && heat===0 && poison===0) return;
-    tinted=soot>0 || heat>0 || poison>0;
+  function setInjury(soot:number,heat:number,poison:number,flash:number) {
+    if(!tinted && soot===0 && heat===0 && poison===0 && flash===0) return;
+    tinted=soot>0 || heat>0 || poison>0 || flash>0;
     blockMaterial.color.lerpColors(clean,charcoal,soot).lerp(poisoned,poison);
-    blockMaterial.emissive.copy(poison>0 ? poisonGlow : ember);
-    blockMaterial.emissiveIntensity=poison>0 ? poison*.40 : heat*.36;
+    blockMaterial.emissive.copy(poison>0 ? poisonGlow : ember).lerp(HIT_FLASH_COLOR,flash);
+    blockMaterial.emissiveIntensity=(poison>0 ? poison*.40 : heat*.36)*(1-flash)+flash*.96;
   }
   const arm=new T.Group();
   arm.position.set(.19,.265,.23);

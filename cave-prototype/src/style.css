@@ -131,11 +131,8 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 #drill-heat::before { content:''; position:absolute; inset:0 auto 0 78%; width:1px; background:#fff0d399; z-index:1 }
 .drill-badge button[data-cooling] + #drill-heat::after { background:#ff8964 }
 .drill-badge button[data-cooling] + #drill-heat::before { visibility:hidden }
-#loadout { display:grid; grid-template-columns:repeat(2,auto); column-gap:16px; row-gap:6px }
-.gear-slot { display:flex; align-items:center; gap:5px; color:#a0aba7 }
-.gear-slot::before { content:''; width:6px; height:6px; border:1px solid var(--tint); transform:rotate(45deg) }
-.gear-slot.owned { color:#f3ecdb }.gear-slot.owned::before { background:var(--tint) }
-#nearest,#fuel,#oxygen { margin-top:7px; color:#c2d0c8; font-size:11px }
+#nearest,#fuel,#oxygen { color:#c2d0c8; font-size:11px }
+#gear > :not([hidden]) ~ :not([hidden]) { margin-top:7px }
 #fuel meter,#oxygen meter { width:80px; height:10px; margin-left:6px; accent-color:#68dbef }
 #oxygen[data-low] { color:#ffd2af }
 @media(max-width:860px) { #gear { right:17px;top:69px } }
@@ -152,5 +149,5 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 @media (max-width: 420px) { header { padding-inline:8px } .tools { gap:4px } .tools #new-cave { width:39px; padding:0 } #new-cave span { display:none } .tools #new-cave svg { display:block } #tool-select { --tool-width:33px; gap:3px } }
 @media (max-width: 380px) { .tools button,.tools #aim-mode,.tools #new-cave { width:32px } }
 @media(max-width:540px) and (min-height:481px) { #gear { top:auto;bottom:115px }.mission { max-width:calc(100% - 34px) } #status { bottom:31% } }
-.tools #new-cave[hidden], #gear[hidden], .gear-slot[hidden] { display:none }
+.tools #new-cave[hidden], #gear[hidden] { display:none }
 @media (max-width:350px) { .tools #aim-tiles { display:none } }

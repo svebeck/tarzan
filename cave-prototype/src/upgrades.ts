@@ -3,7 +3,7 @@ import { SHELF, WIDTH, HEIGHT, type Cave } from './cave.ts';
 export const upgrades = {
   roll: { name: 'Ball roll', color: '#f5bc63', hint: 'Double-tap Down to roll. Press Up to stand. Carry speed over a crest to launch.' },
   spin: { name: 'Spin jump', color: '#a8df89', hint: 'Move as you jump to spin and stay airborne longer.' },
-  jet: { name: 'Jet pack', color: '#68dbef', hint: 'Hold F to fly. Land and release F to refuel.' },
+  jet: { name: 'Jet pack', color: '#68dbef', hint: 'Hold F to fly above water. Land and release F to refuel.' },
   pickaxe: { name: 'Pickaxe', color: '#ccd7d2', hint: 'Press Ctrl or E, or left-click to dig.' },
   shovel: { name: 'Shovel', color: '#f0d19d', hint: 'Dig soft ground with Ctrl, E, or left-click.' },
   drill: { name: 'Drill', color: '#d8a1f2', hint: 'Hold Ctrl, E, or the left mouse button to bore.' },

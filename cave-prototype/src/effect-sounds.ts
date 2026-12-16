@@ -7,6 +7,7 @@ export const effectSounds={
   drillOverheat:{url:new URL('./assets/audio/effects/drill-overheat.mp3',import.meta.url),gain:.57},
   hookFire:{url:new URL('./assets/audio/effects/hook-fire.mp3',import.meta.url),gain:.58},
   hookHit:{url:new URL('./assets/audio/effects/hook-hit.mp3',import.meta.url),gain:.53},
+  hookPlink:{url:new URL('./assets/audio/effects/hook-plink.wav',import.meta.url),gain:.68},
   jetThrust:{url:new URL('./assets/audio/effects/jet-thrust.mp3',import.meta.url),gain:.32},
   shovelSwing:{url:new URL('./assets/audio/effects/shovel-swing.mp3',import.meta.url),gain:.35},
   shovelDirt:{url:new URL('./assets/audio/effects/shovel-dirt.mp3',import.meta.url),gain:.55},

@@ -12,7 +12,7 @@ test('a hook pulls on contact, reels the miner up, pays out rope and releases on
   try {
     game.owned.add('grapple');
     for(let x=34;x<=64;x++) for(let y=36;y<=49;y++)
-      game.cave.change(x,y,y<40 || y>=46 ? Material.Bedrock : Material.Air);
+      game.cave.change(x,y,y<40 ? Material.Bedrock : y>=46 ? Material.Stone : Material.Air);
     game.player.setTranslation({x:48.5,y:40.8},true);
     for(let i=0;i<20;i++) game.step(0);
     const floor=game.player.translation().y;
@@ -23,7 +23,7 @@ test('a hook pulls on contact, reels the miner up, pays out rope and releases on
       game.step(0);
       if(game.grappleImpact) impacts.push(game.grappleImpact);
     }
-    assert.deepEqual(impacts,[{point:{x:48.5,y:46},direction:{x:0,y:1}}]);
+    assert.deepEqual(impacts,[{point:{x:48.5,y:46},direction:{x:0,y:1},kind:'attach',material:Material.Stone}]);
     assert.ok(game.grapple.attached);
     const pulled=game.player.translation().y;
     assert.ok(pulled>floor+1.4);
@@ -43,7 +43,7 @@ test('jumping from the rope releases the hook and keeps horizontal momentum in m
   try {
     game.owned.add('grapple');
     for(let x=34;x<=64;x++) for(let y=36;y<=49;y++)
-      game.cave.change(x,y,y<40 || y>=46 ? Material.Bedrock : Material.Air);
+      game.cave.change(x,y,y<40 ? Material.Bedrock : y>=46 ? Material.Stone : Material.Air);
     game.player.setTranslation({x:48.5,y:40.8},true);
     for(let i=0;i<20;i++) game.step(0);
     game.useGrapple({x:0,y:1});
@@ -67,7 +67,7 @@ test('catching the rope ends a spin jump while the miner is still airborne', () 
   const game=new Game();
   try {
     for(let x=34;x<=64;x++) for(let y=36;y<=50;y++)
-      game.cave.change(x,y,y<40 || y>=48 ? Material.Bedrock : Material.Air);
+      game.cave.change(x,y,y<40 ? Material.Bedrock : y>=48 ? Material.Stone : Material.Air);
     game.player.setTranslation({x:48.5,y:40.8},true);
     game.owned.add('spin');
     game.owned.add('grapple');
@@ -128,4 +128,42 @@ test('the hook retracts on a miss and releases if its anchor is dug away', () =>
   assert.ok(cave.dig(20,25,20.5,24.5));
   grapple.step(p,0,STEP);
   assert.equal(grapple.deployed,false);
+});
+
+test('the hook ricochets off hard sections of a mixed wall and retracts without tugging', () => {
+  const cave=new Cave();
+  cave.solid.fill(Material.Air);
+  for(let y=18;y<=25;y++) cave.solid[25+y*WIDTH]=Material.Stone;
+  const hard=[Material.Obsidian,Material.Bedrock,Material.Foundation];
+  hard.forEach((material,i)=>{ cave.solid[25+(21+i)*WIDTH]=material; });
+
+  const grapple=new Grapple(cave),direction={x:1,y:0};
+  const fireAt=(y)=>{
+    const player={x:19.5,y};
+    grapple.toggle(player,direction);
+    let impact=null;
+    for(let i=0;i<20 && !impact;i++) impact=grapple.step(player,0,STEP);
+    return {player,impact};
+  };
+
+  const stone=fireAt(20.75);
+  assert.equal(stone.impact.kind,'attach');
+  assert.equal(stone.impact.material,Material.Stone);
+  grapple.release();
+
+  hard.forEach((material,i)=>{
+    const {player,impact}=fireAt(21.25+i);
+    assert.equal(impact.kind,'bounce');
+    assert.equal(impact.material,material);
+    assert.equal(grapple.attached,false);
+    assert.equal(grapple.deployed,true);
+    assert.ok(grapple.direction.x<0);
+    const tip=grapple.points[0];
+    const velocity={x:0,y:0};
+    grapple.step(player,1,STEP);
+    assert.equal(grapple.constrain(player,velocity,STEP),velocity);
+    assert.ok(grapple.points[0].x<tip.x);
+    for(let step=0;step<24 && grapple.deployed;step++) assert.equal(grapple.step(player,1,STEP),null);
+    assert.equal(grapple.deployed,false);
+  });
 });

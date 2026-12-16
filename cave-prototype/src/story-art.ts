@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { CAVE_BACK, glow, idleSpeechBubble, noise } from './art.ts';
 import { gearModel, shovelModel } from './gear-art.ts';
-import { Material, WIDTH } from './generator.ts';
+import { WIDTH } from './generator.ts';
 import { portalEffect, portalWarp } from './portal-effect.ts';
 import { spiderModel } from './spider-art.ts';
 import {
@@ -13,6 +13,12 @@ import { upgrades } from './upgrades.ts';
 const WIFE_X=COTTAGE_X+3.45;
 const CHILD_X=COTTAGE_X+2.13;
 const ENEMY_WARP_SECONDS=.44;
+const GROUND_BACK=CAVE_BACK-.015;
+
+export function clearingHeight(x:number,z:number) {
+  const depth=Math.max(0,GROUND_BACK-z);
+  return SURFACE_Y+Math.min(1,depth/4)*(.026*depth+.47*Math.sin(x*.27+z*.12)+.23*Math.sin(z*.52+x*.17));
+}
 
 export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
   const root=new T.Group(),outside=new T.Group(),actors=new T.Group();
@@ -29,9 +35,9 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
   }
 
   // The clearing and the exposed soil meet behind the diggable terrain.
-  const groundBack=CAVE_BACK-.015, landscapeWidth=WIDTH+8;
+  const landscapeWidth=WIDTH+8;
   const subsoil=new T.PlaneGeometry(landscapeWidth,SURFACE_Y+3,136,40)
-    .translate(WIDTH/2,(SURFACE_Y-3)/2,groundBack);
+    .translate(WIDTH/2,(SURFACE_Y-3)/2,GROUND_BACK);
   const subsoilPositions=subsoil.attributes.position,subsoilUv=subsoil.attributes.uv;
   const soil=new T.Color(0x5c483e),rock=new T.Color(0x3e4749),earth=new T.Color();
   const subsoilColors=[];
@@ -46,15 +52,12 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     subsoilUv.setXY(i,x/8,y/8);
   }
   subsoil.setAttribute('color',new T.Float32BufferAttribute(subsoilColors,3));
+  subsoil.setAttribute('terrainFinish',new T.Float32BufferAttribute(new Float32Array(subsoilPositions.count*4),4));
   outside.add(new T.Mesh(subsoil,groundMaterial));
 
-  function clearingHeight(x:number,z:number) {
-    const depth=Math.max(0,groundBack-z);
-    return SURFACE_Y+Math.min(1,depth/4)*(.026*depth+.47*Math.sin(x*.27+z*.12)+.23*Math.sin(z*.52+x*.17));
-  }
   const trees=[[5,-8,5.9],[10,-5,4.2],[15,-14,6.1],[24,-8,5.6],[28,-15,6.2],[35,-6,5],[41,-9,6.4]];
   const clearing=new T.PlaneGeometry(landscapeWidth,36,136,72).rotateX(-Math.PI/2)
-    .translate(WIDTH/2,0,groundBack-18);
+    .translate(WIDTH/2,0,GROUND_BACK-18);
   const terrain=clearing.attributes.position;
   const grassNear=new T.Color(0x78875e),grassFar=new T.Color(0x6d8471),grassColor=new T.Color();
   const grassColors=[];
@@ -172,14 +175,6 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     }
     for(let i=0;i<3;i++) part(tree,0x335d52,0,height*(.48+i*.16),0,1.4-i*.27,height*.45,1.1-i*.20,crown);
   }
-  const grassTufts=[6,8.2,12.3,25.9,27.7,30,36.3,38,43,47].map(x=>{
-    const tuft=new T.Group();tuft.position.set(x,SURFACE_Y,.35);outside.add(tuft);
-    part(tuft,0x708d57,0,.18,0,.08,.42,.09).rotation.z=.34;
-    part(tuft,0x91a96a,.15,.10,.05,.08,.26,.07).rotation.z=-.42;
-    // The top edge can slope between samples if either side is dug out.
-    return {tuft,first:Math.floor(x-.65),last:Math.ceil(x-.20)};
-  });
-
   function person(tunic:number,hair:number,size:number,troll=false) {
     const group=new T.Group();group.scale.setScalar(size);
     const skin=troll ? 0x626e49 : 0xe7b088;
@@ -320,18 +315,6 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     actor.head.rotation.z=Math.sin(time*6)*.05*amount;
   }
 
-  function updateSurfaceGrass(solid:Uint8Array) {
-    const surfaceRow=(SURFACE_Y-1)*WIDTH;
-    for(const {tuft,first,last} of grassTufts) {
-      tuft.visible=true;
-      for(let x=first;x<=last;x++) {
-        if(solid[surfaceRow+x]===Material.Grass) continue;
-        tuft.visible=false;
-        break;
-      }
-    }
-  }
-
   function showAmbush(chapter:StoryChapter,time:number) {
     const {x,y}=chapter.level.spawn,floor=y-.81,exit=x+13.3;
     const windup=T.MathUtils.smoothstep(time,.40,AMBUSH_SPELL_SECONDS);
@@ -411,7 +394,7 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     bubble.sprite.position.set(wizard.position.x,wizard.position.y+3.38,1.85);
   }
 
-  return {root,updateSurfaceGrass,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
+  return {root,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
     root.visible=!!chapter;
     if(!chapter) return;
     const lesson=chapter.movementLesson;

@@ -11,6 +11,7 @@ export const STEP = 1 / 60;
 export const OXYGEN_SECONDS = 12;
 export const MAX_HEARTS = 3;
 export const DEATH_TICKS = 36;
+export const HURT_TICKS = 18;
 const TICKS_PER_SECOND=1/STEP;
 const LAVA_DAMAGE_RATE=4;
 const FIRE_EXTINGUISH_SPEED=13;
@@ -85,8 +86,12 @@ export class Game {
   get crouching() { return this.stance==='crouch'; }
   get footOffset() { return this.rolling ? BALL_RADIUS : this.crouching ? CROUCH_HALF_HEIGHT : STAND_HALF_HEIGHT; }
   private get headCenterOffset() { return this.footOffset-PLAYER_RADIUS; }
+  private get bodyWaterOffset() { return this.stance==='stand' ? .35 : .25; }
   isHeadUnderwater(p=this.player.translation()) {
     return this.cave.isWaterAt(p.x,p.y+(this.stance==='stand' ? .58 : .31));
+  }
+  private isBodyInWater(p=this.player.translation()) {
+    return this.cave.isWaterAt(p.x,p.y-this.bodyWaterOffset);
   }
   spinning = false;
   jetting = false;
@@ -117,6 +122,7 @@ export class Game {
   landingSpeed = 0;
   private airborne = false;
   grounded = false;
+  groundMaterial:number=Material.Air;
   slideSpeed = 0;
   private moveAxis = 0;
   completed = false;
@@ -477,6 +483,7 @@ export class Game {
     this.grappleJumpPending=false;
     this.player.setLinvel({x:0,y:0},true);
     this.airborne=this.grounded=this.inWater=false;
+    this.groundMaterial=Material.Air;
     this.slideSpeed=this.moveAxis=0;
     this.stance='stand';
     this.rollLatched=false;
@@ -508,7 +515,7 @@ export class Game {
     if(this.dead) return;
     this.hearts=Math.max(0,this.hearts-amount);
     this.lastDamage=cause;
-    this.hurtTicks=18;
+    this.hurtTicks=HURT_TICKS;
     if(this.hearts) return;
 
     this.deathCause=cause;
@@ -606,17 +613,20 @@ export class Game {
     if (this.revision !== this.cave.revision) this.rebuild();
     const grappleJump=this.grappleJumpPending;
     this.grappleJumpPending=false;
-    this.jetting=!!input.jet && this.owned.has('jet') && this.fuel>0 && !this.drilling && !grappleJump;
-    const canRoll=this.owned.has('roll') && !this.jetting && !this.drilling && !this.crates.carried && !this.grapple.deployed;
+    const wantsThrust=!!input.jet && this.owned.has('jet') && this.fuel>0 && !this.drilling && !grappleJump;
+    const canRoll=this.owned.has('roll') && (!wantsThrust || this.isBodyInWater()) &&
+      !this.drilling && !this.crates.carried && !this.grapple.deployed;
     const wanted=canRoll && (input.roll || this.rollLatched) ? 'roll' :
       (input.vertical ?? 0)<0 ? 'crouch' : 'stand';
     this.updateStance(wanted);
     const start=this.player.translation();
     this.grappleImpact=this.grapple.step(start,input.grappleReel ?? 0,STEP);
-    const bodyOffset=this.stance==='stand' ? .35 : .25;
-    const inWater=this.cave.isWaterAt(start.x,start.y-bodyOffset);
+    const inWater=this.isBodyInWater(start);
+    this.jetting=wantsThrust && !inWater;
     const boots=this.owned.has('gravityBoots');
     const waterDrag=inWater && !boots;
+    const mud=boots ? 0 : Math.max(this.cave.swampAt(start.x,start.y-this.bodyWaterOffset),
+      this.cave.swampAt(start.x,start.y-this.footOffset+.1));
     const lavaDrag=this.inLava && !boots;
     const canStroke=!boots && !this.drilling && !this.jetting && !this.rolling && !grappleJump && !this.grapple.attached;
     this.swimStrokeTicks=canStroke && (inWater || !this.grounded) ? Math.max(0,this.swimStrokeTicks-1) : 0;
@@ -633,13 +643,20 @@ export class Game {
     const wasGrounded=this.grounded;
     const walking=!this.rolling && !jumping && !swimming && !this.drilling && !this.jetting;
     const followingGround=this.grounded && walking && !fast && !this.grapple.attached;
+    const onIce=wasGrounded && this.groundMaterial===Material.Ice;
+    const onGravel=wasGrounded && this.groundMaterial===Material.Gravel;
+    const inSnow=wasGrounded && this.groundMaterial===Material.Snow;
+    const traction=onIce ? (axis ? .22 : .075) : onGravel ? (axis ? .63 : .32) : 1;
     const sliding=!axis && this.grounded && walking && !fast && !inWater && !this.grapple.attached &&
-      (this.slideSpeed*velocity.x>0 || velocity.x*Math.sign(this.moveAxis)>1.3);
+      (this.slideSpeed*velocity.x>0 || velocity.x*Math.sign(this.moveAxis)>1.3 || ((onIce || onGravel) && Math.abs(velocity.x)>.15));
     this.moveAxis=axis;
-    const target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * (lavaDrag ? .52 : waterDrag ? .65+.13*strokePower : 1);
+    const target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * (lavaDrag ? .52 : waterDrag ? .65+.13*strokePower : 1) *
+      (inSnow ? .58 : 1) * (1-.46*mud);
     const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
-    const change=grappleJump || this.biteRecovery>BITE_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded) ? 0 : acceleration*STEP*(waterDrag ? .72 : 1);
+    const change=grappleJump || this.biteRecovery>BITE_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
+      ? 0 : acceleration*STEP*traction*(waterDrag ? .72 : 1);
     let vx=velocity.x + Math.max(-change,Math.min(change,target-velocity.x));
+    if(onIce && followingGround && !axis && Math.abs(this.normal.x)>.1) vx+=this.normal.x*9*STEP;
     // Follow the ground tangent and let the miner rest on an incline.
     let vy=this.grounded ? -vx*this.normal.x/this.normal.y : velocity.y;
     const restingSlope=followingGround && !axis && Math.abs(vx)<.001 && Math.abs(this.normal.x)>.01;
@@ -672,8 +689,8 @@ export class Game {
       this.spinning=this.rollFlight=false;
     } else if (swimming) {
       const rising=stroke!==null || input.swim || (input.vertical ?? 0)>0 || this.jumpBuffer>0;
-      vy=rising ? Math.min(lavaDrag ? 3.6 : 5.2+1.1*strokePower,Math.max(-2.8,velocity.y)+(26+16*strokePower)*STEP) :
-        Math.max(lavaDrag ? -LAVA_SINK_SPEED : -WATER_SINK_SPEED,velocity.y*Math.exp(-STEP*4));
+      vy=rising ? Math.min(lavaDrag ? 3.6 : (5.2+1.1*strokePower)*(1-.42*mud),Math.max(-2.8,velocity.y)+(26+16*strokePower)*STEP) :
+        Math.max(lavaDrag ? -LAVA_SINK_SPEED : -WATER_SINK_SPEED*(1-.45*mud),velocity.y*Math.exp(-STEP*4));
       if(rising) this.spinning=this.rollFlight=false;
     }
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
@@ -718,14 +735,20 @@ export class Game {
       this.rollFlight=this.airborne=true;
       this.grounded=false;
     }
-    if(this.grounded && hit) this.normal=hit.normal;
+    this.groundMaterial=Material.Air;
+    if(this.grounded && hit) {
+      this.normal=hit.normal;
+      const tile=this.nearbySolidTile(p.x-hit.normal.x*.05,p.y-hit.timeOfImpact-hit.normal.y*.05);
+      if(tile) this.groundMaterial=this.cave.solid[tile.x+tile.y*WIDTH];
+    }
     this.grace = this.grounded ? 0.09 : Math.max(0, this.grace - STEP);
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);
     for (const pickup of this.pickups) {
       if (!this.owned.has(pickup.kind) && Math.hypot(p.x-pickup.x,p.y-pickup.y)<.9)
         this.owned.add(pickup.kind);
     }
-    this.inWater=this.cave.isWaterAt(p.x,p.y-bodyOffset);
+    this.inWater=this.isBodyInWater(p);
+    if(this.inWater) this.jetting=false;
     this.slideSpeed=sliding && this.grounded && !this.inWater && v.x*velocity.x>0 ? v.x : 0;
     const headUnderwater=this.isHeadUnderwater(p);
     const foot={x:p.x,y:p.y-this.footOffset};
@@ -735,7 +758,8 @@ export class Game {
       return;
     }
     if(!wasGrounded && this.grounded && hit && !this.inWater && lavaDepth===null) {
-      const speed=-incoming.x*hit.normal.x+(25*gravity*STEP-incoming.y)*hit.normal.y;
+      const speed=(-incoming.x*hit.normal.x+(25*gravity*STEP-incoming.y)*hit.normal.y)*
+        (this.groundMaterial===Material.Snow ? .62 : 1);
       if(!jumping && incoming.y<-2) this.landingSpeed=Math.max(0,speed);
       const damage=speed>=32 ? 3 : speed>=24 ? 2 : speed>=17 ? 1 : 0;
       if(damage) this.takeDamage(damage,'fall');

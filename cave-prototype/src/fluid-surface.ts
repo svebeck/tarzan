@@ -3,14 +3,14 @@ import { VISIBLE_FLUID } from './cave.ts';
 
 // A band is a continuous vertical run in one simulation column. Keep air gaps
 // (e.g. behind a waterfall or under an overhang) separate from the water above.
-type Band = { bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number; streamWidth:number };
+type Band = { bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number; streamWidth:number; mud:number };
 export type Section = { x:number; bottom:number; top:number; cap:number };
-export type Ribbon = { left:Section; right:Section };
+export type Ribbon = { left:Section; right:Section; mud?:number };
 const MIN_HAZARDOUS_LAVA_DEPTH=.12;
 const FOOT_CONTACT_TOLERANCE=.035;
 
 export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
-    width:number, height:number, time:number, lava=false, sampleX?:number):Ribbon[] {
+    width:number, height:number, time:number, lava=false, sampleX?:number, swamp?:Float32Array):Ribbon[] {
   // A ribbon extends at most one unit from its column center. A local
   // contact query needs only those columns and their immediate neighbors.
   const first=sampleX===undefined ? 1 : Math.max(1,Math.ceil(sampleX-1.5));
@@ -24,9 +24,11 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
       if(!wet(x+y*width)) continue;
       const bottom=y;
       let depth=mass[x+y*width];
+      let mud=swamp?.[x+y*width] ?? 0;
       while(y+1<height-1 && wet(x+(y+1)*width)) {
         y++;
         depth+=mass[x+y*width];
+        mud+=swamp?.[x+y*width] ?? 0;
       }
       const topCell=x+y*width;
       const floor=!!solid[x+(bottom-1)*width];
@@ -52,7 +54,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
       const streamWidth=draining ? .09+.26*depth/(y-bottom+1) : 0;
       bands(x).push({
         bottom,top:draining ? wetTop : poolTop+wave,topRow:y,floor,
-        open:open && !draining,calm,streamWidth
+        open:open && !draining,calm,streamWidth,mud:mud/depth
       });
     }
   }
@@ -84,7 +86,9 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
     for(const direction of [-1,1]){
       const neighbors=bands(x+direction).filter(other=>connected(band,other));
       function emit(a:Section,b:Section) {
-        result.push(direction===1 ? {left:a,right:b} : {left:b,right:a});
+        const ribbon:Ribbon=direction===1 ? {left:a,right:b} : {left:b,right:a};
+        if(band.mud>0) ribbon.mud=band.mud;
+        result.push(ribbon);
       }
       if(!neighbors.length){
         const face=section(center,band.bottom,band.top,band.open,band.calm);
@@ -145,7 +149,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
 type Point = { x:number; y:number };
 type SurfacePoint = Point & { cap:number };
 export type FluidSurface = [SurfacePoint,SurfacePoint];
-export type FluidPatch = { face:Point[]; surface?:FluidSurface; lip?:Point[] };
+export type FluidPatch = { face:Point[]; surface?:FluidSurface; lip?:Point[]; mud?:number };
 
 // Find the first exposed surface crossed by a moving point. Using the clipped
 // edges keeps splashes off banks and lets them work in separate stacked pools.
@@ -195,9 +199,9 @@ function clip(points:Point[], distance:(p:Point)=>number):Point[] {
 }
 
 export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
-    width:number, height:number, time:number, lava=false, sampleX?:number):FluidPatch[] {
+    width:number, height:number, time:number, lava=false, sampleX?:number, swamp?:Float32Array):FluidPatch[] {
   const patches:FluidPatch[]=[];
-  for(const {left,right} of fluidRibbons(mass,solid,width,height,time,lava,sampleX)) {
+  for(const {left,right,mud} of fluidRibbons(mass,solid,width,height,time,lava,sampleX,swamp)) {
     if(sampleX!==undefined && (sampleX<left.x || sampleX>right.x)) continue;
     // Every half-ribbon (including its extension into a bank) lies between
     // two terrain sample centers, so it only crosses squares in one column.
@@ -218,6 +222,7 @@ export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
         face=clip(face,level);
         if(face.length<3) continue;
         const patch:FluidPatch={face};
+        if(mud!==undefined) patch.mud=mud;
         patches.push(patch);
         if(sampleX!==undefined) continue; // Contact only needs the front face.
         if(!left.cap && !right.cap) continue;
@@ -230,7 +235,7 @@ export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
             break;
           }
         }
-        const lipDepth=lava ? .085 : .045;
+        const lipDepth=lava ? .085 : .045+.026*(mud ?? 0);
         patch.lip=clip(face,p=>lipDepth*cap(p.x)-level(p));
       }
     }

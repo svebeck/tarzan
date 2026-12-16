@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { glow } from './art.ts';
+import { glow, HIT_FLASH_COLOR } from './art.ts';
 import { upgrades, type Upgrade } from './upgrades.ts';
 
 function drillModel() {
@@ -85,6 +85,31 @@ export function shovelModel() {
   blade.position.z=-.019;
   group.add(shaft,blade);
   return group;
+}
+
+export function rollingMinerModel() {
+  const group=gearModel('roll');
+  const materials=new Set<T.MeshBasicMaterial|T.MeshStandardMaterial>();
+  for(const child of group.children) {
+    if(!(child instanceof T.Mesh)) continue;
+    const material=child.material;
+    if(material instanceof T.MeshBasicMaterial || material instanceof T.MeshStandardMaterial) materials.add(material);
+  }
+  const finishes=Array.from(materials,material=>({material,color:material.color.clone(),
+    emissive:material instanceof T.MeshStandardMaterial ? material.emissive.clone() : null,
+    glow:material instanceof T.MeshStandardMaterial ? material.emissiveIntensity : 0}));
+  let flash=0;
+  return {group,setHitFlash(strength:number) {
+    if(strength===flash) return;
+    flash=strength;
+    for(const {material,color,emissive,glow} of finishes) {
+      material.color.lerpColors(color,HIT_FLASH_COLOR,flash);
+      if(material instanceof T.MeshStandardMaterial && emissive) {
+        material.emissive.lerpColors(emissive,HIT_FLASH_COLOR,flash);
+        material.emissiveIntensity=glow*(1-flash)+flash*.85;
+      }
+    }
+  }};
 }
 
 // Each collectible has the silhouette of the equipment it unlocks.

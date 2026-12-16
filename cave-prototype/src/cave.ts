@@ -1,4 +1,4 @@
-import { WIDTH, HEIGHT, SHELF, Material, generate } from './generator.ts';
+import { WIDTH, HEIGHT, SHELF, SANDBOX_SWAMP, Material, generate } from './generator.ts';
 import { CHUNK_SIZE, contour, type Chunk } from './contour.ts';
 import { pickaxeAim } from './tool-aim.ts';
 export { WIDTH, HEIGHT, SHELF, SPAWN, Material } from './generator.ts';
@@ -7,7 +7,8 @@ export const HAND_REACH = 1.8;
 export const VISIBLE_FLUID = .008;
 export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
   [Material.Air]:0,[Material.Bedrock]:4,[Material.Clay]:1,[Material.Stone]:2,[Material.Obsidian]:3,
-  [Material.Grass]:.55,[Material.Dirt]:.75,[Material.Sand]:.4,[Material.Snow]:.25,[Material.Foundation]:2.7
+  [Material.Grass]:.55,[Material.Dirt]:.75,[Material.Sand]:.4,[Material.Snow]:.25,[Material.Foundation]:2.7,
+  [Material.Ice]:2,[Material.Wood]:1.25,[Material.Gravel]:.85
 };
 export type DigTool = 'hands' | 'shovel' | 'pickaxe';
 export type DigMode = DigTool | boolean;
@@ -17,9 +18,10 @@ export function digTool(mode:DigMode):DigTool {
 }
 const DIG_STROKES:Readonly<Record<DigTool,Readonly<Record<number,number>>>> = {
   hands:{[Material.Sand]:12,[Material.Snow]:12},
-  shovel:{[Material.Grass]:1,[Material.Dirt]:1,[Material.Sand]:1,[Material.Snow]:1,[Material.Clay]:1},
+  shovel:{[Material.Grass]:1,[Material.Dirt]:1,[Material.Sand]:1,[Material.Snow]:1,[Material.Clay]:1,[Material.Gravel]:1},
   pickaxe:{[Material.Grass]:2,[Material.Dirt]:2,[Material.Sand]:3,[Material.Snow]:3,[Material.Clay]:1,
-    [Material.Stone]:2,[Material.Obsidian]:3,[Material.Foundation]:5}
+    [Material.Stone]:2,[Material.Obsidian]:3,[Material.Foundation]:5,
+    [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2}
 };
 // Keep partial work when switching tools. Every strike count divides this value.
 const TILE_DAMAGE=60;
@@ -27,7 +29,8 @@ type Liquid = 'water' | 'lava';
 type FlowListener = {x:number;y:number};
 const FLOW_SOUND_RADIUS=12;
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
-export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array};
+// Swamp is the muddy portion of the water volume, so it moves and mixes with it.
+export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array};
 
 export function inPickaxeReach(x:number,y:number,px:number,py:number) {
   return Math.max(Math.abs(x-Math.floor(px)),Math.abs(y-Math.floor(py)))<=PICKAXE_REACH;
@@ -41,6 +44,7 @@ export class Cave {
   readonly columns = Math.ceil((WIDTH-1)/CHUNK_SIZE);
   water = new Float32Array(WIDTH * HEIGHT);
   lava = new Float32Array(WIDTH * HEIGHT);
+  readonly swamp = new Float32Array(WIDTH * HEIGHT);
   revision = 0;
   waterRevision = 0;
   lavaRevision = 0;
@@ -57,9 +61,15 @@ export class Cave {
     if(layout) {
       this.water.set(layout.water);
       this.lava.set(layout.lava);
+      if(layout.swamp) this.swamp.set(layout.swamp);
     } else {
       for(let x=4;x<14;x++) for(let y=SHELF;y<SHELF+4;y++) this.water[x+y*WIDTH]=1;
       for(let x=22;x<30;x++) for(let y=SHELF-2;y<SHELF;y++) this.lava[x+y*WIDTH]=1;
+      const {left,right,bottom,surface}=SANDBOX_SWAMP;
+      for(let y=bottom;y<surface;y++) for(let x=left;x<right;x++) {
+        const i=x+y*WIDTH;
+        if(!this.solid[i]) this.water[i]=this.swamp[i]=Math.min(1,surface-y);
+      }
     }
     for(let i=0;i<this.columns*Math.ceil((HEIGHT-1)/CHUNK_SIZE);i++) this.dirty.add(i);
   }
@@ -100,18 +110,27 @@ export class Cave {
     return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
   }
 
-  isWaterAt(x:number,y:number) {
+  private waterCellAt(x:number,y:number) {
     const column=Math.floor(x),row=Math.floor(y);
-    if(!this.inside(column,row)) return false;
+    if(!this.inside(column,row)) return -1;
     const wet=(r:number)=>!this.solid[column+r*WIDTH] && this.water[column+r*WIDTH]>=VISIBLE_FLUID;
-    if(!wet(row)) return false;
+    if(!wet(row)) return -1;
     let bottom=row;
     while(bottom>0 && wet(bottom-1)) bottom--;
     // Like the water mesh, compress a connected band of partial cells to its
     // actual fill height while leaving gaps under ledges and between pools.
     let surface=bottom;
     for(let r=bottom;r<HEIGHT && wet(r);r++) surface+=this.water[column+r*WIDTH];
-    return y<surface;
+    return y<surface ? column+row*WIDTH : -1;
+  }
+
+  isWaterAt(x:number,y:number) { return this.waterCellAt(x,y)>=0; }
+
+  swampAt(x:number,y:number) {
+    const column=Math.floor(x),row=Math.floor(y);
+    if(!this.inside(column,row) || !this.swamp[column+row*WIDTH]) return 0;
+    const cell=this.waterCellAt(x,y);
+    return cell<0 ? 0 : Math.min(1,this.swamp[cell]/this.water[cell]);
   }
 
   canDig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe') {
@@ -245,8 +264,10 @@ export class Cave {
   }
 
   private transfer(liquid:Liquid, from:number, to:number, requested:number, listener?:FlowListener) {
-    if(this.solid[to] || requested<.0001) return false;
+    if(this.solid[to]) return false;
     const mass=this[liquid];
+    if(liquid==='water' && this.swamp[from]>0) requested*=1-.76*Math.min(1,this.swamp[from]/mass[from]);
+    if(requested<.0001) return false;
     const other=liquid==='water' ? this.lava : this.water;
     const residue=other[to];
     if(residue>0) {
@@ -256,7 +277,9 @@ export class Cave {
         const waterCell=liquid==='water' ? from : to;
         const lavaCell=liquid==='lava' ? from : to;
         const coolingWater=liquid==='water' ? requested : this.water[waterCell];
-        this.water[waterCell]-=Math.min(.18,coolingWater);
+        const consumed=Math.min(.18,coolingWater);
+        this.moveSwamp(waterCell,consumed);
+        this.water[waterCell]-=consumed;
         this.lava[lavaCell]=0;
         this.change(lavaCell%WIDTH,Math.floor(lavaCell/WIDTH),Material.Obsidian);
         this.cooled++;
@@ -267,6 +290,7 @@ export class Cave {
       // Small contacts use up equal amounts. Once the trace is gone, the
       // remaining liquid can drain through the cell.
       const reacted=Math.min(requested,residue);
+      this.moveSwamp(liquid==='water' ? from : to,reacted);
       mass[from]-=reacted;
       other[to]-=reacted;
       requested-=reacted;
@@ -275,6 +299,7 @@ export class Cave {
     }
     const amount=Math.min(requested,1-mass[to]);
     if(amount<=0) return false;
+    if(liquid==='water') this.moveSwamp(from,amount,to);
     mass[from]-=amount;
     mass[to]+=amount;
     if(listener && amount>=VISIBLE_FLUID) {
@@ -284,5 +309,12 @@ export class Cave {
       this.nearbyFlow[liquid]+=amount*weight*proximity*proximity;
     }
     return true;
+  }
+
+  private moveSwamp(from:number,amount:number,to?:number) {
+    if(!this.swamp[from]) return;
+    const mud=Math.min(this.swamp[from],amount*this.swamp[from]/this.water[from]);
+    this.swamp[from]-=mud;
+    if(to!==undefined) this.swamp[to]+=mud;
   }
 }

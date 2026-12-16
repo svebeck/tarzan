@@ -43,7 +43,8 @@ export class WaterRipples {
             crest = max(crest, ring * fade);
             trough = max(trough, wake * fade);
           }
-          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - trough * 0.24), vec3(0.55, 0.95, 0.89), crest * 0.85);
+          vec3 highlight = diffuseColor.rgb * 1.7 + vec3(0.21);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - trough * 0.24), highlight, crest * 0.85);
         }
       `);
     };

@@ -150,6 +150,46 @@ test('jet fuel powers ascent, cuts thrust when empty, and refills on landing', (
   } finally {game.dispose();}
 });
 
+test('jet thrust cuts out on entry, saves fuel underwater, and resumes after swimming clear', () => {
+  const game=new Game();
+  try {
+    game.owned.add('jet');
+    moveTo(game,9.5,SHELF+4.48);
+    game.player.setLinvel({x:0,y:-11},true);
+    game.step(0,{jet:true});
+    assert.ok(game.inWater && !game.jetting);
+    const fuel=game.fuel;
+    ticks(game,30,0,{jet:true});
+    assert.ok(game.inWater && !game.jetting && game.player.linvel().y<0);
+    assert.equal(game.fuel,fuel);
+
+    game.step(0,{jet:true,stroke:true});
+    assert.equal(game.swimStrokeProgress,0);
+    for(let i=0;i<75 && game.inWater;i++) {
+      game.step(0,{jet:true,stroke:true});
+      assert.equal(game.jetting,false);
+      assert.equal(game.fuel,fuel);
+    }
+    assert.equal(game.inWater,false);
+    game.step(0,{jet:true});
+    assert.ok(game.jetting && game.fuel<fuel);
+  } finally {game.dispose();}
+});
+
+test('Gravity Boots do not let the jet pack fire in swamp water', () => {
+  const game=new Game();
+  try {
+    game.owned.add('jet');
+    game.owned.add('gravityBoots');
+    moveTo(game,53.5,26);
+    ticks(game,15,0,{jet:true});
+    const p=game.player.translation();
+    assert.ok(game.cave.swampAt(p.x,p.y)>.9);
+    assert.ok(game.inWater && !game.jetting && !game.swimming);
+    assert.equal(game.fuel,FUEL_SECONDS);
+  } finally {game.dispose();}
+});
+
 test('the drill locks a diagonal line through solid terrain, then re-aims and stops at bedrock', () => {
   const game=new Game();
   try {

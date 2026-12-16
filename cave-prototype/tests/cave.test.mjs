@@ -11,7 +11,7 @@ test('the intact dam holds; bedrock and distant clay resist digging', () => {
   const cave = new Cave();
   for (let t = 0; t < 300; t++) cave.flow();
   assert.equal(cave.cooled, 0);
-  assert.equal(cave.water.reduce((a,b) => a+b, 0), 40);
+  assert.equal(cave.water.reduce((total,amount,i)=>total+amount-cave.swamp[i],0),40);
   assert.equal(cave.dig(1, SHELF, 2, SHELF), false);
   assert.equal(cave.dig(14, SHELF+3, 25, SHELF), false);
 });
@@ -50,6 +50,7 @@ function shaft() {
   cave.solid.fill(Material.Bedrock);
   cave.water.fill(0);
   cave.lava.fill(0);
+  cave.swamp.fill(0);
   for(let y=10;y<=16;y++) cave.solid[cell(8,y)]=Material.Air;
   cave.solid[cell(8,15)]=Material.Clay;
   for(let x=9;x<=12;x++) cave.solid[cell(x,10)]=Material.Air;
@@ -138,6 +139,24 @@ test('shallow water falls through trace lava and invalidates both fluid meshes',
   assert.equal(cave.cooled,0);
   assert.equal(cave.waterRevision,1);
   assert.equal(cave.lavaRevision,1);
+});
+
+test('swamp drains slowly and carries its mud into fresh water', () => {
+  const {cave,cell}=shaft();
+  cave.openGate(8,15,1);
+  const basin=cell(8,15),upper=cell(8,16);
+  cave.solid[cell(8,14)]=Material.Bedrock;
+  cave.water[basin]=.5;
+  cave.water[upper]=cave.swamp[upper]=1;
+
+  cave.flow();
+
+  assert.ok(cave.swamp[upper]>.7);
+  assert.ok(cave.swampAt(8.5,15.1)>.25 && cave.swampAt(8.5,15.1)<.4);
+  assert.ok(Math.abs(cave.swamp[upper]+cave.swamp[basin]-1)<1e-6);
+  assert.ok(Math.abs(cave.water[upper]+cave.water[basin]-1.5)<1e-6);
+  const patches=fluidPatches(cave.water,cave.solid,WIDTH,HEIGHT,0,false,undefined,cave.swamp);
+  assert.ok(patches.some(patch=>patch.mud>.25 && patch.mud<1));
 });
 
 test('at the reservoir, dig a channel, run, jump, and land on solidified lava', () => {
@@ -294,6 +313,7 @@ test('the miner sinks slowly at rest and Gravity Boots restore land movement und
 
     boots.owned.add('gravityBoots');
     dry.cave.water.fill(0);
+    dry.cave.swamp.fill(0);
     for(const game of [boots,dry]) {
       game.player.setTranslation({x:9.5,y:SHELF+.8},true);
       for(let i=0;i<20;i++) game.step(0);

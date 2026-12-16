@@ -4,8 +4,26 @@ export const HEIGHT = 62;
 export const SHELF = 26;
 export const SPAWN = { x: 32.5, y: SHELF + 2.15 };
 export const Material = {
-  Air:0, Bedrock:1, Clay:2, Obsidian:3, Stone:4, Grass:5, Dirt:6, Sand:7, Snow:8, Foundation:9
+  Air:0, Bedrock:1, Clay:2, Obsidian:3, Stone:4, Grass:5, Dirt:6, Sand:7, Snow:8, Foundation:9,
+  Ice:10, Wood:11, Gravel:12
 } as const;
+export const SNOW_DEPTH=.43;
+export const SANDBOX_SWAMP={left:49,right:58,bottom:24,surface:27.6};
+
+function carveMaterialsRoom(map:Uint8Array) {
+  const {left,right,bottom}=SANDBOX_SWAMP;
+  const floor=29;
+  for(let x=35;x<=58;x++) {
+    const bank=x<left || x>=right;
+    // Shallow steps at the far end of the pool give swimmers a way out.
+    const ground=bank ? floor : bottom+Math.max(0,x-53);
+    const top=x<40 ? Material.Snow : x<46 ? Material.Ice : x<48 || x>=56 ? Material.Gravel : Material.Stone;
+    for(let y=ground;y<36;y++) map[x+y*WIDTH]=Material.Air;
+    for(let y=(x>=left-1 ? bottom-1 : ground-2);y<ground;y++) map[x+y*WIDTH]=Material.Stone;
+    map[x+(ground-1)*WIDTH]=top;
+  }
+  for(let x=48;x<=51;x++) map[x+(floor-1)*WIDTH]=Material.Wood;
+}
 
 export function generate(seed: number) {
   let state = seed >>> 0;
@@ -116,6 +134,7 @@ export function generate(seed: number) {
   }
   for(let x=14;x<=15;x++) for(let y=SHELF;y<SHELF+4;y++) map[index(x,y)]=Material.Clay;
   for(let x=17;x<=20;x++) map[index(x,SHELF-1)]=Material.Sand;
+  carveMaterialsRoom(map);
   for(let y=0;y<HEIGHT;y++) for(let x=0;x<WIDTH;x++)
     if(border(x,y)) map[index(x,y)]=Material.Bedrock;
   return map;

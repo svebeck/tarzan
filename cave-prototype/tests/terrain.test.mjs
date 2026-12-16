@@ -467,6 +467,10 @@ test('releasing movement skids farther at running speed and stops without drifti
 test('the miner stays grounded at a slope edge while resting or pushing uphill into a wall', () => {
   const game=new Game();
   try {
+    for(let x=34;x<=42;x++) for(let y=26;y<=35;y++) {
+      const ledge=x>=38 || (x===37 && y===28);
+      game.cave.change(x,y,ledge ? Material.Stone : Material.Air);
+    }
     game.player.setTranslation({x:37.681,y:30.17},true);
     for(let i=0;i<20;i++) game.step(0);
     for(const axis of [0,1,0]) {
@@ -502,11 +506,48 @@ test('the miner runs up the starter slope, jumps the gap and excavates a tunnel 
       if(tile) game.dig(tile.x,tile.y,false,{x:1,y:0});
       game.step(1);
       const p=game.player.translation(), cell=Math.floor(p.x)+Math.floor(p.y)*WIDTH;
-      if (p.x>48 && original[cell] && !game.cave.solid[cell]) reachedExcavation = true;
+      if (p.x>64 && original[cell] && !game.cave.solid[cell]) reachedExcavation = true;
     }
     assert.ok(reachedExcavation);
-    assert.ok(game.cave.mined>10);
+    assert.ok(game.cave.mined>=5);
     assert.equal(game.respawns,0);
     assert.ok(game.player.translation().y > SHELF-10);
+  } finally { game.dispose(); }
+});
+
+test('snow slows walking, and ice and gravel keep different amounts of momentum', () => {
+  function run(material) {
+    const solid=new Uint8Array(WIDTH*HEIGHT);
+    solid.fill(material,0,10*WIDTH);
+    const layout={solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)};
+    const game=new Game(undefined,{layout,spawn:{x:12.5,y:10.81},pickups:[],crates:[],startingGear:[]});
+    try {
+      for(let i=0;i<60;i++) game.step(1);
+      assert.equal(game.groundMaterial,material);
+      const speed=game.player.linvel().x,start=game.player.translation().x;
+      for(let i=0;i<30;i++) game.step(0);
+      return {speed,skid:game.player.translation().x-start};
+    } finally { game.dispose(); }
+  }
+  const stone=run(Material.Stone),snow=run(Material.Snow),gravel=run(Material.Gravel),ice=run(Material.Ice);
+  assert.ok(snow.speed<stone.speed*.7);
+  assert.ok(gravel.skid>stone.skid*2);
+  assert.ok(ice.skid>gravel.skid*1.5);
+});
+
+test('the sandbox materials can be reached from spawn and the swamp can be swum across', () => {
+  const game=new Game();
+  try {
+    const ground=new Set();
+    let reachedSwamp=false;
+    for(let i=0;i<380 && game.player.translation().x<58;i++) {
+      game.step(1,{swim:reachedSwamp,stroke:reachedSwamp});
+      const p=game.player.translation();
+      ground.add(game.groundMaterial);
+      if(game.inWater && game.cave.swampAt(p.x,p.y-.35)>.9) reachedSwamp=true;
+    }
+    for(const material of [Material.Snow,Material.Ice,Material.Gravel,Material.Wood]) assert.ok(ground.has(material));
+    assert.ok(reachedSwamp);
+    assert.ok(game.player.translation().x>=58 && game.respawns===0);
   } finally { game.dispose(); }
 });

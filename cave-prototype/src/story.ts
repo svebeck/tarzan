@@ -558,11 +558,12 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
     };
   }
   rect(23,26,41,32,Material.Bedrock);
+  rect(15,38,26,39,Material.Wood);
   rect(28,36,37,38,Material.Stone);
   const hasHook=startingGear.includes('grapple');
   return {
-    name:storyChapterName(3),objective:hasHook ? 'Aim up, fire, then hold Up to reel toward the ledge' :
-      'Take the hook. Aim up, fire, then hold Up to reel toward the ledge',portal:{x:34.5,y:32.88},
+    name:storyChapterName(3),objective:hasHook ? 'Hook the wooden beam, then hold Up to reel toward the ledge' :
+      'Take the hook and aim at the wooden beam overhead',portal:{x:34.5,y:32.88},
     level:{layout,spawn,pickups:hasHook ? [] : [{kind:'grapple',x:11.5,y:26.83}],crates:[],startingGear}
   };
 }
