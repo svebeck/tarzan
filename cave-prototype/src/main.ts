@@ -16,7 +16,7 @@ import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
 import { isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
 import { WalkCycle } from './walk-cycle.ts';
 import { IdleAnimation } from './idle-animation.ts';
-import { COTTAGE_X, INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, STORY_ORDER, STORY_STORAGE, completeStoryMap, formatMapTime, introLineAt, newStorySave, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave } from './story.ts';
+import { AMBUSH_CHAPTER, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, COTTAGE_X, INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, STORY_ORDER, STORY_STORAGE, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave } from './story.ts';
 import { storyArt } from './story-art.ts';
 import { patrolSpiderModel } from './spider-art.ts';
 import { PATROL_SPIDER_SCALE, SPIDER_CRUMBLE_PROGRESS } from './spider.ts';
@@ -673,10 +673,10 @@ async function start() {
   function enterStory(save:StorySave) {
     clearIntroCaption();
     storySave=save;
-    introTime=save.chapter===0 && !save.introSeen ? 0 : null;
+    introTime=hasStoryIntro(save.chapter) && !save.introSeen ? 0 : null;
     portalGlimpseTime=null;
     const previous=storyGame;
-    storyMap=storyChapter(save.chapter,save.gear);storyGame=new Game(undefined,storyMap.level);
+    storyMap=storyChapter(save.chapter,save.gear,introTime!==null);storyGame=new Game(undefined,storyMap.level);
     if(save.equippedTool) equippedTools.set(storyGame,save.equippedTool);
     activateGame(storyGame,storyMap);
     saveStory();
@@ -777,18 +777,28 @@ async function start() {
   function clearIntroCaption() {
     currentIntroLine=undefined;storySpeech.textContent='';
   }
-  function finishIntro() {
-    if(introTime===null || game!==storyGame || !storySave) return;
-    introTime=null;clearIntroCaption();updateIntroUi();clearInput();
-    // The troll leaves with the miner's bag, including when the cutscene is skipped.
+  function takeStoryGear() {
+    if(!storySave || storySave.introSeen) return;
     game.owned.clear();
     tool='hands';pendingEquip=null;updateToolHud();
     storySave.introSeen=true;saveStory();
   }
+  function finishIntro() {
+    if(introTime===null || game!==storyGame || !storySave) return;
+    takeStoryGear();
+    introTime=null;clearIntroCaption();updateIntroUi();clearInput();
+  }
   skipIntroButton.onclick=finishIntro;
   function updateIntro(dt:number) {
-    if(!chapter || introTime===null || menu.open) return;
+    if(!chapter || introTime===null || menu.open || portalTravel) return;
     introTime+=dt;
+    if(storySave?.chapter===AMBUSH_CHAPTER) {
+      if(introTime>=AMBUSH_SPELL_SECONDS) takeStoryGear();
+      if(introTime>=AMBUSH_SECONDS) { finishIntro();return; }
+      const caption=introTime>=AMBUSH_SPELL_SECONDS ? 'The wizard’s spell takes all your gear.' : 'The wizard raises his staff. The trolls block the passage.';
+      if(storySpeech.textContent!==caption) storySpeech.textContent=caption;
+      return;
+    }
     if(introTime>=INTRO_SECONDS) { finishIntro();return; }
     const line=introLineAt(introTime);
     if(line===currentIntroLine) return;
@@ -1051,11 +1061,17 @@ async function start() {
     if(chapter && storySave) {
       const playing=introTime!==null;
       const ready=storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled);
-      const phase=playing ? 0 : ready ? 2 : 1;
+      const lesson=chapter.movementLesson;
+      const x=lesson ? game.player.translation().x : 0;
+      const practicing=lesson && game.owned.has(lesson.ability) && x>=lesson.startX;
+      const crossed=practicing && x>=lesson.endX;
+      const phase=playing ? 0 : crossed ? 5 : practicing ? 4 : game.crateGateOpen ? 3 : ready ? 2 : 1;
       if(phase===lastPhase) return;
       lastPhase=phase;
       label.textContent=chapter.name.toUpperCase();
-      objective.textContent=playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' : chapter.objective;
+      const goal=practicing ? (crossed ? lesson.after : lesson.instruction) :
+        game.crateGateOpen ? chapter.objectiveAfterGate ?? chapter.objective : chapter.objective;
+      objective.textContent=playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' : goal;
       const progress=STORY_ORDER.indexOf(storySave.chapter)-1;
       progressBars.forEach((el,i)=>el.classList.toggle('on',i<progress));
       return;
@@ -1404,9 +1420,10 @@ async function start() {
     }
     motes.instanceMatrix.needsUpdate=true;
     poolGlow.material.opacity=.38*poolLevel/8;
-    const attackTime=chapter && introTime!==null ? introTime-INTRO_QUIET_SECONDS : null;
-    const cameraTarget=attackTime===null ? renderX+1 : 19.8+1.5*T.MathUtils.smoothstep(attackTime,.12,2.25)+
-      9.4*T.MathUtils.smoothstep(attackTime,2.52,6.65);
+    const attackTime=chapter?.outdoors && introTime!==null ? introTime-INTRO_QUIET_SECONDS : null;
+    const spellTime=chapter && storySave?.chapter===AMBUSH_CHAPTER && introTime!==null ? introTime-AMBUSH_SPELL_SECONDS : null;
+    const cameraTarget=attackTime!==null ? 19.8+1.5*T.MathUtils.smoothstep(attackTime,.12,2.25)+
+      9.4*T.MathUtils.smoothstep(attackTime,2.52,6.65) : renderX+(spellTime===null ? 1 : 3.8);
     const follow=Math.max(Math.min(halfWidth-1,WIDTH/2),Math.min(Math.max(WIDTH-halfWidth+1,WIDTH/2),cameraTarget));
     const ease=1-Math.exp(-dt*5);
     focus+=(follow-focus)*ease;
@@ -1439,9 +1456,9 @@ async function start() {
     const drillRunning=tool==='drill' && time<drillSpinUntil;
     const overheat=game.drillCoolingDown ? game.drillHeat : 0;
     const toolHeld=itemUseHeld() || held.has('KeyX');
-    const watchingIntro=attackTime!==null;
-    const reaction=attackTime===null ? 0 :
-      T.MathUtils.smoothstep(attackTime,1.85,2.45)*(1-T.MathUtils.smoothstep(attackTime,5.6,7.4));
+    const watchingIntro=attackTime!==null || spellTime!==null;
+    const reaction=spellTime!==null ? T.MathUtils.smoothstep(spellTime,-.08,.16)*(1-T.MathUtils.smoothstep(spellTime,.24,.92)) :
+      attackTime===null ? 0 : T.MathUtils.smoothstep(attackTime,1.85,2.45)*(1-T.MathUtils.smoothstep(attackTime,5.6,7.4));
     const idle=idleAnimation.update(dt,!portalTravel && !watchingIntro && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
       !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
       !carrying && !dead && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
@@ -1723,7 +1740,7 @@ async function start() {
     arrivalBlink.update(arrival,renderX,renderY+.06);
     const storyIndex=game===cottagePreview?.game ? 0 : storySave?.chapter ?? 0;
     storyVisuals.update(chapter,storyIndex,chapter ? introTime : null,portalGlimpseTime,
-      !!chapter && !!storySave && storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled),time,Math.sin(departure*Math.PI));
+      !!chapter && !!storySave && storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled),time,Math.sin(departure*Math.PI),game.crateGateOpen);
     ripples.update(time);
     lavaInView=false;
     renderer.render(scene,camera);

@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, WIDTH, HEIGHT, SPAWN, Material, HAND_REACH, inPickaxeReach, MATERIAL_HARDNESS, digTool, type CaveLayout, type DigMode } from './cave.ts';
 import { lavaDepthAt } from './fluid-surface.ts';
-import { Crates } from './crates.ts';
+import { CRATE_HALF, Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
@@ -42,6 +42,11 @@ type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
 type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall';
+type CrateGate = {
+  plate:RAPIER.Vector;
+  crateHome:RAPIER.Vector;
+  tiles:{x:number;y:number;height:number};
+};
 export type AuthoredLevel = {
   layout:CaveLayout;
   spawn:RAPIER.Vector;
@@ -50,6 +55,7 @@ export type AuthoredLevel = {
   startingGear:readonly Upgrade[];
   leftBoundary?:number;
   spider?:SpiderPatrol;
+  crateGate?:CrateGate;
 };
 
 export class Game {
@@ -59,6 +65,8 @@ export class Game {
   readonly pickups: Pickup[];
   readonly spawn:RAPIER.Vector;
   readonly crates: Crates;
+  readonly crateGate:CrateGate|undefined;
+  crateGateOpen=false;
   readonly grapple:Grapple;
   readonly spider:PatrolSpider|null;
   grappleImpact:ReturnType<Grapple['step']>=null;
@@ -138,6 +146,25 @@ export class Game {
       .setTranslation(this.spawn.x,this.spawn.y).lockRotations().setCcdEnabled(true));
     this.setPlayerCollider(this.capsule);
     this.crates=new Crates(this.physics,this.cave,this.pickups,level?.crates);
+    this.crateGate=level?.crateGate;
+  }
+
+  private updateCrateGate() {
+    const gate=this.crateGate;
+    if(!gate || this.crateGateOpen) return;
+    if(!this.crates.active.size) {
+      const p=this.player.translation();
+      if(Math.hypot(p.x-gate.crateHome.x,p.y-gate.crateHome.y)>1.1) this.crates.spawn(gate.crateHome);
+      return;
+    }
+    for(const crate of this.crates.active.values()) {
+      if(crate===this.crates.carried || crate.burnRemaining>0) continue;
+      const p=crate.body.translation(),v=crate.body.linvel();
+      if(Math.abs(p.x-gate.plate.x)>.85 || Math.abs(p.y-gate.plate.y-CRATE_HALF)>.18 || Math.hypot(v.x,v.y)>.7) continue;
+      this.crateGateOpen=true;
+      this.cave.openGate(gate.tiles.x,gate.tiles.y,gate.tiles.height);
+      return;
+    }
   }
 
   private rebuild() {
@@ -638,6 +665,7 @@ export class Game {
     const incoming=this.grapple.constrain(start,{x:vx,y:vy},STEP);
     this.player.setLinvel(incoming,true);
     this.crates.step(this.player,time);
+    this.updateCrateGate();
     this.spider?.step(this.physics,STEP);
     let p=this.player.translation(), v=this.player.linvel();
     const stopped=axis!==0 && v.x*axis<vx*axis*.45;

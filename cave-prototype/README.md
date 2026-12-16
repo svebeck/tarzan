@@ -15,13 +15,15 @@ Open the local URL printed by Vite in a browser with WebGL 2 support.
 
 ## Play
 
-Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through thirteen puzzle caves. Walk into a portal to reach the next chapter with your tools, power-ups, and selected tool. Continue restores your chapter and gear from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
+Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through sixteen puzzle caves. Portals carry your tools, power-ups, and selected tool between chapters. Continue restores your chapter and gear from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
 
 The Long Seam, the Drowned Grotto, and the Ember Crossing are adapted from Unity Levels 3, 5, and 6. Their terrain comes from the original scene seeds. The web route adds diggable seams, a submerged arch with air on both sides, and rock ledges spaced for the miner's regular jump.
 
 The Old Quarry, Sandfall Cavern, and the Split Basin use the terrain and fluids of Unity Levels 4, 7, and 9. The Old Quarry descends through a clay-and-stone maze with a patrol spider. Sandfall Cavern adapts the original falling material into diggable sand and gives the lower pool a dry landing at the exit. The Split Basin keeps the full width and liquid pockets of the original map, trims the upper rows to fit the web terrain grid, and adds a jetpack route with a landing to refuel.
 
 Beyond the Troll Den, swing across the Hanging Gallery, recover the drill to bore through the Flooded Mine, and refuel on the Cinder Shaft's ledges as you climb with the jet pack.
+
+After the Split Basin, the wizard takes your gear in the Tollworks. Dig a way to the crate, leave it on the brass plate, and build speed in ball form to launch from the ramp and reach the shovel. The Twin Sluices asks you to cool two lava basins before practicing a spin jump over water. Both movement lessons let you swim back for another try. The grappling hook and drill return in the Wizard’s Lock, where a mid-shaft landing and two obsidian seals stand between you and the final portal.
 
 The map timer counts active play and pauses in menus and during cutscenes and portal travel. Story shows each map’s time at its exit and adds up those times when you get home. The current map time and completed splits are saved with Story progress. In Sandbox, landing on obsidian stops the timer.
 

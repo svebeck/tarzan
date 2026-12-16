@@ -16,6 +16,8 @@ export type StoryChapter = {
   outdoors?:boolean;
   preferredTool?:Equipment;
   portalEscape?:{startX:number;afterX:number};
+  objectiveAfterGate?:string;
+  movementLesson?:{ability:'roll'|'spin';startX:number;endX:number;cue:{x:number;y:number};instruction:string;after:string};
 };
 
 export const INTRO_QUIET_SECONDS=3;
@@ -32,10 +34,16 @@ const CINDER_SHAFT_CHAPTER=11;
 const OLD_QUARRY_CHAPTER=12;
 const SANDFALL_CAVERN_CHAPTER=13;
 const SPLIT_BASIN_CHAPTER=14;
+export const AMBUSH_CHAPTER=15;
+const TWIN_SLUICES_CHAPTER=16;
+const WIZARDS_LOCK_CHAPTER=17;
+export const AMBUSH_SPELL_SECONDS=1.65;
+export const AMBUSH_SECONDS=4.4;
 // Chapter numbers are saved IDs. Keep existing checkpoints when inserting a map.
 export const STORY_ORDER:readonly number[]=[
   0,1,2,BURIED_STEPS_CHAPTER,LONG_SEAM_CHAPTER,OLD_QUARRY_CHAPTER,DROWNED_GROTTO_CHAPTER,EMBER_CROSSING_CHAPTER,
-  SANDFALL_CAVERN_CHAPTER,3,HANGING_GALLERY_CHAPTER,FLOODED_MINE_CHAPTER,CINDER_SHAFT_CHAPTER,SPLIT_BASIN_CHAPTER,LAST_CHAPTER
+  SANDFALL_CAVERN_CHAPTER,3,HANGING_GALLERY_CHAPTER,FLOODED_MINE_CHAPTER,CINDER_SHAFT_CHAPTER,SPLIT_BASIN_CHAPTER,
+  AMBUSH_CHAPTER,TWIN_SLUICES_CHAPTER,WIZARDS_LOCK_CHAPTER,LAST_CHAPTER
 ];
 const TIMED_CHAPTERS=STORY_ORDER.slice(0,-1);
 const CHAPTER_NAMES:Readonly<Record<number,string>>={
@@ -43,7 +51,8 @@ const CHAPTER_NAMES:Readonly<Record<number,string>>={
   [LAST_CHAPTER]:'Home Again',[BURIED_STEPS_CHAPTER]:'The Buried Steps',
   [LONG_SEAM_CHAPTER]:'The Long Seam',[DROWNED_GROTTO_CHAPTER]:'The Drowned Grotto',[EMBER_CROSSING_CHAPTER]:'The Ember Crossing',
   [HANGING_GALLERY_CHAPTER]:'The Hanging Gallery',[FLOODED_MINE_CHAPTER]:'The Flooded Mine',[CINDER_SHAFT_CHAPTER]:'The Cinder Shaft',
-  [OLD_QUARRY_CHAPTER]:'The Old Quarry',[SANDFALL_CAVERN_CHAPTER]:'Sandfall Cavern',[SPLIT_BASIN_CHAPTER]:'The Split Basin'
+  [OLD_QUARRY_CHAPTER]:'The Old Quarry',[SANDFALL_CAVERN_CHAPTER]:'Sandfall Cavern',[SPLIT_BASIN_CHAPTER]:'The Split Basin',
+  [AMBUSH_CHAPTER]:'The Tollworks',[TWIN_SLUICES_CHAPTER]:'The Twin Sluices',[WIZARDS_LOCK_CHAPTER]:'The Wizard’s Lock'
 };
 export const SURFACE_Y=37;
 export const COTTAGE_X=19;
@@ -69,6 +78,8 @@ export function newStorySave():StorySave {
 
 export function storyChapterName(chapter:number) { return CHAPTER_NAMES[chapter]; }
 
+export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER; }
+
 function savedTime(value:unknown) {
   return typeof value==='number' && value>=0 && Number.isFinite(value) ? value : undefined;
 }
@@ -90,14 +101,17 @@ export function readStorySave(value:string|null):StorySave|null {
       const duration=savedTime(saved.mapTimes?.[chapter]);
       if(duration!==undefined) mapTimes[chapter]=duration;
     }
+    const resumesAtAmbush=saved.chapter===LAST_CHAPTER && mapTimes[SPLIT_BASIN_CHAPTER]!==undefined &&
+      mapTimes[WIZARDS_LOCK_CHAPTER]===undefined;
+    const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : saved.chapter;
     const savedGear:unknown[]|null=Array.isArray(saved.gear) ? saved.gear : null;
     const gear=savedGear ? Array.from(new Set(savedGear.filter(
       (kind:unknown):kind is Upgrade=>typeof kind==='string' && Object.hasOwn(upgrades,kind)
     ))) : legacyGear(saved.chapter,saved.shovelUnlocked===true);
     const selected=saved.equippedTool;
     const equippedTool=selected==='hands' || isEquipment(selected) && gear.includes(selected) ? selected : null;
-    return {chapter:saved.chapter,introSeen:saved.chapter>0 || saved.introSeen===true,gear,equippedTool,
-      elapsedMs:savedTime(saved.elapsedMs) ?? 0,mapTimes};
+    return {chapter,introSeen:!hasStoryIntro(chapter) || !resumesAtAmbush && saved.introSeen===true,gear,equippedTool,
+      elapsedMs:resumesAtAmbush ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
 }
 
@@ -107,13 +121,13 @@ export function nextStoryChapter(chapter:number):number|undefined {
 }
 
 export function storyPortalReady(chapter:number,introSeen:boolean,cooled:number) {
-  return nextStoryChapter(chapter)!==undefined && (chapter!==0 || introSeen) && (chapter!==2 || cooled>0);
+  return nextStoryChapter(chapter)!==undefined && (!hasStoryIntro(chapter) || introSeen) && (chapter!==2 || cooled>0);
 }
 
 export function completeStoryMap(save:StorySave):StorySave|null {
   const next=nextStoryChapter(save.chapter);
   if(next===undefined) return null;
-  return {...save,chapter:next,introSeen:true,elapsedMs:0,mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
+  return {...save,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
 }
 
 export function storyResults(save:StorySave) {
@@ -382,8 +396,122 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
   };
 }
 
-export function storyChapter(index:number,startingGear:readonly Upgrade[]=[]):StoryChapter {
+function tollworks(startingGear:readonly Upgrade[],introPending:boolean):StoryChapter {
+  const {layout,rect}=tiles();
+  const crateHome={x:7.5,y:32.4};
+  rect(4,32,33,39,Material.Air);
+  rect(32,32,50,49,Material.Air);
+  rect(4,35,12,39,Material.Stone);
+  rect(10,32,11,35,Material.Sand);
+  rect(31,32,32,39,Material.Bedrock);
+  // An open runway lets the ball build speed. The pool catches short launches
+  // and a descending stair under the lip doubles as the way back out.
+  rect(45,32,50,33,Material.Stone);
+  rect(46,33,50,34,Material.Stone);
+  rect(47,34,50,35,Material.Stone);
+  rect(48,35,50,36,Material.Stone);
+  rect(50,25,64,49,Material.Air);
+  rect(50,25,64,34,1,layout.water);
+  rect(50,30,53,33,Material.Bedrock);
+  rect(53,30,54,32,Material.Bedrock);
+  rect(54,30,55,31,Material.Bedrock);
+  rect(50,33,52,34,Material.Bedrock);
+  rect(50,34,51,35,Material.Bedrock);
+  rect(50,30,53,33,0,layout.water);
+  rect(53,30,54,32,0,layout.water);
+  rect(54,30,55,31,0,layout.water);
+  rect(50,33,52,34,0,layout.water);
+  rect(64,36,92,49,Material.Air);
+  rect(82,36,83,38,Material.Dirt);
+  rect(82,38,83,49,Material.Bedrock);
+  rect(86,45,92,49,Material.Stone);
+  const pickups=[{kind:'roll',x:35.5,y:32.83},{kind:'shovel',x:80.5,y:36.83}] as const;
+  return {
+    name:storyChapterName(AMBUSH_CHAPTER),objective:'Crouch and dig left for a crate. Carry it back to the brass plate',
+    objectiveAfterGate:'Follow the runway to the Ball Roll pickup',
+    movementLesson:{ability:'roll',startX:34,endX:65,cue:{x:43.9,y:32},
+      instruction:'Stop on the runway. Double-tap Down, then hold Right up the ramp. If you fall, press Up and swim left.',
+      after:'Press Up to stand. Take the shovel and dig through the dirt seal.'},
+    portal:{x:89.5,y:36.88},level:{layout,spawn:{x:14.5,y:32.81},startingGear,crates:[crateHome],
+      pickups:pickups.filter(pickup=>introPending || !startingGear.includes(pickup.kind)),
+      crateGate:{plate:{x:27.5,y:32},crateHome,tiles:{x:31,y:32,height:7}}}
+  };
+}
+
+function twinSluices(startingGear:readonly Upgrade[]):StoryChapter {
+  const {layout,rect}=tiles();
+  // Follow the upper channel to the first bank. The second feed is underneath
+  // the walkway, reached through the sand on the far side of the first pool.
+  rect(6,34,50,42,Material.Air);
+  rect(6,39,11,42,Material.Stone);
+  rect(21,29,33,34,Material.Air);
+  rect(13,34,20,37,1,layout.water);
+  rect(20,34,21,36,Material.Clay);
+  rect(20,36,21,42,Material.Bedrock);
+  rect(21,29,33,34,1,layout.lava);
+  rect(34,39,40,42,Material.Stone);
+  rect(43,28,52,34,Material.Air);
+  rect(43,32,47,34,Material.Sand);
+  rect(47,32,52,34,Material.Bedrock);
+  rect(43,28,52,31,1,layout.water);
+  rect(52,28,53,32,Material.Clay);
+  rect(53,24,70,34,Material.Air);
+  rect(53,24,70,28,1,layout.lava);
+  rect(70,28,96,39,Material.Air);
+  rect(77,35,83,39,Material.Stone);
+  rect(80,21,88,28,Material.Air);
+  rect(80,21,88,24,1,layout.water);
+  rect(80,24,82,26,Material.Bedrock);
+  rect(82,24,83,25,Material.Bedrock);
+  rect(80,26,81,27,Material.Bedrock);
+  const pickups=[{kind:'shovel',x:9.5,y:34.83},{kind:'spin',x:74.5,y:28.83}] as const;
+  return {
+    name:storyChapterName(TWIN_SLUICES_CHAPTER),objective:'Open the upper sluice. Below the sand, find a second reservoir to cool the lower basin',
+    movementLesson:{ability:'spin',startX:73,endX:89,cue:{x:79.4,y:28},
+      instruction:'Run right to the green mark, then press Jump while still moving to spin across. Swim left if you fall.',
+      after:'Follow the portal to the Wizard’s Lock.'},
+    preferredTool:'shovel',portal:{x:93.5,y:28.88},
+    level:{layout,spawn:{x:8.1,y:34.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind))}
+  };
+}
+
+function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
+  const {layout,rect}=tiles();
+  // The roof is close enough to hook from the lip, but the far bank is too
+  // high for a jump. The return route climbs through a separate shaft.
+  rect(7,22,20,38,Material.Air);
+  rect(20,15,33,38,Material.Air);
+  rect(20,15,33,20,1,layout.lava);
+  rect(32,26,57,38,Material.Air);
+  rect(28,21,34,24,Material.Bedrock);
+  rect(30,23,34,25,Material.Bedrock);
+  rect(32,24,34,26,Material.Bedrock);
+  rect(25,30,32,33,Material.Stone);
+  rect(41,26,43,38,Material.Obsidian);
+  rect(56,18,66,43,Material.Air);
+  rect(56,18,66,23,1,layout.lava);
+  rect(61,31,74,49,Material.Air);
+  rect(60,35,64,37,Material.Stone);
+  rect(61,29,67,31,Material.Bedrock);
+  rect(64,46,69,49,Material.Stone);
+  rect(67,41,73,43,Material.Bedrock);
+  rect(73,43,92,51,Material.Air);
+  rect(73,43,77,48,Material.Obsidian);
+  rect(73,48,77,51,Material.Bedrock);
+  rect(84,48,92,51,Material.Stone);
+  const pickups=[{kind:'grapple',x:16.5,y:22.83},{kind:'drill',x:37.5,y:26.83}] as const;
+  return {
+    name:storyChapterName(WIZARDS_LOCK_CHAPTER),objective:'Recover the hook before the chasm, then find the drill and climb to the far lock',
+    preferredTool:'grapple',portal:{x:88.5,y:43.88},
+    level:{layout,spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind))}
+  };
+}
+
+export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
   if(index===0 || index===LAST_CHAPTER) return outside(index===LAST_CHAPTER,startingGear);
+  if(index===AMBUSH_CHAPTER) return tollworks(startingGear,introPending);
+  if(index===TWIN_SLUICES_CHAPTER) return twinSluices(startingGear);
+  if(index===WIZARDS_LOCK_CHAPTER) return wizardsLock(startingGear);
   if(index===BURIED_STEPS_CHAPTER) return buriedSteps(startingGear);
   if(index===LONG_SEAM_CHAPTER) return unityChapter(index,3,startingGear);
   if(index===DROWNED_GROTTO_CHAPTER) return unityChapter(index,5,startingGear);

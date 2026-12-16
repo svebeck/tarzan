@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { Game } from '../src/game.ts';
 import { Material, WIDTH } from '../src/cave.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
-import { BURIED_STEPS_CHAPTER, COTTAGE_LEFT_X, COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, STORY_ORDER, SURFACE_Y, completeStoryMap, formatMapTime, introLineAt, newStorySave, nextStoryChapter, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults } from '../src/story.ts';
+import { AMBUSH_CHAPTER, BURIED_STEPS_CHAPTER, COTTAGE_LEFT_X, COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, STORY_ORDER, SURFACE_Y, completeStoryMap, formatMapTime, introLineAt, newStorySave, nextStoryChapter, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults } from '../src/story.ts';
 
 await RAPIER.init();
 
@@ -18,9 +18,17 @@ function reachedPortal(game,chapter) {
   const {x,y}=game.player.translation();
   return Math.hypot(x-chapter.portal.x,y-chapter.portal.y)<.91;
 }
-function advanceUntil(game,ready,limit,axis=0,input={}) {
-  for(let i=0;i<limit && !ready();i++) game.step(axis,input);
+function advanceUntil(game,ready,limit,axis=0,input={},beforeStep) {
+  for(let i=0;i<limit && !ready();i++) {
+    beforeStep?.();
+    game.step(axis,input);
+  }
   assert.ok(ready());
+}
+
+function useDigger(game,direction,tool) {
+  const tile=game.digTarget(direction.x,direction.y,tool,true);
+  if(tile) game.dig(tile.x,tile.y,tool,direction,true);
 }
 function digAhead(game) {
   const crate=game.crates.target(game.player,right,'pickaxe');
@@ -47,7 +55,8 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
   assert.equal(nextStoryChapter(2),BURIED_STEPS_CHAPTER);
   let chapter=BURIED_STEPS_CHAPTER;
   for(const name of ['The Long Seam','The Old Quarry','The Drowned Grotto','The Ember Crossing',
-    'Sandfall Cavern','The Troll Den','The Hanging Gallery','The Flooded Mine','The Cinder Shaft','The Split Basin']) {
+    'Sandfall Cavern','The Troll Den','The Hanging Gallery','The Flooded Mine','The Cinder Shaft','The Split Basin',
+    'The Tollworks','The Twin Sluices','The Wizard’s Lock']) {
     chapter=nextStoryChapter(chapter);
     assert.equal(storyChapter(chapter).name,name);
   }
@@ -116,11 +125,27 @@ test('Story saves record one split per cleared map and sum them in route order',
     name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'21:52.5');
+  assert.equal(formatMapTime(result.total),'31:52.5');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
   assert.deepEqual(storyResults(partial),{splits:[{name:'The Troll Den',duration:4200}],total:4200,complete:false});
+});
+
+test('the ambush follows the Split Basin and an old cleared game resumes at the new act', () => {
+  const basin=STORY_ORDER.find(id=>storyChapterName(id)==='The Split Basin');
+  const gear=['pickaxe','shovel','grapple','drill','jet'];
+  const arrival=completeStoryMap({...newStorySave(),chapter:basin,gear,equippedTool:'drill',elapsedMs:12000});
+  assert.equal(arrival.chapter,AMBUSH_CHAPTER);
+  assert.equal(arrival.introSeen,false);
+  assert.equal(readStorySave(JSON.stringify(arrival)).introSeen,false);
+  assert.equal(storyPortalReady(arrival.chapter,arrival.introSeen,0),false);
+  assert.deepEqual(storyChapter(arrival.chapter,gear,true).level.pickups.map(p=>p.kind),['roll','shovel']);
+  const oldEnding=readStorySave(JSON.stringify({...arrival,chapter:LAST_CHAPTER,introSeen:true}));
+  assert.deepEqual(oldEnding,arrival);
+  const afterSpell={...arrival,introSeen:true,gear:[],equippedTool:'hands'};
+  assert.deepEqual(readStorySave(JSON.stringify(afterSpell)),afterSpell);
+  assert.equal(storyPortalReady(afterSpell.chapter,afterSpell.introSeen,0),true);
 });
 
 test('the Burrow can be cleared with the stolen pickaxe', () => {
@@ -396,6 +421,138 @@ test('the Split Basin keeps both fluids and can be crossed from east to west wit
     advanceUntil(game,()=>game.fuel===FUEL_SECONDS,150);
     advanceUntil(game,()=>position().x<=33,160,-1,{jet:true});
     advanceUntil(game,()=>reachedPortal(game,chapter),150,-1);
+    assert.equal(game.hearts,3);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('the Tollworks makes the miner use the crate and launch in ball form before recovering the shovel', () => {
+  const chapter=storyChapter(AMBUSH_CHAPTER);
+  const game=new Game(undefined,chapter.level);
+  const p=()=>game.player.translation(),left={x:-1,y:0};
+  const {tiles}=chapter.level.crateGate;
+  try {
+    assert.equal(game.owned.size,0);
+    assert.equal(game.cave.solid[tiles.x+tiles.y*WIDTH],Material.Bedrock);
+    game.crates.smash([...game.crates.active.values()][0]);
+    game.step(0);
+    assert.equal(game.crates.active.size,1);
+    advanceUntil(game,()=>p().x<=11.35,80,-1);
+    advanceUntil(game,()=>p().x<=8.7,650,-1,{vertical:-1},()=>useDigger(game,{x:-1,y:-1},'hands'));
+    const crate=game.crates.target(game.player,left,'hands');
+    assert.ok(crate && game.crates.grab(crate));
+    advanceUntil(game,()=>p().x>=13,150,1,{vertical:-1});
+    advanceUntil(game,()=>p().x>=26.32,200,1);
+    for(let i=0;i<18;i++) game.step(0);
+    assert.equal(game.crateGateOpen,false);
+    assert.ok(game.crates.drop(game.player,1));
+    advanceUntil(game,()=>game.crateGateOpen,90);
+    assert.equal(game.cave.solid[tiles.x+tiles.y*WIDTH],Material.Air);
+    advanceUntil(game,()=>p().x>=38,160,1);
+    assert.deepEqual([...game.owned],['roll']);
+    for(let i=0;i<18;i++) game.step(0);
+    game.step(0,{vertical:-1});
+    game.step(0);
+    game.requestStance('roll');
+    game.step(0,{vertical:-1});
+    assert.ok(game.rolling);
+    advanceUntil(game,()=>p().x>=50 && !game.grounded && game.player.linvel().y>1,150,1);
+    advanceUntil(game,()=>p().x>=65 && game.grounded,150,1);
+    assert.ok(game.rolling);
+    game.requestStance('stand');
+    advanceUntil(game,()=>game.owned.has('shovel'),160,1);
+    assert.ok(!game.rolling);
+    assert.deepEqual([...game.owned],['roll','shovel']);
+    advanceUntil(game,()=>reachedPortal(game,chapter),250,1,{},()=>{
+      useDigger(game,right,'shovel');
+      useDigger(game,{x:1,y:1},'shovel');
+    });
+    assert.equal(game.hearts,3);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('a miner who misses the ball launch can swim back to the Tollworks runway', () => {
+  const game=new Game(undefined,storyChapter(AMBUSH_CHAPTER).level);
+  const p=()=>game.player.translation();
+  try {
+    game.player.setTranslation({x:58,y:36},true);
+    advanceUntil(game,()=>game.inWater,75);
+    advanceUntil(game,()=>p().x<49 && p().y>=35,260,-1,{swim:true});
+    assert.equal(game.hearts,3);
+  } finally { game.dispose(); }
+});
+
+test('the Twin Sluices cools two basins and teaches a spin jump with a safe swimming retry', () => {
+  const chapter=chapterNamed('The Twin Sluices',['shovel','roll']);
+  const game=new Game(undefined,chapter.level);
+  const p=()=>game.player.translation();
+  const digRight=()=>useDigger(game,right,'shovel');
+  try {
+    advanceUntil(game,()=>p().x>=19.66,240,1);
+    assert.equal(game.cave.cooled,0);
+    advanceUntil(game,()=>game.cave.mined>=1,75,0,{},digRight);
+    advanceUntil(game,()=>game.cave.mined>=2,75,0,{vertical:-1},()=>useDigger(game,{x:1,y:-1},'shovel'));
+    for(let i=0;i<300;i++) game.step(0);
+    assert.equal(game.cave.solid[32+33*WIDTH],Material.Obsidian);
+    assert.equal(game.cave.solid[69+27*WIDTH],Material.Air);
+    advanceUntil(game,()=>p().x>=44.3,380,1,{swim:true});
+    advanceUntil(game,()=>p().y<31,230,0,{vertical:-1},()=>useDigger(game,{x:0,y:-1},'shovel'));
+    advanceUntil(game,()=>p().x>=51.63,200,1);
+    advanceUntil(game,()=>game.cave.cooled>12,150,0,{},digRight);
+    advanceUntil(game,()=>p().x>=53.4,100,1,{swim:true},digRight);
+    for(let i=0;i<400;i++) game.step(0);
+    assert.equal(game.cave.solid[69+27*WIDTH],Material.Obsidian);
+    advanceUntil(game,()=>p().x>=79.35,520,1,{swim:true});
+    assert.deepEqual([...game.owned],['shovel','roll','spin']);
+    game.jump();
+    game.step(0);
+    assert.equal(game.spinning,false);
+    advanceUntil(game,()=>p().x>82 && game.inWater,120,1);
+    advanceUntil(game,()=>p().x<79.5 && p().y>=28,260,-1,{swim:true});
+    advanceUntil(game,()=>p().x<=74.5,120,-1);
+    advanceUntil(game,()=>p().x>=79.35,120,1);
+    game.jump();
+    game.step(1);
+    assert.ok(game.spinning);
+    advanceUntil(game,()=>reachedPortal(game,chapter),250,1);
+    assert.equal(game.hearts,3);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('the Wizard’s Lock can be cleared with three hook climbs and cuts through both obsidian seals', () => {
+  const chapter=chapterNamed('The Wizard’s Lock',['shovel','roll','spin']);
+  const game=new Game(undefined,chapter.level);
+  const p=()=>game.player.translation(),diagonal={x:1,y:1};
+  const reel={grappleReel:1},drill={drill:true,drillAim:right};
+  try {
+    assert.equal(game.owned.has('grapple'),false);
+    advanceUntil(game,()=>p().x>=18.5,120,1);
+    assert.ok(game.owned.has('grapple'));
+    game.useGrapple(diagonal);
+    advanceUntil(game,()=>p().x>=27.5 && p().y>=28,150,1,reel);
+    assert.ok(game.grapple.attached);
+    game.jump();
+    advanceUntil(game,()=>p().x>=37.5,160,1);
+    assert.ok(game.owned.has('drill'));
+    advanceUntil(game,()=>p().x>=47,180,1,drill);
+    assert.ok(game.cave.mined>=4);
+    advanceUntil(game,()=>p().x>=54.4,120,1);
+    game.useGrapple(diagonal);
+    advanceUntil(game,()=>p().x>=61 && p().y>=33.5,180,1,reel);
+    assert.ok(game.grapple.attached);
+    game.jump();
+    advanceUntil(game,()=>p().x>=65,90,1);
+    for(let i=0;i<35;i++) game.step(0);
+    game.useGrapple({x:0,y:1});
+    advanceUntil(game,()=>p().y>=44.5,210,0,reel);
+    assert.ok(game.grapple.attached);
+    game.jump();
+    for(let i=0;i<55;i++) game.step(1);
+    advanceUntil(game,()=>game.grounded,60);
+    advanceUntil(game,()=>reachedPortal(game,chapter),230,1,drill);
+    assert.ok(game.cave.mined>=12);
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,0);
   } finally { game.dispose(); }

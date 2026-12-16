@@ -53,7 +53,7 @@ export class Crates {
     for(const spot of spots) this.spawn(spot);
   }
 
-  private spawn(p:RAPIER.Vector) {
+  spawn(p:RAPIER.Vector) {
     const body=this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(p.x,p.y).setCcdEnabled(true).setAngularDamping(.55));
     const collider=this.world.createCollider(RAPIER.ColliderDesc.cuboid(CRATE_HALF,CRATE_HALF)

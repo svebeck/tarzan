@@ -4,7 +4,8 @@ import { gearModel, shovelModel } from './gear-art.ts';
 import { Material, WIDTH } from './generator.ts';
 import { portalEffect, portalWarp } from './portal-effect.ts';
 import { spiderModel } from './spider-art.ts';
-import { COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, SURFACE_Y, introLineAt, type StoryChapter } from './story.ts';
+import { AMBUSH_CHAPTER, AMBUSH_SPELL_SECONDS, COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, SURFACE_Y, introLineAt, type StoryChapter } from './story.ts';
+import { upgrades } from './upgrades.ts';
 
 const WIFE_X=COTTAGE_X+3.45;
 const CHILD_X=COTTAGE_X+2.13;
@@ -139,7 +140,7 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
   part(toy,0xd3a453,.11,.193,.29,.16,.12,.23);
   for(const x of [-.15,.15]) part(toy,0x483e30,x,.075,.425,.076,.068,.076,wheel).rotation.x=Math.PI/2;
 
-  const toolBag=new T.Group();outside.add(toolBag);
+  const toolBag=new T.Group();actors.add(toolBag);
   const toolBagRest=new T.Vector3(COTTAGE_X+5.40,SURFACE_Y+.64,1.42);
   const trollHand=new T.Vector3();
   part(toolBag,0x9b6b42,0,-.39,0,.68,.50,.40);
@@ -277,9 +278,35 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
   staff.add(staffGlow);
 
   const portal=portalEffect(texture);root.add(portal.group);
+  const escapePortal=portalEffect(texture);root.add(escapePortal.group);
   const trollWarps=[portalWarp(trolls[0].group,wife.group),portalWarp(trolls[1].group,child.group),portalWarp(trolls[2].group,toolBag)];
   const spiderWarp=portalWarp(spider), wizardWarp=portalWarp(wizard);
   const bubble=idleSpeechBubble();root.add(bubble.sprite);
+
+  const gate=new T.Group(),plate=new T.Group(),gateDoor=new T.Group();
+  root.add(gate);gate.add(plate,gateDoor);
+  part(plate,0x443c2e,0,.03,0,1.95,.11,.73);
+  part(plate,0xb99353,0,.105,.06,1.66,.08,.56);
+  const plateLight=glow(texture,0xf5c071,2.4,.61,0,.11,.31,.52);plate.add(plateLight);
+  const gateBars=[-.32,0,.32].map(x=>part(gateDoor,0x564f55,x,0,0,.19,1,.42));
+  const gateStraps=Array.from({length:3},()=>part(gateDoor,0x987551,0,0,.20,.89,.16,.12));
+  let gateOpenedAt:number|null=null;
+  const lessonCue=new T.Group();root.add(lessonCue);
+  const cueShape=new T.Shape().moveTo(-.22,-.045).lineTo(.06,.14).lineTo(-.22,.325).lineTo(-.07,.325)
+    .lineTo(.24,.14).lineTo(-.07,-.045).closePath();
+  const cueMaterial=new T.MeshBasicMaterial({side:T.DoubleSide});
+  const cueGeometry=new T.ShapeGeometry(cueShape);
+  for(const x of [-.88,-.44,0]) {
+    const mark=new T.Mesh(cueGeometry,cueMaterial);
+    mark.position.x=x;lessonCue.add(mark);
+  }
+  const strikeLight=glow(texture,0xd78aff,3.8,4,0,0,1.65,0);root.add(strikeLight);
+  const spellPoints=new Float32Array(14*3);
+  const spellGeometry=new T.BufferGeometry();
+  spellGeometry.setAttribute('position',new T.BufferAttribute(spellPoints,3));
+  const spell=new T.Line(spellGeometry,new T.LineBasicMaterial({color:0xe9a5ff,transparent:true,opacity:0,depthWrite:false}));
+  spell.frustumCulled=false;root.add(spell);
+  const crystalPoint=new T.Vector3(),minerPoint=new T.Vector3(),spellPoint=new T.Vector3();
 
   function walk(actor:ReturnType<typeof person>,x:number,y:number,facing:number,time:number,amount:number) {
     actor.group.position.set(x,y+Math.abs(Math.sin(time*10))*.06*amount,1.05);
@@ -303,9 +330,114 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     }
   }
 
-  return {root,updateSurfaceGrass,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number) {
+  function showAmbush(chapter:StoryChapter,time:number) {
+    const {x,y}=chapter.level.spawn,floor=y-.81,exit=x+13.3;
+    const windup=T.MathUtils.smoothstep(time,.40,AMBUSH_SPELL_SECONDS);
+    const recoil=T.MathUtils.smoothstep(time,AMBUSH_SPELL_SECONDS,AMBUSH_SPELL_SECONDS+.42);
+    const flare=windup*(1-recoil);
+    const retreatStarts=[2.09,2.22,2.46];
+    const retreatEnds=[3.03,3.23,3.46];
+    actors.visible=true;
+    spider.visible=false;spiderWarp.reset();
+    const exitFlare=Math.max(0,Math.sin((time-2.37)*3));
+    escapePortal.group.visible=time>=2.37;
+    if(escapePortal.group.visible) {
+      escapePortal.group.position.set(exit,floor+1.05,.86);
+      escapePortal.update(time,true,exitFlare);
+    }
+    trolls.forEach((troll,i)=>{
+      const progress=T.MathUtils.smoothstep(time,retreatStarts[i],retreatEnds[i]);
+      const warp=T.MathUtils.clamp((time-retreatEnds[i])/.38,0,1);
+      const facing=time<retreatStarts[i] ? -1 : 1;
+      const size=1.76-i*.12;
+      troll.group.visible=warp<1;
+      walk(troll,T.MathUtils.lerp(x+4.4+i*1.72,exit-.15,progress),floor,facing,time,Math.sin(Math.PI*progress));
+      troll.group.scale.set(size*facing,size,size);
+      if(i<2) {
+        const captive=i===0 ? wife : child;
+        const captiveSize=i===0 ? 1.02 : .73;
+        captive.group.visible=warp<1;
+        walk(captive,troll.group.position.x-.20,floor+1.04,facing,time,.14);
+        captive.group.position.z=1.37;
+        captive.group.scale.set(captiveSize*facing,captiveSize,captiveSize);
+        captive.arms[0].rotation.z=1.42+.18*Math.sin(time*8);
+        troll.arms[0].rotation.z=1.20;
+        troll.arms[1].rotation.z=1.33;
+      }
+      trollWarps[i].update(warp,exit,floor+1.05,.86);
+    });
+    const wizardRun=T.MathUtils.smoothstep(time,2.76,3.87);
+    const wizardExit=T.MathUtils.clamp((time-3.87)/.44,0,1);
+    wizard.visible=wizardExit<1;
+    wizard.position.set(T.MathUtils.lerp(x+2.55,exit,wizardRun),floor+.09*Math.sin(time*7)*wizardRun,1.12);
+    wizard.scale.set(time<2.76 ? -1 : 1,1,1);
+    wizardUpper.rotation.z=-.20*flare;
+    wizardHead.rotation.z=.10+.14*flare;
+    wizardCape.rotation.z=-.08-.15*wizardRun;
+    staff.rotation.z=-.16-.93*flare;
+    staffGlow.visible=true;staffGlow.material.opacity=.52+.44*flare;
+    wizardWarp.update(wizardExit,exit,floor+1.05,.86);
+
+    staffStone.getWorldPosition(crystalPoint);
+    minerPoint.set(x+.10,floor+1.10,1.60);
+    const bolt=T.MathUtils.smoothstep(time,AMBUSH_SPELL_SECONDS-.20,AMBUSH_SPELL_SECONDS);
+    const dissipate=1-T.MathUtils.smoothstep(time,AMBUSH_SPELL_SECONDS+.06,AMBUSH_SPELL_SECONDS+.36);
+    spell.visible=bolt>0 && dissipate>0;
+    if(spell.visible) {
+      for(let i=0;i<14;i++) {
+        const fraction=i/13;
+        spellPoint.copy(crystalPoint).lerp(minerPoint,bolt*fraction);
+        spellPoint.y+=Math.sin(Math.PI*fraction)*.30*Math.sin(i*2.7-time*54);
+        spellPoint.toArray(spellPoints,i*3);
+      }
+      spellGeometry.attributes.position.needsUpdate=true;
+      spell.material.opacity=dissipate;
+    }
+    strikeLight.visible=bolt>0 && dissipate>0;
+    strikeLight.position.copy(minerPoint);
+    strikeLight.material.opacity=.84*bolt*dissipate;
+    const stolen=T.MathUtils.smoothstep(time,AMBUSH_SPELL_SECONDS,2.37);
+    toolBag.visible=stolen>0 && stolen<1;
+    if(toolBag.visible) {
+      toolBag.position.copy(minerPoint).lerp(crystalPoint,stolen);
+      toolBag.position.y+=Math.sin(stolen*Math.PI)*.74;
+      toolBag.rotation.z=-stolen*3.2;
+      toolBag.scale.setScalar(1-.8*stolen);
+    }
+    const line=time<1.62 ? 'Your gear is mine.' : time>=2.20 && time<3.36 ? 'Catch us if you can!' : undefined;
+    bubble.show(line,line ? Math.min(1,time*9+.15) : 0);
+    bubble.sprite.position.set(wizard.position.x,wizard.position.y+3.38,1.85);
+  }
+
+  return {root,updateSurfaceGrass,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
     root.visible=!!chapter;
     if(!chapter) return;
+    const lesson=chapter.movementLesson;
+    lessonCue.visible=!!lesson && intro===null;
+    if(lesson) {
+      lessonCue.position.set(lesson.cue.x,lesson.cue.y+.12,1.18);
+      cueMaterial.color.set(upgrades[lesson.ability].color);
+    }
+    const mechanism=chapter.level.crateGate;
+    gate.visible=!!mechanism;
+    gateOpenedAt=mechanism && gateOpen ? gateOpenedAt ?? time : null;
+    if(mechanism) {
+      const {x,y,height}=mechanism.tiles;
+      const lift=gateOpenedAt===null ? 0 : T.MathUtils.smoothstep(time-gateOpenedAt,0,.32);
+      plate.position.set(mechanism.plate.x,mechanism.plate.y-.048*lift,1.16);
+      plateLight.material.color.setHex(gateOpen ? 0x8feb87 : 0xf5c071);
+      const remaining=height*(1-lift);
+      gateDoor.visible=remaining>.14;
+      gateDoor.position.set(x+.5,y+height-remaining/2,1.06);
+      gateBars.forEach(bar=>{bar.scale.y=remaining;});
+      gateStraps.forEach((strap,i)=>{strap.position.y=(i-1)*Math.max(0,remaining-1)/2;});
+    }
+    escapePortal.group.visible=spell.visible=strikeLight.visible=false;
+    if(index===AMBUSH_CHAPTER && intro!==null) {
+      outside.visible=false;portal.group.visible=false;
+      showAmbush(chapter,intro);
+      return;
+    }
     const attack=intro===null ? null : intro-INTRO_QUIET_SECONDS;
     const intruders=attack!==null && attack>=0;
     const line=intro===null ? undefined : introLineAt(intro);

@@ -2,8 +2,7 @@ import * as T from 'three';
 import { Material } from './cave.ts';
 import type { Chunk, Vertex } from './contour.ts';
 import type { FluidPatch } from './fluid-surface.ts';
-import type { IdlePose, IdleSpeech } from './idle-animation.ts';
-import type { IntroLine } from './story.ts';
+import type { IdlePose } from './idle-animation.ts';
 
 export function noise(x: number, y: number) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -173,13 +172,12 @@ export function glow(texture:T.Texture,color:number,w:number,h:number,x:number,y
 }
 
 export function idleSpeechBubble() {
-  type Speech=IdleSpeech|IntroLine['text'];
-  const textures=new Map<Speech,T.CanvasTexture>();
+  const textures=new Map<string,T.CanvasTexture>();
   const material=new T.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
   const sprite=new T.Sprite(material);
   sprite.renderOrder=12;
   sprite.visible=false;
-  return {sprite,show(speech:Speech|undefined,weight=0) {
+  return {sprite,show(speech:string|undefined,weight=0) {
     sprite.visible=!!speech && weight>.05;
     if(!speech || !sprite.visible) return;
     let texture=textures.get(speech);
