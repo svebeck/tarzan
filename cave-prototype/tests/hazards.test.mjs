@@ -42,6 +42,34 @@ test('the spider turns inside its patrol area and a normal jump clears it', () =
   } finally { game.dispose(); }
 });
 
+test('a swing can hit the nearest spider legs while the body is out of reach, with terrain blocking strikes', () => {
+  const level=arena(patrol);
+  const game=new Game(undefined,level);
+  const right={x:1,y:0};
+  try {
+    game.step(0);
+    const {x}=game.spider;
+    moveTo(game,x-2.1,4.81);
+    assert.equal(game.spiderTarget(right,'pickaxe'),null);
+    moveTo(game,x-1.85,4.81);
+    assert.equal(game.spiderTarget({x:-1,y:0},'pickaxe'),null);
+    const keyboard=game.spiderTarget(right,'pickaxe',true);
+    const mouse=game.spiderTarget(right,'pickaxe');
+    assert.ok(keyboard?.point.x<x-.5 && mouse?.point.x<x-.5);
+    assert.deepEqual(game.strikeSpider(right,'pickaxe'),mouse.point);
+    assert.equal(game.spider.hearts,1);
+  } finally { game.dispose(); }
+
+  for(let y=4;y<8;y++) level.layout.solid[13+y*WIDTH]=Material.Bedrock;
+  const blocked=new Game(undefined,level);
+  try {
+    blocked.step(0);
+    moveTo(blocked,blocked.spider.x-1.85,4.81);
+    assert.equal(blocked.strikeSpider(right,'pickaxe',true),null);
+    assert.equal(blocked.spider.hearts,2);
+  } finally { blocked.dispose(); }
+});
+
 test('a defeated spider drops, stays on the ground, and then crumbles away', () => {
   const game=new Game(undefined,arena(patrol));
   const spider=game.spider,right={x:1,y:0};
@@ -62,13 +90,13 @@ test('a defeated spider drops, stays on the ground, and then crumbles away', () 
     ticks(game,10);
     assert.ok(spider.y>patrol.y);
     assert.equal(spider.defeat,0);
-    ticks(game,31);
+    ticks(game,10);
     assert.ok(Math.abs(spider.y-patrol.y)<.001);
     assert.equal(spider.visible,true);
     assert.ok(spider.defeat>0 && spider.defeat<SPIDER_CRUMBLE_PROGRESS);
-    ticks(game,8);
+    ticks(game,10);
     assert.ok(spider.defeat>=SPIDER_CRUMBLE_PROGRESS && spider.visible);
-    ticks(game,25);
+    ticks(game,14);
     assert.equal(spider.visible,false);
     assert.equal(game.hearts,MAX_HEARTS);
   } finally { game.dispose(); }
@@ -99,12 +127,17 @@ test('shovel, pickaxe, and drill hits flash the spider and push it back by diffe
   }
 });
 
-test('spider bites take one heart, give recovery time, and kill by poison at zero', () => {
+test('spider bites wind up, take one heart per attack, and kill by poison at zero', () => {
   const game=new Game(undefined,arena(patrol));
   try {
     for(let hit=1;hit<=3;hit++) {
       moveTo(game,game.spider.x-.5,4.81);
       game.step(0);
+      assert.equal(game.spider.attackTime,0);
+      assert.equal(game.spider.facing,-1);
+      ticks(game,12);
+      assert.equal(game.hearts,MAX_HEARTS-hit+1);
+      ticks(game,3);
       assert.equal(game.hearts,MAX_HEARTS-hit);
       assert.equal(game.lastDamage,'poison');
       if(hit===3) break;
@@ -121,6 +154,28 @@ test('spider bites take one heart, give recovery time, and kill by poison at zer
     assert.equal(game.respawnReason,'poison');
     assert.equal(game.hearts,MAX_HEARTS);
   } finally { game.dispose(); }
+});
+
+test('the spider commits to its bite direction and the miner can jump clear or interrupt it', () => {
+  for(const escape of ['jump','strike']) {
+    const game=new Game(undefined,arena({...patrol,left:8}));
+    try {
+      game.step(0);
+      moveTo(game,game.spider.x+.55,4.81);
+      ticks(game,7);
+      assert.ok(game.spider.attackTime>0);
+      assert.equal(game.spider.facing,1);
+      if(escape==='jump') {
+        game.jump();
+        ticks(game,14,1);
+      } else {
+        assert.ok(game.strikeSpider({x:-1,y:0},'pickaxe',true));
+        assert.equal(game.spider.attackTime,null);
+        ticks(game,14,1);
+      }
+      assert.equal(game.hearts,MAX_HEARTS);
+    } finally { game.dispose(); }
+  }
 });
 
 function poolArena() {
@@ -158,6 +213,28 @@ test('fire follows the miner onto dry ground and water or fast falling puts it o
       assert.equal(game.hearts,1);
     } finally { game.dispose(); }
   }
+});
+
+test('cleansing removes fire and poison immediately without changing the current hearts', () => {
+  const game=new Game(undefined,{...poolArena(),spider:{x:33,y:4,left:30,right:35}});
+  try {
+    ticks(game,15);
+    moveTo(game,game.spider.x-.5,4.81);
+    ticks(game,16);
+    assert.ok(game.onFire && !game.inLava);
+    assert.equal(game.lastDamage,'poison');
+    assert.ok(game.hurtTicks>0);
+    assert.equal(game.hearts,1);
+
+    game.cleanseStatusEffects();
+    assert.equal(game.onFire,false);
+    assert.equal(game.lastDamage,null);
+    assert.equal(game.hurtTicks,0);
+    moveTo(game,27,4.81);
+    ticks(game,65);
+    assert.equal(game.hearts,1);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
 });
 
 test('hard landings scale from one heart to lethal and deep water cushions a fall', () => {

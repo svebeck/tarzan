@@ -1,11 +1,11 @@
 import { HEIGHT, Material, WIDTH } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
-import { stampUnityMap } from './story-unity-maps.ts';
-import type { Equipment, Upgrade } from './upgrades.ts';
+import { stampUnityMap, type UnityScene } from './story-unity-maps.ts';
+import { isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
 
 export type GameMode = 'sandbox' | 'story';
 export type StorySave = {
-  chapter:number;introSeen:boolean;shovelUnlocked:boolean;
+  chapter:number;introSeen:boolean;gear:Upgrade[];equippedTool:Tool|null;
   elapsedMs:number;mapTimes:Partial<Record<number,number>>;
 };
 export type StoryChapter = {
@@ -26,15 +26,24 @@ export const BURIED_STEPS_CHAPTER=5;
 const LONG_SEAM_CHAPTER=6;
 const DROWNED_GROTTO_CHAPTER=7;
 const EMBER_CROSSING_CHAPTER=8;
+const HANGING_GALLERY_CHAPTER=9;
+const FLOODED_MINE_CHAPTER=10;
+const CINDER_SHAFT_CHAPTER=11;
+const OLD_QUARRY_CHAPTER=12;
+const SANDFALL_CAVERN_CHAPTER=13;
+const SPLIT_BASIN_CHAPTER=14;
 // Chapter numbers are saved IDs. Keep existing checkpoints when inserting a map.
 export const STORY_ORDER:readonly number[]=[
-  0,1,2,BURIED_STEPS_CHAPTER,LONG_SEAM_CHAPTER,DROWNED_GROTTO_CHAPTER,EMBER_CROSSING_CHAPTER,3,LAST_CHAPTER
+  0,1,2,BURIED_STEPS_CHAPTER,LONG_SEAM_CHAPTER,OLD_QUARRY_CHAPTER,DROWNED_GROTTO_CHAPTER,EMBER_CROSSING_CHAPTER,
+  SANDFALL_CAVERN_CHAPTER,3,HANGING_GALLERY_CHAPTER,FLOODED_MINE_CHAPTER,CINDER_SHAFT_CHAPTER,SPLIT_BASIN_CHAPTER,LAST_CHAPTER
 ];
 const TIMED_CHAPTERS=STORY_ORDER.slice(0,-1);
 const CHAPTER_NAMES:Readonly<Record<number,string>>={
   0:'The Cottage',1:'The Burrow',2:'The Sluice',3:'The Troll Den',
   [LAST_CHAPTER]:'Home Again',[BURIED_STEPS_CHAPTER]:'The Buried Steps',
-  [LONG_SEAM_CHAPTER]:'The Long Seam',[DROWNED_GROTTO_CHAPTER]:'The Drowned Grotto',[EMBER_CROSSING_CHAPTER]:'The Ember Crossing'
+  [LONG_SEAM_CHAPTER]:'The Long Seam',[DROWNED_GROTTO_CHAPTER]:'The Drowned Grotto',[EMBER_CROSSING_CHAPTER]:'The Ember Crossing',
+  [HANGING_GALLERY_CHAPTER]:'The Hanging Gallery',[FLOODED_MINE_CHAPTER]:'The Flooded Mine',[CINDER_SHAFT_CHAPTER]:'The Cinder Shaft',
+  [OLD_QUARRY_CHAPTER]:'The Old Quarry',[SANDFALL_CAVERN_CHAPTER]:'Sandfall Cavern',[SPLIT_BASIN_CHAPTER]:'The Split Basin'
 };
 export const SURFACE_Y=37;
 export const COTTAGE_X=19;
@@ -55,13 +64,21 @@ export function introLineAt(time:number) {
 }
 
 export function newStorySave():StorySave {
-  return {chapter:0,introSeen:false,shovelUnlocked:false,elapsedMs:0,mapTimes:{}};
+  return {chapter:0,introSeen:false,gear:[],equippedTool:'hands',elapsedMs:0,mapTimes:{}};
 }
 
 export function storyChapterName(chapter:number) { return CHAPTER_NAMES[chapter]; }
 
 function savedTime(value:unknown) {
   return typeof value==='number' && value>=0 && Number.isFinite(value) ? value : undefined;
+}
+
+function legacyGear(chapter:number,shovelUnlocked:boolean):Upgrade[] {
+  const gear:Upgrade[]=[];
+  if(STORY_ORDER.indexOf(chapter)>STORY_ORDER.indexOf(1)) gear.push('pickaxe');
+  if(shovelUnlocked) gear.push('shovel');
+  if(chapter===LAST_CHAPTER) gear.push('grapple');
+  return gear;
 }
 
 export function readStorySave(value:string|null):StorySave|null {
@@ -73,7 +90,13 @@ export function readStorySave(value:string|null):StorySave|null {
       const duration=savedTime(saved.mapTimes?.[chapter]);
       if(duration!==undefined) mapTimes[chapter]=duration;
     }
-    return {chapter:saved.chapter,introSeen:saved.chapter>0 || saved.introSeen===true,shovelUnlocked:saved.shovelUnlocked===true,
+    const savedGear:unknown[]|null=Array.isArray(saved.gear) ? saved.gear : null;
+    const gear=savedGear ? Array.from(new Set(savedGear.filter(
+      (kind:unknown):kind is Upgrade=>typeof kind==='string' && Object.hasOwn(upgrades,kind)
+    ))) : legacyGear(saved.chapter,saved.shovelUnlocked===true);
+    const selected=saved.equippedTool;
+    const equippedTool=selected==='hands' || isEquipment(selected) && gear.includes(selected) ? selected : null;
+    return {chapter:saved.chapter,introSeen:saved.chapter>0 || saved.introSeen===true,gear,equippedTool,
       elapsedMs:savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
 }
@@ -139,7 +162,7 @@ function outside(reunion:boolean,startingGear:readonly Upgrade[]):StoryChapter {
   };
 }
 
-function buriedSteps(shovelUnlocked:boolean):StoryChapter {
+function buriedSteps(startingGear:readonly Upgrade[]):StoryChapter {
   const {layout,rect}=tiles();
   rect(5,32,15,39,Material.Air);
   rect(5,36,8,39,Material.Stone);
@@ -159,24 +182,157 @@ function buriedSteps(shovelUnlocked:boolean):StoryChapter {
     name:storyChapterName(BURIED_STEPS_CHAPTER),objective:'Dig down through the sand and clear the buried passages',preferredTool:'shovel',
     portal:{x:40.5,y:14.88},
     level:{layout,spawn:{x:8.5,y:32.81},crates:[],
-      pickups:shovelUnlocked ? [] : [{kind:'shovel',x:10,y:32.83}],
-      startingGear:shovelUnlocked ? ['pickaxe','shovel'] : ['pickaxe']}
+      pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',x:10,y:32.83}],startingGear}
   };
 }
 
-function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):StoryChapter {
+function hangingGallery(startingGear:readonly Upgrade[]):StoryChapter {
   const {layout,rect}=tiles();
-  const origin={x:14,y:16};
+  rect(8,29,25,40,Material.Air);
+  rect(22,16,34,41,Material.Air);
+  rect(34,30,55,42,Material.Air);
+  rect(8,37,13,40,Material.Stone);
+  rect(25,39,34,41,Material.Stone);
+  rect(42,38,47,42,Material.Stone);
+  rect(49,39,55,42,Material.Stone);
+  rect(22,16,34,23,1,layout.lava);
+  return {
+    name:storyChapterName(HANGING_GALLERY_CHAPTER),objective:'Aim up and right to hook the overhang. Swing across and jump to release',
+    portal:{x:51.5,y:30.88},
+    level:{layout,spawn:{x:12.5,y:29.81},crates:[],startingGear,
+      pickups:startingGear.includes('grapple') ? [] : [{kind:'grapple',x:16.5,y:29.83}]}
+  };
+}
+
+function floodedMine(startingGear:readonly Upgrade[]):StoryChapter {
+  const {layout,rect}=tiles();
+  rect(9,24,20,31,Material.Air);
+  rect(16,18,37,24,Material.Air);
+  rect(26,24,29,29,Material.Air);
+  rect(33,24,45,31,Material.Air);
+  rect(9,28,12,31,Material.Stone);
+  rect(23,18,25,24,Material.Obsidian);
+  rect(33,18,35,21,Material.Stone);
+  rect(35,18,36,22,Material.Stone);
+  rect(36,18,37,23,Material.Stone);
+  rect(16,18,23,23,1,layout.water);
+  rect(25,18,33,23,1,layout.water);
+  rect(33,21,35,23,1,layout.water);
+  rect(35,22,36,23,1,layout.water);
+  rect(40,29,45,31,Material.Stone);
+  return {
+    name:storyChapterName(FLOODED_MINE_CHAPTER),objective:'Drill through the submerged obsidian, then swim up to the far bank',
+    portal:{x:42.5,y:24.88},preferredTool:'drill',
+    level:{layout,spawn:{x:12.5,y:24.81},crates:[],startingGear,
+      pickups:startingGear.includes('drill') ? [] : [{kind:'drill',x:14.5,y:24.83}]}
+  };
+}
+
+function cinderShaft(startingGear:readonly Upgrade[]):StoryChapter {
+  const {layout,rect}=tiles();
+  rect(10,12,30,27,Material.Air);
+  rect(18,25,34,41,Material.Air);
+  rect(19,39,44,51,Material.Air);
+  rect(25,22,34,25,Material.Stone);
+  rect(18,33,23,36,Material.Stone);
+  rect(30,40,44,44,Material.Stone);
+  rect(10,21,14,27,Material.Stone);
+  rect(19,49,26,51,Material.Stone);
+  rect(39,48,44,51,Material.Stone);
+  rect(25,8,30,12,Material.Air);
+  rect(25,8,30,11,1,layout.lava);
+  return {
+    name:storyChapterName(CINDER_SHAFT_CHAPTER),objective:'Use the jet pack to climb. Land and release Fly to refill your fuel',
+    portal:{x:40.5,y:44.88},
+    level:{layout,spawn:{x:13.5,y:12.81},crates:[],startingGear,
+      pickups:startingGear.includes('jet') ? [] : [{kind:'jet',x:16.5,y:12.83}]}
+  };
+}
+
+function unityTiles(scene:UnityScene,origin:{x:number;y:number},fluidCeiling=HEIGHT) {
+  const {layout,rect}=tiles();
   const point=(x:number,y:number)=>({x:origin.x+x,y:origin.y+y});
-  const paint=(x0:number,y0:number,x1:number,y1:number,material:number)=>
-    rect(origin.x+x0,origin.y+y0,origin.x+x1,origin.y+y1,material);
-  const spider=scene===3 ? {...point(46.5,14),left:origin.x+43,right:origin.x+50} : undefined;
+  const paint=(x0:number,y0:number,x1:number,y1:number,material:number)=>{
+    const left=origin.x+x0,bottom=origin.y+y0,right=origin.x+x1,top=origin.y+y1;
+    rect(left,bottom,right,top,material);
+    if(material!==Material.Air) {
+      rect(left,bottom,right,top,0,layout.water);
+      rect(left,bottom,right,top,0,layout.lava);
+    }
+  };
   stampUnityMap(scene,(x,y,material,fluid)=>{
     const tile=origin.x+x+(origin.y+y)*WIDTH;
     layout.solid[tile]=material;
     // Keep headroom on the banks after the original fluid pockets settle.
-    if(fluid && y<(fluid==='water' ? 12 : 10)) layout[fluid][tile]=1;
+    if(fluid && y<fluidCeiling) layout[fluid][tile]=1;
   });
+  return {layout,point,paint};
+}
+
+function oldQuarry(startingGear:readonly Upgrade[]):StoryChapter {
+  const {layout,point,paint}=unityTiles(4,{x:14,y:12});
+  // The original exit sits below the surface on the east side. Step the
+  // galleries down to it through the old pockets so each drop is walkable.
+  paint(-5,28,0,30,Material.Stone);
+  paint(-5,30,3,36,Material.Air);
+  paint(3,32,14,34,Material.Air);
+  paint(12,26,17,32,Material.Air);
+  paint(16,22,23,29,Material.Air);
+  paint(21,18,27,25,Material.Air);
+  paint(25,14,32,21,Material.Air);
+  paint(29,10,37,18,Material.Air);
+  paint(19,30,32,32,Material.Stone);
+  paint(10,30,12,34,Material.Clay);
+  paint(23,18,24,25,Material.Clay);
+  const spider={...point(32.5,10),left:point(31,10).x,right:point(35,10).x};
+  return {
+    name:storyChapterName(OLD_QUARRY_CHAPTER),objective:'Dig through the seams and follow the quarry steps down to the portal',
+    portal:point(35.5,10.88),
+    level:{layout,spawn:point(-2.5,30.81),crates:[],pickups:[],startingGear,spider}
+  };
+}
+
+function sandfallCavern(startingGear:readonly Upgrade[]):StoryChapter {
+  const {layout,point,paint}=unityTiles(7,{x:14,y:10});
+  // Connect the two old pools through a sand plug. The exit bank is on the
+  // dry side of the lower pool, beyond the original exit.
+  paint(17,7,30,11,Material.Air);
+  paint(16,11,18,13,Material.Bedrock);
+  paint(18,11,23,13,Material.Sand);
+  paint(23,11,26,13,Material.Bedrock);
+  paint(26,9,33,14,Material.Air);
+  paint(24,5,25,7,Material.Stone);
+  paint(25,5,26,8,Material.Stone);
+  paint(26,5,33,9,Material.Stone);
+  return {
+    name:storyChapterName(SANDFALL_CAVERN_CHAPTER),objective:'Shovel through the sand plug under the water and swim to the lower bank',
+    preferredTool:'shovel',portal:point(29.5,9.88),
+    level:{layout,spawn:point(12.1,22.81),crates:[],startingGear,
+      pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',...point(12.5,22.83)}]}
+  };
+}
+
+function splitBasin(startingGear:readonly Upgrade[]):StoryChapter {
+  const {layout,point,paint}=unityTiles(9,{x:12,y:4});
+  // Keep the old right-to-left route across the cooling pools. Dry shelves
+  // bring the deep basin into range of the hook and jet pack.
+  paint(50,25,61,28,Material.Stone);
+  paint(43,24,50,27,Material.Stone);
+  paint(37,22,43,25,Material.Stone);
+  paint(12,48,21,54,Material.Air);
+  paint(12,47,18,48,Material.Stone);
+  return {
+    name:storyChapterName(SPLIT_BASIN_CHAPTER),objective:'Head left over the split basin. Use the dry ridges to refuel',
+    portal:point(16.5,48.88),
+    level:{layout,spawn:point(53.5,28.81),crates:[],startingGear,
+      pickups:startingGear.includes('jet') ? [] : [{kind:'jet',...point(51.5,28.83)}]}
+  };
+}
+
+function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):StoryChapter {
+  const origin={x:14,y:16};
+  const {layout,point,paint}=unityTiles(scene,origin,scene===5 ? 12 : 10);
+  const spider=scene===3 ? {...point(46.5,14),left:origin.x+43,right:origin.x+50} : undefined;
   let spawn:{x:number;y:number},portal:{x:number;y:number},objective:string;
   if(scene===3) {
     // Frame the old surface as a cave. The clay and stone seams divide its galleries.
@@ -220,20 +376,24 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
     portal=point(18.5,13.88);
     objective='Jump across the rock ledges above the lava';
   }
-  for(let i=0;i<layout.solid.length;i++) if(layout.solid[i]) layout.water[i]=layout.lava[i]=0;
   return {
     name:storyChapterName(index),objective,portal,
-    level:{layout,spawn,pickups:[],crates:[],startingGear:['pickaxe',...startingGear],spider}
+    level:{layout,spawn,pickups:[],crates:[],startingGear,spider}
   };
 }
 
-export function storyChapter(index:number,shovelUnlocked=false):StoryChapter {
-  const startingGear:Upgrade[]=shovelUnlocked ? ['shovel'] : [];
+export function storyChapter(index:number,startingGear:readonly Upgrade[]=[]):StoryChapter {
   if(index===0 || index===LAST_CHAPTER) return outside(index===LAST_CHAPTER,startingGear);
-  if(index===BURIED_STEPS_CHAPTER) return buriedSteps(shovelUnlocked);
+  if(index===BURIED_STEPS_CHAPTER) return buriedSteps(startingGear);
   if(index===LONG_SEAM_CHAPTER) return unityChapter(index,3,startingGear);
   if(index===DROWNED_GROTTO_CHAPTER) return unityChapter(index,5,startingGear);
   if(index===EMBER_CROSSING_CHAPTER) return unityChapter(index,6,startingGear);
+  if(index===OLD_QUARRY_CHAPTER) return oldQuarry(startingGear);
+  if(index===SANDFALL_CAVERN_CHAPTER) return sandfallCavern(startingGear);
+  if(index===SPLIT_BASIN_CHAPTER) return splitBasin(startingGear);
+  if(index===HANGING_GALLERY_CHAPTER) return hangingGallery(startingGear);
+  if(index===FLOODED_MINE_CHAPTER) return floodedMine(startingGear);
+  if(index===CINDER_SHAFT_CHAPTER) return cinderShaft(startingGear);
   const {layout,rect}=tiles();
   const spawn={x:8.5,y:26.81};
   rect(5,26,41,38,Material.Air);
@@ -244,10 +404,12 @@ export function storyChapter(index:number,shovelUnlocked=false):StoryChapter {
     rect(17,26,19,38,Material.Clay);
     rect(5,32,14,34,Material.Stone);
     rect(25,26,29,27,Material.Stone);
+    const hasPickaxe=startingGear.includes('pickaxe');
     return {
-      name:storyChapterName(1),objective:'Recover the pickaxe, break the crate, and dig through the clay seal',portal:{x:35.5,y:26.88},
+      name:storyChapterName(1),objective:hasPickaxe ? 'Break the crate and dig through the clay seal' :
+        'Recover the pickaxe, break the crate, and dig through the clay seal',portal:{x:35.5,y:26.88},
       portalEscape:{startX:37.5,afterX:19.5},
-      level:{layout,spawn,pickups:[{kind:'pickaxe',x:11.5,y:26.83}],crates:[{x:14.5,y:26.4}],startingGear}
+      level:{layout,spawn,pickups:hasPickaxe ? [] : [{kind:'pickaxe',x:11.5,y:26.83}],crates:[{x:14.5,y:26.4}],startingGear}
     };
   }
   if(index===2) {
@@ -260,14 +422,16 @@ export function storyChapter(index:number,shovelUnlocked=false):StoryChapter {
     rect(19,22,29,26,1,layout.lava);
     return {
       name:storyChapterName(2),objective:'Open the clay sluice to cool the lava',portal:{x:35.5,y:26.88},
-      level:{layout,spawn:{x:8.5,y:34.81},pickups:shovelUnlocked ? [] : [{kind:'shovel',x:31.5,y:26.83}],
-        crates:[],startingGear:['pickaxe',...startingGear]}
+      level:{layout,spawn:{x:8.5,y:34.81},pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',x:31.5,y:26.83}],
+        crates:[],startingGear}
     };
   }
   rect(23,26,41,32,Material.Bedrock);
   rect(28,36,37,38,Material.Stone);
+  const hasHook=startingGear.includes('grapple');
   return {
-    name:storyChapterName(3),objective:'Take the hook. Aim up, fire, then hold Up to reel toward the ledge',portal:{x:34.5,y:32.88},
-    level:{layout,spawn,pickups:[{kind:'grapple',x:11.5,y:26.83}],crates:[],startingGear:['pickaxe',...startingGear]}
+    name:storyChapterName(3),objective:hasHook ? 'Aim up, fire, then hold Up to reel toward the ledge' :
+      'Take the hook. Aim up, fire, then hold Up to reel toward the ledge',portal:{x:34.5,y:32.88},
+    level:{layout,spawn,pickups:hasHook ? [] : [{kind:'grapple',x:11.5,y:26.83}],crates:[],startingGear}
   };
 }

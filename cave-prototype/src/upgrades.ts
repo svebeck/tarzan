@@ -14,6 +14,9 @@ export const upgrades = {
 export type Upgrade = keyof typeof upgrades;
 export type Equipment = 'pickaxe' | 'shovel' | 'drill' | 'grapple';
 export type Tool = 'hands' | Equipment;
+export function isEquipment(kind:unknown):kind is Equipment {
+  return kind==='pickaxe' || kind==='shovel' || kind==='drill' || kind==='grapple';
+}
 export type Pickup = { kind: Upgrade; x: number; y: number };
 export type AbilityInput = { facing?:number; roll?: boolean; jet?: boolean; drill?: boolean; swim?: boolean; vertical?: number; drillAim?: {x:number;y:number}; drillRetarget?:boolean; grappleReel?:number };
 export const FUEL_SECONDS = 3;

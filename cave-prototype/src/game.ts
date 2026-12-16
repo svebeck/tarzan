@@ -17,6 +17,7 @@ const FIRE_EXTINGUISH_SPEED=13;
 const FIRE_EXTINGUISH_TICKS=12;
 const BITE_RECOVERY_TICKS=66;
 const SPIDER_CONTACT_REACH=.70;
+const SPIDER_BITE_REACH=.77;
 export const DRILL_COOLDOWN_SECONDS = 2.5;
 const DRILL_COOLDOWN_TICKS = DRILL_COOLDOWN_SECONDS / STEP;
 const DRILL_OVERHEAT = .94;
@@ -290,6 +291,15 @@ export class Game {
       this.grapple.toggle(this.player.translation(),direction);
   }
 
+  cleanseStatusEffects() {
+    this.onFire=false;
+    this.fireTicks=this.fastFireTicks=this.biteRecovery=0;
+    if(this.lastDamage==='poison' || this.lastDamage==='lava') {
+      this.lastDamage=null;
+      this.hurtTicks=0;
+    }
+  }
+
   requestStance(next:'stand'|'roll') {
     if(this.dead) return;
     if(next==='roll' && (!this.owned.has('roll') || this.crates.carried)) return;
@@ -298,22 +308,19 @@ export class Game {
 
   spiderTarget(direction:RAPIER.Vector,tool:SpiderWeapon,keyboard=false) {
     const spider=this.spider;
-    if(!spider?.hearts || this.dead || !this.owned.has(tool) || this.crates.carried) return null;
-    const p=this.player.translation(),target=spider.center;
+    if(!spider?.canBite || this.dead || !this.owned.has(tool) || this.crates.carried) return null;
+    const p=this.player.translation();
     const origin={x:p.x,y:p.y-(keyboard && !direction.y ? .24 : 0)};
-    const x=target.x-origin.x,y=target.y-origin.y;
-    const distance=Math.hypot(x,y),length=Math.hypot(direction.x,direction.y);
-    if(length<.001 || distance<.001 || distance>1.3 ||
-      x*direction.x+y*direction.y<distance*length*.67) return null;
-    if(this.physics.castRay(new RAPIER.Ray(origin,{x:x/distance,y:y/distance}),distance,true,
-      RAPIER.QueryFilterFlags.ONLY_FIXED)) return null;
-    return spider;
+    const point=spider.strikePoint(this.physics,origin,direction);
+    return point ? {spider,point} : null;
   }
 
   strikeSpider(direction:RAPIER.Vector,tool:SpiderWeapon,keyboard=false) {
-    const spider=this.spiderTarget(direction,tool,keyboard);
-    if(!spider || !spider.hit(Math.sign(spider.x-this.player.translation().x) || this.facing,tool)) return null;
-    return spider.center;
+    const target=this.spiderTarget(direction,tool,keyboard);
+    if(!target) return null;
+    const {spider,point}=target;
+    const away=Math.sign(spider.x-this.player.translation().x) || this.facing;
+    return spider.hit(away,tool) ? point : null;
   }
 
   private setPlayerCollider(shape:RAPIER.Shape) {
@@ -455,8 +462,9 @@ export class Game {
     this.oxygen=OXYGEN_SECONDS;
     this.hearts=MAX_HEARTS;
     this.deathCause=this.lastDamage=null;
-    this.hurtTicks=this.biteRecovery=this.drowningTicks=this.fireTicks=this.fastFireTicks=0;
-    this.inLava=this.onFire=false;
+    this.hurtTicks=this.drowningTicks=0;
+    this.inLava=false;
+    this.cleanseStatusEffects();
     this.respawns++;
   }
 
@@ -501,16 +509,25 @@ export class Game {
     }
 
     const spider=this.spider;
-    if(!spider?.hearts || this.dead || Math.abs(p.x-spider.x)>SPIDER_CONTACT_REACH ||
+    const distance=spider ? Math.abs(p.x-spider.x) : Infinity;
+    if(!spider?.hearts || this.dead || distance>SPIDER_BITE_REACH ||
       p.y-this.footOffset>=spider.y+.61 || p.y+this.footOffset<=spider.y) return;
     const away=Math.sign(startX-spider.x) || -spider.facing;
-    const gap=SPIDER_CONTACT_REACH-(p.x-spider.x)*away;
-    const shape=this.rolling ? this.ball : this.crouching ? this.crouchProbe : this.stepProbe;
-    const obstruction=this.physics.castShape(p,0,{x:away,y:0},shape,0,gap,false,RAPIER.QueryFilterFlags.ONLY_FIXED);
-    this.player.setTranslation({x:p.x+away*(obstruction?.time_of_impact ?? gap),y:p.y},true);
-    if(v.x*away<0) this.player.setLinvel({x:0,y:v.y},true);
+    const touching=distance<=SPIDER_CONTACT_REACH;
+    if(touching) {
+      const gap=SPIDER_CONTACT_REACH-(p.x-spider.x)*away;
+      const shape=this.rolling ? this.ball : this.crouching ? this.crouchProbe : this.stepProbe;
+      const obstruction=this.physics.castShape(p,0,{x:away,y:0},shape,0,gap,false,RAPIER.QueryFilterFlags.ONLY_FIXED);
+      this.player.setTranslation({x:p.x+away*(obstruction?.time_of_impact ?? gap),y:p.y},true);
+      if(v.x*away<0) this.player.setLinvel({x:0,y:v.y},true);
+    }
 
     if(!spider.canBite || this.biteRecovery) return;
+    if(spider.attackTime===null) {
+      if(touching) spider.beginAttack(away);
+      return;
+    }
+    if(spider.facing!==away || !spider.bite()) return;
     this.biteRecovery=BITE_RECOVERY_TICKS;
     this.takeDamage(1,'poison');
     if(!this.dead) {

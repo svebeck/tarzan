@@ -4,8 +4,17 @@ export type SpiderPatrol = {x:number;y:number;left:number;right:number};
 const PATROL_SPEED=1.6;
 const STAGGER_SECONDS=.32;
 const HIT_FLASH_SECONDS=.13;
-const DEFEAT_SECONDS=.88;
-export const SPIDER_CRUMBLE_PROGRESS=.64;
+const DEFEAT_SECONDS=.44;
+export const SPIDER_CRUMBLE_PROGRESS=.50;
+export const PATROL_SPIDER_SCALE=.50;
+export const SPIDER_BITE_WINDUP=.24;
+const BITE_WINDOW=.09;
+export const SPIDER_BITE_DURATION=.57;
+const HURTBOX_HALF_WIDTH=.70;
+const HURTBOX_HALF_HEIGHT=.35;
+const hurtbox=new RAPIER.Cuboid(HURTBOX_HALF_WIDTH,HURTBOX_HALF_HEIGHT);
+const TOOL_REACH=1.3;
+const TOOL_SWING_ANGLE=Math.acos(.67);
 const KNOCKBACK={
   shovel:{speed:1.9,lift:1.3},
   pickaxe:{speed:3.1,lift:2.4},
@@ -21,6 +30,8 @@ export class PatrolSpider {
   stride=0;
   stagger=0;
   defeat=0;
+  private attackElapsed:number|null=null;
+  private biteSpent=false;
   private defeatTime=0;
   private vx=0;
   private vy=0;
@@ -34,17 +45,57 @@ export class PatrolSpider {
 
   get center() { return {x:this.x,y:this.y+.32}; }
   get canBite() { return this.hearts>0 && this.stagger===0; }
+  get attackTime() { return this.attackElapsed; }
   get visible() { return this.hearts>0 || this.defeat<1; }
   get collapse() { return Math.min(1,this.defeatTime/.30); }
   get hitFlash() { return Math.max(0,1-(STAGGER_SECONDS-this.stagger)/HIT_FLASH_SECONDS); }
+
+  strikePoint(world:RAPIER.World,origin:RAPIER.Vector,direction:RAPIER.Vector) {
+    if(Math.hypot(direction.x,direction.y)<.001) return null;
+    const center={x:this.x,y:this.y+.43};
+    const x=center.x-origin.x,y=center.y-origin.y;
+    const nearX=Math.sign(x)*Math.max(0,Math.abs(x)-HURTBOX_HALF_WIDTH);
+    const nearY=Math.sign(y)*Math.max(0,Math.abs(y)-HURTBOX_HALF_HEIGHT);
+    if(Math.hypot(nearX,nearY)>TOOL_REACH) return null;
+
+    const aim=Math.atan2(direction.y,direction.x);
+    const toward=(x:number,y:number)=>{
+      const angle=Math.atan2(direction.x*y-direction.y*x,direction.x*x+direction.y*y);
+      return aim+Math.max(-TOOL_SWING_ANGLE,Math.min(TOOL_SWING_ANGLE,angle));
+    };
+    // Let a swing connect with the near legs or the body while checking the
+    // actual point of contact for terrain in the way.
+    for(const angle of [aim,toward(x,y),toward(nearX,nearY)]) {
+      const dx=Math.cos(angle),dy=Math.sin(angle);
+      const ray=new RAPIER.Ray(origin,{x:dx,y:dy});
+      const distance=hurtbox.castRay(ray,center,0,TOOL_REACH,true);
+      if(distance>=0 && !world.castRay(ray,distance,true,RAPIER.QueryFilterFlags.ONLY_FIXED))
+        return {x:origin.x+dx*distance,y:origin.y+dy*distance};
+    }
+    return null;
+  }
 
   hit(direction:number,weapon:SpiderWeapon) {
     if(!this.canBite) return false;
     const {speed,lift}=KNOCKBACK[weapon];
     this.hearts--;
+    this.attackElapsed=null;
     this.stagger=STAGGER_SECONDS;
     this.vx=direction*speed;
     this.vy=lift;
+    return true;
+  }
+
+  beginAttack(towardPlayer:number) {
+    this.facing=towardPlayer;
+    this.attackElapsed=0;
+    this.biteSpent=false;
+  }
+
+  bite() {
+    const time=this.attackElapsed;
+    if(this.biteSpent || time===null || time<SPIDER_BITE_WINDUP || time>=SPIDER_BITE_WINDUP+BITE_WINDOW) return false;
+    this.biteSpent=true;
     return true;
   }
 
@@ -54,7 +105,13 @@ export class PatrolSpider {
     const floorAt=(x:number,y:number,distance:number)=>
       world.castRayAndGetNormal(new RAPIER.Ray({x,y},{x:0,y:-1}),distance,true,terrain);
     this.stagger=Math.max(0,this.stagger-dt);
-    if(this.canBite) {
+    if(this.attackElapsed!==null) {
+      this.attackElapsed+=dt;
+      if(this.attackElapsed>=SPIDER_BITE_DURATION) this.attackElapsed=null;
+    }
+    if(this.attackElapsed!==null) {
+      this.vx=0;
+    } else if(this.canBite) {
       const ahead=this.x+this.facing*.36;
       const ground=floorAt(ahead,this.y+.48,1);
       if(ahead<this.area.left || ahead>this.area.right || !ground || ground.normal.y<=.65)
@@ -64,7 +121,7 @@ export class PatrolSpider {
       this.vx*=Math.exp(-dt*5);
     }
     const distance=Math.abs(this.vx)*dt;
-    const wall=world.castRay(new RAPIER.Ray(this.center,{x:Math.sign(this.vx),y:0}),distance+.31,true,terrain);
+    const wall=distance>0 && world.castRay(new RAPIER.Ray(this.center,{x:Math.sign(this.vx),y:0}),distance+.31,true,terrain);
     if(!wall) {
       this.x+=this.vx*dt;
       this.stride+=distance*12;
