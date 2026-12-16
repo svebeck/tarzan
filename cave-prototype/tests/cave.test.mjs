@@ -3,7 +3,7 @@ import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, WIDTH, SHELF, Material, VISIBLE_FLUID } from '../src/cave.ts';
 import { fluidPatches } from '../src/fluid-surface.ts';
-import { Game, LAVA_BURN_TICKS, OXYGEN_SECONDS } from '../src/game.ts';
+import { Game, DEATH_TICKS, MAX_HEARTS, OXYGEN_SECONDS } from '../src/game.ts';
 
 await RAPIER.init();
 
@@ -132,7 +132,7 @@ test('at the reservoir, dig a channel, run, jump, and land on solidified lava', 
   } finally { g.dispose(); }
 });
 
-test('lava kills the miner and the charcoal sinks faster with Gravity Boots', () => {
+test('lava removes one heart every quarter second and charcoal sinks faster with Gravity Boots', () => {
   for(const boots of [false,true]) {
     const g = new Game();
     try {
@@ -141,13 +141,21 @@ test('lava kills the miner and the charcoal sinks faster with Gravity Boots', ()
       g.player.setTranslation({x:16.45,y:SHELF+.93},true);
       assert.ok(g.dig(15,SHELF));
       g.player.setTranslation({x:25.5,y:SHELF+.15},true);
+      for(let i=0;i<44;i++) {
+        g.step(0);
+        assert.equal(g.hearts,MAX_HEARTS-Math.floor((i+1)/15));
+        assert.ok(g.onFire && g.player.isEnabled());
+      }
+      // Check the corpse in liquid before it has already settled to the floor.
+      g.player.setTranslation({x:25.5,y:SHELF+.15},true);
       g.step(0);
       const contact=g.player.translation(),mined=g.cave.mined;
-      assert.equal(g.lavaBurnTicks,LAVA_BURN_TICKS);
+      assert.equal(g.deathTicks,DEATH_TICKS);
+      assert.equal(g.hearts,0);
       assert.equal(g.respawns,0);
       assert.equal(g.player.isEnabled(),false);
       g.owned.add('drill');
-      for(let i=1;i<LAVA_BURN_TICKS;i++) {
+      for(let i=1;i<DEATH_TICKS;i++) {
         g.jump();
         g.step(1,{drill:true,jet:true});
       }
@@ -159,7 +167,8 @@ test('lava kills the miner and the charcoal sinks faster with Gravity Boots', ()
       assert.equal(g.respawns,0);
       g.step(0);
       assert.equal(g.respawns,1);
-      assert.equal(g.lavaBurnTicks,0);
+      assert.equal(g.dead,false);
+      assert.equal(g.hearts,MAX_HEARTS);
       assert.equal(g.respawnReason,'lava');
       assert.equal(g.player.isEnabled(),true);
       assert.ok(g.player.translation().x>30);
@@ -176,7 +185,7 @@ test('the miner can stand in a shallow lava residue', () => {
     g.player.setTranslation({x:25.5,y:SHELF-1.19},true);
     for(let i=0;i<30;i++) g.step(0);
     assert.ok(g.grounded);
-    assert.equal(g.lavaBurnTicks,0);
+    assert.equal(g.onFire,false);
     assert.equal(g.respawns,0);
   } finally { g.dispose(); }
 });
@@ -227,12 +236,20 @@ test('the miner sinks slowly at rest and Gravity Boots restore land movement und
   } finally { swimmer.dispose();boots.dispose();dry.dispose(); }
 });
 
-test('running out of oxygen returns the miner to the bank with a full breath', () => {
+test('running out of oxygen removes one heart per second before respawning', () => {
   const game=new Game();
   try {
     game.player.setTranslation({x:9.5,y:SHELF+1.4},true);
     game.oxygen=.04;
-    for(let i=0;i<4;i++) game.step(0);
+    for(let i=0;i<3;i++) game.step(0);
+    assert.equal(game.oxygen,0);
+    assert.equal(game.hearts,MAX_HEARTS);
+    for(let i=1;i<=180;i++) {
+      game.step(0);
+      assert.equal(game.hearts,MAX_HEARTS-Math.floor(i/60));
+    }
+    assert.equal(game.deathCause,'oxygen');
+    for(let i=0;i<DEATH_TICKS;i++) game.step(0);
     assert.equal(game.respawns,1);
     assert.equal(game.respawnReason,'oxygen');
     assert.equal(game.oxygen,OXYGEN_SECONDS);

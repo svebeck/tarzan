@@ -70,6 +70,15 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
   function split(band:Band, lower:Band, upper:Band) {
     return Math.max(band.bottom,Math.min(band.top,(lower.top+upper.bottom)*.5));
   }
+  function submergedDivider(x:number,lower:Band|undefined,upper:Band|undefined) {
+    if(!lower || !upper?.floor || lower.top<lower.topRow+1-VISIBLE_FLUID) return false;
+    for(let y=lower.topRow+1;y<upper.bottom;y++) if(!solid[x+y*width]) return false;
+    return true;
+  }
+  function meetAtDivider(a:number,b:number,aSplit:boolean,bSplit:boolean) {
+    if(aSplit===bSplit) return undefined;
+    return aSplit ? a : b;
+  }
   for(let x=first;x<=last;x++) for(const band of bands(x)) {
     const center=x+.5;
     for(const direction of [-1,1]){
@@ -113,9 +122,18 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         // A steep submerged cliff has two different floor heights at the
         // shared face. Each side meets its own bevel on the rock contour.
         const step=otherBottom-bottom;
-        const midBottom=band.floor && other.floor && bottom===band.bottom &&
+        const slopeBottom=band.floor && other.floor && bottom===band.bottom &&
           otherBottom===other.bottom && Math.abs(step)>1 ? bottom+Math.sign(step)*.5 : (bottom+otherBottom)*.5;
-        const mid=section(center+direction*.5,midBottom,(top+otherTop)*.5,open && otherOpen,(band.calm+other.calm)*.5);
+        // Keep the unbroken fluid column filled up to a submerged divider.
+        // Averaging its split with the two band edges opens a wedge in the
+        // fluid before it reaches the actual rock contour.
+        const midBottom=meetAtDivider(bottom,otherBottom,
+          submergedDivider(x+direction,neighbors[k-1],other),
+          submergedDivider(x,opposite[index-1],band)) ?? slopeBottom;
+        const midTop=meetAtDivider(top,otherTop,
+          submergedDivider(x+direction,other,neighbors[k+1]),
+          submergedDivider(x,band,opposite[index+1])) ?? (top+otherTop)*.5;
+        const mid=section(center+direction*.5,midBottom,midTop,open && otherOpen,(band.calm+other.calm)*.5);
         emit(side,mid);
         bottom=top;
       }

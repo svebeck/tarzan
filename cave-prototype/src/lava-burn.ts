@@ -40,15 +40,17 @@ export function lavaBurnEffect(texture:T.Texture) {
     }
     light.material.dispose();
     for(const puff of smoke) puff.material.dispose();
-  },update(t:number|null,x:number,y:number) {
-    group.visible=t!==null;
-    if(t===null) return;
+  },update(t:number|null,x:number,y:number,liveTime?:number) {
+    group.visible=t!==null || liveTime!==undefined;
+    if(!group.visible) return;
+    t=t ?? .29;
+    const flamePhase=liveTime===undefined ? t*46 : liveTime*23;
     group.position.set(x,y,1.32);
     const heat=(.62+.38*T.MathUtils.smoothstep(t,0,.15))*(1-T.MathUtils.smoothstep(t,.34,.77));
     flameMaterial.opacity=heat;
     light.material.opacity=.62*heat;
     for(let i=0;i<4;i++) {
-      const flicker=Math.sin(t*46+i*2.7),height=(.95+i%2*.34+flicker*.18)*(.6+.58*heat);
+      const flicker=Math.sin(flamePhase+i*2.7),height=(.95+i%2*.34+flicker*.18)*(.6+.58*heat);
       const baseX=(i-1.5)*.23+flicker*.05,baseY=-.65+(i%2)*.21+t*.31;
       matrix.makeRotationZ(flicker*.21).scale(scale.set(.49,height,1)).setPosition(baseX,baseY,.012*i);
       flames.setMatrixAt(i*2,matrix);
@@ -59,7 +61,7 @@ export function lavaBurnEffect(texture:T.Texture) {
 
     emberMaterial.opacity=(1-t)*.96;
     for(let i=0;i<embers.count;i++) {
-      const age=t*(.65+(i%4)*.26);
+      const age=liveTime===undefined ? t*(.65+(i%4)*.26) : (liveTime*(.73+i%4*.18)+i/embers.count)%1;
       const size=(.026+(i%3)*.016)*(1-t*.58);
       const ex=Math.sin(i*2.4)*(.16+age*.64),ey=-.49+(i%4)*.21+age*1.72;
       matrix.makeRotationZ(i+t*2).scale(scale.set(size,size*1.7,size)).setPosition(ex,ey,.2);

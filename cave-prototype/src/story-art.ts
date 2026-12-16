@@ -1,13 +1,17 @@
 import * as T from 'three';
-import { glow, idleSpeechBubble } from './art.ts';
+import { CAVE_BACK, glow, idleSpeechBubble, noise } from './art.ts';
+import { gearModel, shovelModel } from './gear-art.ts';
 import { Material, WIDTH } from './generator.ts';
-import { portalEffect } from './portal-effect.ts';
-import { COTTAGE_X, INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, SURFACE_Y, introLineAt, type StoryChapter } from './story.ts';
+import { portalEffect, portalWarp } from './portal-effect.ts';
+import { spiderModel } from './spider-art.ts';
+import { COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, SURFACE_Y, introLineAt, type StoryChapter } from './story.ts';
 
 const WIFE_X=COTTAGE_X+3.45;
 const CHILD_X=COTTAGE_X+2.13;
+const TROLL_PORTAL_TIMES=[6.05,6.22,6.43];
+const ENEMY_WARP_SECONDS=.44;
 
-export function storyArt(texture:T.Texture) {
+export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
   const root=new T.Group(),outside=new T.Group(),actors=new T.Group();
   root.add(outside,actors);
   const box=new T.BoxGeometry(),sphere=new T.IcosahedronGeometry(1,1);
@@ -21,12 +25,33 @@ export function storyArt(texture:T.Texture) {
     return mesh;
   }
 
+  // The clearing and the exposed soil meet behind the diggable terrain.
+  const groundBack=CAVE_BACK-.015, landscapeWidth=WIDTH+8;
+  const subsoil=new T.PlaneGeometry(landscapeWidth,SURFACE_Y+3,136,40)
+    .translate(WIDTH/2,(SURFACE_Y-3)/2,groundBack);
+  const subsoilPositions=subsoil.attributes.position,subsoilUv=subsoil.attributes.uv;
+  const soil=new T.Color(0x5c483e),rock=new T.Color(0x3e4749),earth=new T.Color();
+  const subsoilColors=[];
+  for(let i=0;i<subsoilPositions.count;i++) {
+    const x=subsoilPositions.getX(i),y=subsoilPositions.getY(i),depth=SURFACE_Y-y;
+    const soilDepth=3.8+.95*Math.sin(x*.29)+.60*Math.cos(x*.51);
+    const stoneMix=T.MathUtils.smoothstep(depth,soilDepth-1,soilDepth+2);
+    const band=Math.sin(depth*2.5+.68*Math.sin(x*.53)+x*.16);
+    const shade=.91+.06*band+.08*noise(x,y)-.25*T.MathUtils.smoothstep(depth,1,16);
+    earth.copy(soil).lerp(rock,stoneMix).multiplyScalar(shade);
+    subsoilColors.push(earth.r,earth.g,earth.b);
+    subsoilUv.setXY(i,x/8,y/8);
+  }
+  subsoil.setAttribute('color',new T.Float32BufferAttribute(subsoilColors,3));
+  outside.add(new T.Mesh(subsoil,groundMaterial));
+
   function clearingHeight(x:number,z:number) {
-    const depth=Math.max(0,-z-1.6);
+    const depth=Math.max(0,groundBack-z);
     return SURFACE_Y+Math.min(1,depth/4)*(.026*depth+.47*Math.sin(x*.27+z*.12)+.23*Math.sin(z*.52+x*.17));
   }
   const trees=[[5,-8,5.9],[10,-5,4.2],[15,-14,6.1],[24,-8,5.6],[28,-15,6.2],[35,-6,5],[41,-9,6.4]];
-  const clearing=new T.PlaneGeometry(102,36,136,72).rotateX(-Math.PI/2).translate(48,0,-19.5);
+  const clearing=new T.PlaneGeometry(landscapeWidth,36,136,72).rotateX(-Math.PI/2)
+    .translate(WIDTH/2,0,groundBack-18);
   const terrain=clearing.attributes.position;
   const grassNear=new T.Color(0x78875e),grassFar=new T.Color(0x6d8471),grassColor=new T.Color();
   const grassColors=[];
@@ -114,6 +139,21 @@ export function storyArt(texture:T.Texture) {
   part(toy,0xd3a453,.11,.193,.29,.16,.12,.23);
   for(const x of [-.15,.15]) part(toy,0x483e30,x,.075,.425,.076,.068,.076,wheel).rotation.x=Math.PI/2;
 
+  const toolBag=new T.Group();outside.add(toolBag);
+  const toolBagRest=new T.Vector3(COTTAGE_X+5.40,SURFACE_Y+.64,1.42);
+  const trollHand=new T.Vector3();
+  part(toolBag,0x9b6b42,0,-.39,0,.68,.50,.40);
+  part(toolBag,0x754b36,0,-.19,.065,.66,.17,.38);
+  for(const x of [-.205,.205]) {
+    part(toolBag,0x3e595a,x,-.36,.213,.075,.46,.045);
+    part(toolBag,0xe0b76c,x,-.34,.243,.086,.081,.037);
+  }
+  part(toolBag,0x49332b,0,-.13,.14,1,1,1,new T.TorusGeometry(.125,.025,5,12,Math.PI));
+  const bagPickaxe=gearModel('pickaxe'),bagShovel=shovelModel();
+  bagPickaxe.rotation.z=1.04;bagPickaxe.position.set(.085,-.18,.05);
+  bagShovel.rotation.z=1.94;bagShovel.position.set(-.21,-.19,0);
+  toolBag.add(bagPickaxe,bagShovel);
+
   const treeTrunk=new T.CylinderGeometry(.10,.24,1,7);
   const rootFlare=new T.CylinderGeometry(.19,.39,1,7);
   const crown=new T.ConeGeometry(1,1,6);
@@ -187,45 +227,13 @@ export function storyArt(texture:T.Texture) {
   const trolls=[person(0x4c4233,0x333424,1.76,true),person(0x6a483a,0x3c3a2a,1.61,true),
     person(0x514e3a,0x333424,1.52,true)];
   const club=new T.Group();
-  club.position.set(.03,-.43,.04);club.rotation.z=-.74;trolls[2].arms[1].add(club);
+  club.position.set(.03,-.43,.04);club.rotation.z=-.74;trolls[2].arms[0].add(club);
   part(club,0x5e4433,0,-.25,0,.116,.62,.12);
   part(club,0x735643,0,-.74,0,.29,.46,.28,sphere);
   for(const x of [-.14,.16]) part(club,0xa59a7d,x,-.74,.022,.09,.18,.09,cone).rotation.z=-Math.sign(x)*1.21;
 
-  const spider=new T.Group();actors.add(spider);
-  part(spider,0x141521,.61,1.08,-.04,1.02,.66,.68,sphere);
-  part(spider,0x251e30,.62,1.29,.40,.73,.32,.4,sphere);
-  for(const [x,y] of [[.28,1.53],[.64,1.64],[1.0,1.51]]) part(spider,0x282736,x,y,.20,.16,.29,.18,cone).rotation.z=-.27;
-  const spiderHead=new T.Group();spiderHead.position.set(-.53,.92,.07);spider.add(spiderHead);
-  part(spiderHead,0x1d1b27,0,0,0,.57,.39,.51,sphere);
-  part(spiderHead,0x302a36,-.21,.21,.23,.39,.12,.27,sphere).rotation.z=.18;
-  for(const [x,y,z,size] of [[-.36,.058,.391,.085],[-.20,.087,.465,.067],[-.45,.14,.29,.040],[-.08,.156,.444,.042]]) {
-    const eye=part(spiderHead,0xf14c42,x,y,z,size,size*.71,.05,sphere);
-    eye.material.emissive.setHex(0xe63226);eye.material.emissiveIntensity=1.25;
-  }
-  const fangs:T.Group[]=[];
-  for(const side of [-1,1]) {
-    const fang=new T.Group();fang.position.set(-.43,-.14,side*.22);spiderHead.add(fang);
-    part(fang,0x2f2933,-.08,-.06,0,.23,.18,.18,sphere);
-    part(fang,0xbfb1a5,-.17,-.18,.015,.086,.30,.10,cone).rotation.z=Math.PI+.34;
-    fangs.push(fang);
-  }
-  const legTaper=new T.CylinderGeometry(.055,.105,1,6);
-  const spiderLegs:{upper:T.Mesh;lower:T.Mesh;joint:T.Mesh;side:number;i:number}[]=[];
-  for(const side of [-1,1]) for(let i=0;i<4;i++) {
-    const upper=part(spider,side>0 ? 0x23232d : 0x161821,0,0,0,1,1,1,legTaper);
-    const lower=part(spider,side>0 ? 0x1a1924 : 0x151720,0,0,0,.76,1,.76,legTaper);
-    const joint=part(spider,0x39303e,0,0,0,.095,.093,.092,sphere);
-    spiderLegs.push({upper,lower,joint,side,i});
-  }
-  const up=new T.Vector3(0,1,0),linkDirection=new T.Vector3();
-  const hip=new T.Vector3(),elbow=new T.Vector3(),toe=new T.Vector3();
-  function placeLeg(mesh:T.Mesh,from:T.Vector3,to:T.Vector3) {
-    mesh.position.copy(from).lerp(to,.5);
-    linkDirection.subVectors(to,from);
-    mesh.scale.y=linkDirection.length();
-    mesh.quaternion.setFromUnitVectors(up,linkDirection.normalize());
-  }
+  const introSpider=spiderModel(part,sphere,cone),spider=introSpider.group;
+  actors.add(spider);
 
   const wizard=new T.Group(),wizardUpper=new T.Group(),wizardHead=new T.Group(),staff=new T.Group();
   actors.add(wizard);wizard.add(wizardUpper);wizardUpper.add(wizardHead,staff);
@@ -269,6 +277,8 @@ export function storyArt(texture:T.Texture) {
   staff.add(staffGlow);
 
   const portal=portalEffect(texture);root.add(portal.group);
+  const trollWarps=[portalWarp(trolls[0].group,wife.group),portalWarp(trolls[1].group,child.group),portalWarp(trolls[2].group,toolBag)];
+  const spiderWarp=portalWarp(spider), wizardWarp=portalWarp(wizard);
   const bubble=idleSpeechBubble();root.add(bubble.sprite);
 
   function walk(actor:ReturnType<typeof person>,x:number,y:number,facing:number,time:number,amount:number) {
@@ -293,7 +303,7 @@ export function storyArt(texture:T.Texture) {
     }
   }
 
-  return {root,updateSurfaceGrass,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number) {
+  return {root,updateSurfaceGrass,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number) {
     root.visible=!!chapter;
     if(!chapter) return;
     const attack=intro===null ? null : intro-INTRO_QUIET_SECONDS;
@@ -301,18 +311,36 @@ export function storyArt(texture:T.Texture) {
     const line=intro===null ? undefined : introLineAt(intro);
     const glimpse=(portalGlimpse ?? 0)/PORTAL_GLIMPSE_SECONDS;
     const escape=glimpse<1 ? chapter.portalEscape : undefined;
+    const escapeWarp=chapter.portalEscape ? T.MathUtils.clamp((glimpse-.50)*2,0,1) : 0;
+    const trollProgress=attack===null ? [0,escapeWarp,0] : TROLL_PORTAL_TIMES.map(start=>T.MathUtils.clamp((attack-start)/ENEMY_WARP_SECONDS,0,1));
+    const spiderProgress=attack===null ? 0 : T.MathUtils.clamp((attack-5.92)/ENEMY_WARP_SECONDS,0,1);
+    const wizardProgress=attack===null ? 0 : T.MathUtils.clamp((attack-6.92)/ENEMY_WARP_SECONDS,0,1);
     outside.visible=!!chapter.outdoors;
-    wife.group.visible=intro!==null || index===LAST_CHAPTER;
-    actors.visible=wife.group.visible || !!escape;
+    toolBag.visible=intro!==null && trollProgress[2]<1;
+    if(toolBag.visible) {
+      toolBag.position.copy(toolBagRest);
+      toolBag.rotation.z=0;
+      toolBag.scale.setScalar(1);
+    }
+    wife.group.visible=intro!==null && trollProgress[0]<1 || index===LAST_CHAPTER;
+    child.group.visible=trollProgress[1]<1 || index===LAST_CHAPTER;
+    actors.visible=intro!==null || index===LAST_CHAPTER || !!escape;
     portal.group.visible=chapter.portal!==null && (attack===null || attack>5.9);
     if(chapter.portal && portal.group.visible) {
       portal.group.position.set(chapter.portal.x,chapter.portal.y+.17,.86);
-      const flare=escape ? T.MathUtils.smoothstep(glimpse,.55,.78)-T.MathUtils.smoothstep(glimpse,.82,1) : 0;
-      portal.update(time,ready,flare);
+      const {x,y}=chapter.portal;
+      trollWarps.forEach((warp,i)=>warp.update(trollProgress[i],x,y+.17,.82));
+      spiderWarp.update(spiderProgress,x,y+.17,.82);
+      wizardWarp.update(wizardProgress,x,y+.17,.82);
+      const enemyFlare=Math.max(...[...trollProgress,spiderProgress,wizardProgress].map(progress=>Math.sin(progress*Math.PI)));
+      portal.update(time,ready || intruders,Math.max(playerFlare,enemyFlare));
+    } else {
+      for(const effect of trollWarps) effect.reset();
+      spiderWarp.reset();wizardWarp.reset();
     }
-    for(const troll of trolls) troll.group.visible=intruders;
-    spider.visible=intruders;
-    wizard.visible=intruders;
+    trolls.forEach((troll,i)=>{troll.group.visible=intruders && trollProgress[i]<1;});
+    spider.visible=intruders && spiderProgress<1;
+    wizard.visible=intruders && wizardProgress<1;
     const hang=intro===null ? 1 : T.MathUtils.smoothstep(intro,.44,1.74);
     shirt.position.set(3.96,T.MathUtils.lerp(.79,1.41,hang),.085);
     shirt.rotation.z=(1-hang)*.17+Math.sin(time*3.1)*.056*hang;
@@ -327,21 +355,18 @@ export function storyArt(texture:T.Texture) {
         walk(child,18.3,SURFACE_Y,-1,time,.20);
       } else if(escape && chapter.portal) {
         const troll=trolls[1];
-        const pull=T.MathUtils.smoothstep(glimpse,.56,1);
-        const scale=1-.92*pull;
         const {x,y}=chapter.portal;
-        const run=T.MathUtils.smoothstep(glimpse,0,.24)*(1-pull);
+        const run=T.MathUtils.smoothstep(glimpse,0,.24)*(1-escapeWarp);
         const travel=1-(1-glimpse)**1.5;
         troll.group.visible=true;
-        walk(troll,T.MathUtils.lerp(escape.startX,x-.04,travel),y-.88+.99*pull,-1,.26+glimpse*.70,run);
-        troll.group.position.z=1.12-.72*pull;
-        const trollSize=1.64*scale;
-        troll.group.scale.set(-trollSize,trollSize,trollSize);
+        walk(troll,T.MathUtils.lerp(escape.startX,x-.04,travel),y-.88,-1,.26+glimpse*.70,run);
+        troll.group.position.z=1.12;
+        troll.group.scale.set(-1.64,1.64,1.64);
         troll.group.rotation.z=.15*run;
         troll.arms[1].rotation.z=1.38;
-        walk(child,troll.group.position.x-.32*scale,troll.group.position.y+1.12*scale,-1,time,.20);
-        child.group.position.z=troll.group.position.z+.36*scale;
-        child.group.scale.set(-.73*scale,.73*scale,.73*scale);
+        walk(child,troll.group.position.x-.32,troll.group.position.y+1.12,-1,time,.20);
+        child.group.position.z=troll.group.position.z+.36;
+        child.group.scale.set(-.73,.73,.73);
         child.arms[0].rotation.z=2+.35*Math.sin(time*10);
         child.arms[1].rotation.z=1.24;
       }
@@ -350,51 +375,55 @@ export function storyArt(texture:T.Texture) {
     const threatTime=attack ?? 0;
     const lift=T.MathUtils.smoothstep(threatTime,1.97,2.56);
     const alarm=T.MathUtils.smoothstep(threatTime,.26,1.33);
-    const vanish=1-T.MathUtils.smoothstep(intro,INTRO_QUIET_SECONDS+6.3,INTRO_SECONDS-.24);
     if(intruders) {
       const approach=T.MathUtils.smoothstep(threatTime,.08,2.2);
       const flee=T.MathUtils.smoothstep(threatTime,2.53,6.70);
       const motion=Math.min(1,Math.sin(approach*Math.PI)*1.5+Math.sin(flee*Math.PI)*1.9);
       const facing=threatTime<2.53 ? -1 : 1;
+      const grabGear=T.MathUtils.smoothstep(threatTime,2.01,2.28);
+      const liftGear=T.MathUtils.smoothstep(threatTime,2.28,2.75);
+      const bendForGear=T.MathUtils.smoothstep(threatTime,1.58,2.20)*(1-liftGear);
       trolls.forEach((troll,i)=>{
-        const target=[23.0,21.98,24.31][i];
-        walk(troll,T.MathUtils.lerp(32.7+i*1.4,target,approach)+(32.7-target+i*.28)*flee,SURFACE_Y,
+        const target=[23.0,21.98,25.18][i];
+        const runToPortal=T.MathUtils.smoothstep(threatTime,2.53,TROLL_PORTAL_TIMES[i]);
+        const exitX=(chapter.portal?.x ?? 32.5)-.25;
+        walk(troll,T.MathUtils.lerp(32.7+i*1.4,target,approach)+(exitX-target)*runToPortal,SURFACE_Y,
           facing,threatTime*(.83+i*.067),motion);
-        troll.group.scale.setScalar((1.76-i*.12)*vanish);
+        troll.group.scale.setScalar(1.76-i*.12);
         troll.group.scale.x*=facing;
         troll.group.rotation.z=-facing*(.085+.10*motion);
         if(i<2) troll.arms[0].rotation.z=T.MathUtils.lerp(troll.arms[0].rotation.z,1.38,lift);
-        else troll.arms[1].rotation.z=T.MathUtils.lerp(troll.arms[1].rotation.z,2.2,alarm*(1-flee));
+        else {
+          troll.arms[0].rotation.z=T.MathUtils.lerp(troll.arms[0].rotation.z,1.82,alarm*(1-flee));
+          troll.group.position.y-=.20*bendForGear;
+          troll.group.rotation.z-=facing*.20*bendForGear;
+          const carryAngle=T.MathUtils.lerp(.18,1.12+.14*Math.sin(threatTime*12),liftGear);
+          troll.arms[1].rotation.z=T.MathUtils.lerp(troll.arms[1].rotation.z,carryAngle,grabGear);
+        }
       });
-      spider.position.set(T.MathUtils.lerp(30,25.8,approach)+7.6*flee,SURFACE_Y,.99);
-      spider.scale.set(-facing*vanish,vanish,vanish);
-      spiderHead.rotation.z=Math.sin(threatTime*13)*.10*motion;
-      fangs.forEach((fang,i)=>fang.rotation.z=(i ? -1 : 1)*(.24+.27*Math.sin(threatTime*18)));
-      for(const {upper,lower,joint,side,i} of spiderLegs) {
-        const phase=threatTime*18+i*Math.PI+(side===1 ? 0 : Math.PI*.75);
-        const stride=Math.cos(phase)*.36*motion,raise=Math.max(0,Math.sin(phase))*.32*motion;
-        const spread=i-1.5;
-        hip.set(spread*.29,.94,side*.38);
-        elbow.set(spread*.76+.15+stride*.40,1.34+.42*raise,side*(.66+i%2*.15));
-        toe.set(spread*1.21+.34+stride,.067+raise,side*(.92+i%2*.16));
-        joint.position.copy(elbow);
-        placeLeg(upper,hip,elbow);placeLeg(lower,elbow,toe);
+      if(grabGear>0) {
+        trolls[2].arms[1].localToWorld(trollHand.set(0,-.44,.19));
+        toolBag.position.lerp(trollHand,grabGear);
+        toolBag.rotation.z=liftGear*(.14+.16*Math.sin(threatTime*12));
       }
+      spider.position.set(T.MathUtils.lerp(30,25.8,approach)+6.7*flee,SURFACE_Y,.99);
+      spider.scale.set(-facing,1,1);
+      introSpider.pose(threatTime,motion);
 
       const wizardEntry=T.MathUtils.smoothstep(threatTime,.58,2.52);
       const wizardTurn=T.MathUtils.smoothstep(threatTime,2.6,4.35);
       const wizardExit=T.MathUtils.smoothstep(threatTime,4.3,7.28);
-      const wizardFade=1-T.MathUtils.smoothstep(threatTime,6.85,INTRO_SECONDS-INTRO_QUIET_SECONDS-.05);
       const laugh=line?.speaker==='wizard' ? Math.min(1,(threatTime-line.start)*7,(line.end-threatTime)*7) : 0;
       const laughBeat=Math.sin(threatTime*24);
       wizard.position.set(T.MathUtils.lerp(36.8,28.15,wizardEntry)-3.4*wizardTurn+7.5*wizardExit,
         SURFACE_Y+.06*Math.abs(Math.sin(threatTime*8))+.09*lift*laugh*Math.max(0,laughBeat),.72);
-      wizard.scale.set(threatTime<4.3 ? -wizardFade : wizardFade,wizardFade,wizardFade);
+      wizard.scale.set(threatTime<4.3 ? -1 : 1,1,1);
       wizardUpper.rotation.z=lift*laugh*(.11+.045*laughBeat)-.04*Math.sin(threatTime*7);
       wizardCape.rotation.z=-.05-.08*Math.sin(threatTime*6)-.09*laugh*laughBeat;
       wizardHead.rotation.z=.06+.22*laugh+.085*laugh*laughBeat;
       wizardMouth.scale.y=.038+laugh*(.065+.032*laughBeat);
       staff.rotation.z=-.10+.17*Math.sin(threatTime*7)+laugh*.22;
+      staffGlow.visible=wizardProgress<.20;
       staffGlow.material.opacity=.52+.19*laugh*(.5+.5*laughBeat);
     }
     for(const [i,actor] of [wife,child].entries()) {
@@ -404,7 +433,7 @@ export function storyArt(texture:T.Texture) {
       walk(actor,T.MathUtils.lerp(x,support.x-.34,lift),SURFACE_Y-.345*seated+lift*(1.30-i*.14),
         alarm<.74 ? 1 : -1,intro,lift*.52);
       actor.group.position.z+=.48*lift;
-      const size=(i===0 ? 1.02 : .73)*vanish;
+      const size=i===0 ? 1.02 : .73;
       actor.group.scale.set((alarm<.74 ? 1 : -1)*size,size,size);
       if(i===0) {
         const stretching=hang*(1-T.MathUtils.smoothstep(intro,1.76,2.45));

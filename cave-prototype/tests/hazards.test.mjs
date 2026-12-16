@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import RAPIER from '@dimforge/rapier2d-compat';
+import { Game, DEATH_TICKS, MAX_HEARTS } from '../src/game.ts';
+import { HEIGHT, WIDTH, Material } from '../src/cave.ts';
+import { SPIDER_CRUMBLE_PROGRESS } from '../src/spider.ts';
+
+await RAPIER.init();
+
+function arena(spider) {
+  const solid=new Uint8Array(WIDTH*HEIGHT);
+  const water=new Float32Array(solid.length),lava=new Float32Array(solid.length);
+  solid.fill(Material.Bedrock,0,WIDTH*4);
+  return {layout:{solid,water,lava},spawn:{x:10,y:4.81},pickups:[],crates:[],startingGear:['pickaxe'],spider};
+}
+
+function ticks(game,count,axis=0,input={}) {
+  for(let i=0;i<count;i++) game.step(axis,input);
+}
+
+function moveTo(game,x,y,vy=0) {
+  game.player.setTranslation({x,y},true);
+  game.player.setLinvel({x:0,y:vy},true);
+}
+
+const patrol={x:14,y:4,left:13,right:16};
+
+test('the spider turns inside its patrol area and a normal jump clears it', () => {
+  const game=new Game(undefined,arena(patrol));
+  try {
+    const spider=game.spider;
+    for(let i=0;i<100;i++) {
+      const {x}=game.player.translation();
+      if(game.grounded && x>=11.4 && x<12) game.jump();
+      game.step(1);
+      assert.ok(spider.x>=patrol.left && spider.x<=patrol.right);
+    }
+    assert.ok(game.player.translation().x>patrol.right);
+    assert.equal(game.hearts,MAX_HEARTS);
+    assert.equal(spider.facing,1);
+    assert.equal(spider.hearts,2);
+  } finally { game.dispose(); }
+});
+
+test('a defeated spider drops, stays on the ground, and then crumbles away', () => {
+  const game=new Game(undefined,arena(patrol));
+  const spider=game.spider,right={x:1,y:0};
+  try {
+    game.step(0);
+    const before=spider.x;
+    moveTo(game,before-1.10,4.81);
+    assert.equal(game.strikeSpider({x:-1,y:0},'pickaxe',true),null);
+    assert.ok(game.strikeSpider(right,'pickaxe',true));
+    assert.equal(spider.hearts,1);
+    assert.equal(game.strikeSpider(right,'pickaxe',true),null);
+    ticks(game,21);
+    assert.ok(spider.x>before+.25);
+    moveTo(game,spider.x-1.10,4.81);
+    assert.ok(game.strikeSpider(right,'pickaxe',true));
+    assert.equal(spider.canBite,false);
+    assert.equal(spider.hitFlash,1);
+    ticks(game,10);
+    assert.ok(spider.y>patrol.y);
+    assert.equal(spider.defeat,0);
+    ticks(game,31);
+    assert.ok(Math.abs(spider.y-patrol.y)<.001);
+    assert.equal(spider.visible,true);
+    assert.ok(spider.defeat>0 && spider.defeat<SPIDER_CRUMBLE_PROGRESS);
+    ticks(game,8);
+    assert.ok(spider.defeat>=SPIDER_CRUMBLE_PROGRESS && spider.visible);
+    ticks(game,25);
+    assert.equal(spider.visible,false);
+    assert.equal(game.hearts,MAX_HEARTS);
+  } finally { game.dispose(); }
+});
+
+test('shovel, pickaxe, and drill hits flash the spider and push it back by different amounts', () => {
+  let previousDistance=0;
+  const right={x:1,y:0};
+  for(const tool of ['shovel','pickaxe','drill']) {
+    const game=new Game(undefined,{...arena(patrol),startingGear:[tool]});
+    const spider=game.spider;
+    try {
+      game.step(0);
+      const startX=spider.x;
+      moveTo(game,startX-1.10,4.81);
+      assert.equal(spider.hitFlash,0);
+      if(tool==='drill') game.step(0,{drill:true,drillAim:right});
+      else assert.ok(game.strikeSpider(right,tool,true));
+      assert.equal(spider.hearts,1);
+      assert.ok(spider.hitFlash>.8);
+      ticks(game,10);
+      const distance=spider.x-startX;
+      assert.ok(distance>previousDistance);
+      previousDistance=distance;
+      assert.equal(spider.hitFlash,0);
+      assert.equal(spider.canBite,false);
+    } finally { game.dispose(); }
+  }
+});
+
+test('spider bites take one heart, give recovery time, and kill by poison at zero', () => {
+  const game=new Game(undefined,arena(patrol));
+  try {
+    for(let hit=1;hit<=3;hit++) {
+      moveTo(game,game.spider.x-.5,4.81);
+      game.step(0);
+      assert.equal(game.hearts,MAX_HEARTS-hit);
+      assert.equal(game.lastDamage,'poison');
+      if(hit===3) break;
+      assert.ok(game.player.linvel().x<0);
+      moveTo(game,game.spider.x-.5,4.81);
+      game.step(0);
+      assert.equal(game.hearts,MAX_HEARTS-hit);
+      moveTo(game,10,4.81);
+      ticks(game,66);
+    }
+    assert.equal(game.deathCause,'poison');
+    assert.equal(game.player.isEnabled(),false);
+    ticks(game,DEATH_TICKS);
+    assert.equal(game.respawnReason,'poison');
+    assert.equal(game.hearts,MAX_HEARTS);
+  } finally { game.dispose(); }
+});
+
+function poolArena() {
+  const level=arena();
+  const {solid,water,lava}=level.layout;
+  for(let y=4;y<9;y++) for(const x of [6,12,19,25]) solid[x+y*WIDTH]=Material.Bedrock;
+  for(let y=4;y<7;y++) lava.fill(1,7+y*WIDTH,12+y*WIDTH);
+  for(let y=4;y<8;y++) water.fill(1,20+y*WIDTH,25+y*WIDTH);
+  return level;
+}
+
+test('fire follows the miner onto dry ground and water or fast falling puts it out', () => {
+  for(const escape of ['water','fall']) {
+    const game=new Game(undefined,poolArena());
+    try {
+      ticks(game,15);
+      assert.ok(game.onFire);
+      assert.equal(game.hearts,2);
+      moveTo(game,30,4.81);
+      ticks(game,59);
+      assert.ok(game.onFire && !game.inLava);
+      assert.equal(game.hearts,2);
+      game.step(0);
+      assert.equal(game.hearts,1);
+      if(escape==='water') {
+        moveTo(game,22,6);
+        game.step(0);
+      } else {
+        moveTo(game,30,28);
+        game.step(0);
+        game.player.setLinvel({x:0,y:-19},true);
+        ticks(game,12);
+      }
+      assert.equal(game.onFire,false,escape);
+      assert.equal(game.hearts,1);
+    } finally { game.dispose(); }
+  }
+});
+
+test('hard landings scale from one heart to lethal and deep water cushions a fall', () => {
+  for(const [x,height,hearts] of [[30,4,3],[30,8,2],[30,14,1],[30,25,0],[22,25,3]]) {
+    const game=new Game(undefined,poolArena());
+    try {
+      moveTo(game,x,4.81+height);
+      for(let i=0;i<105 && !game.dead;i++) game.step(0);
+      assert.equal(game.hearts,hearts);
+      assert.equal(game.deathCause,hearts===0 ? 'fall' : null);
+    } finally { game.dispose(); }
+  }
+});

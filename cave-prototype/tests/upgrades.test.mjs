@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Game, DRILL_COOLDOWN_SECONDS, LAVA_BURN_TICKS, STEP } from '../src/game.ts';
+import { Game, DEATH_TICKS, DRILL_COOLDOWN_SECONDS, STEP } from '../src/game.ts';
 import { SHELF, WIDTH, Material } from '../src/cave.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
 
@@ -32,8 +32,11 @@ test('upgrades require contact, survive lava, and reset in a fresh cave', () => 
     for(const pickup of game.pickups) collect(game,pickup.kind);
     game.useGrapple({x:0,y:1});
     assert.ok(game.grapple.deployed);
-    moveTo(game,25,SHELF+.1); game.step(0);
-    ticks(game,LAVA_BURN_TICKS);
+    game.grapple.release();
+    moveTo(game,25,SHELF+.1);
+    for(let i=0;i<180 && !game.dead;i++) game.step(0);
+    assert.equal(game.deathCause,'lava');
+    ticks(game,DEATH_TICKS);
     assert.equal(game.respawns,1);
     assert.equal(game.owned.size,game.pickups.length);
     const fresh=new Game(324);
@@ -206,6 +209,7 @@ test('drilling harder materials heats the bit more and the heat fades after cutt
       game.cave.solid[tile]=material;
       game.step(1,{drill:true});
       assert.equal(game.cave.solid[tile],Material.Air);
+      assert.equal(game.drillImpact?.material,material);
       const heat=game.drillHeat;
       assert.ok(heat>0);
 

@@ -3,7 +3,7 @@ import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game } from '../src/game.ts';
 import { Material, WIDTH } from '../src/cave.ts';
-import { COTTAGE_LEFT_X, COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, SURFACE_Y, introLineAt, readStorySave, storyChapter, storyPortalReady } from '../src/story.ts';
+import { BURIED_STEPS_CHAPTER, COTTAGE_LEFT_X, COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, STORY_ORDER, SURFACE_Y, completeStoryMap, formatMapTime, introLineAt, newStorySave, nextStoryChapter, readStorySave, storyChapter, storyPortalReady, storyResults } from '../src/story.ts';
 
 await RAPIER.init();
 
@@ -30,11 +30,22 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
   assert.equal(storyPortalReady(2,true,0),false);
   assert.equal(storyPortalReady(2,true,1),true);
   assert.equal(storyChapter(LAST_CHAPTER).portal,null);
-  assert.deepEqual(readStorySave('{"chapter":2}'),{chapter:2,introSeen:true,shovelUnlocked:false});
-  assert.deepEqual(readStorySave('{"chapter":2,"shovelUnlocked":true}'),{chapter:2,introSeen:true,shovelUnlocked:true});
+  assert.deepEqual(readStorySave('{"chapter":2}'),{chapter:2,introSeen:true,shovelUnlocked:false,elapsedMs:0,mapTimes:{}});
+  assert.deepEqual(readStorySave('{"chapter":2,"shovelUnlocked":true}'),{chapter:2,introSeen:true,shovelUnlocked:true,elapsedMs:0,mapTimes:{}});
+  assert.deepEqual(storyChapter(0).level.pickups,[]);
   assert.equal(storyChapter(1).level.startingGear.includes('shovel'),false);
-  assert.ok(storyChapter(1).level.pickups.some(pickup=>pickup.kind==='shovel'));
-  for(let index=0;index<=LAST_CHAPTER;index++) {
+  assert.deepEqual(storyChapter(1).level.pickups.map(pickup=>pickup.kind),['pickaxe']);
+  assert.deepEqual(storyChapter(2).level.pickups.map(pickup=>pickup.kind),['shovel']);
+  assert.equal(nextStoryChapter(2),BURIED_STEPS_CHAPTER);
+  let chapter=BURIED_STEPS_CHAPTER;
+  for(const name of ['The Long Seam','The Drowned Grotto','The Ember Crossing','The Troll Den']) {
+    chapter=nextStoryChapter(chapter);
+    assert.equal(storyChapter(chapter).name,name);
+  }
+  assert.equal(chapter,3);
+  assert.equal(nextStoryChapter(LAST_CHAPTER),undefined);
+  assert.equal(readStorySave(JSON.stringify({chapter:BURIED_STEPS_CHAPTER})).chapter,BURIED_STEPS_CHAPTER);
+  for(const index of STORY_ORDER) {
     const {level}=storyChapter(index,true);
     assert.ok(level.startingGear.includes('shovel'));
     assert.equal(level.pickups.some(pickup=>pickup.kind==='shovel'),false);
@@ -43,13 +54,36 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
   assert.equal(readStorySave('{'),null);
 });
 
-test('the Burrow can be cleared with the pickaxe found at the start', () => {
+test('Story saves record one split per cleared map and sum them in route order', () => {
+  let save=newStorySave();
+  for(const [index,chapter] of STORY_ORDER.slice(0,-1).entries()) {
+    assert.equal(save.chapter,chapter);
+    assert.equal(save.elapsedMs,0);
+    save.elapsedMs=(index+1)*12500;
+    save=completeStoryMap(save);
+  }
+  assert.equal(save.chapter,LAST_CHAPTER);
+  assert.equal(completeStoryMap(save),null);
+  const restored=readStorySave(JSON.stringify(save));
+  assert.deepEqual(restored,save);
+  const result=storyResults(restored);
+  assert.deepEqual(result.splits.map(split=>split.duration),[12500,25000,37500,50000,62500,75000,87500,100000]);
+  assert.equal(result.complete,true);
+  assert.equal(formatMapTime(result.total),'7:30.0');
+
+  const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
+  assert.equal(partial.elapsedMs,0);
+  assert.deepEqual(storyResults(partial),{splits:[{name:'The Troll Den',duration:4200}],total:4200,complete:false});
+});
+
+test('the Burrow can be cleared with the stolen pickaxe', () => {
   const chapter=storyChapter(1),game=new Game(undefined,chapter.level);
   try {
     for(let i=0;i<400 && !reachedPortal(game,chapter);i++) {
       if(game.owned.has('pickaxe')) digAhead(game);
       game.step(1);
     }
+    assert.equal(game.owned.has('shovel'),false);
     assert.ok(game.owned.has('pickaxe') && game.cave.mined>=2);
     assert.ok(game.crates.broken.length>0);
     assert.ok(reachedPortal(game,chapter));
@@ -76,17 +110,14 @@ test('the cottage has diggable layers, a foundation, and access to the left edge
     game.jump();
     for(let i=0;i<75;i++) game.step(-1);
     assert.ok(game.player.translation().x>=COTTAGE_LEFT_X);
-    for(let i=0;i<280 && !game.owned.has('shovel');i++) game.step(1);
-    assert.ok(game.owned.has('shovel'));
-    assert.equal(game.digTarget(0,-1,'shovel',true),null);
-    for(let i=0;i<45 && game.player.translation().x<COTTAGE_X+8;i++) game.step(1);
-    const soil=game.digTarget(0,-1,'shovel',true);
-    assert.ok(soil && game.dig(soil.x,soil.y,'shovel',{x:0,y:-1},true));
-    assert.equal(game.cave.solid[soil.x+soil.y*WIDTH],Material.Air);
+    for(let i=0;i<290 && game.player.translation().x<COTTAGE_X+8;i++) game.step(1);
+    const sand=game.digTarget(0,-1,'hands',true);
+    assert.ok(sand && game.dig(sand.x,sand.y,'hands',{x:0,y:-1},true));
+    assert.equal(game.cave.solid[sand.x+sand.y*WIDTH],Material.Sand);
   } finally { game.dispose(); }
 });
 
-test('opening the Sluice floods the lava basin and lets the miner reach its portal', () => {
+test('opening the Sluice lets the miner recover the shovel and reach its portal', () => {
   const chapter=storyChapter(2),game=new Game(undefined,chapter.level);
   try {
     for(let i=0;i<145;i++) game.step(1);
@@ -96,6 +127,35 @@ test('opening the Sluice floods the lava basin and lets the miner reach its port
       game.step(1,{swim:game.player.translation().x>19});
     }
     assert.ok(storyPortalReady(2,true,game.cave.cooled));
+    assert.ok(game.owned.has('shovel'));
+    assert.ok(reachedPortal(game,chapter));
+  } finally { game.dispose(); }
+});
+
+test('the Buried Steps can be cleared by opening the sand and dirt shafts with the shovel', () => {
+  const chapter=storyChapter(BURIED_STEPS_CHAPTER),game=new Game(undefined,chapter.level);
+  const position=()=>game.player.translation();
+  const digDownTo=y=>{
+    for(let i=0;i<140 && position().y>=y;i++) {
+      const target=game.digTarget(0,-1,'shovel',true);
+      if(target) game.dig(target.x,target.y,'shovel',{x:0,y:-1},true);
+      game.step(0,{vertical:-1});
+    }
+    assert.ok(position().y<y);
+  };
+  try {
+    for(let i=0;i<80 && position().x<12.5;i++) game.step(1);
+    assert.ok(game.owned.has('shovel'));
+    digDownTo(26.9);
+    for(let i=0;i<140 && position().x<24;i++) game.step(1);
+    assert.ok(position().x>=24);
+    digDownTo(20.9);
+    for(let i=0;i<100 && position().x>19.5;i++) game.step(-1);
+    assert.ok(position().x<=19.5);
+    digDownTo(14.9);
+    for(let i=0;i<300 && !reachedPortal(game,chapter);i++) game.step(1);
+    assert.ok(game.cave.mined>=6);
+    assert.equal(game.respawns,0);
     assert.ok(reachedPortal(game,chapter));
   } finally { game.dispose(); }
 });
@@ -114,4 +174,70 @@ test('the Troll Den hook reaches the final portal above the ledge', () => {
     assert.ok(reachedPortal(game,chapter));
     assert.equal(game.respawns,0);
   } finally { game.dispose(); }
+});
+
+test('the Long Seam can be cleared by mining and fighting the spider with the starting pickaxe', () => {
+  const chapter=storyChapter(nextStoryChapter(BURIED_STEPS_CHAPTER));
+  const game=new Game(undefined,chapter.level);
+  try {
+    for(let i=0;i<200;i++) game.step(1);
+    assert.ok(game.player.translation().x-chapter.level.spawn.x<7.5);
+    for(let i=0;i<800 && !reachedPortal(game,chapter);i++) {
+      const {x,y}=game.player.translation();
+      if(!game.strikeSpider(right,'pickaxe',true)) digAhead(game);
+      const distance=x-chapter.level.spawn.x;
+      if(game.grounded && distance>=24.5 && distance<32.5 && y<30.7) game.jump();
+      game.step(1);
+    }
+    assert.ok(game.cave.mined>=8);
+    assert.equal(game.spider.hearts,0);
+    assert.equal(game.respawns,0);
+    assert.ok(reachedPortal(game,chapter));
+  } finally { game.dispose(); }
+});
+
+test('the Drowned Grotto can be dived and surfaced with air to spare', () => {
+  const chapter=storyChapter(nextStoryChapter(nextStoryChapter(BURIED_STEPS_CHAPTER)));
+  const game=new Game(undefined,chapter.level);
+  let remainingAir=game.oxygen;
+  try {
+    for(let i=0;i<540 && !reachedPortal(game,chapter);i++) {
+      const {x,y}=game.player.translation();
+      const distance=x-chapter.level.spawn.x;
+      const across=distance>=12.2;
+      const descending=distance>7.3 && y>25.4 && !across;
+      game.step(descending ? 0 : 1,{swim:across});
+      remainingAir=Math.min(remainingAir,game.oxygen);
+    }
+    assert.ok(remainingAir>6 && remainingAir<12);
+    assert.equal(game.cave.mined,0);
+    assert.equal(game.respawns,0);
+    assert.ok(reachedPortal(game,chapter));
+  } finally { game.dispose(); }
+});
+
+test('the Ember Crossing can be cleared with three regular jumps and lava stays lethal', () => {
+  const chapter=storyChapter(STORY_ORDER[STORY_ORDER.indexOf(3)-1]);
+  const game=new Game(undefined,chapter.level);
+  try {
+    for(let i=0;i<420 && !game.respawns;i++) game.step(1);
+    assert.equal(game.respawns,1);
+  } finally { game.dispose(); }
+
+  const retry=new Game(undefined,chapter.level);
+  let jumps=0;
+  try {
+    for(let i=0;i<300 && !reachedPortal(retry,chapter);i++) {
+      const {x}=retry.player.translation();
+      const takeoff=[3.4,7.95,12.95][jumps];
+      if(retry.grounded && x-chapter.level.spawn.x>=takeoff) {
+        retry.jump();
+        jumps++;
+      }
+      retry.step(1);
+    }
+    assert.equal(jumps,3);
+    assert.equal(retry.respawns,0);
+    assert.ok(reachedPortal(retry,chapter));
+  } finally { retry.dispose(); }
 });

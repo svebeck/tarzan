@@ -82,6 +82,70 @@ test('mouse aim targets adjacent terrain at any cursor distance and stops at a o
   } finally { game.dispose(); }
 });
 
+test('blocked tool strikes report the material on the reachable surface', () => {
+  const solid=new Uint8Array(WIDTH*HEIGHT);
+  solid.fill(Material.Bedrock,0,20*WIDTH);
+  for(let y=20;y<=23;y++) {
+    solid[21+y*WIDTH]=Material.Stone;
+    solid[22+y*WIDTH]=Material.Obsidian;
+  }
+  solid[22+20*WIDTH]=Material.Dirt;
+  const game=new Game(undefined,{
+    layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)},
+    spawn:{x:20.5,y:20.81},pickups:[],crates:[],startingGear:['shovel','drill']
+  });
+  try {
+    game.step(0);
+    assert.equal(game.digTarget(1,0,'shovel'),null);
+    assert.equal(game.terrainImpact({x:1,y:0},1.55,true)?.material,Material.Stone);
+    assert.equal(game.terrainImpact({x:-1,y:0},1.55,true),null);
+    game.player.setTranslation({x:19.5,y:20.81},true);
+    assert.equal(game.terrainImpact({x:1,y:0},1.55,true),null);
+    game.step(0,{drill:true,vertical:-1});
+    assert.equal(game.drillImpact?.material,Material.Bedrock);
+    assert.equal(game.drilling,false);
+  } finally { game.dispose(); }
+});
+
+test('a crouched shovel can scoop the adjacent soft tile on a downward diagonal from flat ground', () => {
+  for(const side of [-1,1]) {
+    const solid=new Uint8Array(WIDTH*HEIGHT);
+    solid.fill(Material.Stone,0,19*WIDTH);
+    solid.fill(Material.Sand,19*WIDTH,20*WIDTH);
+    const game=new Game(undefined,{
+      layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)},
+      spawn:{x:20.5-side*.43,y:20.81},pickups:[],crates:[],startingGear:['shovel']
+    });
+    try {
+      for(let i=0;i<8;i++) game.step(0,{vertical:-1});
+      assert.ok(game.crouching);
+      const direction=keyboardAim(side,-1,side);
+      const target=game.digTarget(direction.x,direction.y,'shovel',true);
+      assert.deepEqual(target,{x:20+side,y:19});
+      assert.ok(game.dig(target.x,target.y,'shovel',direction,true));
+      assert.equal(game.cave.solid[20+19*WIDTH],Material.Sand);
+    } finally { game.dispose(); }
+  }
+});
+
+test('a level shovel swing can scoop dirt in front of the miner at boot height', () => {
+  const solid=new Uint8Array(WIDTH*HEIGHT);
+  solid.fill(Material.Stone,0,20*WIDTH);
+  solid[21+19*WIDTH]=Material.Dirt;
+  const game=new Game(undefined,{
+    layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)},
+    spawn:{x:20.2,y:20.81},pickups:[],crates:[],startingGear:['shovel']
+  });
+  try {
+    game.step(0);
+    assert.deepEqual(game.digTarget(1,0,'shovel',true),{x:21,y:19});
+    assert.deepEqual(game.digTarget(40,0,'shovel'),{x:21,y:19});
+    assert.equal(game.digTarget(-1,0,'shovel',true),null);
+    game.player.setTranslation({x:19.2,y:20.81},true);
+    assert.equal(game.digTarget(1,0,'shovel',true),null);
+  } finally { game.dispose(); }
+});
+
 test('a downward keyboard diagonal hits two tiles side by side from flat ground', () => {
   for(const side of [-1,1]) {
     const game=gameWithPickaxe();

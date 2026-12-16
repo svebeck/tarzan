@@ -15,7 +15,13 @@ Open the local URL printed by Vite in a browser with WebGL 2 support.
 
 ## Play
 
-Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through three authored puzzle caves. Walk into a portal to reach the next chapter. Continue restores the latest chapter from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
+Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through seven puzzle caves. Walk into a portal to reach the next chapter. Continue restores the latest chapter from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
+
+The Long Seam, the Drowned Grotto, and the Ember Crossing are adapted from Unity Levels 3, 5, and 6. Their terrain comes from the original scene seeds. The web route adds diggable seams, a submerged arch with air on both sides, and rock ledges spaced for the miner's regular jump.
+
+The map timer counts active play and pauses in menus and during cutscenes and portal travel. Story shows each map’s time at its exit and adds up those times when you get home. The current map time and completed splits are saved with Story progress. In Sandbox, landing on obsidian stops the timer.
+
+The miner has three hearts. In the Long Seam, strike the patrolling spider twice with a tool or jump over it. A bite costs one heart. Lava costs one heart every quarter second. After you escape the lava, the fire still costs one heart per second until water or fast movement puts it out. Once oxygen runs out underwater, each additional second costs one heart. A hard landing can take one, two, or all three hearts, and deep water cushions a fall.
 
 ### Sandbox
 
@@ -41,11 +47,11 @@ The reservoir is to the left of the starting ledge, across the lava basin. Jump 
 
 Hands take many strokes to dig through sand or snow. The shovel digs grass, dirt, sand, clay, and snow. Use the pickaxe or drill for harder terrain. The pickaxe can smash crates. Dropped crates carry the miner’s momentum and shatter on hard impacts. Switching tools puts a carried crate down when there’s room and releases an active grapple. The rope wraps around rock as you swing, and the hook comes loose if you mine away its anchor.
 
-Touchscreens have movement, jump/swim, and tool controls. The miner sinks slowly when idle in water and has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Touching a visible pool of lava briefly sets the miner on fire before they return to the ledge. Thin lava residue is safe to cross. Running out of oxygen also returns them to the ledge. Your tunnels survive both.
+Touchscreens have movement, jump/swim, and tool controls. The miner sinks slowly when idle in water and has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Thin lava residue is safe to cross. Your tunnels survive a respawn.
 
 ## Power-ups
 
-Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. The pickaxe and ball roll sit uphill to the right of spawn, and spin jump sits downhill to the left. Look for the shovel, jet pack, drill, and grappling hook on dry ledges in Sandbox. In Story, you can pick up the shovel beside the cottage and keep it through later chapters.
+Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. The pickaxe and ball roll sit uphill to the right of spawn, and spin jump sits downhill to the left. Look for the shovel, jet pack, drill, and grappling hook on dry ledges in Sandbox. In Story, recover the pickaxe in the Burrow and the shovel in the Sluice.
 
 | Pickup | How to use it |
 | --- | --- |

@@ -10,10 +10,40 @@ function channel() {
     floor(x,top) { for(let y=0;y<top;y++) stone[x+y*width]=1; },
     rock(x,y) { stone[x+y*width]=1; },
     render(time=0,lava=false) { return fluidRibbons(water,stone,width,height,time,lava); },
-    patches(time=0) { return fluidPatches(water,stone,width,height,time); },
+    patches(time=0,lava=false) { return fluidPatches(water,stone,width,height,time,lava); },
     lavaContact(x,y,time=0) { return touchesLava(water,stone,width,height,time,{x,y}); },
   };
 }
+
+function covers(patches,x,y) {
+  return patches.some(({face})=>face.every((a,i)=>{
+    const b=face[(i+1)%face.length];
+    return (b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x)<=1e-8;
+  }));
+}
+
+test('water and lava fill against the sides of submerged rock and bank tips', () => {
+  for(const lava of [false,true]) for(const bank of [false,true]) {
+    const c=channel();
+    for(let x=2;x<=7;x++) {
+      c.floor(x,2);
+      for(let y=2;y<=6;y++) c.fill(x,y,1);
+    }
+    if(bank) for(let x=0;x<=3;x++) c.rock(x,4);
+    c.rock(4,4);
+    const patches=c.patches(0,lava);
+    assert.ok(covers(patches,5.18,4.52));
+    assert.ok(covers(patches,4.90,4.38));
+    assert.ok(covers(patches,4.90,4.62));
+    if(!bank) assert.ok(covers(patches,3.83,4.52));
+    assert.equal(covers(patches,4.70,4.55),false,'the fluid is clipped to the rock face');
+    assert.equal(covers(patches,5.30,7.2),false,'no fluid appears above the pool');
+    if(lava) {
+      assert.equal(c.lavaContact(5.18,4.52),true,'local lava contact agrees with the rendered pool');
+      assert.equal(c.lavaContact(4.70,4.55),false);
+    }
+  }
+});
 
 test('a moving film joins across sloped floors with one shared shoreline and shallow cap', () => {
   const c=channel();
@@ -92,7 +122,8 @@ test('stacked wet cells have a single surface while a genuine air pocket remains
 test('branching water at an overhang preserves the gap and emits no internal top face', () => {
   const c=channel();
   for(let y=2;y<=7;y++) c.fill(3,y,.9);
-  for(const y of [2,3,6,7]) c.fill(4,y,.9);
+  for(const y of [2,3]) c.fill(4,y,1);
+  for(const y of [6,7]) c.fill(4,y,.9);
   c.rock(4,4);
   const mesh=c.render();
   const left=mesh.filter(r=>r.right.x===4),right=mesh.filter(r=>r.left.x===4);

@@ -328,13 +328,14 @@ export function miner() {
       ankleX-ankle.x-Math.sin(bootAngle)*bootHeight/2,ankleY-ankle.y+Math.cos(bootAngle)*bootHeight/2,z,bootAngle);
   }
   const clean=new T.Color(0xffffff),charcoal=new T.Color(0x454249),ember=new T.Color(0xff541c);
-  let charred=false;
-  function setBurn(soot:number,heat:number) {
-    if(!charred && soot===0 && heat===0) return;
-    charred=soot>0 || heat>0;
-    blockMaterial.color.lerpColors(clean,charcoal,soot);
-    blockMaterial.emissive.copy(ember);
-    blockMaterial.emissiveIntensity=heat*.36;
+  const poisoned=new T.Color(0x67ed38),poisonGlow=new T.Color(0x51b80d);
+  let tinted=false;
+  function setInjury(soot:number,heat:number,poison:number) {
+    if(!tinted && soot===0 && heat===0 && poison===0) return;
+    tinted=soot>0 || heat>0 || poison>0;
+    blockMaterial.color.lerpColors(clean,charcoal,soot).lerp(poisoned,poison);
+    blockMaterial.emissive.copy(poison>0 ? poisonGlow : ember);
+    blockMaterial.emissiveIntensity=poison>0 ? poison*.40 : heat*.36;
   }
   const arm=new T.Group();
   arm.position.set(.19,.265,.23);
@@ -445,5 +446,5 @@ export function miner() {
     idleBack.forearm.rotation.z=pose.backElbow*pose.weight;
   }
 
-  return {group,legs,poseLeg,legHipLimit,torso,head,arm,grip,pickaxe,posePickaxe,poseHands,poseIdle,setBurn,setGravityBoots};
+  return {group,legs,poseLeg,legHipLimit,torso,head,arm,grip,pickaxe,posePickaxe,poseHands,poseIdle,setInjury,setGravityBoots};
 }

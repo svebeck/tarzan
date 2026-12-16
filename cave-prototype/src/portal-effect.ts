@@ -94,3 +94,103 @@ export function portalEffect(texture:T.Texture) {
     sparks.instanceMatrix.needsUpdate=true;
   }};
 }
+
+export function portalWarp(...actors:T.Object3D[]) {
+  const uniforms={uWarp:{value:0},uWarpTarget:{value:new T.Vector3()}};
+  type WarpMesh=T.Mesh<T.BufferGeometry,T.Material>;
+  const original=new Map<WarpMesh,{material:T.Material;culled:boolean}>();
+  const materials=new WeakMap<T.Material,T.Material>();
+
+  function warpMaterial(source:T.Material) {
+    let material=materials.get(source);
+    if(material) return material;
+    material=source.clone();
+    material.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,uniforms);
+      shader.vertexShader=`
+        uniform float uWarp;
+        uniform vec3 uWarpTarget;
+        varying float vWarpHeight;
+      `+shader.vertexShader.replace('#include <project_vertex>',/* glsl */`
+        #include <project_vertex>
+        vec3 portalTarget = (viewMatrix * vec4(uWarpTarget, 1.0)).xyz;
+        vec3 offset = mvPosition.xyz - portalTarget;
+        vWarpHeight = offset.y;
+        float pull = smoothstep(0.0, 1.0, uWarp);
+        float bend = sin(uWarp * 3.14159);
+        float twist = -1.65 * pull + offset.y * 0.40 * bend;
+        mat2 spin = mat2(cos(twist), sin(twist), -sin(twist), cos(twist));
+        offset.xy = (spin * offset.xy) * mix(vec2(1.0), vec2(0.045, 0.10), pull);
+        offset.x += 0.13 * sin(vWarpHeight * 19.0 - uWarp * 22.0) * bend;
+        mvPosition.xyz = portalTarget + vec3(offset.xy, offset.z * (1.0 - pull));
+        gl_Position = projectionMatrix * mvPosition;
+      `);
+      shader.fragmentShader=`
+        uniform float uWarp;
+        varying float vWarpHeight;
+      `+shader.fragmentShader.replace('#include <opaque_fragment>',/* glsl */`
+        #include <opaque_fragment>
+        float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (dither < smoothstep(0.54, 1.0, uWarp)) discard;
+        float streak = smoothstep(0.22, 0.87, sin(vWarpHeight * 31.0 - uWarp * 28.0));
+        vec3 energy = mix(vec3(0.32, 0.083, 0.72), vec3(0.24, 0.95, 0.81), streak);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, energy, smoothstep(0.0, 0.58, uWarp) * 0.88);
+      `);
+    };
+    materials.set(source,material);
+    return material;
+  }
+
+  function reset() {
+    for(const [mesh,source] of original) {
+      mesh.material=source.material;
+      mesh.frustumCulled=source.culled;
+    }
+    original.clear();
+  }
+
+  return {reset,update(progress:number,x:number,y:number,z:number,extra?:T.Object3D) {
+    if(progress<=0 || progress>=1) {reset();return;}
+    uniforms.uWarp.value=progress;
+    uniforms.uWarpTarget.value.set(x,y,z);
+    if(original.size) return;
+    const warpMesh=(object:T.Object3D)=>{
+      if(!(object instanceof T.Mesh) || Array.isArray(object.material) || original.has(object)) return;
+      original.set(object,{material:object.material,culled:object.frustumCulled});
+      object.material=warpMaterial(object.material);
+      object.frustumCulled=false;
+    };
+    for(const actor of actors) actor.traverse(warpMesh);
+    extra?.traverse(warpMesh);
+  }};
+}
+
+export function portalBlink() {
+  const uniforms={uBlink:{value:1}};
+  const mesh=new T.Mesh(new T.PlaneGeometry(3.2,3.2),new T.ShaderMaterial({
+    uniforms,vertexShader,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    fragmentShader:/* glsl */`
+      uniform float uBlink;
+      varying vec2 portalUv;
+      void main() {
+        vec2 p = (portalUv - 0.5) * 2.0;
+        float radius = length(p);
+        float life = 1.0 - uBlink;
+        float wave = exp(-24.0 * abs(radius - (0.12 + 0.72 * uBlink))) * life;
+        float flash = exp(-3.6 * uBlink) * exp(-5.0 * radius);
+        float streak = exp(-23.0 * abs(p.y)) * exp(-4.0 * abs(p.x)) * exp(-7.0 * uBlink);
+        vec3 color = mix(vec3(0.47, 0.17, 0.94), vec3(0.57, 1.0, 0.89), min(1.0, flash + streak));
+        gl_FragColor = vec4(color, min(1.0, wave * 0.65 + flash + streak));
+        #include <colorspace_fragment>
+      }
+    `
+  }));
+  mesh.visible=false;
+  mesh.scale.set(1,.82,1);
+  return {mesh,update(progress:number,x:number,y:number) {
+    mesh.visible=progress<1;
+    if(!mesh.visible) return;
+    uniforms.uBlink.value=progress;
+    mesh.position.set(x,y,1.73);
+  }};
+}
