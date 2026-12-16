@@ -60,8 +60,7 @@
     <div id="story-speech" class="sr-only" aria-live="assertive"></div>
     <button type="button" id="skip-intro" hidden>Skip intro</button>
     <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Stand, aim up, or swim up">▴</button><button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked.">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Use hands</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
-    <footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span><span><kbd>Ctrl</kbd> / <kbd>E</kbd> / Left click to use tool</span><span class="tool-cycle-hint">Scroll to switch tools</span></div>
-    <div class="legend"><span class="surface-material"><i class="grass"></i>Grass</span><span class="surface-material"><i class="dirt"></i>Dirt</span><span><i class="stone"></i>Stone</span><span><i class="sand"></i>Sand</span><span class="cave-material"><i class="clay"></i>Clay</span><span class="cave-material"><i class="water"></i>Water</span><span class="cave-material"><i class="lava"></i>Lava</span><span class="cave-material"><i class="rock"></i>Obsidian</span></div></footer>
+    <footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span><span><kbd>Ctrl</kbd> / <kbd>E</kbd> / Left click to use tool</span><span class="tool-cycle-hint">Scroll to switch tools</span></div></footer>
     <dialog id="game-menu" aria-labelledby="menu-title" aria-describedby="mode-summary">
       <div class="identity"><span class="emblem" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m6 23 11-12-6-4 10 2 6 8-8-4L9 26z"/></svg></span>
         <h1 id="menu-title">Basalt Hollow</h1>
@@ -75,6 +74,7 @@
         <button type="button" data-mode="story" aria-pressed="true">Story</button>
         <button type="button" data-mode="sandbox" aria-pressed="false">Sandbox</button>
       </div>
+      <label id="sound-choice"><input type="checkbox" id="game-sound" checked> Game audio</label>
     </dialog>
   </main>
   <script type="module" src="/src/main.ts"></script>

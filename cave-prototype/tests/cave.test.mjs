@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Cave, WIDTH, SHELF, Material, VISIBLE_FLUID } from '../src/cave.ts';
+import { Cave, WIDTH, HEIGHT, SHELF, Material, VISIBLE_FLUID } from '../src/cave.ts';
 import { fluidPatches } from '../src/fluid-surface.ts';
 import { Game, DEATH_TICKS, MAX_HEARTS, OXYGEN_SECONDS } from '../src/game.ts';
 
@@ -89,6 +89,28 @@ test('digging opens a settled pool, and lava drains and spreads more slowly than
   assert.ok(lava.spreadStep-lava.fallStep>water.spreadStep-water.fallStep);
 });
 
+test('only nearby transfers report fluid motion, and the reading clears as the pool settles', () => {
+  const near={x:8.5,y:15.5},far={x:25,y:15.5};
+  for(const liquid of ['water','lava']) {
+    const {cave,cell}=shaft();
+    const other=liquid==='water' ? 'lava' : 'water';
+    cave[liquid][cell(8,16)]=1;
+    for(let i=0;i<60;i++) cave.flow(near);
+    assert.deepEqual(cave.nearbyFlow,{water:0,lava:0});
+
+    assert.ok(cave.dig(8,15,8.5,15.5));
+    cave.flow(far);
+    assert.ok(cave[liquid][cell(8,15)]>=VISIBLE_FLUID);
+    assert.deepEqual(cave.nearbyFlow,{water:0,lava:0});
+
+    cave.flow(near);
+    assert.ok(cave.nearbyFlow[liquid]>0);
+    assert.equal(cave.nearbyFlow[other],0);
+    for(let i=0;i<600;i++) cave.flow(near);
+    assert.deepEqual(cave.nearbyFlow,{water:0,lava:0});
+  }
+});
+
 test('lava flowing down into water solidifies on the lava side', () => {
   const {cave,cell}=shaft();
   const lavaCell=cell(8,11), waterCell=cell(8,10);
@@ -98,6 +120,23 @@ test('lava flowing down into water solidifies on the lava side', () => {
   assert.equal(cave.solid[lavaCell],Material.Obsidian);
   assert.equal(cave.lava[lavaCell],0);
   assert.ok(cave.water[waterCell]>0);
+  assert.equal(cave.lavaRevision,1);
+});
+
+test('shallow water falls through trace lava and invalidates both fluid meshes', () => {
+  const {cave,cell}=shaft();
+  const upper=cell(8,15),lower=cell(8,14);
+  cave.openGate(8,15,1);
+  cave.water[upper]=.024;
+  cave.lava[lower]=.002;
+
+  cave.flow();
+
+  assert.ok(cave.water[upper]<VISIBLE_FLUID);
+  assert.ok(Math.abs(cave.water[lower]-.022)<1e-6);
+  assert.equal(cave.lava[lower],0);
+  assert.equal(cave.cooled,0);
+  assert.equal(cave.waterRevision,1);
   assert.equal(cave.lavaRevision,1);
 });
 
@@ -209,6 +248,39 @@ test('swim input and up direction bring the miner to the surface to refill oxyge
       assert.equal(game.respawns,0);
     } finally { game.dispose(); }
   }
+});
+
+test('a water jump starts one stroke, briefly increases swim speed, and repeats while held', () => {
+  const solid=new Uint8Array(WIDTH*HEIGHT).fill(Material.Bedrock);
+  const water=new Float32Array(solid.length),lava=new Float32Array(solid.length);
+  for(let y=10;y<28;y++){
+    solid.fill(Material.Air,4+y*WIDTH,31+y*WIDTH);
+    water.fill(1,4+y*WIDTH,31+y*WIDTH);
+  }
+  const level={layout:{solid,water,lava},spawn:{x:12.5,y:13.5},pickups:[],crates:[],startingGear:[]};
+  const plain=new Game(undefined,level),stroking=new Game(undefined,level);
+  try {
+    stroking.jump();
+    for(let i=0;i<15;i++) {
+      plain.step(1,{swim:true});
+      stroking.step(1,{swim:true});
+      assert.equal(stroking.jumped,false);
+    }
+    assert.equal(plain.swimStrokeProgress,null);
+    assert.ok(stroking.swimStrokeProgress>.4);
+    const ordinary=plain.player.linvel(),boosted=stroking.player.linvel();
+    assert.ok(boosted.x-ordinary.x>.3 && boosted.x-ordinary.x<1.2);
+    assert.ok(boosted.y-ordinary.y>.5 && boosted.y-ordinary.y<2);
+
+    for(let i=0;i<16;i++) stroking.step(0);
+    assert.equal(stroking.swimStrokeProgress,null);
+    stroking.step(0,{stroke:true});
+    assert.equal(stroking.swimStrokeProgress,0);
+    for(let i=0;i<25;i++) stroking.step(0,{stroke:true});
+    assert.ok(stroking.swimStrokeProgress>.9);
+    stroking.step(0,{stroke:true});
+    assert.equal(stroking.swimStrokeProgress,0);
+  } finally { plain.dispose();stroking.dispose(); }
 });
 
 test('the miner sinks slowly at rest and Gravity Boots restore land movement underwater', () => {

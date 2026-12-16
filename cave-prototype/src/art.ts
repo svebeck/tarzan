@@ -420,7 +420,7 @@ export function miner() {
     }
   }
 
-  function idleArm(back:boolean) {
+  function jointedArm(back:boolean) {
     const upper=new T.Group(),forearm=new T.Group();
     const cloth=back ? 0x52605a : 0x56625b;
     upper.position.set(back ? -.14 : .19,.265,back ? -.19 : .23);
@@ -431,18 +431,20 @@ export function miner() {
     torso.add(upper);
     return {upper,forearm};
   }
-  const idleFront=idleArm(false),idleBack=idleArm(true);
-  function poseIdle(pose:IdlePose|undefined) {
+  const posedFront=jointedArm(false),posedBack=jointedArm(true);
+  type ArmPose=Pick<IdlePose,'frontArm'|'frontElbow'|'backArm'|'backElbow'|'weight'>;
+  function poseArms(idle:IdlePose|undefined,stroke?:ArmPose) {
+    const pose=stroke??idle;
     arm.visible=!pose;
-    idleFront.upper.visible=idleBack.upper.visible=!!pose;
-    closedEye.visible=pose?.move==='sleep' && pose.weight>.55;
-    whistleMouth.visible=pose?.move==='whistle' && pose.weight>.5;
+    posedFront.upper.visible=posedBack.upper.visible=!!pose;
+    closedEye.visible=idle?.move==='sleep' && idle.weight>.55;
+    whistleMouth.visible=idle?.move==='whistle' && idle.weight>.5;
     if(!pose) return;
-    idleFront.upper.rotation.z=T.MathUtils.lerp(-1.35,pose.frontArm,pose.weight);
-    idleBack.upper.rotation.z=T.MathUtils.lerp(-1.65,pose.backArm,pose.weight);
-    idleFront.forearm.rotation.z=pose.frontElbow*pose.weight;
-    idleBack.forearm.rotation.z=pose.backElbow*pose.weight;
+    posedFront.upper.rotation.z=T.MathUtils.lerp(-1.35,pose.frontArm,pose.weight);
+    posedBack.upper.rotation.z=T.MathUtils.lerp(-1.65,pose.backArm,pose.weight);
+    posedFront.forearm.rotation.z=pose.frontElbow*pose.weight;
+    posedBack.forearm.rotation.z=pose.backElbow*pose.weight;
   }
 
-  return {group,legs,poseLeg,legHipLimit,torso,head,arm,grip,pickaxe,posePickaxe,poseHands,poseIdle,setInjury,setGravityBoots};
+  return {group,legs,poseLeg,legHipLimit,torso,head,arm,grip,pickaxe,posePickaxe,poseHands,poseArms,setInjury,setGravityBoots};
 }

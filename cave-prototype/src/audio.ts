@@ -1,0 +1,289 @@
+import { effectSounds, type ActiveEffect, type EffectSound } from './effect-sounds.ts';
+
+const sounds={
+  ...effectSounds,
+  woodland:{url:new URL('./assets/audio/woodland.mp3',import.meta.url),gain:2.6},
+  woodlandBirds:{url:new URL('./assets/audio/woodland-birds.mp3',import.meta.url),gain:.22},
+  cave:{url:new URL('./assets/audio/cave.mp3',import.meta.url),gain:.22},
+  raid:{url:new URL('./assets/audio/raid.mp3',import.meta.url),gain:.24},
+  trolls:{url:new URL('./assets/audio/trolls.mp3',import.meta.url),gain:.37},
+  help:{url:new URL('./assets/audio/help.mp3',import.meta.url),gain:.46},
+  dad:{url:new URL('./assets/audio/dad.mp3',import.meta.url),gain:.42},
+  mum:{url:new URL('./assets/audio/mum.mp3',import.meta.url),gain:.53},
+  wizard:{url:new URL('./assets/audio/wizard.mp3',import.meta.url),gain:.47},
+};
+type SceneSound='woodland'|'cave'|'raid';
+type RaidVoice='trolls'|'help'|'dad'|'mum'|'wizard';
+type Sound=keyof typeof sounds;
+type PlayingSound={source:AudioBufferSourceNode;gain:GainNode};
+type ActiveSound={strength:number;submerged:boolean;playing?:PlayingSound};
+type EffectsBus={filter:BiquadFilterNode;level:GainNode};
+const UNDERWATER_CUTOFF=1100;
+const UNDERWATER_GAIN=.72;
+const CAVE_ECHO_GAIN=.10;
+const CAVE_ECHO_EFFECTS=new Set<Sound>([
+  'pickaxeHard','shovelHard','hookFire','hookHit','drillOverheat','spinJump','landHard','idleWhistle',
+  'steamHiss','portalWarp','portalBlink','caveDripPool','caveDripStone',
+]);
+
+export class GameAudio {
+  private context?:AudioContext;
+  private master?:GainNode;
+  private effectsBus?:EffectsBus;
+  private submergedBus?:EffectsBus;
+  private caveEcho?:{input:BiquadFilterNode;level:GainNode};
+  private nextDrip=0;
+  private underwater=false;
+  private buffers=new Map<Sound,Promise<AudioBuffer|undefined>>();
+  private scene?:SceneSound;
+  private sceneVersion=0;
+  private playing=new Set<PlayingSound>();
+  private effectsVersion=0;
+  private effects=new Set<PlayingSound>();
+  private activeEffects=new Map<ActiveEffect,ActiveSound>();
+  // Menu controls stay audible while the gameplay audio context is suspended.
+  private readonly menuSounds={
+    select:new Audio(new URL('./assets/audio/effects/menu-select.mp3',import.meta.url).href),
+    confirm:new Audio(new URL('./assets/audio/effects/menu-confirm.mp3',import.meta.url).href),
+  };
+  private lastMenuSound?:HTMLAudioElement;
+  private paused?:boolean;
+  private muted=false;
+
+  unlock() {
+    if(this.context || typeof AudioContext==='undefined') return;
+    try {
+      this.context=new AudioContext();
+      this.master=this.context.createGain();
+      this.master.gain.value=this.muted ? 0 : .8;
+      this.master.connect(this.context.destination);
+      this.effectsBus=this.createEffectsBus(this.underwater);
+      this.submergedBus=this.createEffectsBus(true);
+      this.caveEcho=this.createCaveEcho();
+    } catch { /* Audio availability should never block starting the game. */ }
+  }
+
+  private createEffectsBus(underwater:boolean) {
+    const context=this.context!;
+    const filter=context.createBiquadFilter(),level=context.createGain();
+    filter.type='lowpass';
+    filter.Q.value=0;
+    filter.frequency.value=underwater ? UNDERWATER_CUTOFF : context.sampleRate*.46;
+    level.gain.value=underwater ? UNDERWATER_GAIN : 1;
+    filter.connect(level).connect(this.master!);
+    return {filter,level};
+  }
+
+  private createCaveEcho() {
+    const context=this.context!;
+    const input=context.createBiquadFilter(),damping=context.createBiquadFilter();
+    input.type='highpass';
+    input.frequency.value=680;
+    damping.type='lowpass';
+    damping.frequency.value=3400;
+    const delay=context.createDelay(.18),level=context.createGain();
+    delay.delayTime.value=.105;
+    level.gain.value=0;
+    input.connect(damping).connect(delay).connect(level).connect(this.effectsBus!.filter);
+    return {input,level};
+  }
+
+  setUnderwater(underwater:boolean) {
+    if(this.underwater===underwater) return;
+    this.underwater=underwater;
+    const context=this.context,bus=this.effectsBus;
+    if(!context || !bus) return;
+    const now=context.currentTime;
+    bus.filter.frequency.setTargetAtTime(underwater ? UNDERWATER_CUTOFF : context.sampleRate*.46,now,.055);
+    bus.level.gain.setTargetAtTime(underwater ? UNDERWATER_GAIN : 1,now,.055);
+  }
+
+  private effectDestination(submerged:boolean) {
+    return (submerged ? this.submergedBus : this.effectsBus)?.filter ?? this.master!;
+  }
+
+  setPaused(paused:boolean) {
+    if(document.hidden) this.lastMenuSound?.pause();
+    if(!this.context || paused===this.paused) return;
+    this.paused=paused;
+    const state=paused ? this.context.suspend() : this.context.resume();
+    void state.catch(()=>{ /* The browser may require another player gesture. */ });
+  }
+
+  setMuted(muted:boolean) {
+    this.muted=muted;
+    if(muted) this.lastMenuSound?.pause();
+    if(this.context && this.master) {
+      const now=this.context.currentTime;
+      this.master.gain.setTargetAtTime(muted ? 0 : .8,now,.025);
+    }
+  }
+
+  playMenu(cue:'select'|'confirm') {
+    if(this.muted || document.hidden) return;
+    this.lastMenuSound?.pause();
+    const sound=this.menuSounds[cue];
+    this.lastMenuSound=sound;
+    sound.currentTime=0;
+    sound.volume=.34;
+    void sound.play().catch(()=>{ /* The browser may block playback before a gesture. */ });
+  }
+
+  setScene(scene:SceneSound) {
+    if(!this.context || scene===this.scene) return;
+    this.scene=scene;
+    this.nextDrip=1.8+Math.random()*1.3;
+    this.caveEcho?.level.gain.setTargetAtTime(scene==='cave' ? CAVE_ECHO_GAIN : 0,this.context.currentTime,.025);
+    this.sceneVersion++;
+    for(const playing of this.playing) this.fadeOut(playing,.06);
+    this.playing.clear();
+    if(scene==='woodland') {
+      this.play('woodlandBirds',true);
+      this.play('woodland',true);
+    } else this.play(scene,scene==='cave');
+  }
+
+  updateCaveAmbience(dt:number) {
+    if(dt<=0 || this.scene!=='cave' || this.paused || this.muted) return;
+    this.nextDrip-=dt;
+    if(this.nextDrip>0) return;
+    this.nextDrip=4+Math.random()*4.5;
+    this.playEffect(Math.random()<.55 ? 'caveDripPool' : 'caveDripStone',.70+Math.random()*.30);
+  }
+
+  preloadRaid() {
+    if(!this.context) return;
+    for(const cue of ['raid','trolls','help','dad','mum','wizard'] as const) void this.load(cue,this.context);
+  }
+
+  preloadEffects() {
+    if(!this.context) return;
+    for(const effect of Object.keys(effectSounds) as EffectSound[]) void this.load(effect,this.context);
+  }
+
+  playVoice(voice:RaidVoice,age:number) {
+    if(this.scene==='raid') this.play(voice,false,age);
+  }
+
+  playEffect(sound:Exclude<EffectSound,ActiveEffect>,strength=1,submerged=false) {
+    const context=this.context;
+    if(!context || this.paused || this.muted) return;
+    const version=this.effectsVersion,requested=context.currentTime;
+    void this.load(sound,context).then(buffer=>{
+      if(!buffer || this.paused || this.muted || version!==this.effectsVersion) return;
+      const age=context.currentTime-requested;
+      if(age>.17 || age>=buffer.duration) return;
+      this.startSound(sound,buffer,age,false,.008,this.effects,strength,this.effectDestination(submerged));
+    });
+  }
+
+  setEffectActive(sound:ActiveEffect,active:boolean,strength=1,submerged=false) {
+    const context=this.context;
+    if(!context) return;
+    const current=this.activeEffects.get(sound);
+    if(!active) {
+      if(current?.playing) this.fadeOut(current.playing,.025);
+      this.activeEffects.delete(sound);
+      return;
+    }
+    if(current) {
+      if(submerged!==current.submerged) {
+        current.submerged=submerged;
+        if(current.playing) {
+          current.playing.gain.disconnect();
+          current.playing.gain.connect(this.effectDestination(submerged));
+        }
+      }
+      if(Math.abs(strength-current.strength)>=.025) {
+        current.strength=strength;
+        const gain=current.playing?.gain.gain;
+        if(gain) {
+          const now=context.currentTime;
+          gain.cancelScheduledValues(now);
+          gain.setTargetAtTime(sounds[sound].gain*strength,now,.08);
+        }
+      }
+      return;
+    }
+    if(this.paused) return;
+    const pending:ActiveSound={strength,submerged};
+    this.activeEffects.set(sound,pending);
+    void this.load(sound,context).then(buffer=>{
+      if(!buffer || this.paused || this.activeEffects.get(sound)!==pending) return;
+      const loop=sound!=='idleWhistle';
+      pending.playing=this.startSound(sound,buffer,0,loop,loop ? .08 : .015,undefined,pending.strength,
+        this.effectDestination(pending.submerged));
+      pending.playing.source.addEventListener('ended',()=>{ pending.playing=undefined; },{once:true});
+    });
+  }
+
+  clearEffects() {
+    this.effectsVersion++;
+    for(const playing of this.effects) this.fadeOut(playing,.018);
+    this.effects.clear();
+    for(const sound of this.activeEffects.keys()) this.setEffectActive(sound,false);
+  }
+
+  private fadeOut({source,gain}:PlayingSound,seconds:number) {
+    const now=source.context.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0,now,seconds);
+    source.stop(now+seconds*4);
+  }
+
+  private load(sound:Sound,context:AudioContext) {
+    let pending=this.buffers.get(sound);
+    if(!pending) {
+      pending=fetch(sounds[sound].url)
+        .then(response=>{
+          if(!response.ok) throw new Error('Audio unavailable');
+          return response.arrayBuffer();
+        })
+        .then(bytes=>context.decodeAudioData(bytes))
+        .catch(()=>{
+          this.buffers.delete(sound);
+          return undefined;
+        });
+      this.buffers.set(sound,pending);
+    }
+    return pending;
+  }
+
+  private play(sound:Sound,loop:boolean,age=0) {
+    const context=this.context;
+    if(!context) return;
+    const version=this.sceneVersion;
+    const requested=context.currentTime-age;
+    void this.load(sound,context).then(buffer=>{
+      if(!buffer || this.sceneVersion!==version) return;
+      const now=context.currentTime;
+      const offset=loop ? 0 : now-requested;
+      if(offset>=buffer.duration) return;
+      const fade=sound==='woodland' || sound==='woodlandBirds' ? .14 : loop ? .42 : .025;
+      this.startSound(sound,buffer,offset,loop,fade,this.playing);
+    });
+  }
+
+  private startSound(sound:Sound,buffer:AudioBuffer,offset:number,loop:boolean,fade:number,group?:Set<PlayingSound>,
+    strength=1,destination:AudioNode=this.master!) {
+    const context=this.context!;
+    const now=context.currentTime;
+    const source=context.createBufferSource(),gain=context.createGain();
+    source.buffer=buffer;
+    source.loop=loop;
+    gain.gain.setValueAtTime(0,now);
+    gain.gain.linearRampToValueAtTime(sounds[sound].gain*strength,now+fade);
+    source.connect(gain).connect(destination);
+    if(this.scene==='cave' && this.caveEcho && destination===this.effectsBus?.filter && CAVE_ECHO_EFFECTS.has(sound))
+      gain.connect(this.caveEcho.input);
+    const playing={source,gain};
+    group?.add(playing);
+    source.onended=()=>{
+      source.disconnect();
+      gain.disconnect();
+      group?.delete(playing);
+    };
+    source.start(now,offset);
+    return playing;
+  }
+}

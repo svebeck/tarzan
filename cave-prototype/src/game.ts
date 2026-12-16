@@ -35,6 +35,7 @@ const CROUCH_HALF_HEIGHT = .48;
 const BALL_RADIUS = .43;
 const FOOT_RADIUS = .29;
 const WATER_SINK_SPEED = 1.15;
+const SWIM_STROKE_TICKS=26;
 const LAVA_SINK_SPEED = .48;
 const BOOTS_LAVA_SINK_SPEED = 1.8;
 const LAVA_SINK_DELAY_TICKS = 12;
@@ -84,12 +85,17 @@ export class Game {
   get crouching() { return this.stance==='crouch'; }
   get footOffset() { return this.rolling ? BALL_RADIUS : this.crouching ? CROUCH_HALF_HEIGHT : STAND_HALF_HEIGHT; }
   private get headCenterOffset() { return this.footOffset-PLAYER_RADIUS; }
+  isHeadUnderwater(p=this.player.translation()) {
+    return this.cave.isWaterAt(p.x,p.y+(this.stance==='stand' ? .58 : .31));
+  }
   spinning = false;
   jetting = false;
   fuel = FUEL_SECONDS;
   oxygen = OXYGEN_SECONDS;
   inWater = false;
   get swimming() { return this.inWater && !this.owned.has('gravityBoots'); }
+  private swimStrokeTicks=0;
+  get swimStrokeProgress() { return this.swimStrokeTicks ? 1-this.swimStrokeTicks/SWIM_STROKE_TICKS : null; }
   drillDirection: {x:number;y:number} | null = null;
   drillImpact: TerrainImpact | null = null;
   drillHeat = 0;
@@ -107,6 +113,8 @@ export class Game {
   private grace = 0;
   private jumpBuffer = 0;
   private grappleJumpPending = false;
+  jumped = false;
+  landingSpeed = 0;
   private airborne = false;
   grounded = false;
   slideSpeed = 0;
@@ -475,6 +483,7 @@ export class Game {
     this.spinning=this.jetting=this.drilling=this.rollFlight=false;
     this.drillDirection=this.drillImpact=null;
     this.drillCoast=this.drillHeat=this.drillCooldownTicks=this.grace=this.jumpBuffer=0;
+    this.swimStrokeTicks=0;
   }
 
   private respawn(reason:Game['respawnReason']) {
@@ -568,10 +577,12 @@ export class Game {
   step(axis: number, input: AbilityInput = {}) {
     this.frame++;
     this.grappleImpact=null;
+    this.jumped=false;
+    this.landingSpeed=0;
     this.hurtTicks=Math.max(0,this.hurtTicks-1);
     this.biteRecovery=Math.max(0,this.biteRecovery-1);
     this.digCooldown = Math.max(0, this.digCooldown - STEP);
-    if (this.frame % 2 === 0) this.cave.flow();
+    if (this.frame % 2 === 0) this.cave.flow(this.player.translation());
     const time=this.frame*STEP;
     if(this.dead) {
       if(this.revision!==this.cave.revision) this.rebuild();
@@ -604,13 +615,20 @@ export class Game {
     this.grappleImpact=this.grapple.step(start,input.grappleReel ?? 0,STEP);
     const bodyOffset=this.stance==='stand' ? .35 : .25;
     const inWater=this.cave.isWaterAt(start.x,start.y-bodyOffset);
-    const waterDrag=inWater && !this.owned.has('gravityBoots');
-    const lavaDrag=this.inLava && !this.owned.has('gravityBoots');
-    const headOffset=this.stance==='stand' ? .58 : .31;
+    const boots=this.owned.has('gravityBoots');
+    const waterDrag=inWater && !boots;
+    const lavaDrag=this.inLava && !boots;
+    const canStroke=!boots && !this.drilling && !this.jetting && !this.rolling && !grappleJump && !this.grapple.attached;
+    this.swimStrokeTicks=canStroke && (inWater || !this.grounded) ? Math.max(0,this.swimStrokeTicks-1) : 0;
+    if(canStroke && waterDrag && !lavaDrag && (this.jumpBuffer>0 || input.stroke)) {
+      if(!this.swimStrokeTicks) this.swimStrokeTicks=SWIM_STROKE_TICKS;
+      this.jumpBuffer=0;
+    }
+    const stroke=waterDrag && !lavaDrag ? this.swimStrokeProgress : null;
+    const strokePower=stroke===null ? 0 : Math.sin(Math.PI*stroke);
     const velocity = this.player.linvel();
     const fast=this.rolling || this.rollFlight;
-    const jumping=grappleJump || (this.grace>0 && this.jumpBuffer>0 && !this.drilling && !this.jetting
-      && (!waterDrag || !this.cave.isWaterAt(start.x,start.y+headOffset)));
+    const jumping=grappleJump || (this.grace>0 && this.jumpBuffer>0 && !waterDrag && !this.drilling && !this.jetting);
     const swimming=(waterDrag || lavaDrag) && !jumping;
     const wasGrounded=this.grounded;
     const walking=!this.rolling && !jumping && !swimming && !this.drilling && !this.jetting;
@@ -618,7 +636,7 @@ export class Game {
     const sliding=!axis && this.grounded && walking && !fast && !inWater && !this.grapple.attached &&
       (this.slideSpeed*velocity.x>0 || velocity.x*Math.sign(this.moveAxis)>1.3);
     this.moveAxis=axis;
-    const target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * (lavaDrag ? .52 : waterDrag ? .65 : 1);
+    const target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * (lavaDrag ? .52 : waterDrag ? .65+.13*strokePower : 1);
     const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
     const change=grappleJump || this.biteRecovery>BITE_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded) ? 0 : acceleration*STEP*(waterDrag ? .72 : 1);
     let vx=velocity.x + Math.max(-change,Math.min(change,target-velocity.x));
@@ -634,6 +652,8 @@ export class Game {
       if(ahead && ahead.normal1.y<=.65 && ahead.normal1.x*direction<-.05) vy=0;
     }
     if (jumping) {
+      this.jumped=true;
+      this.swimStrokeTicks=0;
       this.rollFlight=this.rolling && Math.abs(vx)>9;
       this.spinning=!!axis && this.owned.has('spin');
       vy = this.rollFlight ? Math.max(9.2,Math.abs(vx)*.72) : 9.2;
@@ -651,8 +671,8 @@ export class Game {
       this.fuel=Math.max(0,this.fuel-STEP);
       this.spinning=this.rollFlight=false;
     } else if (swimming) {
-      const rising=input.swim || (input.vertical ?? 0)>0 || this.jumpBuffer>0;
-      vy=rising ? Math.min(lavaDrag ? 3.6 : 5.2,Math.max(-2.8,velocity.y)+26*STEP) :
+      const rising=stroke!==null || input.swim || (input.vertical ?? 0)>0 || this.jumpBuffer>0;
+      vy=rising ? Math.min(lavaDrag ? 3.6 : 5.2+1.1*strokePower,Math.max(-2.8,velocity.y)+(26+16*strokePower)*STEP) :
         Math.max(lavaDrag ? -LAVA_SINK_SPEED : -WATER_SINK_SPEED,velocity.y*Math.exp(-STEP*4));
       if(rising) this.spinning=this.rollFlight=false;
     }
@@ -707,7 +727,7 @@ export class Game {
     }
     this.inWater=this.cave.isWaterAt(p.x,p.y-bodyOffset);
     this.slideSpeed=sliding && this.grounded && !this.inWater && v.x*velocity.x>0 ? v.x : 0;
-    const headUnderwater=this.cave.isWaterAt(p.x,p.y+headOffset);
+    const headUnderwater=this.isHeadUnderwater(p);
     const foot={x:p.x,y:p.y-this.footOffset};
     const lavaDepth=lavaDepthAt(this.cave.lava,this.cave.solid,WIDTH,HEIGHT,time,foot);
     if(p.y< -2) {
@@ -716,6 +736,7 @@ export class Game {
     }
     if(!wasGrounded && this.grounded && hit && !this.inWater && lavaDepth===null) {
       const speed=-incoming.x*hit.normal.x+(25*gravity*STEP-incoming.y)*hit.normal.y;
+      if(!jumping && incoming.y<-2) this.landingSpeed=Math.max(0,speed);
       const damage=speed>=32 ? 3 : speed>=24 ? 2 : speed>=17 ? 1 : 0;
       if(damage) this.takeDamage(damage,'fall');
     }

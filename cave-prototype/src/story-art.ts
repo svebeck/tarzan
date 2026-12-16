@@ -4,12 +4,14 @@ import { gearModel, shovelModel } from './gear-art.ts';
 import { Material, WIDTH } from './generator.ts';
 import { portalEffect, portalWarp } from './portal-effect.ts';
 import { spiderModel } from './spider-art.ts';
-import { AMBUSH_CHAPTER, AMBUSH_SPELL_SECONDS, COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, SURFACE_Y, introLineAt, type StoryChapter } from './story.ts';
+import {
+  AMBUSH_CHAPTER, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, INTRO_QUIET_SECONDS,
+  LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION, SURFACE_Y, introLineAt, type StoryChapter,
+} from './story.ts';
 import { upgrades } from './upgrades.ts';
 
 const WIFE_X=COTTAGE_X+3.45;
 const CHILD_X=COTTAGE_X+2.13;
-const TROLL_PORTAL_TIMES=[6.05,6.22,6.43];
 const ENEMY_WARP_SECONDS=.44;
 
 export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
@@ -336,7 +338,7 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     const recoil=T.MathUtils.smoothstep(time,AMBUSH_SPELL_SECONDS,AMBUSH_SPELL_SECONDS+.42);
     const flare=windup*(1-recoil);
     const retreatStarts=[2.09,2.22,2.46];
-    const retreatEnds=[3.03,3.23,3.46];
+    const retreatEnds=AMBUSH_WARP_START.trolls;
     actors.visible=true;
     spider.visible=false;spiderWarp.reset();
     const exitFlare=Math.max(0,Math.sin((time-2.37)*3));
@@ -366,8 +368,8 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
       }
       trollWarps[i].update(warp,exit,floor+1.05,.86);
     });
-    const wizardRun=T.MathUtils.smoothstep(time,2.76,3.87);
-    const wizardExit=T.MathUtils.clamp((time-3.87)/.44,0,1);
+    const wizardRun=T.MathUtils.smoothstep(time,2.76,AMBUSH_WARP_START.wizard);
+    const wizardExit=T.MathUtils.clamp((time-AMBUSH_WARP_START.wizard)/.44,0,1);
     wizard.visible=wizardExit<1;
     wizard.position.set(T.MathUtils.lerp(x+2.55,exit,wizardRun),floor+.09*Math.sin(time*7)*wizardRun,1.12);
     wizard.scale.set(time<2.76 ? -1 : 1,1,1);
@@ -443,10 +445,10 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     const line=intro===null ? undefined : introLineAt(intro);
     const glimpse=(portalGlimpse ?? 0)/PORTAL_GLIMPSE_SECONDS;
     const escape=glimpse<1 ? chapter.portalEscape : undefined;
-    const escapeWarp=chapter.portalEscape ? T.MathUtils.clamp((glimpse-.50)*2,0,1) : 0;
-    const trollProgress=attack===null ? [0,escapeWarp,0] : TROLL_PORTAL_TIMES.map(start=>T.MathUtils.clamp((attack-start)/ENEMY_WARP_SECONDS,0,1));
-    const spiderProgress=attack===null ? 0 : T.MathUtils.clamp((attack-5.92)/ENEMY_WARP_SECONDS,0,1);
-    const wizardProgress=attack===null ? 0 : T.MathUtils.clamp((attack-6.92)/ENEMY_WARP_SECONDS,0,1);
+    const escapeWarp=chapter.portalEscape ? T.MathUtils.clamp((glimpse-PORTAL_GLIMPSE_WARP_FRACTION)/(1-PORTAL_GLIMPSE_WARP_FRACTION),0,1) : 0;
+    const trollProgress=attack===null ? [0,escapeWarp,0] : COTTAGE_WARP_START.trolls.map(start=>T.MathUtils.clamp((attack-start)/ENEMY_WARP_SECONDS,0,1));
+    const spiderProgress=attack===null ? 0 : T.MathUtils.clamp((attack-COTTAGE_WARP_START.spider)/ENEMY_WARP_SECONDS,0,1);
+    const wizardProgress=attack===null ? 0 : T.MathUtils.clamp((attack-COTTAGE_WARP_START.wizard)/ENEMY_WARP_SECONDS,0,1);
     outside.visible=!!chapter.outdoors;
     toolBag.visible=intro!==null && trollProgress[2]<1;
     if(toolBag.visible) {
@@ -517,7 +519,7 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
       const bendForGear=T.MathUtils.smoothstep(threatTime,1.58,2.20)*(1-liftGear);
       trolls.forEach((troll,i)=>{
         const target=[23.0,21.98,25.18][i];
-        const runToPortal=T.MathUtils.smoothstep(threatTime,2.53,TROLL_PORTAL_TIMES[i]);
+        const runToPortal=T.MathUtils.smoothstep(threatTime,2.53,COTTAGE_WARP_START.trolls[i]);
         const exitX=(chapter.portal?.x ?? 32.5)-.25;
         walk(troll,T.MathUtils.lerp(32.7+i*1.4,target,approach)+(exitX-target)*runToPortal,SURFACE_Y,
           facing,threatTime*(.83+i*.067),motion);

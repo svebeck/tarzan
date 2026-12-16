@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game } from '../src/game.ts';
-import { Material, WIDTH } from '../src/cave.ts';
+import { Cave, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
 import { AMBUSH_CHAPTER, BURIED_STEPS_CHAPTER, COTTAGE_LEFT_X, COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, STORY_ORDER, SURFACE_Y, completeStoryMap, formatMapTime, introLineAt, newStorySave, nextStoryChapter, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults } from '../src/story.ts';
 
@@ -403,6 +403,17 @@ test('Sandfall Cavern can be cleared by shoveling through submerged sand and swi
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,0);
   } finally { game.dispose(); }
+});
+
+test('the Split Basin drains shallow water from the open shaft', () => {
+  const {level}=chapterNamed('The Split Basin');
+  const cave=new Cave(undefined,level.layout);
+  for(let i=0;i<30*112;i++) cave.flow();
+
+  for(let x=34;x<=39;x++) {
+    assert.ok(cave.water[x+35*WIDTH]<VISIBLE_FLUID,`water should drain at column ${x}`);
+  }
+  assert.ok(cave.cooled>0);
 });
 
 test('the Split Basin keeps both fluids and can be crossed from east to west with a refuel stop', () => {

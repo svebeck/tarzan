@@ -65,7 +65,7 @@ Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling h
 | Spin jump | Hold left or right as you press Space. The miner spins and falls more slowly until landing. |
 | Jet pack | Hold F to thrust and steer left or right. The tank holds three seconds of thrust. Land and release F to recharge. |
 | Pickaxe | Strike reachable clay, stone, or obsidian. |
-| Drill | Hold Ctrl, E, X, or the left mouse button to bore. Steer with the direction keys in Keyboard aim or move the mouse in Mouse aim. An overheated drill pauses for 2.5 seconds in air. Water cools the bit while you drill and shortens the pause. |
+| Drill | Hold Ctrl, E, or the left mouse button to bore. Steer with the direction keys in Keyboard aim or move the mouse in Mouse aim. An overheated drill pauses for 2.5 seconds in air. Water cools the bit while you drill and shortens the pause. |
 | Grappling hook | Fire at rock. Use Up and Down to adjust the rope and Space to jump off. |
 | Gravity Boots | Run and jump normally on the cave floor underwater. You still need to surface for air. |
 

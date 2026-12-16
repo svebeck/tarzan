@@ -24,6 +24,8 @@ const DIG_STROKES:Readonly<Record<DigTool,Readonly<Record<number,number>>>> = {
 // Keep partial work when switching tools. Every strike count divides this value.
 const TILE_DAMAGE=60;
 type Liquid = 'water' | 'lava';
+type FlowListener = {x:number;y:number};
+const FLOW_SOUND_RADIUS=12;
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
 export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array};
 
@@ -42,7 +44,9 @@ export class Cave {
   revision = 0;
   waterRevision = 0;
   lavaRevision = 0;
+  readonly nearbyFlow={water:0,lava:0};
   private settled = false;
+  private liquidsReacted = false;
   mined = 0;
   cooled = 0;
   onTileBroken?: (x:number,y:number,material:number)=>void;
@@ -202,29 +206,29 @@ export class Cave {
   }
 
   // Both liquids fall, then level out. Lava moves less mass per step.
-  flow() {
+  flow(listener?:FlowListener) {
+    this.nearbyFlow.water=this.nearbyFlow.lava=0;
     // A full sweep without a transfer leaves both sweep directions at rest.
     // Digging, drilling and cooling all invalidate this through change().
     if(!this.settled) {
-      const cooledBefore=this.cooled;
-      const waterMoved=this.sweep('water',1,.48);
-      const lavaMoved=this.sweep('lava',.18,.08);
-      const cooled=this.cooled!==cooledBefore;
-      if(waterMoved || cooled) this.waterRevision++;
-      if(lavaMoved || cooled) this.lavaRevision++;
+      this.liquidsReacted=false;
+      const waterMoved=this.sweep('water',1,.48,listener);
+      const lavaMoved=this.sweep('lava',.18,.08,listener);
+      if(waterMoved || this.liquidsReacted) this.waterRevision++;
+      if(lavaMoved || this.liquidsReacted) this.lavaRevision++;
       this.settled=!waterMoved && !lavaMoved;
     }
     this.odd=!this.odd;
   }
 
-  private sweep(liquid:Liquid, fallRate:number, levelRate:number) {
+  private sweep(liquid:Liquid, fallRate:number, levelRate:number, listener?:FlowListener) {
     const mass=this[liquid];
     let moved=false;
     // Visit lower rows first so new fluid cannot fall twice in one sweep.
     for (let y = 1; y < HEIGHT; y++) {
       for (let x = 1; x < WIDTH - 1; x++) {
         const i = x + y * WIDTH;
-        if(mass[i] && this.transfer(liquid,i,i-WIDTH,mass[i]*fallRate)) moved=true;
+        if(mass[i] && this.transfer(liquid,i,i-WIDTH,mass[i]*fallRate,listener)) moved=true;
       }
     }
     // Alternate direction to avoid a permanent left/right bias.
@@ -233,34 +237,52 @@ export class Cave {
         const x = this.odd ? WIDTH - 2 - n : n;
         const a = x + y * WIDTH, b = a + 1;
         const diff=(mass[a]-mass[b])*levelRate;
-        if(diff>0 ? this.transfer(liquid,a,b,diff) : diff<0 && this.transfer(liquid,b,a,-diff))
+        if(diff>0 ? this.transfer(liquid,a,b,diff,listener) : diff<0 && this.transfer(liquid,b,a,-diff,listener))
           moved=true;
       }
     }
     return moved;
   }
 
-  private transfer(liquid:Liquid, from:number, to:number, requested:number) {
+  private transfer(liquid:Liquid, from:number, to:number, requested:number, listener?:FlowListener) {
     if(this.solid[to] || requested<.0001) return false;
-    const waterCell=liquid==='water' ? from : to;
-    const lavaCell=liquid==='lava' ? from : to;
-    const other=liquid==='water' ? this.lava : this.water;
-    if(other[to]>0) {
-      const minimum=liquid==='water' ? .04 : VISIBLE_FLUID;
-      // Stop mixing at the boundary. Obsidian always replaces the lava cell.
-      if(requested<minimum) return false;
-      const coolingWater=liquid==='water' ? requested : this.water[waterCell];
-      this.water[waterCell]-=Math.min(.18,coolingWater);
-      this.lava[lavaCell]=0;
-      this.change(lavaCell%WIDTH,Math.floor(lavaCell/WIDTH),Material.Obsidian);
-      this.cooled++;
-      return true;
-    }
     const mass=this[liquid];
+    const other=liquid==='water' ? this.lava : this.water;
+    const residue=other[to];
+    if(residue>0) {
+      const minimum=liquid==='water' ? .04 : VISIBLE_FLUID;
+      if(requested>=minimum) {
+        // Obsidian always replaces the lava cell.
+        const waterCell=liquid==='water' ? from : to;
+        const lavaCell=liquid==='lava' ? from : to;
+        const coolingWater=liquid==='water' ? requested : this.water[waterCell];
+        this.water[waterCell]-=Math.min(.18,coolingWater);
+        this.lava[lavaCell]=0;
+        this.change(lavaCell%WIDTH,Math.floor(lavaCell/WIDTH),Material.Obsidian);
+        this.cooled++;
+        this.liquidsReacted=true;
+        return true;
+      }
+      if(residue>=VISIBLE_FLUID) return false;
+      // Small contacts use up equal amounts. Once the trace is gone, the
+      // remaining liquid can drain through the cell.
+      const reacted=Math.min(requested,residue);
+      mass[from]-=reacted;
+      other[to]-=reacted;
+      requested-=reacted;
+      this.liquidsReacted=true;
+      if(requested<=0 || mass[to]>=1) return true;
+    }
     const amount=Math.min(requested,1-mass[to]);
     if(amount<=0) return false;
     mass[from]-=amount;
     mass[to]+=amount;
+    if(listener && amount>=VISIBLE_FLUID) {
+      const dx=to%WIDTH+.5-listener.x,dy=Math.floor(to/WIDTH)+.5-listener.y;
+      const proximity=Math.max(0,1-(dx*dx+dy*dy)/(FLOW_SOUND_RADIUS*FLOW_SOUND_RADIUS));
+      const weight=from-to===WIDTH ? 1 : .45;
+      this.nearbyFlow[liquid]+=amount*weight*proximity*proximity;
+    }
     return true;
   }
 }

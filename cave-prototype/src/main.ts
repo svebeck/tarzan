@@ -16,11 +16,18 @@ import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
 import { isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
 import { WalkCycle } from './walk-cycle.ts';
 import { IdleAnimation } from './idle-animation.ts';
-import { AMBUSH_CHAPTER, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, COTTAGE_X, INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, STORY_ORDER, STORY_STORAGE, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave } from './story.ts';
+import {
+  AMBUSH_CHAPTER, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X,
+  INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
+  STORY_ORDER, STORY_STORAGE, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
+  storyChapter, storyChapterName, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
+} from './story.ts';
 import { storyArt } from './story-art.ts';
 import { patrolSpiderModel } from './spider-art.ts';
 import { PATROL_SPIDER_SCALE, SPIDER_CRUMBLE_PROGRESS } from './spider.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
+import { GameAudio } from './audio.ts';
+import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
 const loading=document.querySelector<HTMLElement>('#loading')!;
@@ -59,6 +66,9 @@ const CAMERA_DISTANCE=35;
 const WATER_TINT_OFFSET=1.12;
 const PORTAL_DEPARTURE_SECONDS=.38;
 const PORTAL_ARRIVAL_SECONDS=.34;
+const COTTAGE_WARP_TIMES=[COTTAGE_WARP_START.spider,...COTTAGE_WARP_START.trolls,COTTAGE_WARP_START.wizard];
+const AMBUSH_WARP_TIMES=[...AMBUSH_WARP_START.trolls,AMBUSH_WARP_START.wizard];
+const FLOW_VOLUME_BLEND=1-Math.exp(-STEP*7);
 type ToolTarget = {x:number;y:number;crate?:Crate;spider?:true};
 type CrateVisual = {mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;fire?:ReturnType<typeof lavaBurnEffect>};
 type Aim = ToolAim;
@@ -119,6 +129,15 @@ async function start() {
   const menu=document.querySelector<HTMLDialogElement>('#game-menu')!;
   const playButton=document.querySelector<HTMLButtonElement>('#play-game')!;
   const restartGameButton=document.querySelector<HTMLButtonElement>('#restart-game')!;
+  const soundChoice=document.querySelector<HTMLInputElement>('#game-sound')!;
+  const audio=new GameAudio();
+  function playWorldEffect(sound:Exclude<EffectSound,ActiveEffect>,source=game.player.translation(),strength=1) {
+    audio.playEffect(sound,strength,game.cave.isWaterAt(source.x,source.y));
+  }
+  soundChoice.onchange=()=>{
+    audio.setMuted(!soundChoice.checked);
+    if(soundChoice.checked) audio.playMenu('select');
+  };
   const modeSummary=document.querySelector<HTMLElement>('#mode-summary')!;
   const modeButtons=document.querySelectorAll<HTMLButtonElement>('[data-mode]');
   const newCaveButton=document.querySelector<HTMLButtonElement>('#new-cave')!;
@@ -147,7 +166,7 @@ async function start() {
   lavaTint.renderOrder=waterTint.renderOrder;
   lavaTint.visible=false;
   let waterSurfaces:FluidSurface[]=[];
-  let nextSplash=0,nextBubble=0;
+  let nextSplash=0,nextBubble=0,nextSteamHiss=0,nextDrownCue=0;
   let lavaInView=false;
   lava.onAfterRender=()=>{lavaInView=true;};
   let waterRevision=-1,lavaRevision=-1;
@@ -225,15 +244,12 @@ async function start() {
     grapple:'Aim with the direction buttons and tap Hook. Use Up and Down to adjust the rope.',
     gravityBoots:upgrades.gravityBoots.hint};
   const pickupHint=(kind:Upgrade)=>touch ? touchHints[kind] : upgrades[kind].hint;
-  const touchKeys={roll:'Down ×2',spin:'Move + Jump',jet:'Fly',pickaxe:'Loadout',shovel:'Loadout',drill:'Loadout',grapple:'Loadout',gravityBoots:''};
   for(const {kind} of game.pickups) {
     const info=upgrades[kind], slot=document.createElement('span');
     slot.className='gear-slot';
     slot.style.setProperty('--tint',info.color);
     slot.textContent=info.name;
-    const key=document.createElement('small');
-    key.textContent=touch ? touchKeys[kind] : info.key; key.hidden=true;
-    slot.append(key); loadout.append(slot); slots.set(kind,slot);
+    loadout.append(slot); slots.set(kind,slot);
   }
   const poolGlow=glow(texture,0xf57836,13,6,26,SHELF-.2,.82,.39);
   const lamp=glow(texture,0xffdb91,1.3,1.3,0,0,0,.68);
@@ -430,6 +446,7 @@ async function start() {
   function splash(x:number,y:number,cap:number,entering:boolean,vx:number,vy:number) {
     ripples.add(x,y,cap,time);
     const speed=Math.min(1,Math.hypot(vx,vy)/12),count=entering?9:6;
+    audio.playEffect(entering ? 'waterEnter' : 'waterExit',.35+.65*speed);
     for(let i=0;i<count && bursts.length<fragments.instanceMatrix.count;i++) {
       const spread=2*i/(count-1)-1;
       bursts.push({x:x+spread*.15,y:y+.025,z:.64,color:splashColor,gravity:10,stretch:1.55,
@@ -480,6 +497,7 @@ async function start() {
   let pointerKnown=false,pressed=false,seenRevision=-1,flowFrame=0,time=0,last=0,acc=0,lastPhase=-1,messageUntil=0;
   let drillMouseMoved=false;
   let nextDrillSparks=0,nextDrillSmoke=0,drillSpinUntil=0;
+  let waterFlowVolume=0,lavaFlowVolume=0;
   let nextSkidDust=0;
   let lastDownTap=-Infinity,crouchBlend=0,hipAdjustment=0;
   let tool:Tool='hands', drillTap=false,handPressHandled=false;
@@ -492,7 +510,6 @@ async function start() {
   function clearToolInput() {
     pressed=drillTap=false;
     for(const code of useKeys) held.delete(code);
-    held.delete('KeyX');
   }
   function downHeld() {
     return held.has('KeyS')||held.has('ArrowDown');
@@ -552,7 +569,6 @@ async function start() {
       const owned=game.owned.has(kind);
       slot.hidden=!!chapter && !owned && !game.pickups.some(pickup=>pickup.kind===kind);
       slot.classList.toggle('owned',owned);
-      slot.querySelector('small')!.hidden=!owned;
     }
     gearPanel.hidden=!!chapter && !game.owned.size && !game.pickups.length;
     pickaxeButton.title=pickaxeButton.disabled ? 'Find the pickaxe pickup to unlock' : 'Pickaxe (2) · Best on rock and hard materials';
@@ -618,8 +634,10 @@ async function start() {
   },{passive:false});
   function activateGame(next:Game,nextChapter:StoryChapter|null) {
     portalTravel=null;playerWarp.reset();arrivalBlink.mesh.visible=false;
+    audio.clearEffects();
     equippedTools.set(game,tool);
     game=next;chapter=nextChapter;lastSolid=game.cave.solid.slice();
+    audio.setUnderwater(game.isHeadUnderwater());
     stage.toggleAttribute('data-menu-preview',game===cottagePreview?.game);
     stage.toggleAttribute('data-story',!!chapter);
     priorPosition=game.player.translation();priorFoot=game.footOffset;
@@ -631,7 +649,8 @@ async function start() {
     crateMeshes.clear();
     for(const marker of markers.values()) marker.visible=false;
     lavaTint.visible=false;
-    bursts.length=0;waterSurfaces=[];nextSplash=nextBubble=nextDrillSparks=flashLife=0;
+    bursts.length=0;waterSurfaces=[];nextSplash=nextBubble=nextSteamHiss=nextDrownCue=nextDrillSparks=flashLife=0;
+    waterFlowVolume=lavaFlowVolume=0;
     ripples.clear();bubbles.clear();pickupEffects.clear();
     hookImpactTime=-Infinity;
     puffs.length=0;drillSpinUntil=nextDrillSmoke=nextSkidDust=0;
@@ -657,8 +676,19 @@ async function start() {
     splitUntil=0;mapResult.hidden=true;
     updateIntroUi();updateHud();updateResults();
     messageUntil=0;status.textContent='';placeCamera();
+    updateSceneAudio();
     if(!menu.open) canvas.focus({preventScroll:true});
   }
+  function updateSceneAudio() {
+    if(!hasStarted) return;
+    if(!chapter?.outdoors) audio.setScene('cave');
+    else if(introTime!==null && introTime>=INTRO_QUIET_SECONDS) audio.setScene('raid');
+    else {
+      audio.setScene('woodland');
+      if(introTime!==null) audio.preloadRaid();
+    }
+  }
+  function updateAudioPause() { audio.setPaused(menu.open || document.hidden); }
   function captureStoryGear() {
     if(!storySave || game!==storyGame) return;
     storySave.gear=[...game.owned];
@@ -733,15 +763,23 @@ async function start() {
   }
   function openMenu() {
     if(menu.open) return;
+    if(hasStarted) audio.playMenu('select');
     if(game===storyGame) saveStory();
     clearInput();clearIntroCaption();updateMenu();menu.showModal();playButton.focus();
+    updateAudioPause();
   }
-  function closeMenu() {
+  function closeMenu(cue:'confirm'|'select'='confirm') {
+    audio.playMenu(cue);
     confirmingStoryRestart=false;
     cottagePreview?.game.dispose();cottagePreview=undefined;
     menu.close();clearInput();canvas.focus({preventScroll:true});
+    audio.unlock();
+    updateSceneAudio();
+    audio.preloadEffects();
+    updateAudioPause();
   }
   for(const button of modeButtons) button.onclick=()=>{
+    audio.playMenu('select');
     selectedMode=button.dataset.mode==='sandbox' ? 'sandbox' : 'story';
     confirmingStoryRestart=false;
     try { localStorage.setItem(MODE_STORAGE,selectedMode); } catch { /* Storage is optional. */ }
@@ -760,6 +798,7 @@ async function start() {
   };
   restartGameButton.onclick=()=>{
     if(selectedMode==='story' && storySave && storySave.chapter>0 && !confirmingStoryRestart) {
+      audio.playMenu('select');
       confirmingStoryRestart=true;updateMenu();playButton.focus();
       return;
     }
@@ -769,7 +808,7 @@ async function start() {
     closeMenu();
   };
   document.querySelector<HTMLButtonElement>('#game-menu-button')!.onclick=openMenu;
-  menu.addEventListener('cancel',e=>{e.preventDefault();if(hasStarted) closeMenu();});
+  menu.addEventListener('cancel',e=>{e.preventDefault();if(hasStarted) closeMenu('select');});
   function updateIntroUi() {
     const playing=!!chapter && introTime!==null;
     stage.toggleAttribute('data-intro',playing);skipIntroButton.hidden=!playing;
@@ -787,27 +826,41 @@ async function start() {
     if(introTime===null || game!==storyGame || !storySave) return;
     takeStoryGear();
     introTime=null;clearIntroCaption();updateIntroUi();clearInput();
+    updateSceneAudio();
   }
   skipIntroButton.onclick=finishIntro;
+  function playCutsceneWarps(previous:number,current:number,starts:readonly number[],strength:number) {
+    for(const start of starts) if(previous<start && current>=start) audio.playEffect('portalWarp',strength);
+  }
   function updateIntro(dt:number) {
-    if(!chapter || introTime===null || menu.open || portalTravel) return;
+    if(!chapter || introTime===null || menu.open || document.hidden || portalTravel) return;
+    const previous=introTime;
     introTime+=dt;
     if(storySave?.chapter===AMBUSH_CHAPTER) {
       if(introTime>=AMBUSH_SPELL_SECONDS) takeStoryGear();
       if(introTime>=AMBUSH_SECONDS) { finishIntro();return; }
+      playCutsceneWarps(previous,introTime,AMBUSH_WARP_TIMES,.40);
       const caption=introTime>=AMBUSH_SPELL_SECONDS ? 'The wizard’s spell takes all your gear.' : 'The wizard raises his staff. The trolls block the passage.';
       if(storySpeech.textContent!==caption) storySpeech.textContent=caption;
       return;
     }
     if(introTime>=INTRO_SECONDS) { finishIntro();return; }
+    playCutsceneWarps(previous-INTRO_QUIET_SECONDS,introTime-INTRO_QUIET_SECONDS,COTTAGE_WARP_TIMES,.36);
+    if(previous<INTRO_QUIET_SECONDS && introTime>=INTRO_QUIET_SECONDS) updateSceneAudio();
+    const trollCue=INTRO_QUIET_SECONDS+.68;
+    if(previous<trollCue && introTime>=trollCue) audio.playVoice('trolls',introTime-trollCue);
     const line=introLineAt(introTime);
+    if(line && previous<INTRO_QUIET_SECONDS+line.start) {
+      const voice=line.speaker==='wizard' ? 'wizard' : line.speaker==='wife' ? 'help' : line.text==='Dad!' ? 'dad' : 'mum';
+      audio.playVoice(voice,introTime-INTRO_QUIET_SECONDS-line.start);
+    }
     if(line===currentIntroLine) return;
     currentIntroLine=line;
     storySpeech.textContent=line ? line.speaker==='wizard' ? `The wizard laughs “${line.text}”` :
       line.speaker==='wife' ? `A troll grabs your tool bag. Your wife cries “${line.text}”` : `Your child cries “${line.text}”` : '';
   }
   function followPortal(dt:number) {
-    if(menu.open || !chapter || !storySave) return;
+    if(menu.open || document.hidden || !chapter || !storySave) return;
     if(portalTravel) {
       portalTravel.elapsed+=dt;
       if(portalTravel.phase==='depart' && portalTravel.elapsed>=PORTAL_DEPARTURE_SECONDS) {
@@ -817,6 +870,7 @@ async function start() {
         const split=`${storyChapterName(storySave.chapter)} finished in ${formatMapTime(storySave.elapsedMs)}`;
         enterStory(next);
         portalTravel={phase:'arrive',elapsed:0};
+        playWorldEffect('portalBlink');
         if(next.chapter!==LAST_CHAPTER) {
           mapResult.textContent=split;mapResult.hidden=false;splitUntil=time+3.6;
         }
@@ -833,12 +887,15 @@ async function start() {
     game.cleanseStatusEffects();
     clearInput();swing=undefined;pointerKnown=false;
     game.grapple.release();
+    playWorldEffect('portalWarp',p);
   }
   function updatePortalGlimpse(dt:number,playerX:number) {
     if(menu.open || game.dead || !chapter?.portalEscape || !chapter.portal) return;
     if(portalGlimpseTime!==null) {
       if(portalGlimpseTime<PORTAL_GLIMPSE_SECONDS) {
+        const previous=portalGlimpseTime,warpStart=PORTAL_GLIMPSE_SECONDS*PORTAL_GLIMPSE_WARP_FRACTION;
         portalGlimpseTime=Math.min(PORTAL_GLIMPSE_SECONDS,portalGlimpseTime+dt);
+        if(previous<warpStart && portalGlimpseTime>=warpStart) playWorldEffect('portalWarp',chapter.portal,.55);
         if(portalGlimpseTime===PORTAL_GLIMPSE_SECONDS) storySpeech.textContent='';
       }
       return;
@@ -851,7 +908,7 @@ async function start() {
     }
   }
   const keys=['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyG',...useKeys,
-    'ShiftLeft','ShiftRight','AltLeft','AltRight','KeyF','KeyX',...Object.keys(TOOL_KEYS)];
+    'ShiftLeft','ShiftRight','AltLeft','AltRight','KeyF',...Object.keys(TOOL_KEYS)];
   function terrainTool():DigTool {
     return tool==='hands' || tool==='shovel' ? tool : 'pickaxe';
   }
@@ -898,7 +955,21 @@ async function start() {
     swing={target,aim,facing,
       angle:Math.atan2(strike.y,Math.abs(strike.x)),tick:0,
       strikeTick:tool==='hands' ? HANDS_STRIKE_TICK : PICKAXE_STRIKE_TICK};
+    playWorldEffect(tool==='hands' ? 'handsGrab' : tool==='shovel' ? 'shovelSwing' : 'pickaxeSwing');
     return true;
+  }
+  function playTerrainHit(tool:'pickaxe'|'shovel',material:number,contact?:{x:number;y:number}) {
+    const hard=MATERIAL_HARDNESS[material]>=MATERIAL_HARDNESS[Material.Stone];
+    const player=game.player.translation();
+    let source=player;
+    if(contact) {
+      // Sample just outside the rock face, where the head of the tool strikes.
+      const dx=player.x-contact.x,dy=player.y-contact.y;
+      const offset=.08/Math.max(.08,Math.hypot(dx,dy));
+      source={x:contact.x+dx*offset,y:contact.y+dy*offset};
+    }
+    if(tool==='shovel') playWorldEffect(hard ? 'shovelHard' : 'shovelDirt',source);
+    else playWorldEffect(hard ? 'pickaxeHard' : 'pickaxeDirt',source);
   }
   function digSwing(aim:Aim,target:ToolTarget|null) {
     const p=game.player.translation(), tool=terrainTool();
@@ -910,7 +981,10 @@ async function start() {
       if(tool==='hands') return;
       const strike=tool==='pickaxe' ? pickaxeAim(direction,keyboard) : direction;
       const hit=tool==='shovel' ? game.shovelImpact(direction) : game.terrainImpact(strike,1.55,true);
-      if(hit) swingSparks(hit.x,hit.y,strike.x,strike.y,hit.material);
+      if(hit) {
+        swingSparks(hit.x,hit.y,strike.x,strike.y,hit.material);
+        playTerrainHit(tool,hit.material,hit);
+      }
       return;
     }
     const x=tile%WIDTH+.5,y=Math.floor(tile/WIDTH)+.5;
@@ -918,9 +992,12 @@ async function start() {
     const material=game.cave.solid[tile];
     const hit=tool==='hands' ? null : tool==='shovel' ? game.shovelImpact(direction) : game.terrainImpact({x:dx,y:dy},distance);
     if(!game.dig(target.x,target.y,tool,direction,keyboard)) return;
-    if(tool!=='hands' && distance>.001) {
-      const offset=Math.min(.32,distance)/distance;
-      swingSparks(hit?.x ?? x-dx*offset,hit?.y ?? y-dy*offset,dx,dy,material);
+    if(tool!=='hands') {
+      playTerrainHit(tool,material,hit ?? undefined);
+      if(distance>.001) {
+        const offset=Math.min(.32,distance)/distance;
+        swingSparks(hit?.x ?? x-dx*offset,hit?.y ?? y-dy*offset,dx,dy,material);
+      }
     }
     burst(x,y,'earth');
   }
@@ -932,6 +1009,7 @@ async function start() {
       if(tool==='pickaxe' || tool==='shovel') {
         const hit=game.strikeSpider(swing.aim.direction,tool,swing.aim.keyboard);
         if(hit) {
+          playWorldEffect(tool==='pickaxe' ? 'pickaxeDirt' : 'shovelDirt',hit);
           flashImpact(hit.x,hit.y,.72);
           impactFlash.material.color.setHex(0xc0ed68);
           return;
@@ -939,6 +1017,7 @@ async function start() {
       }
       const t=tool==='hands' || tool==='shovel' || swing.target?.spider ? toolTarget(swing.aim) : swing.target ?? toolTarget(swing.aim);
       if(t?.crate && tool==='hands' && game.crates.grab(t.crate)) {
+        playWorldEffect('handsLift',t);
         swing=queuedAim=undefined;
         handPressHandled=true;
         updateToolHud();
@@ -946,7 +1025,9 @@ async function start() {
         messageUntil=time+2.3;
         return;
       }
-      if(t?.crate && tool==='pickaxe') game.crates.strike(t.crate,game.player);
+      if(t?.crate && tool==='pickaxe') {
+        if(game.crates.strike(t.crate,game.player)) playWorldEffect('pickaxeHard',t);
+      }
       else if(!t?.crate && !t?.spider) digSwing(swing.aim,t);
     }
     if(swing.tick>=SWING_TICKS) swing=undefined;
@@ -957,7 +1038,9 @@ async function start() {
     handPressHandled=false;
     if(tool==='drill'){drillTap=true;return;}
     if(tool==='grapple') {
+      const deployed=game.grapple.deployed;
       game.useGrapple(readToolAim().direction);
+      if(!deployed && game.grapple.deployed) playWorldEffect('hookFire');
       lastDownTap=-Infinity;
       updateToolAction();
       return;
@@ -974,7 +1057,7 @@ async function start() {
   }
   function keyDown(code:string,at:number) {
     const usesTool=useKeys.includes(code);
-    if(game.dead && (usesTool || code==='KeyX')) return;
+    if(game.dead && usesTool) return;
     idleAnimation.cancel();
     if(!game.dead && !held.has(code) && !game.grapple.deployed) {
       if((code==='ArrowDown' || code==='KeyS') && !downHeld()) {
@@ -988,16 +1071,12 @@ async function start() {
     }
     if(code==='Space' && !held.has(code)) game.jump();
     if(usesTool && !held.has(code)) useTool();
-    if(code==='KeyX' && !held.has(code)) {
-      selectTool('drill');
-      if(tool==='drill') drillTap=true;
-    }
     held.add(code);
   }
   window.addEventListener('keydown',e=>{
     if(e.code==='Escape') {
       e.preventDefault();
-      if(!e.repeat) { if(menu.open && hasStarted) closeMenu(); else if(!menu.open) openMenu(); }
+      if(!e.repeat) { if(menu.open && hasStarted) closeMenu('select'); else if(!menu.open) openMenu(); }
       return;
     }
     if(!menu.open && e.code==='KeyR' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
@@ -1017,12 +1096,14 @@ async function start() {
   window.addEventListener('keyup',e=>held.delete(e.code));
   function clearInput() {
     held.clear();pressed=drillTap=drillMouseMoved=false;queuedAim=undefined;
+    drillSpinUntil=0;audio.clearEffects();
     lastDownTap=-Infinity;last=0;acc=0;idleAnimation.cancel();
     priorPosition=game.player.translation();priorFoot=game.footOffset;
   }
   window.addEventListener('blur',clearInput);
   document.addEventListener('visibilitychange',()=>{
     clearInput();
+    updateAudioPause();
     if(document.hidden && game===storyGame) saveStory();
   });
   window.addEventListener('pagehide',saveStory);
@@ -1145,7 +1226,7 @@ async function start() {
         }
       }
       updateSwing();
-      const drill=alive && tool==='drill' && (usingTool || drillTap || held.has('KeyX'));
+      const drill=alive && tool==='drill' && (usingTool || drillTap);
       const newDrillPress=drillTap;
       drillTap=false;
       priorPosition=game.player.translation();priorFoot=game.footOffset;
@@ -1158,19 +1239,47 @@ async function start() {
         tool==='drill' && !drill && game.drillHeat>0) ? aim.direction : undefined;
       drillMouseMoved=false;
       const respawnCount=game.respawns;
+      const heartsBefore=game.hearts,oxygenBefore=game.oxygen;
       const onRope=game.grapple.deployed;
+      const wasRolling=game.rolling, wasCooling=game.drillCoolingDown, wasOnFire=game.onFire;
       const spider=game.spider,previousDefeat=spider?.defeat ?? 0;
+      const jumpHeld=held.has('Space');
       game.step(axis,{
         facing,
         roll:vertical<=0 && (held.has('ShiftLeft')||held.has('ShiftRight')),
         jet:held.has('KeyF'),drill,drillAim:drillDirection,drillRetarget,
-        swim:held.has('Space') || !onRope && (held.has('KeyW') || held.has('ArrowUp')),
+        swim:jumpHeld || !onRope && (held.has('KeyW') || held.has('ArrowUp')),stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
+      const lostHeart=game.hearts<heartsBefore;
+      const drowning=lostHeart && game.lastDamage==='oxygen';
+      if(lostHeart && !drowning) playWorldEffect('hurt');
+      const ranOutOfAir=oxygenBefore>0 && game.oxygen===0;
+      if((ranOutOfAir || drowning) && time>=nextDrownCue) {
+        audio.playEffect('drown',1,true);
+        nextDrownCue=time+.5;
+      }
+      const flow=game.cave.nearbyFlow;
+      const waterVolume=Math.sqrt(T.MathUtils.clamp((flow.water-.012)/1.1,0,1));
+      const lavaVolume=Math.sqrt(T.MathUtils.clamp((flow.lava-.008)/.38,0,1));
+      waterFlowVolume+=(waterVolume-waterFlowVolume)*FLOW_VOLUME_BLEND;
+      lavaFlowVolume+=(lavaVolume-lavaFlowVolume)*FLOW_VOLUME_BLEND;
+      if(game.jumped) {
+        playWorldEffect('jump');
+        if(game.spinning) playWorldEffect('spinJump');
+      }
+      if(game.landingSpeed>=3) {
+        const landed=game.player.translation();
+        playWorldEffect(game.landingSpeed>=17 ? 'landHard' : 'landSoft',{x:landed.x,y:landed.y-game.footOffset+.06});
+      }
+      if(!wasRolling && game.rolling) playWorldEffect('ballTransform');
+      if(!wasCooling && game.drillCoolingDown) playWorldEffect('drillOverheat');
+      if(!wasOnFire && game.onFire) audio.playEffect('burnIgnite');
       if(spider && previousDefeat<SPIDER_CRUMBLE_PROGRESS && spider.defeat>=SPIDER_CRUMBLE_PROGRESS)
         crumbleMonster(spider.x,spider.y);
       if(game.grappleImpact) {
         const {point,direction}=game.grappleImpact;
+        playWorldEffect('hookHit',{x:point.x-direction.x*.08,y:point.y-direction.y*.08});
         hookImpactTime=time;
         hookFlash.position.set(point.x,point.y,1.43);
         drillSparks(point.x,point.y,direction.x,direction.y);
@@ -1256,6 +1365,8 @@ async function start() {
     if(tool==='grapple') updateToolAction();
     if(messageUntil && time>messageUntil){status.textContent='';messageUntil=0;}
     const p=game.player.translation(),v=game.player.linvel();
+    audio.setUnderwater(game.isHeadUnderwater(p));
+    if(!portalTravel) audio.updateCaveAmbience(dt);
     // Interpolate the visible avatar between fixed physics ticks. Foot and
     // body height are sampled separately because changing stance moves the capsule center.
     const alpha=T.MathUtils.clamp(acc/STEP,0,1);
@@ -1290,7 +1401,7 @@ async function start() {
       air.value=airLevel;
       oxygen.toggleAttribute('data-low',airLevel<=.25);
     }
-    const jumpLabel=game.inWater ? 'Swim up' : 'Jump';
+    const jumpLabel=game.swimming && !game.rolling && !game.grapple.attached ? 'Stroke' : 'Jump';
     if(touchJump.textContent!==jumpLabel) touchJump.textContent=jumpLabel;
     const changed=seenRevision!==game.cave.revision;
     if(changed){
@@ -1303,8 +1414,22 @@ async function start() {
         else {mesh=new T.Mesh(geometry,rockSurface);sections.set(id,mesh);terrain.add(mesh);}
         mesh.userData.version=chunk.version;
       }
-      for(let i=0;i<WIDTH*HEIGHT;i++) if(game.cave.solid[i]===Material.Obsidian && !lastSolid[i])
-        burst(i%WIDTH+.5,Math.floor(i/WIDTH)+1,'steam');
+      let hissStrength=0,hissPosition:{x:number;y:number}|undefined;
+      for(let i=0;i<WIDTH*HEIGHT;i++) if(game.cave.solid[i]===Material.Obsidian && !lastSolid[i]) {
+        const x=i%WIDTH+.5,y=Math.floor(i/WIDTH)+1;
+        burst(x,y,'steam');
+        if(time>=nextSteamHiss) {
+          const strength=1-Math.hypot(x-p.x,y-p.y)/12;
+          if(strength>hissStrength) {
+            hissStrength=strength;
+            hissPosition={x,y};
+          }
+        }
+      }
+      if(hissStrength>.05) {
+        playWorldEffect('steamHiss',hissPosition,hissStrength);
+        nextSteamHiss=time+.4;
+      }
       lastSolid.set(game.cave.solid);seenRevision=game.cave.revision;
     }
     const showLavaTint=game.inLava || game.crates.hasBurningCrate;
@@ -1342,6 +1467,7 @@ async function start() {
       carryPosition.y+=renderY-p.y;
     }
     carryGrips.visible=!!carryPosition;
+    let nearbyCrateBurning=false;
     for(const crate of game.crates.active.values()){
       let visual=crateMeshes.get(crate);
       if(!visual) {
@@ -1354,7 +1480,10 @@ async function start() {
       mesh.position.set(position.x,position.y,carried ? 1.20 : .99);
       mesh.rotation.z=carried ? 0 : crate.body.rotation();
       if(crate.burnRemaining>0) {
+        const nearby=Math.hypot(position.x-p.x,position.y-p.y)<8;
+        nearbyCrateBurning ||= nearby;
         if(!visual.fire) {
+          if(nearby) playWorldEffect('burnIgnite',position,.6);
           visual.fire=lavaBurnEffect(texture);
           visual.fire.group.scale.setScalar(.68);
           scene.add(visual.fire.group);
@@ -1371,6 +1500,9 @@ async function start() {
         carryGrips.instanceMatrix.needsUpdate=true;
       }
     }
+    audio.setEffectActive('burnCrackle',!portalTravel && (game.onFire || nearbyCrateBurning));
+    audio.setEffectActive('waterFlow',!portalTravel && waterFlowVolume>.02,waterFlowVolume);
+    audio.setEffectActive('lavaFlow',!portalTravel && lavaFlowVolume>.02,lavaFlowVolume);
     flashLife=Math.max(0,flashLife-dt);
     impactFlash.visible=flashLife>0;
     if(impactFlash.visible) {
@@ -1454,15 +1586,29 @@ async function start() {
       patrolSpider.pose(time,motion,spider.stride,collapse,attack===null ? null : attack+acc);
     }
     const drillRunning=tool==='drill' && time<drillSpinUntil;
+    const drillCutting=drillRunning && (game.drilling || !!game.drillImpact);
+    const drillAim=game.drillDirection ?? direction;
+    const drillSubmerged=drillRunning && game.cave.isWaterAt(p.x+drillAim.x*.66,p.y+drillAim.y*.66);
+    const jetting=held.has('KeyF') && game.jetting;
+    audio.setEffectActive('drillMotor',drillRunning && !drillCutting,1,drillSubmerged);
+    audio.setEffectActive('drillCut',drillCutting,1,drillSubmerged);
+    audio.setEffectActive('jetThrust',jetting,1,jetting && game.cave.isWaterAt(p.x,p.y-.30));
     const overheat=game.drillCoolingDown ? game.drillHeat : 0;
-    const toolHeld=itemUseHeld() || held.has('KeyX');
+    const toolHeld=itemUseHeld();
     const watchingIntro=attackTime!==null || spellTime!==null;
+    const stroke=portalTravel || dead || watchingIntro ? null : game.swimStrokeProgress;
+    const strokeWeight=stroke===null ? 0 : T.MathUtils.smoothstep(stroke,0,.13)*(1-T.MathUtils.smoothstep(stroke,.76,1));
     const reaction=spellTime!==null ? T.MathUtils.smoothstep(spellTime,-.08,.16)*(1-T.MathUtils.smoothstep(spellTime,.24,.92)) :
       attackTime===null ? 0 : T.MathUtils.smoothstep(attackTime,1.85,2.45)*(1-T.MathUtils.smoothstep(attackTime,5.6,7.4));
     const idle=idleAnimation.update(dt,!portalTravel && !watchingIntro && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
       !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
-      !carrying && !dead && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
+      stroke===null && !carrying && !dead && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
       !swing && !queuedAim && !toolHeld && !held.has('Space'));
+    audio.setEffectActive('idleWhistle',idle?.move==='whistle' && idle.time>=.18);
+    if(idle && idle.time>=.18 && idle.time-dt<.18) {
+      if(idle.move==='scratch' || idle.move==='bored') audio.playEffect('idleHmm');
+      if(idle.move==='sleep') audio.playEffect('idleSleep');
+    }
     const idleWeight=idle?.weight ?? 0;
     const death=dead ? T.MathUtils.clamp(1-(game.deathTicks-acc/STEP)/DEATH_TICKS,0,1) : 0;
     const burn=game.deathCause==='lava' ? death : null;
@@ -1470,7 +1616,8 @@ async function start() {
     const collapse=dead && burn===null ? T.MathUtils.smoothstep(death,.07,.63) : 0;
     const poison=game.deathCause==='poison' ? T.MathUtils.smoothstep(death,0,.25) :
       game.lastDamage==='poison' ? game.hurtTicks/18*.69 : 0;
-    const facing=carrying || dead ? game.facing : swing?.facing ?? (isAiming && Math.abs(direction.x)>.06 ? Math.sign(direction.x) : game.facing);
+    const facing=carrying || dead ? game.facing : swing?.facing ??
+      (stroke!==null && axis && !toolHeld ? Math.sign(axis) : isAiming && Math.abs(direction.x)>.06 ? Math.sign(direction.x) : game.facing);
     const pitch=carrying || dead ? 0 : swing?.angle ?? (isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : 0);
     const poseEase=1-Math.exp(-dt*19);
     const posePitch=game.spinning ? 0 : pitch*(1-idleWeight);
@@ -1482,7 +1629,7 @@ async function start() {
     if(!slideDirection) nextSkidDust=0;
     const hipX=-.19*crouchBlend-.07*slideDirection*facing*slideBlend;
     let hipY=-.31-.355*crouchBlend-.05*aimDip*(1-crouchBlend)-(idle?.dip ?? 0)*idleWeight;
-    const walking=game.grounded && !game.rolling && !dead && !game.drilling && !game.jetting && !game.spinning;
+    const walking=game.grounded && stroke===null && !game.rolling && !dead && !game.drilling && !game.jetting && !game.spinning;
     let targetHipAdjustment=0;
     let feet:{x:number;y:number;angle:number}[]|undefined;
     if(walking) {
@@ -1523,7 +1670,7 @@ async function start() {
     lavaBurn.update(burn,renderX,renderY,!dead && game.onFire ? time : undefined);
     const lean=T.MathUtils.lerp(avatar.torso.rotation.z,
       posePitch*.21*(1-.5*crouchBlend)-.54*crouchBlend+.23*slideDirection*facing*slideBlend+
-      strideRock+(idle?.lean ?? 0)*idleWeight-.14*reaction,poseEase);
+      strideRock+(idle?.lean ?? 0)*idleWeight-.14*reaction-(axis ? .42 : .22)*strokeWeight,poseEase);
     avatar.torso.rotation.z=lean;
     avatar.torso.position.set(hipX-Math.sin(lean)*.08,hipY+Math.cos(lean)*.08+.025*stretch,0);
     avatar.head.rotation.z=T.MathUtils.lerp(avatar.head.rotation.z,posePitch*.28+.18*crouchBlend+(idle?.head ?? 0)*idleWeight+.22*reaction,poseEase);
@@ -1548,6 +1695,12 @@ async function start() {
       if(feet) {
         const {x,y,angle}=feet[i];
         avatar.poseLeg(i,hipX,hipY,x,y,angle,true);
+      } else if(stroke!==null) {
+        const push=T.MathUtils.smoothstep(stroke,.21,.64);
+        const tuck=(1-push)*strokeWeight;
+        const kick=Math.sin((stroke+i*.13)*2*Math.PI);
+        avatar.poseLeg(i,hipX,hipY,side*.14+.048-(.14+.12*push)*strokeWeight+kick*.09,
+          -.79+.13*tuck+.08*Math.max(0,kick),.26*kick-.18*push*strokeWeight);
       } else if(game.swimming && !game.grounded) {
         const kick=Math.sin(time*19+i*Math.PI);
         avatar.poseLeg(i,hipX,hipY,side*.14+.048+kick*.15,-.79+Math.max(0,kick)*.10,kick*.46);
@@ -1610,7 +1763,18 @@ async function start() {
     avatar.grip.rotation.z=tool==='hands' ? 0 : armWalkBlend*(carriedToolAngle-armAngle);
     avatar.posePickaxe(pickaxeSize,trailLead,trailTail,trailOpacity);
     avatar.poseHands(tool==='hands' && !!swing,reach,closed,avatar.arm.rotation.z,backSwing);
-    avatar.poseIdle(idle);
+    const strokeArms=stroke!==null && strokeWeight>.01 && !carrying && !toolHeld && !swing && !queuedAim && !drillRunning && !game.grapple.deployed;
+    if(strokeArms) {
+      const pull=T.MathUtils.smoothstep(stroke,.22,.59),backPull=T.MathUtils.smoothstep(stroke,.28,.66);
+      const recover=T.MathUtils.smoothstep(stroke,.60,.96);
+      avatar.poseArms(idle,{
+        weight:strokeWeight,
+        frontArm:T.MathUtils.lerp(T.MathUtils.lerp(.94,-2.30,pull),-1.10,recover),
+        backArm:T.MathUtils.lerp(T.MathUtils.lerp(.77,-2.12,backPull),-1.40,recover),
+        frontElbow:.18+.76*Math.sin(Math.PI*pull)+.55*recover,
+        backElbow:.22+.69*Math.sin(Math.PI*backPull)+.40*recover,
+      });
+    } else avatar.poseArms(idle);
     speechBubble.show(idle?.speech,idleWeight);
     if(idle?.speech && speechBubble.sprite.visible) {
       avatar.head.getWorldPosition(speechBubble.sprite.position);
