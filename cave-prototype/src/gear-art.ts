@@ -45,9 +45,43 @@ export function heatedDrillModel(texture:T.Texture) {
   }};
 }
 
+export function grappleModels() {
+  const steel=new T.MeshStandardMaterial({color:0xb9c6c5,metalness:.45,roughness:.36});
+  const spool=new T.MeshStandardMaterial({color:0xa27b48,roughness:.64});
+  const launcher=new T.Group();
+  const barrel=new T.Mesh(new T.CylinderGeometry(.09,.13,.43,8),steel);
+  barrel.rotation.z=-Math.PI/2;
+  barrel.position.x=.17;
+  const reel=new T.Mesh(new T.CylinderGeometry(.16,.16,.17,12),spool);
+  reel.rotation.x=Math.PI/2;
+  launcher.add(barrel,reel);
+
+  return {launcher,hook:grappleHook(steel)};
+}
+
+function grappleHook(material:T.Material) {
+  const hook=new T.Group();
+  const shank=new T.Mesh(new T.CylinderGeometry(.035,.047,.31,6),material);
+  shank.rotation.z=-Math.PI/2;
+  shank.position.x=-.14;
+  const claw=new T.Mesh(new T.TorusGeometry(.117,.032,5,10,Math.PI*1.45),material);
+  claw.rotation.z=-Math.PI*.2;
+  claw.position.set(-.06,.08,0);
+  hook.add(shank,claw);
+  return hook;
+}
+
 // Each collectible has the silhouette of the equipment it unlocks.
 export function gearModel(kind: Upgrade) {
   if(kind==='drill') return drillModel().group;
+  if(kind==='grapple') {
+    const color=upgrades.grapple.color;
+    const hook=grappleHook(new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.3,metalness:.3}));
+    hook.scale.setScalar(2.0);
+    hook.position.set(.1,.04,.05);
+    hook.rotation.z=.92;
+    return hook;
+  }
   const group = new T.Group();
   const color = upgrades[kind].color;
   const enamel = new T.MeshStandardMaterial({ color, emissive:color, emissiveIntensity:.3, metalness:.3 });
@@ -59,7 +93,14 @@ export function gearModel(kind: Upgrade) {
     group.add(mesh);
     return mesh;
   }
-  if(kind==='roll') {
+  if(kind==='pickaxe') {
+    const handle=new T.MeshStandardMaterial({color:0x9b6950,roughness:.8});
+    part(new T.BoxGeometry(.67,.075,.075),handle,-.035);
+    part(new T.BoxGeometry(.10,.29,.095),enamel,.25);
+    part(new T.BoxGeometry(.084,.17,.08),edge,.21,.19).rotation.z=.45;
+    part(new T.BoxGeometry(.07,.17,.075),enamel,.20,-.19).rotation.z=-.49;
+    group.rotation.z=.82;
+  } else if(kind==='roll') {
     part(new T.IcosahedronGeometry(.42,1),dark);
     part(new T.TorusGeometry(.36,.065,6,24),enamel,0,0,.2);
     part(new T.BoxGeometry(.53,.095,.075),edge,0,0,.39).rotation.z=.62;
@@ -75,6 +116,12 @@ export function gearModel(kind: Upgrade) {
     for(const x of [-.21,.21]) {
       part(new T.CapsuleGeometry(.145,.36,3,8),enamel,x,.02);
       part(new T.CylinderGeometry(.11,.16,.14,8),dark,x,-.32);
+    }
+  } else if(kind==='gravityBoots') {
+    for(const [x,z] of [[-.19,-.12],[.19,.12]]) {
+      part(new T.BoxGeometry(.22,.37,.22),enamel,x-.04,.04,z);
+      part(new T.BoxGeometry(.32,.13,.24),dark,x+.01,-.16,z);
+      part(new T.BoxGeometry(.26,.055,.25),edge,x-.04,.1,z);
     }
   }
   return group;

@@ -1,17 +1,19 @@
 import * as T from 'three';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, DRILL_COOLDOWN_SECONDS, LAVA_BURN_TICKS, OXYGEN_SECONDS, STEP } from './game.ts';
+import { MAX_ROPE_BENDS } from './grapple.ts';
 import { Material, WIDTH, HEIGHT, SHELF, SPAWN } from './cave.ts';
 import { CRATE_HALF, type Crate } from './crates.ts';
-import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, liquidGeometry, miner, noise, strata, terrainMaterial } from './art.ts';
+import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, LIQUID_FRONT, liquidGeometry, miner, noise, strata, terrainMaterial } from './art.ts';
 import { fluidPatches, waterCrossing, type FluidSurface } from './fluid-surface.ts';
 import { WaterRipples } from './water-ripples.ts';
+import { WaterBubbles } from './water-bubbles.ts';
 import { RenderScale } from './render-scale.ts';
-import { gearModel, heatedDrillModel, pickupMarker } from './gear-art.ts';
+import { gearModel, grappleModels, heatedDrillModel, pickupMarker } from './gear-art.ts';
 import { PickupEffects } from './pickup-effects.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
 import { drillAim, keyboardAim } from './tool-aim.ts';
-import { upgrades, type Tool, type Upgrade } from './upgrades.ts';
+import { upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
 const loading=document.querySelector<HTMLElement>('#loading')!;
@@ -24,9 +26,12 @@ const PICKAXE_STRIKE_TICK=7;
 const PICKAXE_WINDUP_END=4;
 const PICKAXE_FOLLOW_THROUGH_END=10;
 const SWING_TICKS=14;
-const TOOL_KEYS:Record<string,Tool>={Digit1:'hands',Digit2:'pickaxe',Digit3:'drill'};
+const TOOL_KEYS:Record<string,Tool>={Digit1:'hands',Digit2:'pickaxe',Digit3:'drill',Digit4:'grapple'};
 const WHEEL_STEP=36;
 const DOWN_DOUBLE_TAP_MS=300;
+const CAMERA_LIFT=5;
+const CAMERA_DISTANCE=35;
+const WATER_TINT_OFFSET=1.12;
 type ToolTarget = {x:number;y:number;crate?:Crate};
 type Aim = {direction:{x:number;y:number};keyboard:boolean};
 
@@ -35,8 +40,11 @@ function sameDirection(a:Aim['direction'], b:Aim['direction']) {
 }
 
 function pickaxeArmAngle(tick:number,strike:number,resting:number) {
-  const windup=2.4,followThrough=strike-.52;
-  if(tick<PICKAXE_WINDUP_END) return T.MathUtils.lerp(resting,windup,T.MathUtils.smoothstep(tick,0,2.5));
+  // An upward strike starts closer to the old windup angle. Reach farther
+  // behind the head to give the overhead swing and its trail a full arc.
+  const overhead=T.MathUtils.smoothstep(strike,0,Math.PI/2);
+  const windup=2.4+overhead*1.1, followThrough=strike-(.52+overhead*.24);
+  if(tick<PICKAXE_WINDUP_END) return T.MathUtils.lerp(resting,windup,T.MathUtils.smoothstep(tick,0,2.5+overhead*.75));
   if(tick<PICKAXE_STRIKE_TICK) {
     const t=(tick-PICKAXE_WINDUP_END)/(PICKAXE_STRIKE_TICK-PICKAXE_WINDUP_END);
     return T.MathUtils.lerp(windup,strike,t*t);
@@ -69,9 +77,18 @@ async function start() {
   const sections=new Map<number,T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>>();
   const ripples=new WaterRipples();
   const water=new T.Mesh(new T.BufferGeometry(),ripples.material);
+  const waterTint=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({
+    vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.57,depthWrite:false
+  }));
+  // Move the water's front face toward the camera along its sightline.
+  // It can tint the miner in front of it while keeping the same waterline.
+  waterTint.position.set(0,WATER_TINT_OFFSET*CAMERA_LIFT/CAMERA_DISTANCE,WATER_TINT_OFFSET);
+  waterTint.renderOrder=4;
+  const bubbles=new WaterBubbles(),mouth=new T.Vector3();
+  bubbles.mesh.position.copy(waterTint.position);
   const lava=new T.Mesh(new T.BufferGeometry(),facetMaterial);
   let waterSurfaces:FluidSurface[]=[];
-  let nextSplash=0;
+  let nextSplash=0,nextBubble=0;
   let lavaInView=false;
   lava.onAfterRender=()=>{lavaInView=true;};
   let waterRevision=-1,lavaRevision=-1;
@@ -89,10 +106,20 @@ async function start() {
   const lavaBurn=lavaBurnEffect(texture);
   const rollBall=gearModel('roll'),pack=gearModel('jet');
   const heatedDrill=heatedDrillModel(texture),bit=heatedDrill.group;
+  const {launcher,hook}=grappleModels();
+  const rope=new T.InstancedMesh(new T.CylinderGeometry(.026,.026,1,6),
+    new T.MeshBasicMaterial({color:0xe1b77c}),MAX_ROPE_BENDS+1);
+  rope.frustumCulled=false;
+  rope.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  rope.count=0;
+  const ropeGrip=new T.Vector3(),ropeScale=new T.Vector3();
+  const hookFlash=glow(texture,0xffd393,1,1,0,0,1.43,0);
+  hookFlash.visible=hook.visible=launcher.visible=false;
+  let hookImpactTime=-Infinity;
   const exhaust=glow(texture,0x68dbef,.45,1.3,0,0,0,.9);
-  scene.add(...markers,rollBall,pickupEffects.group,lavaBurn.group);
+  scene.add(...markers,rollBall,pickupEffects.group,lavaBurn.group,rope,hook,hookFlash);
   avatar.torso.add(pack,exhaust);
-  avatar.grip.add(bit);
+  avatar.grip.add(bit,launcher);
   pack.position.set(-.28,.26,-.04);
   pack.scale.setScalar(.68);
   exhaust.position.set(-.28,-.35,.05);
@@ -106,13 +133,20 @@ async function start() {
   const touchJump=document.querySelector<HTMLButtonElement>('#touch-jump')!;
   const touchTool=document.querySelector<HTMLButtonElement>('#touch-tool')!;
   const toolButtons=document.querySelectorAll<HTMLButtonElement>('[data-tool]');
+  const pickaxeButton=document.querySelector<HTMLButtonElement>('[data-tool="pickaxe"]')!;
   const drillButton=document.querySelector<HTMLButtonElement>('[data-tool="drill"]')!;
+  const grappleButton=document.querySelector<HTMLButtonElement>('[data-tool="grapple"]')!;
   const drillHeatMeter=document.querySelector<HTMLElement>('#drill-heat')!;
   const nearest=document.querySelector<HTMLElement>('#nearest')!;
   const touchGear=document.querySelectorAll<HTMLButtonElement>('[data-gear]');
   const touch=window.matchMedia('(pointer:coarse)').matches;
-  const drillHint=touch ? 'Aim with the direction buttons and hold Drill.' : upgrades.drill.hint;
-  const touchKeys={roll:'Down ×2',spin:'Move + Jump',jet:'Fly',drill:'Loadout'};
+  const touchHints={roll:'Double-tap Down to roll. Tap Up to stand.',spin:'Move as you tap Jump to spin.',
+    jet:'Hold Fly to thrust. Land and release to refuel.',pickaxe:'Aim with the direction buttons and tap Dig.',
+    drill:'Aim with the direction buttons and hold Drill.',
+    grapple:'Aim with the direction buttons and tap Hook. Use Up and Down to adjust the rope.',
+    gravityBoots:upgrades.gravityBoots.hint};
+  const pickupHint=(kind:Upgrade)=>touch ? touchHints[kind] : upgrades[kind].hint;
+  const touchKeys={roll:'Down ×2',spin:'Move + Jump',jet:'Fly',pickaxe:'Loadout',drill:'Loadout',grapple:'Loadout',gravityBoots:''};
   for(const {kind} of game.pickups) {
     const info=upgrades[kind], slot=document.createElement('span');
     slot.className='gear-slot';
@@ -126,7 +160,7 @@ async function start() {
   const lamp=glow(texture,0xffdb91,1.3,1.3,0,0,0,.68);
   avatar.head.add(lamp);
   lamp.position.set(.24,.34,.38);
-  scene.add(terrain,water,lava,avatar.group,poolGlow,
+  scene.add(terrain,water,waterTint,bubbles.mesh,lava,avatar.group,poolGlow,
     glow(texture,0x90d5bb,17,14,9,SHELF+6,-9,.22),
     glow(texture,0xffbb69,2.0,2.5,26,SHELF+1.3,-2,.2));
   const bracketPoints:number[]=[];
@@ -283,7 +317,7 @@ async function start() {
   let focus=SPAWN.x+1, focusY=SPAWN.y+1.5, halfWidth=18;
   function placeCamera() {
     backdrop.position.set((focus-18.4)*.7,focusY-6.35,0);
-    camera.position.set(focus,focusY+5,35);
+    camera.position.set(focus,focusY+CAMERA_LIFT,CAMERA_DISTANCE);
     camera.lookAt(focus,focusY,0);camera.updateMatrixWorld();
   }
   const resolution=new RenderScale();
@@ -312,8 +346,8 @@ async function start() {
   let drillMouseMoved=false;
   let nextDrillSparks=0,nextDrillSmoke=0,drillSpinUntil=0;
   let lastDownTap=-Infinity,crouchBlend=0;
-  let tool:Tool='pickaxe', drillTap=false,handPressHandled=false;
-  let pendingDrillEquip=false;
+  let tool:Tool='hands', drillTap=false,handPressHandled=false;
+  let pendingEquip:Equipment|null=null;
   let swing:{target:ToolTarget|null;aim:Aim;facing:number;angle:number;tick:number;strikeTick:number} | undefined;
   let queuedAim:Aim|undefined;
   let lastSolid=game.cave.solid.slice();
@@ -354,14 +388,24 @@ async function start() {
     if(drillButton.title!==title) drillButton.title=title;
   }
   function updateToolHud() {
-    drillButton.disabled=!game.owned.has('drill');
+    for(const button of toolButtons) {
+      const kind=button.dataset.tool as Tool;
+      button.disabled=kind!=='hands' && !game.owned.has(kind);
+      button.setAttribute('aria-pressed',String(kind===tool));
+    }
+    pickaxeButton.title=pickaxeButton.disabled ? 'Find the pickaxe pickup to unlock' : 'Pickaxe (2)';
     drillButton.toggleAttribute('data-cooling',game.drillCoolingDown);
     drillHeatMeter.hidden=drillButton.disabled;
     if(drillButton.disabled) drillButton.title='Find the Drill pickup to unlock';
+    grappleButton.title=grappleButton.disabled ? 'Find the grappling hook pickup to unlock' :
+      'Grappling hook (4) · E to fire or release · Up and Down to adjust the rope';
     updateDrillHeatHud();
-    for(const button of toolButtons) button.setAttribute('aria-pressed',String(button.dataset.tool===tool));
+    updateToolAction();
+  }
+  function updateToolAction() {
     const action=tool==='hands' ? game.crates.carried ? 'Drop' : 'Use hands' :
-      tool==='drill' ? game.drillCoolingDown ? 'Cooling…' : 'Drill' : 'Dig';
+      tool==='drill' ? game.drillCoolingDown ? 'Cooling…' : 'Drill' :
+      tool==='grapple' ? game.grapple.deployed ? 'Release' : 'Hook' : 'Dig';
     if(touchTool.textContent!==action) touchTool.textContent=action;
   }
   function dropCrate() {
@@ -379,9 +423,10 @@ async function start() {
   }
   function selectTool(next:Tool) {
     if(next===tool) return true;
-    if(next==='drill' && !game.owned.has('drill')) return false;
+    if(next!=='hands' && !game.owned.has(next)) return false;
     if(game.crates.carried && !dropCrate()) return false;
-    pendingDrillEquip=false;
+    game.grapple.release();
+    pendingEquip=null;
     tool=next;swing=queuedAim=undefined;pressed=drillTap=false;
     drillSpinUntil=nextDrillSmoke=0;
     held.delete('KeyE');held.delete('KeyX');
@@ -412,16 +457,18 @@ async function start() {
     seenRevision=-1;lastPhase=-1;focus=SPAWN.x+1;pointerMode=pressed=drillMouseMoved=false;held.clear();
     for(const mesh of crateMeshes.values()) scene.remove(mesh);
     crateMeshes.clear();
-    bursts.length=0;waterSurfaces=[];nextSplash=nextDrillSparks=pickFlashLife=0;ripples.clear();pickupEffects.clear();
+    bursts.length=0;waterSurfaces=[];nextSplash=nextBubble=nextDrillSparks=pickFlashLife=0;
+    ripples.clear();bubbles.clear();pickupEffects.clear();
+    hookImpactTime=-Infinity;
     puffs.length=0;drillSpinUntil=nextDrillSmoke=0;
     lastDownTap=-Infinity;crouchBlend=0;
-    tool='pickaxe';swing=queuedAim=undefined;drillTap=handPressHandled=pendingDrillEquip=false;wheelDistance=0;updateToolHud();
+    tool='hands';swing=queuedAim=undefined;drillTap=handPressHandled=false;pendingEquip=null;wheelDistance=0;updateToolHud();
     messageUntil=0;status.textContent='';placeCamera();canvas.focus({preventScroll:true});
   }
   const keys=['KeyA','KeyD','KeyE','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyR','KeyG',
     'ShiftLeft','ShiftRight','KeyF','KeyX',...Object.keys(TOOL_KEYS)];
   function toolTarget({direction,keyboard}:Aim):ToolTarget|null {
-    if(game.lavaBurnTicks || game.crates.carried) return null;
+    if(game.lavaBurnTicks || game.crates.carried || tool==='grapple') return null;
     if(tool!=='drill') {
       const crate=game.crates.target(game.player,direction,tool);
       if(crate) return {...crate.body.translation(),crate};
@@ -436,7 +483,7 @@ async function start() {
     return tool==='pickaxe' && keyboard && direction.x!==0 && direction.y!==0;
   }
   function startSwing(aim:Aim) {
-    if(tool==='drill' || swing || game.rolling || game.crates.carried || game.digCooldown>0) return false;
+    if(tool==='drill' || tool==='grapple' || swing || game.rolling || game.crates.carried || game.digCooldown>0) return false;
     const t=toolTarget(aim);
     let strike=aim.direction;
     let facing=Math.abs(strike.x)>.12 ? Math.sign(strike.x) : game.facing;
@@ -491,6 +538,12 @@ async function start() {
     if(game.lavaBurnTicks) return;
     handPressHandled=false;
     if(tool==='drill'){drillTap=true;return;}
+    if(tool==='grapple') {
+      game.useGrapple(readToolAim().direction);
+      lastDownTap=-Infinity;
+      updateToolAction();
+      return;
+    }
     if(game.rolling) return;
     if(tool==='hands' && game.crates.carried) {
       dropCrate();
@@ -504,7 +557,7 @@ async function start() {
   function keyDown(code:string,at:number) {
     if(game.lavaBurnTicks && (code==='KeyE' || code==='KeyX')) return;
     if(!pressed && /^(Arrow|Key[WASD]$)/.test(code)) pointerMode=false;
-    if(!game.lavaBurnTicks && !held.has(code)) {
+    if(!game.lavaBurnTicks && !held.has(code) && !game.grapple.deployed) {
       if((code==='ArrowDown' || code==='KeyS') && !downHeld()) {
         const doubleTap=at-lastDownTap<=DOWN_DOUBLE_TAP_MS;
         if(doubleTap) game.requestStance('roll');
@@ -582,7 +635,7 @@ async function start() {
       const axis=alive ? horizontalAim() : 0,vertical=alive ? verticalAim() : 0;
       if(axis) game.facing=axis;
       const usingTool=alive && (pressed || held.has('KeyE'));
-      if(alive && !handPressHandled && tool!=='drill' && !game.crates.carried) {
+      if(alive && !handPressHandled && (tool==='hands' || tool==='pickaxe') && !game.crates.carried) {
         const aim=usingTool ? readToolAim() : queuedAim;
         if(aim) {
           if(usingTool) retargetSwing(aim);
@@ -604,11 +657,19 @@ async function start() {
         ? mouseDirection(before ?? game.player.translation()) : undefined;
       drillMouseMoved=false;
       const respawnCount=game.respawns;
+      const onRope=game.grapple.deployed;
       game.step(axis,{
         roll:vertical<=0 && (held.has('ShiftLeft')||held.has('ShiftRight')),
         jet:held.has('KeyF'),drill,drillAim:drillDirection,drillRetarget,
-        swim:held.has('Space') || held.has('KeyW') || held.has('ArrowUp'),vertical
+        swim:held.has('Space') || !onRope && (held.has('KeyW') || held.has('ArrowUp')),
+        vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
+      if(game.grappleImpact) {
+        const {point,direction}=game.grappleImpact;
+        hookImpactTime=time;
+        hookFlash.position.set(point.x,point.y,1.43);
+        drillSparks(point.x,point.y,direction.x,direction.y);
+      }
       if(game.drillCoolingDown) drillSpinUntil=0;
       else if(game.drillDirection) drillSpinUntil=time+.17;
       if(game.drillImpact && game.drillDirection && time>=nextDrillSparks) {
@@ -643,19 +704,22 @@ async function start() {
       const acquired=Array.from(game.owned).slice(ownedBefore);
       const kind=acquired[acquired.length-1];
       for(const upgrade of acquired) pickupEffects.play(upgrade,time,game.facing);
-      if(acquired.includes('drill'))
-        pendingDrillEquip=!!game.lavaBurnTicks || !selectTool('drill');
+      const equipment=acquired.filter((upgrade):upgrade is Equipment=>
+        upgrade==='pickaxe' || upgrade==='drill' || upgrade==='grapple').at(-1);
+      if(equipment) pendingEquip=game.lavaBurnTicks || !selectTool(equipment) ? equipment : null;
       updateToolHud();
-      const touchHint={roll:'Double-tap Down to roll. Tap Up to stand.',spin:'Move as you tap Jump to spin.',
-        jet:'Hold Fly to thrust. Land and release to refuel.'};
-      if(kind!=='drill') status.textContent=upgrades[kind].name+' acquired. '+(touch ? touchHint[kind] : upgrades[kind].hint);
-      else if(!pendingDrillEquip) status.textContent='Drill equipped. '+drillHint;
-      else status.textContent=game.crates.carried ? 'Drill acquired. Put down the crate to equip it.' : 'Drill acquired.';
+      if(!equipment) status.textContent=upgrades[kind].name+' acquired. '+pickupHint(kind);
+      else if(!pendingEquip) status.textContent=upgrades[equipment].name+' equipped. '+pickupHint(equipment);
+      else status.textContent=upgrades[equipment].name+' acquired.'+(game.crates.carried ? ' Put down the crate to equip it.' : '');
       messageUntil=time+4;
     }
-    if(pendingDrillEquip && !game.crates.carried && !game.lavaBurnTicks && selectTool('drill')) {
-      status.textContent='Drill equipped. '+drillHint;
-      messageUntil=time+4;
+    if(pendingEquip && !game.crates.carried && !game.lavaBurnTicks) {
+      const equipment=pendingEquip;
+      if(selectTool(equipment)) {
+        pendingEquip=null;
+        status.textContent=upgrades[equipment].name+' equipped. '+pickupHint(equipment);
+        messageUntil=time+4;
+      }
     }
     if(drillWasCooling!==game.drillCoolingDown) {
       updateToolHud();
@@ -671,6 +735,7 @@ async function start() {
       messageUntil=time+1.4;
     }
     updateDrillHeatHud();
+    if(tool==='grapple') updateToolAction();
     if(messageUntil && time>messageUntil){status.textContent='';messageUntil=0;}
     const p=game.player.translation(),v=game.player.linvel();
     pickupEffects.update(time,p.x,p.y+(game.rolling ? .30 : 0));
@@ -727,6 +792,7 @@ async function start() {
         const patches=fluidPatches(game.cave.water,game.cave.solid,WIDTH,HEIGHT,0);
         waterSurfaces=patches.flatMap(patch=>patch.surface ? [patch.surface] : []);
         water.geometry.dispose();water.geometry=liquidGeometry(patches);
+        waterTint.geometry.dispose();waterTint.geometry=liquidGeometry(patches,false,true);
         waterRevision=game.cave.waterRevision;
       }
       if(changed || lavaInView || lavaRevision!==game.cave.lavaRevision) {
@@ -804,10 +870,11 @@ async function start() {
     const lockedDrill=tool==='drill' ? game.drillDirection : null;
     const pointerDirection=lockedDrill ? undefined : pointerAim(p,axis,vertical);
     const keysDirection=keyboardAim(axis,vertical,game.facing);
+    const ropePoints=game.grapple.points,ropeEnd=ropePoints.at(-1);
     const direction=tool==='drill'
       ? lockedDrill ?? drillAim(axis,vertical,game.facing,v,pointerDirection)
-      : pointerDirection ?? keysDirection;
-    const isAiming=!!(vertical || pointerDirection || tool==='drill');
+      : ropeEnd ? {x:ropeEnd.x-p.x,y:ropeEnd.y-p.y} : pointerDirection ?? keysDirection;
+    const isAiming=!!(vertical || pointerDirection || tool==='drill' || tool==='grapple');
     const carrying=!!game.crates.carried;
     const burning=game.lavaBurnTicks>0;
     const burn=burning ? 1-(game.lavaBurnTicks-acc/STEP)/LAVA_BURN_TICKS : null;
@@ -849,9 +916,10 @@ async function start() {
       bit.scale.setScalar(drillRunning ? .9 : .70);
       heatedDrill.setHeat(game.drillHeat);
     }
+    avatar.setGravityBoots(game.owned.has('gravityBoots'));
     for(let i=0;i<2;i++) {
       const side=i ? 1 : -1;
-      if(game.inWater && !game.grounded) {
+      if(game.swimming && !game.grounded) {
         const kick=Math.sin(time*19+i*Math.PI);
         avatar.poseLeg(i,hipX,hipY,kick*.15,Math.max(0,kick)*.10,kick*.46);
       } else if(game.grounded) {
@@ -898,6 +966,30 @@ async function start() {
     avatar.arm.rotation.z=armAngle-avatar.torso.rotation.z;
     avatar.posePickaxe(pickaxeSize,trailLead,trailTail,trailOpacity);
     avatar.poseGrab(tool==='hands' && !!swing,reach,closed,avatar.arm.rotation.z);
+    launcher.visible=tool==='grapple' && !burning && !game.rolling;
+    rope.visible=hook.visible=launcher.visible && ropePoints.length>0;
+    if(rope.visible) {
+      launcher.localToWorld(ropeGrip.set(.4,0,0));
+      rope.count=ropePoints.length;
+      ropePoints.forEach((start,i)=>{
+        const end=ropePoints[i+1] ?? ropeGrip;
+        const dx=end.x-start.x,dy=end.y-start.y;
+        transform.makeRotationZ(Math.atan2(dy,dx)-Math.PI/2).scale(ropeScale.set(1,Math.hypot(dx,dy),1));
+        transform.setPosition((start.x+end.x)/2,(start.y+end.y)/2,1.30);
+        rope.setMatrixAt(i,transform);
+      });
+      rope.instanceMatrix.needsUpdate=true;
+      const tip=ropePoints[0],hookAim=game.grapple.direction!;
+      hook.position.set(tip.x,tip.y,1.30);
+      hook.rotation.z=Math.atan2(hookAim.y,hookAim.x)+(game.grapple.attached ? Math.PI : 0);
+    }
+    const flashAge=(time-hookImpactTime)/.23;
+    hookFlash.visible=flashAge<1;
+    if(hookFlash.visible) {
+      const spread=.48+.85*flashAge;
+      hookFlash.scale.set(spread,spread,1);
+      hookFlash.material.opacity=(1-flashAge)*.84;
+    }
     const overheated=overheat>0, justOverheated=overheated && !drillWasCooling;
     if(bit.visible && (drillRunning || overheated) && (time>=nextDrillSmoke || justOverheated)) {
       bit.localToWorld(smokeOrigin.set(overheated ? -.14 : .02,.22,.21));
@@ -913,6 +1005,16 @@ async function start() {
       nextDrillSmoke=time+(overheated ? .13-overheat*.07 : .06);
     }
     updateDrillSmoke(dt);
+    if(!burning && time>=nextBubble) {
+      if(game.rolling) mouth.set(p.x,p.y+.14,1.10);
+      else avatar.head.localToWorld(mouth.set(.19,.035,.16));
+      const y=mouth.y-(mouth.z-LIQUID_FRONT)*CAMERA_LIFT/CAMERA_DISTANCE;
+      if(game.cave.isWaterAt(mouth.x,y+.07)) {
+        bubbles.emit(mouth.x,y);
+        nextBubble=time+.58+Math.random()*.61;
+      }
+    }
+    bubbles.update(dt,game.cave,waterSurfaces);
     lamp.visible=!burning && !game.rolling && !game.spinning;
     const liveAim={direction,keyboard:!pointerDirection};
     const pending=swing && (!showAimTiles || swing.tick<swing.strikeTick) &&

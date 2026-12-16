@@ -8,7 +8,7 @@
 </head>
 <body>
   <main id="stage" aria-label="Cave game" data-loading>
-    <canvas id="cave" aria-label="Side-view cave. Move with A and D, jump or swim up with Space, select a tool with the mouse wheel or 1 to 3, and use it with E." tabindex="0"></canvas>
+    <canvas id="cave" aria-label="Side-view cave. Move with A and D, jump or swim up with Space, select a tool with the mouse wheel or 1 to 4, and use it with E." tabindex="0"></canvas>
     <div id="loading" role="status">
       <div class="identity"><span class="emblem" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m6 23 11-12-6-4 10 2 6 8-8-4L9 26z"/></svg></span>
         <div><small>TARZAN</small><h1>Basalt Hollow</h1></div>
@@ -17,12 +17,13 @@
     </div>
     <header>
       <div id="tool-select" role="group" aria-label="Active tool">
-        <button type="button" data-tool="hands" aria-label="Hands" aria-pressed="false" aria-keyshortcuts="1" title="Hands (1) · Carry crates or dig clay"><span class="tool-icon" aria-hidden="true"></span></button>
-        <button type="button" data-tool="pickaxe" aria-label="Pickaxe" aria-pressed="true" aria-keyshortcuts="2" title="Pickaxe (2)"><span class="tool-icon" aria-hidden="true"></span></button>
+        <button type="button" data-tool="hands" aria-label="Hands" aria-pressed="true" aria-keyshortcuts="1" title="Hands (1) · Carry crates or dig clay"><span class="tool-icon" aria-hidden="true"></span></button>
+        <button type="button" data-tool="pickaxe" aria-label="Pickaxe" aria-pressed="false" aria-keyshortcuts="2" title="Find the pickaxe pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
         <div class="drill-badge">
           <button type="button" data-tool="drill" aria-label="Drill" aria-pressed="false" aria-keyshortcuts="3" title="Find the Drill pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
           <span id="drill-heat" role="meter" aria-label="Drill heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></span>
         </div>
+        <button type="button" data-tool="grapple" aria-label="Grappling hook" aria-pressed="false" aria-keyshortcuts="4" title="Find the grappling hook pickup to unlock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15.7 8.3M12.5 5.2 16.3 2l4.8 4.7-3.2 3.9m-6.2-1.6 3.5 3.5"/></svg></button>
       </div>
       <div class="tools">
         <button type="button" id="aim-tiles" title="Show targeted tiles (G)" aria-label="Show targeted tiles" aria-pressed="false" aria-keyshortcuts="G"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6"/></svg></button>
@@ -37,7 +38,7 @@
       <div id="nearest"></div>
     </aside>
     <div id="status" role="status"></div>
-    <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Stand, aim up, or swim up">▴</button><button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked.">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Dig</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
+    <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Stand, aim up, or swim up">▴</button><button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked.">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Use hands</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
     <footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span><span><kbd>E</kbd> or click to use tool</span><span class="tool-cycle-hint">Scroll to switch tools</span></div>
     <div class="legend"><span><i class="stone"></i>Stone</span><span><i class="clay"></i>Clay</span><span><i class="water"></i>Water</span><span><i class="lava"></i>Lava</span><span><i class="rock"></i>Obsidian</span></div></footer>
   </main>

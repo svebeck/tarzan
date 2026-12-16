@@ -104,6 +104,7 @@ test('lava flowing down into water solidifies on the lava side', () => {
 test('at the reservoir, dig a channel, run, jump, and land on solidified lava', () => {
   const g = new Game();
   try {
+    g.owned.add('pickaxe');
     g.player.setTranslation({x:16.45,y:SHELF+.93},true);
     for (let i=0;i<60;i++) g.step(0);
     assert.ok(g.grounded);
@@ -134,6 +135,7 @@ test('at the reservoir, dig a channel, run, jump, and land on solidified lava', 
 test('lava holds the miner in place through a short burn before respawning', () => {
   const g = new Game();
   try {
+    g.owned.add('pickaxe');
     g.player.setTranslation({x:16.45,y:SHELF+.93},true);
     assert.ok(g.dig(15,SHELF));
     g.player.setTranslation({x:25.5,y:SHELF+.15},true);
@@ -192,6 +194,31 @@ test('swim input and up direction bring the miner to the surface to refill oxyge
       assert.equal(game.respawns,0);
     } finally { game.dispose(); }
   }
+});
+
+test('the miner sinks slowly at rest and Gravity Boots restore land movement underwater', () => {
+  const swimmer=new Game(), boots=new Game(), dry=new Game();
+  try {
+    swimmer.player.setTranslation({x:9.5,y:SHELF+2.6},true);
+    for(let i=0;i<36;i++) swimmer.step(0);
+    const sinking=swimmer.player.linvel().y;
+    assert.ok(swimmer.swimming && sinking<-.5 && sinking>-1.5);
+    assert.ok(swimmer.player.translation().y>SHELF+1.6);
+
+    boots.owned.add('gravityBoots');
+    dry.cave.water.fill(0);
+    for(const game of [boots,dry]) {
+      game.player.setTranslation({x:9.5,y:SHELF+.8},true);
+      for(let i=0;i<20;i++) game.step(0);
+      assert.ok(game.grounded && !game.swimming);
+      game.jump();
+      for(let i=0;i<9;i++) game.step(1);
+    }
+    assert.ok(boots.inWater && boots.oxygen<OXYGEN_SECONDS);
+    assert.ok(boots.player.translation().y>SHELF+1.8);
+    assert.deepEqual(boots.player.translation(),dry.player.translation());
+    assert.deepEqual(boots.player.linvel(),dry.player.linvel());
+  } finally { swimmer.dispose();boots.dispose();dry.dispose(); }
 });
 
 test('running out of oxygen returns the miner to the bank with a full breath', () => {

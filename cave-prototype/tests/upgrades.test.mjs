@@ -27,11 +27,15 @@ test('upgrades require contact, survive lava, and reset in a fresh cave', () => 
     ticks(game,25,0,{roll:true,jet:true,drill:true});
     assert.equal(game.owned.size,0);
     assert.ok(!game.rolling && !game.jetting && !game.drilling);
+    game.useGrapple({x:0,y:1});
+    assert.equal(game.grapple.deployed,false);
     for(const pickup of game.pickups) collect(game,pickup.kind);
+    game.useGrapple({x:0,y:1});
+    assert.ok(game.grapple.deployed);
     moveTo(game,25,SHELF+.1); game.step(0);
     ticks(game,LAVA_BURN_TICKS);
     assert.equal(game.respawns,1);
-    assert.equal(game.owned.size,4);
+    assert.equal(game.owned.size,game.pickups.length);
     const fresh=new Game(324);
     try { assert.deepEqual(fresh.pickups,game.pickups); assert.equal(fresh.owned.size,0); }
     finally { fresh.dispose(); }

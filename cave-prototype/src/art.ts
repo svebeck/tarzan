@@ -98,13 +98,13 @@ export function geology(chunk:Chunk) {
 export const LIQUID_FRONT=.59;
 export const CAVE_BACK=-1.7;
 
-export function liquidGeometry(patches:readonly FluidPatch[], hot=false) {
+export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false) {
   const f = new Facets();
   const z=LIQUID_FRONT;
   for(const {face,surface,lip} of patches) {
     f.polygon(face,z,hot?0xe9602e:0x358a97);
     if(lip) f.polygon(lip,z+.002,hot?0xffc564:0x91e2d9);
-    if(surface) {
+    if(surface && !frontOnly) {
       const [a,b]=surface;
       const caveDepth=z-CAVE_BACK;
       f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,z-caveDepth*b.cap],[a.x,a.y,z-caveDepth*a.cap],
@@ -229,6 +229,14 @@ export function miner() {
   legs.boundingSphere=new T.Sphere(new T.Vector3(0,-.5,0),.7);
   const legColors=[0x495754,0x384849,0x344447,0x59655e,0x495956,0x405253];
   legColors.forEach((color,i)=>legs.setColorAt(i,new T.Color(color)));
+  let wearingBoots=false;
+  function setGravityBoots(worn:boolean) {
+    if(worn===wearingBoots) return;
+    wearingBoots=worn;
+    legs.setColorAt(2,new T.Color(worn ? 0x5173a1 : legColors[2]));
+    legs.setColorAt(5,new T.Color(worn ? 0x789dd4 : legColors[5]));
+    legs.instanceColor!.needsUpdate=true;
+  }
   group.add(legs);
   const legMatrix=new T.Matrix4(),legScale=new T.Vector3();
   const thighLength=.21,shinLength=.19;
@@ -347,5 +355,5 @@ export function miner() {
       fingers[1].rotation.z=spread;
     }
   }
-  return {group,legs,poseLeg,torso,head,arm,grip,pickaxe,posePickaxe,poseGrab,setBurn};
+  return {group,legs,poseLeg,torso,head,arm,grip,pickaxe,posePickaxe,poseGrab,setBurn,setGravityBoots};
 }

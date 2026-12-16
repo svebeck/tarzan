@@ -15,7 +15,7 @@ Open the local URL printed by Vite in a browser with WebGL 2 support.
 
 ## Play
 
-You start on a sloped ledge. Run right into the caves and hold **E** as you approach a wall to cut a tunnel you can walk through. The pickaxe reaches one tile in any direction. Click or touch to aim. Left and right swings can hit two adjacent tiles in the same column at the miner’s height. Holding a vertical and horizontal direction together targets the diagonal corner and the two tiles that share its inside edges. Straight up and down, each swing hits one tile. Clay takes one strike, stone two, and obsidian three. The outer bedrock rim holds the world closed.
+You start on a sloped ledge with Hands equipped. Walk uphill to pick up the pickaxe, then hold **E** as you approach a wall to cut a tunnel you can walk through. The pickaxe reaches one tile in any direction. Click or touch to aim. Left and right swings can hit two adjacent tiles in the same column at the miner’s height. Holding a vertical and horizontal direction together targets the diagonal corner and the two tiles that share its inside edges. Straight up and down, each swing hits one tile. Clay takes one strike, stone two, and obsidian three. The outer bedrock rim holds the world closed.
 
 The reservoir is to the left of the starting ledge, across the lava basin. Jump the basin after cooling it or tunnel underneath to reach the clay bank from below. Breaching the bank releases water that turns exposed lava into solid obsidian.
 
@@ -24,29 +24,33 @@ The reservoir is to the left of the starting ledge, across the lava basin. Jump 
 | Run | A / D or left / right arrows |
 | Crouch or stand | Hold S / Down to crouch. Release to stand when there’s enough headroom. W / Up exits ball form. |
 | Jump | Space |
-| Swim up | Hold Space, W, or Up while in water |
-| Choose a tool | Scroll to cycle unlocked tools, click a badge, or press 1 for Hands, 2 for Pickaxe, or 3 for Drill |
+| Swim up | Hold Space, W, or Up while in water. With Gravity Boots, press Space to jump off the bottom. |
+| Choose an unlocked tool | Scroll or click a badge. Press 1 for Hands, 2 for Pickaxe, 3 for Drill, or 4 for Grappling hook. |
 | Use the selected tool | Left-click to use the tool along the mouse aim, or press E to aim with the movement keys. Hold either input to repeat. Tools animate even in open air. |
 | Aim up or down | Hold W / S or Up / Down. Add Left / Right to aim diagonally. Hold E to use the aimed tool. |
 | Show targeted tiles | G or the crosshair button. Gold marks the first tile, and cyan marks additional tiles. |
 | Carry or drop a crate | Equip Hands and aim at a nearby crate. Press E or click once to pick it up, then press again to drop it. |
+| Grapple | Equip the grappling hook and press E or left-click to fire at rock. The rope pulls you in briefly when it catches. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or press E or click again to release. |
 | Restart the same layout | R or the circular arrow |
 | Generate another layout | New cave |
 
-Hands can slowly dig through soft clay, and the pickaxe can smash crates. Dropped crates carry the miner’s momentum and shatter on hard impacts. Switching tools puts a carried crate down when there’s room.
+Hands can slowly dig through soft clay, and the pickaxe can smash crates. Dropped crates carry the miner’s momentum and shatter on hard impacts. Switching tools puts a carried crate down when there’s room and releases an active grapple. The rope wraps around rock as you swing, and the hook comes loose if you mine away its anchor.
 
-Touchscreens have movement, jump/swim, and tool controls. The miner has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Touching a visible pool of lava briefly sets the miner on fire before they return to the ledge. Thin lava residue is safe to cross. Running out of oxygen also returns them to the ledge. Your tunnels survive both.
+Touchscreens have movement, jump/swim, and tool controls. The miner sinks slowly when idle in water and has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Touching a visible pool of lava briefly sets the miner on fire before they return to the ledge. Thin lava residue is safe to cross. Running out of oxygen also returns them to the ledge. Your tunnels survive both.
 
 ## Power-ups
 
-Touch a glowing pickup to make it available immediately. The drill becomes your active tool when collected. If you’re carrying a crate and there’s no room to drop it, the drill equips once you put the crate down. The gear panel points to the nearest missing upgrade. Ball roll sits uphill to the right of spawn and spin jump downhill to the left. Look for the jet pack and drill on dry ledges elsewhere in the cave.
+Touch a glowing pickup to unlock it. The pickaxe, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. The pickaxe and ball roll sit uphill to the right of spawn, and spin jump sits downhill to the left. Look for the jet pack, drill, and grappling hook on dry ledges deeper in the cave.
 
 | Pickup | How to use it |
 | --- | --- |
 | Ball roll | Double-tap S / Down, then steer to gather speed. W / Up returns you to standing. Hold Shift for a temporary roll. A fast roll can launch off a crest. |
 | Spin jump | Hold left or right as you press Space. The miner spins and falls more slowly until landing. |
 | Jet pack | Hold F to thrust and steer left or right. The tank holds three seconds of thrust. Land and release F to recharge. |
+| Pickaxe | Strike reachable clay, stone, or obsidian with E or left-click. |
 | Drill | Hold left click and move the mouse to steer while boring. Hold E or X to bore and steer with the movement keys or mouse. An overheated drill pauses for 2.5 seconds to cool. |
+| Grappling hook | Fire at rock with E or left-click. Use Up and Down to adjust the rope and Space to jump off. |
+| Gravity Boots | Run and jump normally on the cave floor underwater. You still need to surface for air. |
 
 On touchscreens, tap a tool in the loadout and use the direction buttons to aim. Upgrades survive a respawn. Restarting or generating a cave puts them back on their ledges.
 

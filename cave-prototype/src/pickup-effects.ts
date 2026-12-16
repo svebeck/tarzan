@@ -158,9 +158,71 @@ function drillEffect() {
   });
 }
 
+function pickaxeEffect() {
+  return makeEffect('pickaxe',.72,(mesh,sparks)=>{
+    const arc=mesh(new T.TorusGeometry(.61,.03,5,20,1.8),.9);
+    arc.position.set(.13,.21,.22);
+    sparks(10,(spark,i,t)=>{
+      const angle=(i/9-.5)*2.1,travel=Math.max(0,t-.27);
+      spark.position.set(.62+Math.cos(angle)*travel*.86,.10+Math.sin(angle)*travel*.72,.27);
+      spark.rotation.z=angle;
+      spark.scale.set(.095*Math.sin(travel*4.3),.038*(1-t),.034);
+    });
+    return t=>{
+      arc.rotation.z=1.6-2.7*T.MathUtils.smoothstep(t,0,.68);
+      arc.scale.setScalar(.68+.48*t);
+    };
+  });
+}
+
+function grappleEffect() {
+  return makeEffect('grapple',.82,(mesh,sparks)=>{
+    const rope=mesh(new T.CylinderGeometry(.018,.018,1,6),.82);
+    const hook=mesh(new T.TorusGeometry(.20,.037,5,16,Math.PI*1.5),.94);
+    const angle=Math.PI*.34;
+    const dx=Math.cos(angle),dy=Math.sin(angle);
+    hook.rotation.z=angle-.55;
+    rope.rotation.z=angle-Math.PI/2;
+    sparks(8,(spark,i,t)=>{
+      const spread=i*TWO_PI/8,burst=Math.max(0,t-.4);
+      spark.position.set(dx*1.47+Math.cos(spread)*burst,dy*1.47+Math.sin(spread)*burst,.25);
+      spark.scale.setScalar(.055*Math.sin(Math.PI*Math.min(1,burst/.6)));
+    });
+    return t=>{
+      const length=.32+1.15*(T.MathUtils.smoothstep(t,0,.4)-T.MathUtils.smoothstep(t,.55,1));
+      rope.scale.y=length;
+      rope.position.set(dx*length*.5,dy*length*.5,.25);
+      hook.position.set(dx*length,dy*length,.25);
+    };
+  });
+}
+
+function gravityBootsEffect() {
+  return makeEffect('gravityBoots',.78,(mesh,sparks)=>{
+    const soles=[-.24,.24].map(x=>{
+      const sole=mesh(new T.BoxGeometry(.31,.09,.19),.9);
+      sole.position.x=x;
+      return sole;
+    });
+    const ring=mesh(new T.TorusGeometry(.44,.018,5,24).rotateX(Math.PI/2),.7);
+    ring.position.y=-.63;
+    sparks(8,(spark,i,t)=>{
+      const travel=Math.max(0,t-.4), angle=i*TWO_PI/8;
+      spark.position.set(Math.cos(angle)*(.36+travel),-.63+travel*.25,Math.sin(angle)*(.36+travel));
+      spark.scale.setScalar(.046*Math.sin(Math.PI*Math.min(1,travel/.6)));
+    });
+    return t=>{
+      const drop=T.MathUtils.smoothstep(t,0,.43);
+      for(const sole of soles) sole.position.y=.12-drop*.71;
+      ring.scale.setScalar(.45+1.6*T.MathUtils.smoothstep(t,.43,1));
+    };
+  });
+}
+
 export class PickupEffects {
   readonly group=new T.Group();
-  private readonly effects={roll:rollEffect(),spin:spinEffect(),jet:jetEffect(),drill:drillEffect()};
+  private readonly effects={roll:rollEffect(),spin:spinEffect(),jet:jetEffect(),pickaxe:pickaxeEffect(),
+    drill:drillEffect(),grapple:grappleEffect(),gravityBoots:gravityBootsEffect()};
   private readonly all=Object.values(this.effects);
 
   constructor() {

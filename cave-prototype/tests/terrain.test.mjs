@@ -9,6 +9,12 @@ import { keyboardAim } from '../src/tool-aim.ts';
 
 await RAPIER.init();
 
+function gameWithPickaxe() {
+  const game=new Game();
+  game.owned.add('pickaxe');
+  return game;
+}
+
 test('seeded cave layouts vary beyond the starting grotto and retain a solid rim', () => {
   const first = generate(1479), other = generate(1480);
   assert.deepEqual(first, generate(1479));
@@ -49,7 +55,7 @@ test('mining at a four-chunk junction refreshes every touching contour', () => {
 });
 
 test('mouse aim targets adjacent terrain at any cursor distance and stops at a one-tile gap', () => {
-  const game=new Game();
+  const game=gameWithPickaxe();
   try {
     game.player.setTranslation({x:20.5,y:20.5},true);
     game.cave.solid.fill(Material.Air);
@@ -78,7 +84,7 @@ test('mouse aim targets adjacent terrain at any cursor distance and stops at a o
 
 test('a downward keyboard diagonal hits two tiles side by side from flat ground', () => {
   for(const side of [-1,1]) {
-    const game=new Game();
+    const game=gameWithPickaxe();
     try {
       game.cave.solid.fill(Material.Air);
       for(let x=17;x<=23;x++) {
@@ -101,7 +107,7 @@ test('a downward keyboard diagonal hits two tiles side by side from flat ground'
 
 test('left and right pickaxe swings hit the nearest adjacent rows in the first column', () => {
   for(const side of [-1,1]) for(const height of [-1,1]) {
-    const game=new Game();
+    const game=gameWithPickaxe();
     try {
       game.cave.solid.fill(Material.Air);
       game.player.setTranslation({x:20.5,y:20.5+height*.3},true);
@@ -124,7 +130,7 @@ test('left and right pickaxe swings hit the nearest adjacent rows in the first c
 
 test('a level pickaxe swing clears the low overhang blocking the miner before the wall behind it', () => {
   for(const side of [-1,1]) for(const uphill of [false,true]) {
-    const game=new Game();
+    const game=gameWithPickaxe();
     try {
       const column=x=>side===1 ? x : WIDTH-1-x;
       for(const crate of game.crates.active.values()) game.crates.smash(crate);
@@ -153,7 +159,7 @@ test('a level pickaxe swing clears the low overhang blocking the miner before th
 });
 
 test('a downward swing previews and hits the corner above the far tile on a slope', () => {
-  const game=new Game();
+  const game=gameWithPickaxe();
   try {
     game.cave.solid.fill(Material.Air);
     game.player.setTranslation({x:20.5,y:20.8},true);
@@ -171,7 +177,7 @@ test('a downward swing previews and hits the corner above the far tile on a slop
 
 test('a keyboard diagonal targets the corner first even when the ray crosses the side tile first', () => {
   for(const side of [-1,1]) for(const vertical of [-1,1]) {
-    const game=new Game();
+    const game=gameWithPickaxe();
     try {
       game.cave.solid.fill(Material.Air);
       game.player.setTranslation({x:20.5+side*.4,y:20.5-vertical*.4},true);
@@ -191,7 +197,7 @@ test('a keyboard diagonal targets the corner first even when the ray crosses the
 });
 
 test('a keyboard diagonal can still clear the two sides of an empty corner', () => {
-  const game=new Game();
+  const game=gameWithPickaxe();
   try {
     game.cave.solid.fill(Material.Air);
     game.player.setTranslation({x:20.5,y:20.5},true);
@@ -213,7 +219,7 @@ test('a keyboard diagonal can still clear the two sides of an empty corner', () 
 
 test('a keyboard diagonal cuts a bevel that protrudes into an adjacent empty tile', () => {
   for(const side of [-1,1]) for(const vertical of [-1,1]) for(const transpose of [false,true]) {
-    const game=new Game();
+    const game=gameWithPickaxe();
     try {
       game.cave.solid.fill(Material.Air);
       game.player.setTranslation({x:20.5,y:20.5},true);
@@ -234,7 +240,7 @@ test('a keyboard diagonal cuts a bevel that protrudes into an adjacent empty til
 
 test('upward diagonals keep clearing the headroom after the clay bevel breaks', () => {
   for(const side of [-1,1]) {
-    const game=new Game();
+    const game=gameWithPickaxe();
     try {
       const column=x=>side===1 ? x : WIDTH-1-x;
       const tile=(x,y)=>column(x)+y*WIDTH;
@@ -262,7 +268,7 @@ test('upward diagonals keep clearing the headroom after the clay bevel breaks', 
 
 test('a straight up or down pickaxe swing hits only the first tile', () => {
   for(const vertical of [-1,1]) {
-    const game=new Game();
+    const game=gameWithPickaxe();
     try {
       game.cave.solid.fill(Material.Air);
       game.player.setTranslation({x:20.5,y:20.5},true);
@@ -324,8 +330,12 @@ test('the miner runs up the starter slope and excavates a traversable tunnel acr
     for (let i=0;i<50;i++) game.step(0);
     const base = game.player.translation().y;
     assert.ok(game.grounded);
+    const floor=game.digTarget(0,-1);
+    assert.ok(floor);
+    assert.equal(game.dig(floor.x,floor.y),false);
     for (let i=0;i<35;i++) game.step(1);
     assert.ok(game.player.translation().y > base+1);
+    assert.ok(game.owned.has('pickaxe'));
     const original = game.cave.solid.slice();
     let reachedExcavation = false;
     for (let i=0;i<550;i++) {
