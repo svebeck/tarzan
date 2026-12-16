@@ -2,20 +2,22 @@ import * as T from 'three';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, DRILL_COOLDOWN_SECONDS, LAVA_BURN_TICKS, OXYGEN_SECONDS, STEP } from './game.ts';
 import { MAX_ROPE_BENDS } from './grapple.ts';
-import { Material, WIDTH, HEIGHT, SHELF, SPAWN } from './cave.ts';
+import { Material, WIDTH, HEIGHT, SHELF, type DigTool } from './cave.ts';
 import { CRATE_HALF, CRATE_LAVA_BURN_SECONDS, type Crate } from './crates.ts';
 import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, idleSpeechBubble, LIQUID_FRONT, liquidGeometry, miner, noise, strata, terrainMaterial } from './art.ts';
 import { fluidPatches, waterCrossing, type FluidSurface } from './fluid-surface.ts';
 import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
 import { RenderScale } from './render-scale.ts';
-import { gearModel, grappleModels, heatedDrillModel, pickupMarker } from './gear-art.ts';
+import { gearModel, grappleModels, heatedDrillModel, pickupMarker, shovelModel } from './gear-art.ts';
 import { PickupEffects } from './pickup-effects.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
 import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
 import { upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
 import { WalkCycle } from './walk-cycle.ts';
 import { IdleAnimation } from './idle-animation.ts';
+import { COTTAGE_X, INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, STORY_STORAGE, introLineAt, readStorySave, storyChapter, storyPortalReady, type GameMode, type IntroLine, type StoryChapter, type StorySave } from './story.ts';
+import { storyArt } from './story-art.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
 const loading=document.querySelector<HTMLElement>('#loading')!;
@@ -28,9 +30,9 @@ const PICKAXE_STRIKE_TICK=7;
 const PICKAXE_WINDUP_END=4;
 const PICKAXE_FOLLOW_THROUGH_END=10;
 const SWING_TICKS=14;
-const TOOL_KEYS:Record<string,Tool>={Digit1:'hands',Digit2:'pickaxe',Digit3:'drill',Digit4:'grapple'};
-const WALK_ARM_SWING:Record<Tool,number>={hands:Math.PI*.295,pickaxe:Math.PI/4,grapple:Math.PI/6,drill:Math.PI/12};
-const WALK_ARM_RATE:Record<Tool,number>={hands:1,pickaxe:.90,grapple:1,drill:.86};
+const TOOL_KEYS:Record<string,Tool>={Digit1:'hands',Digit2:'pickaxe',Digit3:'drill',Digit4:'grapple',Digit5:'shovel'};
+const WALK_ARM_SWING:Record<Tool,number>={hands:Math.PI*.295,pickaxe:Math.PI/4,shovel:Math.PI/4,grapple:Math.PI/6,drill:Math.PI/12};
+const WALK_ARM_RATE:Record<Tool,number>={hands:1,pickaxe:.90,shovel:.93,grapple:1,drill:.86};
 const WHEEL_STEP=36;
 const DOWN_DOUBLE_TAP_MS=300;
 const AIM_MODE_STORAGE='basalt-hollow-aim-mode';
@@ -78,7 +80,29 @@ async function start() {
   const keyLight=new T.DirectionalLight(0xffdfa9,2.2);
   keyLight.position.set(-5,12,8);scene.add(keyLight);
   let seed=1479;
-  let game=new Game(seed);
+  let sandboxGame=new Game(seed);
+  let game=sandboxGame;
+  let storyGame:Game|undefined,storyMap:StoryChapter|undefined;
+  let cottagePreview:{game:Game;chapter:StoryChapter}|undefined;
+  let chapter:StoryChapter|null=null;
+  let storySave:StorySave|null=null;
+  let introTime:number|null=null,portalGlimpseTime:number|null=null,currentIntroLine:IntroLine|undefined;
+  let selectedMode:GameMode='story';
+  let hasStarted=false,sandboxStarted=false;
+  let confirmingStoryRestart=false;
+  try {
+    storySave=readStorySave(localStorage.getItem(STORY_STORAGE));
+    if(localStorage.getItem(MODE_STORAGE)==='sandbox') selectedMode='sandbox';
+  } catch { /* The game can run without browser storage. */ }
+  const menu=document.querySelector<HTMLDialogElement>('#game-menu')!;
+  const playButton=document.querySelector<HTMLButtonElement>('#play-game')!;
+  const restartGameButton=document.querySelector<HTMLButtonElement>('#restart-game')!;
+  const modeSummary=document.querySelector<HTMLElement>('#mode-summary')!;
+  const modeButtons=document.querySelectorAll<HTMLButtonElement>('[data-mode]');
+  const newCaveButton=document.querySelector<HTMLButtonElement>('#new-cave')!;
+  const storySpeech=document.querySelector<HTMLElement>('#story-speech')!;
+  const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
+  const equippedTools=new WeakMap<Game,Tool>();
   let priorPosition=game.player.translation(),priorFoot=game.footOffset;
   const terrain=new T.Group(), rockSurface=terrainMaterial();
   const sections=new Map<number,T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>>();
@@ -125,10 +149,13 @@ async function start() {
   carryGrips.frustumCulled=false;
   scene.add(carryGrips);
   const texture=glowTexture();
-  const markers=game.pickups.map(p=>pickupMarker(p.kind,texture));
+  const markers=new Map((Object.keys(upgrades) as Upgrade[]).map(kind=>[kind,pickupMarker(kind,texture)]));
+  const storyVisuals=storyArt(texture);
+  const portalScreen=new T.Vector3();
   const pickupEffects=new PickupEffects();
   const lavaBurn=lavaBurnEffect(texture);
   const rollBall=gearModel('roll'),pack=gearModel('jet');
+  const shovel=shovelModel();
   const heatedDrill=heatedDrillModel(texture),bit=heatedDrill.group;
   const {launcher,hook}=grappleModels();
   const rope=new T.InstancedMesh(new T.CylinderGeometry(.026,.026,1,6),
@@ -141,9 +168,9 @@ async function start() {
   hookFlash.visible=hook.visible=launcher.visible=false;
   let hookImpactTime=-Infinity;
   const exhaust=glow(texture,0x68dbef,.45,1.3,0,0,0,.9);
-  scene.add(...markers,rollBall,pickupEffects.group,lavaBurn.group,rope,hook,hookFlash);
+  scene.add(...markers.values(),storyVisuals.root,rollBall,pickupEffects.group,lavaBurn.group,rope,hook,hookFlash);
   avatar.torso.add(pack,exhaust);
-  avatar.grip.add(bit,launcher);
+  avatar.grip.add(bit,launcher,shovel);
   pack.position.set(-.28,.26,-.04);
   pack.scale.setScalar(.68);
   exhaust.position.set(-.28,-.35,.05);
@@ -158,6 +185,7 @@ async function start() {
   const touchTool=document.querySelector<HTMLButtonElement>('#touch-tool')!;
   const toolButtons=document.querySelectorAll<HTMLButtonElement>('[data-tool]');
   const pickaxeButton=document.querySelector<HTMLButtonElement>('[data-tool="pickaxe"]')!;
+  const shovelButton=document.querySelector<HTMLButtonElement>('[data-tool="shovel"]')!;
   const drillButton=document.querySelector<HTMLButtonElement>('[data-tool="drill"]')!;
   const grappleButton=document.querySelector<HTMLButtonElement>('[data-tool="grapple"]')!;
   const drillHeatMeter=document.querySelector<HTMLElement>('#drill-heat')!;
@@ -166,11 +194,12 @@ async function start() {
   const touch=window.matchMedia('(pointer:coarse)').matches;
   const touchHints={roll:'Double-tap Down to roll. Tap Up to stand.',spin:'Move as you tap Jump to spin.',
     jet:'Hold Fly to thrust. Land and release to refuel.',pickaxe:'Aim with the direction buttons and tap Dig.',
+    shovel:'Aim at soft ground with the direction buttons and tap Dig.',
     drill:'Aim with the direction buttons and hold Drill.',
     grapple:'Aim with the direction buttons and tap Hook. Use Up and Down to adjust the rope.',
     gravityBoots:upgrades.gravityBoots.hint};
   const pickupHint=(kind:Upgrade)=>touch ? touchHints[kind] : upgrades[kind].hint;
-  const touchKeys={roll:'Down ×2',spin:'Move + Jump',jet:'Fly',pickaxe:'Loadout',drill:'Loadout',grapple:'Loadout',gravityBoots:''};
+  const touchKeys={roll:'Down ×2',spin:'Move + Jump',jet:'Fly',pickaxe:'Loadout',shovel:'Loadout',drill:'Loadout',grapple:'Loadout',gravityBoots:''};
   for(const {kind} of game.pickups) {
     const info=upgrades[kind], slot=document.createElement('span');
     slot.className='gear-slot';
@@ -184,9 +213,11 @@ async function start() {
   const lamp=glow(texture,0xffdb91,1.3,1.3,0,0,0,.68);
   avatar.head.add(lamp);
   lamp.position.set(.24,.34,.38);
-  scene.add(terrain,water,waterTint,bubbles.mesh,lava,lavaTint,avatar.group,poolGlow,
+  const sandboxLights=new T.Group();
+  sandboxLights.add(poolGlow,
     glow(texture,0x90d5bb,17,14,9,SHELF+6,-9,.22),
     glow(texture,0xffbb69,2.0,2.5,26,SHELF+1.3,-2,.2));
+  scene.add(terrain,water,waterTint,bubbles.mesh,lava,lavaTint,avatar.group,sandboxLights);
   const bracketPoints:number[]=[];
   for(const [x,y] of [[-.5,-.5],[-.5,.5],[.5,-.5],[.5,.5]]) {
     bracketPoints.push(x*.94,y*.94,0,x*.58,y*.94,0,x*.94,y*.94,0,x*.94,y*.58,0);
@@ -349,11 +380,17 @@ async function start() {
     }
   }
 
-  let focus=SPAWN.x+1, focusY=SPAWN.y+1.5, halfWidth=18;
+  let focus=game.spawn.x+1, focusY=game.spawn.y+1.5, halfWidth=18;
   function placeCamera() {
     backdrop.position.set((focus-18.4)*.7,focusY-6.35,0);
-    camera.position.set(focus,focusY+CAMERA_LIFT,CAMERA_DISTANCE);
-    camera.lookAt(focus,focusY,0);camera.updateMatrixWorld();
+    let center=focus;
+    if(game===cottagePreview?.game) center=COTTAGE_X+halfWidth*.47;
+    if(chapter?.outdoors) {
+      const terrainInset=Math.min(halfWidth+.5,WIDTH/2);
+      center=T.MathUtils.clamp(center,terrainInset,WIDTH-terrainInset);
+    }
+    camera.position.set(center,focusY+CAMERA_LIFT,CAMERA_DISTANCE);
+    camera.lookAt(center,focusY,0);camera.updateMatrixWorld();
   }
   const resolution=new RenderScale();
   function resize() {
@@ -452,7 +489,13 @@ async function start() {
       button.disabled=kind!=='hands' && !game.owned.has(kind);
       button.setAttribute('aria-pressed',String(kind===tool));
     }
-    pickaxeButton.title=pickaxeButton.disabled ? 'Find the pickaxe pickup to unlock' : 'Pickaxe (2)';
+    for(const [kind,slot] of slots) {
+      const owned=game.owned.has(kind);
+      slot.classList.toggle('owned',owned);
+      slot.querySelector('small')!.hidden=!owned;
+    }
+    pickaxeButton.title=pickaxeButton.disabled ? 'Find the pickaxe pickup to unlock' : 'Pickaxe (2) · Best on rock and hard materials';
+    shovelButton.title=shovelButton.disabled ? 'Find the shovel pickup to unlock' : 'Shovel (5) · Digs grass, dirt, sand, clay, and snow';
     drillButton.toggleAttribute('data-cooling',game.drillCoolingDown);
     drillHeatMeter.hidden=drillButton.disabled;
     if(drillButton.disabled) drillButton.title='Find the Drill pickup to unlock';
@@ -496,7 +539,7 @@ async function start() {
   for(const button of toolButtons) button.onclick=()=>selectTool(button.dataset.tool as Tool);
   let wheelDistance=0,lastWheel=-Infinity;
   stage.addEventListener('wheel',e=>{
-    if(e.ctrlKey || e.metaKey || !e.deltaY || Math.abs(e.deltaX)>Math.abs(e.deltaY)) return;
+    if(menu.open || chapter && introTime!==null || e.ctrlKey || e.metaKey || !e.deltaY || Math.abs(e.deltaX)>Math.abs(e.deltaY)) return;
     e.preventDefault();
     const direction=Math.sign(e.deltaY);
     if(e.timeStamp-lastWheel>160 || wheelDistance*direction<0) wheelDistance=0;
@@ -509,15 +552,18 @@ async function start() {
     const next=(current+direction+available.length)%available.length;
     selectTool(available[next].dataset.tool as Tool);
   },{passive:false});
-  function reset() {
-    game.dispose();game=new Game(seed);lastSolid=game.cave.solid.slice();
+  function activateGame(next:Game,nextChapter:StoryChapter|null) {
+    equippedTools.set(game,tool);
+    game=next;chapter=nextChapter;lastSolid=game.cave.solid.slice();
+    stage.toggleAttribute('data-menu-preview',game===cottagePreview?.game);
     priorPosition=game.player.translation();priorFoot=game.footOffset;
     game.cave.onTileBroken=shatterTile;
     for(const mesh of sections.values()){terrain.remove(mesh);mesh.geometry.dispose();}
-    sections.clear();focusY=SPAWN.y+1.5;
-    seenRevision=-1;lastPhase=-1;focus=SPAWN.x+1;pressed=drillMouseMoved=false;held.clear();
+    sections.clear();focusY=game.spawn.y+1.5;
+    seenRevision=-1;lastPhase=-1;focus=game.spawn.x+1;pressed=drillMouseMoved=pointerKnown=false;held.clear();
     for(const visual of crateMeshes.values()) removeCrateVisual(visual);
     crateMeshes.clear();
+    for(const marker of markers.values()) marker.visible=false;
     lavaTint.visible=false;
     bursts.length=0;waterSurfaces=[];nextSplash=nextBubble=nextDrillSparks=pickFlashLife=0;
     ripples.clear();bubbles.clear();pickupEffects.clear();
@@ -526,18 +572,170 @@ async function start() {
     lastDownTap=-Infinity;crouchBlend=hipAdjustment=0;
     walkCycle.reset();
     idleAnimation.cancel();
-    tool='hands';swing=queuedAim=undefined;drillTap=handPressHandled=false;pendingEquip=null;wheelDistance=0;updateToolHud();
-    messageUntil=0;status.textContent='';placeCamera();canvas.focus({preventScroll:true});
+    if(chapter) {
+      backdrop.visible=!chapter.outdoors;
+      stage.toggleAttribute('data-outdoors',!!chapter.outdoors);
+      storyVisuals.root.visible=true;
+    } else {
+      backdrop.visible=true;
+      stage.removeAttribute('data-outdoors');
+      storyVisuals.root.visible=false;
+    }
+    sandboxLights.visible=motes.visible=!chapter;
+    newCaveButton.hidden=!!chapter;
+    for(const [kind,slot] of slots) slot.hidden=!!chapter && !game.owned.has(kind) && !game.pickups.some(pickup=>pickup.kind===kind);
+    document.querySelector<HTMLElement>('#gear')!.hidden=!!chapter && !game.owned.size && !game.pickups.length;
+    tool=equippedTools.get(game) ?? (game.owned.has('pickaxe') ? 'pickaxe' : game.owned.has('shovel') ? 'shovel' : 'hands');
+    swing=queuedAim=undefined;drillTap=handPressHandled=false;pendingEquip=null;wheelDistance=0;updateToolHud();
+    updateIntroUi();updateHud();
+    messageUntil=0;status.textContent='';placeCamera();
+    if(!menu.open) canvas.focus({preventScroll:true});
+  }
+  function saveStory() {
+    try { localStorage.setItem(STORY_STORAGE,JSON.stringify(storySave)); } catch { /* Storage is optional. */ }
+  }
+  function enterStory(index:number,introSeen=index>0,shovelUnlocked=false) {
+    clearIntroCaption();
+    storySave={chapter:index,introSeen,shovelUnlocked};saveStory();
+    introTime=index===0 && !introSeen ? 0 : null;
+    portalGlimpseTime=null;
+    const previous=storyGame;
+    storyMap=storyChapter(index,shovelUnlocked);storyGame=new Game(undefined,storyMap.level);
+    activateGame(storyGame,storyMap);
+    previous?.dispose();
+  }
+  function restartSandbox() {
+    const previous=sandboxGame;
+    sandboxGame=new Game(seed);activateGame(sandboxGame,null);previous.dispose();
+  }
+  function reset() {
+    if(chapter && storySave) enterStory(storySave.chapter,storySave.introSeen,storySave.shovelUnlocked);
+    else restartSandbox();
+  }
+  function showStartScene() {
+    if(hasStarted) return;
+    if(selectedMode==='sandbox') {
+      if(game!==sandboxGame) activateGame(sandboxGame,null);
+      return;
+    }
+    if(!cottagePreview) {
+      const map={...storyChapter(0),portal:null};
+      cottagePreview={game:new Game(undefined,map.level),chapter:map};
+    }
+    if(game!==cottagePreview.game) activateGame(cottagePreview.game,cottagePreview.chapter);
+  }
+  function updateMenu() {
+    for(const button of modeButtons) button.setAttribute('aria-pressed',String(button.dataset.mode===selectedMode));
+    restartGameButton.textContent=confirmingStoryRestart ? 'Restart Story' : 'Restart';
+    if(selectedMode==='sandbox') {
+      playButton.textContent=sandboxStarted ? 'Continue' : 'Start';
+      restartGameButton.hidden=!sandboxStarted;
+      restartGameButton.title='Restart the same Sandbox cave';
+      modeSummary.textContent='Explore a generated cave, dig tunnels, and experiment with water and lava.';
+    } else {
+      const rescued=storySave?.chapter===LAST_CHAPTER;
+      playButton.textContent=rescued ? 'Play Again' : storySave ? 'Continue' : 'Start';
+      restartGameButton.hidden=!storySave || rescued;
+      restartGameButton.title='Restart Story from the cottage';
+      modeSummary.textContent=rescued ? 'Your family is safe at the cottage.' : storySave?.chapter ?
+        `Continue from ${storyChapter(storySave.chapter).name}.` : 'Follow the portals through the caves and bring your family home.';
+      if(confirmingStoryRestart) modeSummary.textContent='Restart Story from the cottage and replace your saved chapter?';
+    }
+  }
+  function openMenu() {
+    if(menu.open) return;
+    clearInput();clearIntroCaption();updateMenu();menu.showModal();playButton.focus();
+  }
+  function closeMenu() {
+    confirmingStoryRestart=false;
+    cottagePreview?.game.dispose();cottagePreview=undefined;
+    menu.close();clearInput();canvas.focus({preventScroll:true});
+  }
+  for(const button of modeButtons) button.onclick=()=>{
+    selectedMode=button.dataset.mode==='sandbox' ? 'sandbox' : 'story';
+    confirmingStoryRestart=false;
+    try { localStorage.setItem(MODE_STORAGE,selectedMode); } catch { /* Storage is optional. */ }
+    showStartScene();
+    updateMenu();
+  };
+  playButton.onclick=()=>{
+    hasStarted=true;
+    if(selectedMode==='sandbox') {
+      sandboxStarted=true;
+      if(game!==sandboxGame) activateGame(sandboxGame,null);
+    } else if(!storySave || storySave.chapter===LAST_CHAPTER) enterStory(0);
+    else if(!storyGame) enterStory(storySave.chapter,storySave.introSeen,storySave.shovelUnlocked);
+    else if(game!==storyGame) activateGame(storyGame,storyMap!);
+    closeMenu();
+  };
+  restartGameButton.onclick=()=>{
+    if(selectedMode==='story' && storySave && storySave.chapter>0 && !confirmingStoryRestart) {
+      confirmingStoryRestart=true;updateMenu();playButton.focus();
+      return;
+    }
+    hasStarted=true;
+    if(selectedMode==='story') enterStory(0);
+    else restartSandbox();
+    closeMenu();
+  };
+  document.querySelector<HTMLButtonElement>('#game-menu-button')!.onclick=openMenu;
+  menu.addEventListener('cancel',e=>{e.preventDefault();if(hasStarted) closeMenu();});
+  function updateIntroUi() {
+    const playing=!!chapter && introTime!==null;
+    stage.toggleAttribute('data-intro',playing);skipIntroButton.hidden=!playing;
+  }
+  function clearIntroCaption() {
+    currentIntroLine=undefined;storySpeech.textContent='';
+  }
+  function finishIntro() {
+    introTime=null;clearIntroCaption();updateIntroUi();clearInput();
+    if(storySave) { storySave.introSeen=true;saveStory(); }
+  }
+  skipIntroButton.onclick=finishIntro;
+  function updateIntro(dt:number) {
+    if(!chapter || introTime===null || menu.open) return;
+    introTime+=dt;
+    if(introTime>=INTRO_SECONDS) { finishIntro();return; }
+    const line=introLineAt(introTime);
+    if(line===currentIntroLine) return;
+    currentIntroLine=line;
+    storySpeech.textContent=line ? line.speaker==='wizard' ? `The wizard laughs “${line.text}”` :
+      `${line.speaker==='wife' ? 'Your wife' : 'Your child'} cries “${line.text}”` : '';
+  }
+  function followPortal() {
+    if(menu.open || !chapter?.portal || !storySave || game.lavaBurnTicks ||
+      !storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled)) return;
+    const p=game.player.translation();
+    if(Math.hypot(p.x-chapter.portal.x,p.y-chapter.portal.y)<.91) enterStory(storySave.chapter+1,true,storySave.shovelUnlocked);
+  }
+  function updatePortalGlimpse(dt:number,playerX:number) {
+    if(menu.open || game.lavaBurnTicks || !chapter?.portalEscape || !chapter.portal) return;
+    if(portalGlimpseTime!==null) {
+      if(portalGlimpseTime<PORTAL_GLIMPSE_SECONDS) {
+        portalGlimpseTime=Math.min(PORTAL_GLIMPSE_SECONDS,portalGlimpseTime+dt);
+        if(portalGlimpseTime===PORTAL_GLIMPSE_SECONDS) storySpeech.textContent='';
+      }
+      return;
+    }
+    if(playerX<chapter.portalEscape.afterX) return;
+    portalScreen.set(chapter.portal.x,chapter.portal.y,.86).project(camera);
+    if(Math.abs(portalScreen.x)<.94 && Math.abs(portalScreen.y)<.95) {
+      portalGlimpseTime=0;
+      storySpeech.textContent='A troll carrying your child slips through the portal.';
+    }
   }
   const keys=['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyG',...useKeys,
     'ShiftLeft','ShiftRight','AltLeft','AltRight','KeyF','KeyX',...Object.keys(TOOL_KEYS)];
+  function terrainTool():DigTool {
+    return tool==='hands' || tool==='shovel' ? tool : 'pickaxe';
+  }
   function toolTarget({direction,keyboard}:Aim):ToolTarget|null {
     if(game.lavaBurnTicks || game.crates.carried || tool==='grapple') return null;
-    if(tool!=='drill') {
+    if(tool==='hands' || tool==='pickaxe') {
       const crate=game.crates.target(game.player,direction,tool);
       if(crate) return {...crate.body.translation(),crate};
     }
-    return game.digTarget(direction.x,direction.y,tool==='hands',keyboard);
+    return game.digTarget(direction.x,direction.y,terrainTool(),keyboard);
   }
   function retargetSwing(aim:Aim) {
     if(swing && aim.keyboard && (!swing.aim.keyboard || !sameDirection(swing.aim.direction,aim.direction)))
@@ -587,12 +785,12 @@ async function start() {
       }
       if(t?.crate && tool==='pickaxe') game.crates.strike(t.crate,game.player);
       else if(t && !t.crate) {
-        const p=game.player.translation(), byHand=tool==='hands';
+        const p=game.player.translation(), digWith=terrainTool();
         const {direction,keyboard}=swing.aim;
         const tile=aimsAtPickaxeCorner(swing.aim)
           ? game.diagonalDigHits(t.x,t.y,direction,p)[0]?.tile
-          : game.cave.digTiles(t.x,t.y,p.x,p.y,byHand,direction,keyboard)[0];
-        if(tile!==undefined && game.dig(t.x,t.y,byHand,direction,keyboard)) {
+          : game.cave.digTiles(t.x,t.y,p.x,p.y,digWith,direction,keyboard)[0];
+        if(tile!==undefined && game.dig(t.x,t.y,digWith,direction,keyboard)) {
           const x=tile%WIDTH+.5,y=Math.floor(tile/WIDTH)+.5;
           if(tool==='pickaxe') pickaxeSparks(x,y);
           burst(x,y,'earth');
@@ -645,11 +843,17 @@ async function start() {
     held.add(code);
   }
   window.addEventListener('keydown',e=>{
-    if(e.code==='KeyR' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+    if(e.code==='Escape') {
+      e.preventDefault();
+      if(!e.repeat) { if(menu.open && hasStarted) closeMenu(); else if(!menu.open) openMenu(); }
+      return;
+    }
+    if(!menu.open && e.code==='KeyR' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       if(!e.repeat) reset();
       return;
     }
+    if(menu.open || chapter && introTime!==null) return;
     if(!keys.includes(e.code) || (e.target instanceof HTMLButtonElement && e.code==='Space')) return;
     if(aimMode==='mouse' && (e.code==='AltLeft' || e.code==='AltRight')) return;
     e.preventDefault();
@@ -675,24 +879,39 @@ async function start() {
     pointer.set(x,y);
     pointerKnown=true;
   }
-  canvas.addEventListener('pointermove',point);
+  canvas.addEventListener('pointermove',e=>{if(!menu.open && !(chapter && introTime!==null)) point(e);});
   canvas.addEventListener('pointerdown',e=>{
-    if(e.button!==0 || game.lavaBurnTicks) return;
+    if(e.button!==0 || game.lavaBurnTicks || menu.open || chapter && introTime!==null) return;
     point(e);pressed=true;canvas.setPointerCapture(e.pointerId);canvas.focus();useTool();
   });
   canvas.addEventListener('lostpointercapture',()=>{pressed=false});
   for(const button of document.querySelectorAll<HTMLButtonElement>('[data-key]')){
     const code=button.dataset.key!;
-    button.onpointerdown=e=>{e.preventDefault();button.setPointerCapture(e.pointerId);keyDown(code,e.timeStamp)};
+    button.onpointerdown=e=>{
+      if(menu.open || chapter && introTime!==null) return;
+      e.preventDefault();button.setPointerCapture(e.pointerId);keyDown(code,e.timeStamp);
+    };
     button.onlostpointercapture=()=>held.delete(code);
   }
   document.querySelector<HTMLButtonElement>('#restart')!.onclick=reset;
-  document.querySelector<HTMLButtonElement>('#new-cave')!.onclick=()=>{
+  newCaveButton.onclick=()=>{
+    if(chapter) return;
     seed=crypto.getRandomValues(new Uint32Array(1))[0];reset();
   };
   status.textContent='';
 
   function updateHud() {
+    if(chapter && storySave) {
+      const playing=introTime!==null;
+      const ready=storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled);
+      const phase=playing ? 0 : ready ? 2 : 1;
+      if(phase===lastPhase) return;
+      lastPhase=phase;
+      label.textContent=chapter.name.toUpperCase();
+      objective.textContent=playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' : chapter.objective;
+      document.querySelectorAll('.progress b').forEach((el,i)=>el.classList.toggle('on',i<storySave!.chapter-1));
+      return;
+    }
     const phase=game.completed ? 3 : game.cave.cooled ? 2 : game.cave.mined ? 1 : 0;
     if(phase===lastPhase) return;
     lastPhase=phase;
@@ -701,17 +920,19 @@ async function start() {
     document.querySelectorAll('.progress b').forEach((el,i)=>el.classList.toggle('on',i<=phase));
   }
   function frame(now:number) {
+    followPortal();
     const elapsed=last ? now-last : 0;
-    if(resolution.sample(document.hidden ? 0 : elapsed)) resize();
-    const dt=Math.min(elapsed/1000,.1);last=now;acc+=dt;time+=dt;
+    if(resolution.sample(document.hidden || menu.open ? 0 : elapsed)) resize();
+    const dt=menu.open ? 0 : Math.min(elapsed/1000,.1);last=now;time+=dt;
+    updateIntro(dt);acc+=dt;
     const respawns=game.respawns, ownedBefore=game.owned.size,drillWasCooling=game.drillCoolingDown;
     while(acc>=STEP) {
       const alive=!game.lavaBurnTicks;
       const axis=alive ? horizontalMovement() : 0,vertical=alive ? verticalMovement() : 0;
       const aim=readToolAim(game.player.translation(),axis,vertical);
-      const facing=Math.abs(aim.direction.x)>.06 ? Math.sign(aim.direction.x) : game.facing;
+      const facing=chapter && introTime!==null ? 1 : Math.abs(aim.direction.x)>.06 ? Math.sign(aim.direction.x) : game.facing;
       const usingTool=alive && itemUseHeld();
-      if(alive && !handPressHandled && (tool==='hands' || tool==='pickaxe') && !game.crates.carried) {
+      if(alive && !handPressHandled && tool!=='drill' && tool!=='grapple' && !game.crates.carried) {
         const swingAim=usingTool ? aim : queuedAim;
         if(swingAim) {
           if(usingTool) retargetSwing(swingAim);
@@ -781,10 +1002,14 @@ async function start() {
     }
     if(game.owned.size>ownedBefore) {
       const acquired=Array.from(game.owned).slice(ownedBefore);
+      if(chapter && storySave && acquired.includes('shovel')) {
+        storySave.shovelUnlocked=true;
+        saveStory();
+      }
       const kind=acquired[acquired.length-1];
       for(const upgrade of acquired) pickupEffects.play(upgrade,time,game.facing);
       const equipment=acquired.filter((upgrade):upgrade is Equipment=>
-        upgrade==='pickaxe' || upgrade==='drill' || upgrade==='grapple').at(-1);
+        upgrade==='pickaxe' || upgrade==='shovel' || upgrade==='drill' || upgrade==='grapple').at(-1);
       if(equipment) pendingEquip=game.lavaBurnTicks || !selectTool(equipment) ? equipment : null;
       updateToolHud();
       if(!equipment) status.textContent=upgrades[kind].name+' acquired. '+pickupHint(kind);
@@ -826,15 +1051,10 @@ async function start() {
     pickupEffects.update(time,p.x,p.y+(game.rolling ? .30 : 0));
     let closestDistance=Infinity, next='';
     for(let i=0;i<game.pickups.length;i++) {
-      const pickup=game.pickups[i], owned=game.owned.has(pickup.kind), marker=markers[i];
+      const pickup=game.pickups[i], owned=game.owned.has(pickup.kind), marker=markers.get(pickup.kind)!;
       marker.visible=!owned;
       marker.position.set(pickup.x,pickup.y+.09*Math.sin(time*2.7+i),1);
       marker.rotation.y=.23*Math.sin(time*2+i);
-      const slot=slots.get(pickup.kind)!;
-      if(slot.classList.contains('owned')!==owned) {
-        slot.classList.toggle('owned',owned);
-        slot.querySelector('small')!.hidden=!owned;
-      }
       const dx=pickup.x-p.x, dy=pickup.y-p.y, distance=Math.hypot(dx,dy);
       if(!owned && distance<closestDistance) {
         closestDistance=distance;
@@ -860,6 +1080,7 @@ async function start() {
     if(touchJump.textContent!==jumpLabel) touchJump.textContent=jumpLabel;
     const changed=seenRevision!==game.cave.revision;
     if(changed){
+      if(chapter?.outdoors) storyVisuals.updateSurfaceGrass(game.cave.solid);
       for(const [id,chunk] of game.cave.chunks) {
         let mesh=sections.get(id);
         if(mesh && mesh.userData.version===chunk.version) continue;
@@ -973,7 +1194,10 @@ async function start() {
     }
     motes.instanceMatrix.needsUpdate=true;
     poolGlow.material.opacity=.38*poolLevel/8;
-    const follow=Math.max(Math.min(halfWidth-1,WIDTH/2),Math.min(Math.max(WIDTH-halfWidth+1,WIDTH/2),renderX+1));
+    const attackTime=chapter && introTime!==null ? introTime-INTRO_QUIET_SECONDS : null;
+    const cameraTarget=attackTime===null ? renderX+1 : 19.8+1.5*T.MathUtils.smoothstep(attackTime,.12,2.25)+
+      9.4*T.MathUtils.smoothstep(attackTime,2.52,6.65);
+    const follow=Math.max(Math.min(halfWidth-1,WIDTH/2),Math.min(Math.max(WIDTH-halfWidth+1,WIDTH/2),cameraTarget));
     const ease=1-Math.exp(-dt*5);
     focus+=(follow-focus)*ease;
     focusY+=(renderY+1.5-focusY)*ease;
@@ -990,7 +1214,10 @@ async function start() {
     const drillRunning=tool==='drill' && time<drillSpinUntil;
     const overheat=game.drillCoolingDown ? game.drillHeat : 0;
     const toolHeld=itemUseHeld() || held.has('KeyX');
-    const idle=idleAnimation.update(dt,game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
+    const watchingIntro=attackTime!==null;
+    const reaction=attackTime===null ? 0 :
+      T.MathUtils.smoothstep(attackTime,1.85,2.45)*(1-T.MathUtils.smoothstep(attackTime,5.6,7.4));
+    const idle=idleAnimation.update(dt,!watchingIntro && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
       !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
       !carrying && !burning && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
       !swing && !queuedAim && !toolHeld && !held.has('Space'));
@@ -1049,10 +1276,10 @@ async function start() {
     lavaBurn.update(burn,renderX,renderY);
     const lean=T.MathUtils.lerp(avatar.torso.rotation.z,
       posePitch*.21*(1-.5*crouchBlend)-.54*crouchBlend+.23*slideDirection*facing*slideBlend+
-      strideRock+(idle?.lean ?? 0)*idleWeight,poseEase);
+      strideRock+(idle?.lean ?? 0)*idleWeight-.14*reaction,poseEase);
     avatar.torso.rotation.z=lean;
     avatar.torso.position.set(hipX-Math.sin(lean)*.08,hipY+Math.cos(lean)*.08+.025*stretch,0);
-    avatar.head.rotation.z=T.MathUtils.lerp(avatar.head.rotation.z,posePitch*.28+.18*crouchBlend+(idle?.head ?? 0)*idleWeight,poseEase);
+    avatar.head.rotation.z=T.MathUtils.lerp(avatar.head.rotation.z,posePitch*.28+.18*crouchBlend+(idle?.head ?? 0)*idleWeight+.22*reaction,poseEase);
     rollBall.visible=game.rolling;
     rollBall.position.set(renderX,renderY,1);
     rollBall.rotation.z-=v.x*dt/.43;
@@ -1083,7 +1310,9 @@ async function start() {
     }
     avatar.legs.instanceMatrix.needsUpdate=true;
     avatar.pickaxe.visible=!idle && !burning && tool==='pickaxe';
-    const restingArm=isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : tool==='hands' ? -1.32 : -.64;
+    shovel.visible=!idle && !burning && tool==='shovel' && !game.rolling;
+    const restingArm=watchingIntro ? -1.32+.91*reaction :
+      isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : tool==='hands' ? -1.32 : -.64;
     const swingArms=walking && !idle && !carrying && !toolHeld && !swing && !queuedAim &&
       !drillRunning && !(tool==='drill' && overheat>0) && !game.grapple.deployed;
     const armWalkBlend=swingArms ? T.MathUtils.smoothstep(Math.abs(v.x),.2,2.4)*(1-slideBlend) : 0;
@@ -1203,7 +1432,7 @@ async function start() {
     const diagonalHits=t && !t.crate && aimsAtPickaxeCorner(previewAim)
       ? game.diagonalDigHits(t.x,t.y,previewAim.direction,p) : undefined;
     const targetTiles=diagonalHits?.map(hit=>hit.tile) ?? (t && !t.crate
-      ? game.cave.digTiles(t.x,t.y,p.x,p.y,tool==='hands',previewAim.direction,previewAim.keyboard) : []);
+      ? game.cave.digTiles(t.x,t.y,p.x,p.y,terrainTool(),previewAim.direction,previewAim.keyboard) : []);
     const primaryTile=targetTiles[0];
     reticle.visible=t!==null && (t.crate ? !!activeCrate :
       !showAimTiles && primaryTile!==undefined);
@@ -1249,12 +1478,17 @@ async function start() {
     }
     canvas.style.cursor=aimMode==='mouse'&&(reticle.visible||tileGizmos.visible)?'crosshair':'default';
     updateHud();
+    updatePortalGlimpse(dt,p.x);
+    const storyIndex=game===cottagePreview?.game ? 0 : storySave?.chapter ?? 0;
+    storyVisuals.update(chapter,storyIndex,chapter ? introTime : null,portalGlimpseTime,
+      !!chapter && !!storySave && storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled),time);
     ripples.update(time);
     lavaInView=false;
     renderer.render(scene,camera);
-    if(!loading.hidden) finishLoading();
+    if(!loading.hidden) {finishLoading();openMenu();}
     requestAnimationFrame(frame);
   }
+  showStartScene();
   requestAnimationFrame(frame);
 }
 start().catch(err=>{

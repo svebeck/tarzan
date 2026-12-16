@@ -15,6 +15,10 @@ Open the local URL printed by Vite in a browser with WebGL 2 support.
 
 ## Play
 
+Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through three authored puzzle caves. Walk into a portal to reach the next chapter. Continue restores the latest chapter from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
+
+### Sandbox
+
 You start on a sloped ledge with Hands equipped. Walk uphill to pick up the pickaxe, then hold **E** as you approach a wall to cut a tunnel you can walk through. The pickaxe reaches one tile in any direction. Click or touch to aim. Left and right swings can hit two adjacent tiles in the same column at the miner’s height. Holding a vertical and horizontal direction together targets the diagonal corner and the two tiles that share its inside edges. Straight up and down, each swing hits one tile. Clay takes one strike, stone two, and obsidian three. The outer bedrock rim holds the world closed.
 
 The reservoir is to the left of the starting ledge, across the lava basin. Jump the basin after cooling it or tunnel underneath to reach the clay bank from below. Breaching the bank releases water that turns exposed lava into solid obsidian.
@@ -25,7 +29,7 @@ The reservoir is to the left of the starting ledge, across the lava basin. Jump 
 | Crouch or stand | Hold S / Down to crouch. Release to stand when there’s enough headroom. W / Up exits ball form. |
 | Jump | Space |
 | Swim up | Hold Space, W, or Up while in water. With Gravity Boots, press Space to jump off the bottom. |
-| Choose an unlocked tool | Scroll or click a badge. Press 1 for Hands, 2 for Pickaxe, 3 for Drill, or 4 for Grappling hook. |
+| Choose an unlocked tool | Scroll or click a badge. Press 1 for Hands, 2 for Pickaxe, 3 for Drill, 4 for Grappling hook, or 5 for Shovel. |
 | Choose aim controls | The toolbar button switches between Keyboard aim and Mouse aim. WASD still controls movement in both modes. |
 | Use the selected tool | Press Ctrl or E, or left-click. Mouse aim follows the cursor. In Keyboard aim, use W / S or Up / Down to aim vertically and add Left / Right for a diagonal. |
 | Backpedal | In Keyboard aim, hold Alt with A / D or Left / Right to move backward while facing the other way. |
@@ -35,13 +39,13 @@ The reservoir is to the left of the starting ledge, across the lava basin. Jump 
 | Restart the same layout | Ctrl+R or the circular arrow |
 | Generate another layout | New cave |
 
-Hands can slowly dig through soft clay, and the pickaxe can smash crates. Dropped crates carry the miner’s momentum and shatter on hard impacts. Switching tools puts a carried crate down when there’s room and releases an active grapple. The rope wraps around rock as you swing, and the hook comes loose if you mine away its anchor.
+Hands take many strokes to dig through sand or snow. The shovel digs grass, dirt, sand, clay, and snow. Use the pickaxe or drill for harder terrain. The pickaxe can smash crates. Dropped crates carry the miner’s momentum and shatter on hard impacts. Switching tools puts a carried crate down when there’s room and releases an active grapple. The rope wraps around rock as you swing, and the hook comes loose if you mine away its anchor.
 
 Touchscreens have movement, jump/swim, and tool controls. The miner sinks slowly when idle in water and has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Touching a visible pool of lava briefly sets the miner on fire before they return to the ledge. Thin lava residue is safe to cross. Running out of oxygen also returns them to the ledge. Your tunnels survive both.
 
 ## Power-ups
 
-Touch a glowing pickup to unlock it. The pickaxe, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. The pickaxe and ball roll sit uphill to the right of spawn, and spin jump sits downhill to the left. Look for the jet pack, drill, and grappling hook on dry ledges deeper in the cave.
+Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. The pickaxe and ball roll sit uphill to the right of spawn, and spin jump sits downhill to the left. Look for the shovel, jet pack, drill, and grappling hook on dry ledges in Sandbox. In Story, you can pick up the shovel beside the cottage and keep it through later chapters.
 
 | Pickup | How to use it |
 | --- | --- |

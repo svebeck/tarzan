@@ -6,10 +6,26 @@ export const PICKAXE_REACH = 1;
 export const HAND_REACH = 1.8;
 export const VISIBLE_FLUID = .008;
 export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
-  [Material.Air]:0,[Material.Bedrock]:4,[Material.Clay]:1,[Material.Stone]:2,[Material.Obsidian]:3
+  [Material.Air]:0,[Material.Bedrock]:4,[Material.Clay]:1,[Material.Stone]:2,[Material.Obsidian]:3,
+  [Material.Grass]:.55,[Material.Dirt]:.75,[Material.Sand]:.4,[Material.Snow]:.25,[Material.Foundation]:2.7
 };
+export type DigTool = 'hands' | 'shovel' | 'pickaxe';
+export type DigMode = DigTool | boolean;
+// Old callers pass whether they are digging by hand. The shovel has its own mode.
+export function digTool(mode:DigMode):DigTool {
+  return typeof mode==='string' ? mode : mode ? 'hands' : 'pickaxe';
+}
+const DIG_STROKES:Readonly<Record<DigTool,Readonly<Record<number,number>>>> = {
+  hands:{[Material.Sand]:12,[Material.Snow]:12},
+  shovel:{[Material.Grass]:1,[Material.Dirt]:1,[Material.Sand]:1,[Material.Snow]:1,[Material.Clay]:1},
+  pickaxe:{[Material.Grass]:2,[Material.Dirt]:2,[Material.Sand]:3,[Material.Snow]:3,[Material.Clay]:1,
+    [Material.Stone]:2,[Material.Obsidian]:3,[Material.Foundation]:5}
+};
+// Keep partial work when switching tools. Every strike count divides this value.
+const TILE_DAMAGE=60;
 type Liquid = 'water' | 'lava';
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
+export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array};
 
 export function inPickaxeReach(x:number,y:number,px:number,py:number) {
   return Math.max(Math.abs(x-Math.floor(px)),Math.abs(y-Math.floor(py)))<=PICKAXE_REACH;
@@ -32,10 +48,15 @@ export class Cave {
   onTileBroken?: (x:number,y:number,material:number)=>void;
   private odd = false;
 
-  constructor(seed = 1479) {
-    this.solid = generate(seed);
-    for(let x=4;x<14;x++) for(let y=SHELF;y<SHELF+4;y++) this.water[x+y*WIDTH]=1;
-    for(let x=22;x<30;x++) for(let y=SHELF-2;y<SHELF;y++) this.lava[x+y*WIDTH]=1;
+  constructor(seed = 1479,layout?:CaveLayout) {
+    this.solid=layout ? layout.solid.slice() : generate(seed);
+    if(layout) {
+      this.water.set(layout.water);
+      this.lava.set(layout.lava);
+    } else {
+      for(let x=4;x<14;x++) for(let y=SHELF;y<SHELF+4;y++) this.water[x+y*WIDTH]=1;
+      for(let x=22;x<30;x++) for(let y=SHELF-2;y<SHELF;y++) this.lava[x+y*WIDTH]=1;
+    }
     for(let i=0;i<this.columns*Math.ceil((HEIGHT-1)/CHUNK_SIZE);i++) this.dirty.add(i);
   }
 
@@ -85,11 +106,11 @@ export class Cave {
     return y<surface;
   }
 
-  canDig(x: number, y: number, px: number, py: number, byHand=false) {
+  canDig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe') {
     if(!this.inside(x,y)) return false;
-    const material=this.solid[x+y*WIDTH];
-    return byHand ? material===Material.Clay && Math.hypot(x+.5-px,y+.5-py)<=HAND_REACH :
-      material>Material.Bedrock && inPickaxeReach(x,y,px,py);
+    const tool=digTool(mode);
+    if(!DIG_STROKES[tool][this.solid[x+y*WIDTH]]) return false;
+    return tool==='hands' ? Math.hypot(x+.5-px,y+.5-py)<=HAND_REACH : inPickaxeReach(x,y,px,py);
   }
 
   diagonalDigHits(x:number,y:number,px:number,py:number,direction:{x:number;y:number},headY=py) {
@@ -128,12 +149,12 @@ export class Cave {
     return hits;
   }
 
-  digTiles(x: number, y: number, px: number, py: number, byHand=false, direction?:{x:number;y:number}, keyboard=false, headY=py) {
-    const aim=!byHand && direction ? pickaxeAim(direction,keyboard) : undefined;
+  digTiles(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe', direction?:{x:number;y:number}, keyboard=false, headY=py) {
+    const aim=digTool(mode)==='pickaxe' && direction ? pickaxeAim(direction,keyboard) : undefined;
     if(aim?.x && aim.y) {
       return this.diagonalDigHits(x,y,px,py,aim,headY).map(hit=>hit.tile);
     }
-    if(!this.canDig(x,y,px,py,byHand)) return [];
+    if(!this.canDig(x,y,px,py,mode)) return [];
     const tiles=[x+y*WIDTH];
     if(aim?.x) {
       const nextY=y+(py<y+.5 ? -1 : 1);
@@ -142,12 +163,12 @@ export class Cave {
     return tiles;
   }
 
-  dig(x: number, y: number, px: number, py: number, byHand=false, direction?:{x:number;y:number}, keyboard=false, headY=py) {
-    const tiles=this.digTiles(x,y,px,py,byHand,direction,keyboard,headY);
+  dig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe', direction?:{x:number;y:number}, keyboard=false, headY=py) {
+    const tiles=this.digTiles(x,y,px,py,mode,direction,keyboard,headY);
+    const strokes=DIG_STROKES[digTool(mode)];
     for(const i of tiles){
-      const material=this.solid[i];
-      const strength=byHand ? 4 : MATERIAL_HARDNESS[material];
-      if(++this.damage[i]>=strength) this.breakTile(i);
+      this.damage[i]+=TILE_DAMAGE/strokes[this.solid[i]];
+      if(this.damage[i]>=TILE_DAMAGE) this.breakTile(i);
     }
     return tiles.length>0;
   }

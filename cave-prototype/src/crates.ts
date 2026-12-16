@@ -28,9 +28,13 @@ export class Crates {
   private readonly world:RAPIER.World;
   private readonly cave:Cave;
 
-  constructor(world:RAPIER.World,cave:Cave,pickups:readonly Pickup[]) {
+  constructor(world:RAPIER.World,cave:Cave,pickups:readonly Pickup[],authoredSpots?:readonly RAPIER.Vector[]) {
     this.world=world;
     this.cave=cave;
+    if(authoredSpots) {
+      for(const spot of authoredSpots) this.spawn(spot);
+      return;
+    }
     // One crate on the authored starting ledge and up to two on dry shelves.
     const spots=[{x:31.5,y:SHELF+1.4}];
     for(const goal of [43.5,55.5]){

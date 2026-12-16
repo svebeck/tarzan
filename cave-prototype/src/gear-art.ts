@@ -73,9 +73,29 @@ function grappleHook(material:T.Material) {
   return hook;
 }
 
+export function shovelModel() {
+  const group=new T.Group();
+  const shaft=new T.Mesh(new T.BoxGeometry(.61,.052,.061),new T.MeshStandardMaterial({color:0xa9764d,roughness:.79}));
+  shaft.position.x=.07;
+  const edge=new T.Shape().moveTo(.29,-.13).lineTo(.45,-.13).quadraticCurveTo(.59,-.13,.66,0)
+    .quadraticCurveTo(.59,.13,.45,.13).lineTo(.29,.13);
+  edge.closePath();
+  const blade=new T.Mesh(new T.ExtrudeGeometry(edge,{depth:.038,bevelEnabled:false,curveSegments:5}),
+    new T.MeshStandardMaterial({color:0xa9b8b2,metalness:.26,roughness:.48}));
+  blade.position.z=-.019;
+  group.add(shaft,blade);
+  return group;
+}
+
 // Each collectible has the silhouette of the equipment it unlocks.
 export function gearModel(kind: Upgrade) {
   if(kind==='drill') return drillModel().group;
+  if(kind==='shovel') {
+    const group=shovelModel();
+    group.rotation.z=.84;
+    group.position.set(-.11,-.14,0);
+    return group;
+  }
   if(kind==='grapple') {
     const color=upgrades.grapple.color;
     const hook=grappleHook(new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.3,metalness:.3}));

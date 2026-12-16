@@ -240,3 +240,32 @@ test('running out of oxygen returns the miner to the bank with a full breath', (
     assert.ok(game.player.translation().x>30);
   } finally { game.dispose(); }
 });
+test('shovels only target and cut soft ground, while pickaxes and drills cut rock',()=>{
+  const cave=new Cave(), x=15, y=15, i=x+y*WIDTH;
+  cave.solid.fill(Material.Air);
+  const strike=tool=>cave.dig(x,y,x-.5,y+.5,tool);
+  for(const material of [Material.Grass,Material.Dirt,Material.Sand,Material.Snow,Material.Clay]) {
+    cave.solid[i]=material;
+    assert.ok(strike('shovel'));
+    assert.equal(cave.solid[i],Material.Air);
+  }
+  for(const material of [Material.Stone,Material.Obsidian,Material.Foundation,Material.Bedrock]) {
+    cave.solid[i]=material;
+    assert.deepEqual(cave.digTiles(x,y,x-.5,y+.5,'shovel'),[]);
+    assert.equal(strike('shovel'),false);
+    assert.equal(cave.solid[i],material);
+  }
+  cave.solid[i]=Material.Stone;
+  assert.ok(strike('pickaxe'));
+  assert.equal(cave.solid[i],Material.Stone);
+  assert.ok(strike('pickaxe'));
+  assert.equal(cave.solid[i],Material.Air);
+  for(const material of [Material.Grass,Material.Dirt,Material.Sand,Material.Snow,Material.Clay,
+    Material.Stone,Material.Obsidian,Material.Foundation]) {
+    cave.solid[i]=material;
+    assert.equal(cave.drillAhead(x-.55,y+.5,1,0),1);
+    assert.equal(cave.solid[i],Material.Air);
+  }
+  cave.solid[i]=Material.Bedrock;
+  assert.equal(cave.drillAhead(x-.55,y+.5,1,0),0);
+});

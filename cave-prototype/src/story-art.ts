@@ -1,0 +1,433 @@
+import * as T from 'three';
+import { glow, idleSpeechBubble } from './art.ts';
+import { Material, WIDTH } from './generator.ts';
+import { portalEffect } from './portal-effect.ts';
+import { COTTAGE_X, INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, SURFACE_Y, introLineAt, type StoryChapter } from './story.ts';
+
+const WIFE_X=COTTAGE_X+3.45;
+const CHILD_X=COTTAGE_X+2.13;
+
+export function storyArt(texture:T.Texture) {
+  const root=new T.Group(),outside=new T.Group(),actors=new T.Group();
+  root.add(outside,actors);
+  const box=new T.BoxGeometry(),sphere=new T.IcosahedronGeometry(1,1);
+  const cone=new T.ConeGeometry(1,1,5),wheel=new T.CylinderGeometry(1,1,1,8);
+  const materials=new Map<number,T.MeshStandardMaterial>();
+  function part(parent:T.Group,color:number,x:number,y:number,z:number,w:number,h:number,d:number,geometry:T.BufferGeometry=box) {
+    let material=materials.get(color);
+    if(!material) {material=new T.MeshStandardMaterial({color,roughness:.88});materials.set(color,material);}
+    const mesh=new T.Mesh(geometry,material);
+    mesh.position.set(x,y,z);mesh.scale.set(w,h,d);parent.add(mesh);
+    return mesh;
+  }
+
+  function clearingHeight(x:number,z:number) {
+    const depth=Math.max(0,-z-1.6);
+    return SURFACE_Y+Math.min(1,depth/4)*(.026*depth+.47*Math.sin(x*.27+z*.12)+.23*Math.sin(z*.52+x*.17));
+  }
+  const trees=[[5,-8,5.9],[10,-5,4.2],[15,-14,6.1],[24,-8,5.6],[28,-15,6.2],[35,-6,5],[41,-9,6.4]];
+  const clearing=new T.PlaneGeometry(102,36,136,72).rotateX(-Math.PI/2).translate(48,0,-19.5);
+  const terrain=clearing.attributes.position;
+  const grassNear=new T.Color(0x78875e),grassFar=new T.Color(0x6d8471),grassColor=new T.Color();
+  const grassColors=[];
+  for(let i=0;i<terrain.count;i++) {
+    const x=terrain.getX(i),z=terrain.getZ(i);
+    terrain.setY(i,clearingHeight(x,z));
+    grassColor.lerpColors(grassNear,grassFar,T.MathUtils.smoothstep(-z,3,33));
+    let shade=0;
+    for(const [treeX,treeZ] of trees) {
+      const distance=Math.hypot((x-treeX-.35)/1.45,(z-treeZ+.18)/.83);
+      shade=Math.max(shade,1-T.MathUtils.smoothstep(distance,.1,1));
+    }
+    grassColor.multiplyScalar(.94+.05*Math.sin(x*.43+z*.27)+.04*Math.sin(z*.84-x*.21)-.30*shade);
+    grassColors.push(grassColor.r,grassColor.g,grassColor.b);
+  }
+  clearing.setAttribute('color',new T.Float32BufferAttribute(grassColors,3));
+  clearing.computeVertexNormals();
+  outside.add(new T.Mesh(clearing,new T.MeshStandardMaterial({vertexColors:true,roughness:.95})));
+  function hills(color:number,z:number,points:readonly (readonly [number,number])[]) {
+    const shape=new T.Shape();
+    shape.moveTo(points[0][0],-2);
+    for(const [x,y] of points) shape.lineTo(x,y);
+    shape.lineTo(points[points.length-1][0],-2);shape.closePath();
+    const ridge=new T.Mesh(new T.ShapeGeometry(shape),new T.MeshBasicMaterial({color,side:T.DoubleSide}));
+    ridge.position.set(0,SURFACE_Y,z);outside.add(ridge);
+  }
+  hills(0x77938a,-35,[[-5,3],[5,7],[14,2.7],[22,6.8],[29,3.8],[37,7.5],[46,3],[54,6],[66,2.5],[83,6],[101,3]]);
+  hills(0x688577,-27,[[-5,1.8],[8,3.7],[18,.7],[27,3.7],[35,1.6],[48,4.2],[58,1.3],[72,4],[101,2.1]]);
+
+  const cottage=new T.Group();
+  cottage.position.set(COTTAGE_X,SURFACE_Y,-.7);outside.add(cottage);
+  part(cottage,0xc19465,0,1.14,0,4.8,2.28,1.7);
+  part(cottage,0x76513d,0,.13,.91,4.95,.26,.23);
+  part(cottage,0x69412f,-.82,.74,.92,.78,1.48,.14);
+  part(cottage,0xe5ae65,-.56,.74,1.01,.07,.07,.04);
+  part(cottage,0x543a30,.84,1.36,.88,1.12,1.02,.16);
+  part(cottage,0xffd489,.84,1.36,.98,.91,.80,.05);
+  part(cottage,0x875a3f,.84,1.36,1.02,.06,.82,.06);
+  part(cottage,0x875a3f,.84,1.36,1.02,.92,.06,.06);
+  for(const x of [-2.32,2.32]) part(cottage,0x744934,x,1.19,.92,.17,2.34,.16);
+  for(let i=1;i<=5;i++) part(cottage,0x9c6d50,0,i*.37,.858,4.55,.024,.035);
+  const gable=new T.Shape();
+  gable.moveTo(-2.51,0);gable.lineTo(0,1.52);gable.lineTo(2.51,0);gable.closePath();
+  const face=new T.Mesh(new T.ShapeGeometry(gable),new T.MeshStandardMaterial({color:0x9b6949,side:T.DoubleSide}));
+  face.position.set(0,2.25,.875);cottage.add(face);
+  for(const side of [-1,1]) {
+    part(cottage,0x844838,side*1.29,3.01,0,3.04,.23,2.18).rotation.z=-side*.55;
+    part(cottage,0xb76c4b,side*1.31,2.94,1.10,3.07,.15,.13).rotation.z=-side*.55;
+  }
+  part(cottage,0x62584f,1.34,3.43,-.33,.53,1.24,.57);
+  part(cottage,0x897665,1.34,4.04,-.33,.68,.18,.72);
+  const windowGlow=glow(texture,0xffbe6a,2.0,1.85,.85,1.36,1.05,.40);
+  cottage.add(windowGlow);
+
+  const yard=new T.Group();
+  yard.position.set(COTTAGE_X,SURFACE_Y,1.15);outside.add(yard);
+  const poles=[2.09,5.75];
+  for(const x of poles) {
+    part(yard,0x765034,x,.78,0,.105,1.56,.105);
+    part(yard,0xa47649,x,1.54,0,.155,.095,.15);
+  }
+  const line=part(yard,0xc6ad84,3.04,1.454,0,1.91,.025,.025);
+  line.rotation.z=-.065;
+  part(yard,0xc6ad84,4.87,1.454,0,1.78,.025,.025).rotation.z=.07;
+  const linen=new T.Group();linen.position.set(2.62,1.48,.055);yard.add(linen);
+  part(linen,0xe6dec2,0,-.35,0,.80,.69,.048);
+  part(linen,0xb7aa86,.014,-.35,.025,.065,.69,.012);
+  for(const x of [-.26,.27]) part(linen,0xa16a3c,x,0,.04,.055,.12,.065);
+  const shirt=new T.Group();yard.add(shirt);
+  part(shirt,0x89b2a7,0,-.25,0,.46,.51,.055);
+  for(const x of [-.28,.28]) part(shirt,0x89b2a7,x,-.15,0,.18,.24,.055).rotation.z=-Math.sign(x)*.24;
+  part(shirt,0xc1caaf,0,-.075,.029,.14,.08,.012);
+  part(shirt,0x9b622f,.16,0,.036,.048,.12,.06);
+  const towel=new T.Group();towel.position.set(5.15,1.46,.06);yard.add(towel);
+  part(towel,0xc17a62,0,-.25,0,.55,.49,.048);
+  part(towel,0xe4ae88,0,-.40,.027,.55,.06,.012);
+  part(towel,0xa16a3c,.16,0,.038,.052,.11,.06);
+  part(yard,0x9d6d3e,4.35,.19,.05,.61,.33,.31);
+  for(const y of [.13,.23,.33]) part(yard,0xbe8a50,4.35,y,.21,.64,.029,.027);
+  part(yard,0xdfd5bd,4.28,.37,.09,.38,.09,.25);
+
+  const toy=new T.Group();yard.add(toy);
+  part(toy,0xb56342,0,.13,.29,.43,.09,.26);
+  part(toy,0x649b92,-.10,.228,.29,.23,.145,.24);
+  part(toy,0xd3a453,.11,.193,.29,.16,.12,.23);
+  for(const x of [-.15,.15]) part(toy,0x483e30,x,.075,.425,.076,.068,.076,wheel).rotation.x=Math.PI/2;
+
+  const treeTrunk=new T.CylinderGeometry(.10,.24,1,7);
+  const rootFlare=new T.CylinderGeometry(.19,.39,1,7);
+  const crown=new T.ConeGeometry(1,1,6);
+  const brush=new T.ConeGeometry(1,1,4);
+  for(const [x,z,height] of trees) {
+    const tree=new T.Group();
+    tree.position.set(x,clearingHeight(x,z),z);outside.add(tree);
+    part(tree,0x665342,0,height*.30,0,1,height*.64,1,treeTrunk);
+    part(tree,0x665342,0,.045,0,1,.34,1,rootFlare);
+    for(const [dx,dz,bladeHeight] of [[-.44,.20,.40],[-.32,.27,.25],[.30,.38,.26],[.41,.42,.37],[.61,.13,.22]]) {
+      const y=clearingHeight(x+dx,z+dz);
+      part(outside,0x546d46,x+dx,y+bladeHeight*.31,z+dz,.09,bladeHeight,.11,brush).rotation.z=-dx*.70;
+    }
+    for(let i=0;i<3;i++) part(tree,0x335d52,0,height*(.48+i*.16),0,1.4-i*.27,height*.45,1.1-i*.20,crown);
+  }
+  const grassTufts=[6,8.2,12.3,25.9,27.7,30,36.3,38,43,47].map(x=>{
+    const tuft=new T.Group();tuft.position.set(x,SURFACE_Y,.35);outside.add(tuft);
+    part(tuft,0x708d57,0,.18,0,.08,.42,.09).rotation.z=.34;
+    part(tuft,0x91a96a,.15,.10,.05,.08,.26,.07).rotation.z=-.42;
+    // The top edge can slope between samples if either side is dug out.
+    return {tuft,first:Math.floor(x-.65),last:Math.ceil(x-.20)};
+  });
+
+  function person(tunic:number,hair:number,size:number,troll=false) {
+    const group=new T.Group();group.scale.setScalar(size);
+    const skin=troll ? 0x626e49 : 0xe7b088;
+    part(group,tunic,0,.77,0,troll ? .73 : .53,troll ? .67 : .58,troll ? .56 : .40);
+    part(group,0x433832,0,.57,.03,troll ? .71 : .55,.09,troll ? .59 : .43);
+    const head=new T.Group();head.position.set(troll ? .085 : 0,troll ? 1.24 : 1.28,0);group.add(head);
+    if(troll) {
+      part(group,0x292a27,-.015,.82,.295,.12,.61,.039).rotation.z=-.49;
+      part(group,0xa18b69,.15,.575,.34,.15,.114,.05);
+      part(head,skin,-.015,.015,0,.53,.44,.47);
+      part(head,hair,-.121,.21,.012,.39,.18,.46);
+      part(head,0x4a593d,.222,-.113,.055,.35,.20,.43);
+      part(head,0x262522,.243,-.092,.279,.24,.080,.045).rotation.z=-.095;
+      part(head,0xeee0ae,.234,-.057,.30,.043,.15,.043,cone).rotation.z=-.17;
+      part(head,0xd3c394,.333,-.064,.27,.041,.125,.043,cone).rotation.z=-.27;
+      part(head,0x32382d,.125,.082,.251,.22,.089,.056).rotation.z=-.27;
+      const eye=part(head,0xffbc53,.168,.055,.287,.095,.035,.038);
+      eye.rotation.z=-.28;eye.material.emissive.setHex(0xe28530);eye.material.emissiveIntensity=.72;
+      part(head,skin,-.25,.04,.055,.29,.12,.22).rotation.z=.38;
+    } else {
+      part(head,skin,0,0,0,.43,.42,.37);
+      part(head,hair,-.045,.16,.02,.47,.19,.41);
+      part(head,0x2a2926,.115,.01,.193,.055,.05,.024);
+      part(head,hair,-.19,-.03,.095,.15,.35,.25);
+    }
+    const arms=[],legs=[],knees=[];
+    for(const side of [-1,1]) {
+      const arm=new T.Group(),leg=new T.Group(),knee=new T.Group();
+      arm.position.set(side*(troll ? .35 : .27),.94,side*(troll ? .19 : .14));
+      leg.position.set(side*(troll ? .19 : .142),.56,side*.06);
+      part(arm,tunic,0,-.17,0,troll ? .24 : .16,.34,troll ? .25 : .17);
+      part(arm,skin,0,troll ? -.41 : -.37,0,troll ? .25 : .16,troll ? .25 : .14,troll ? .24 : .17);
+      if(troll) {
+        part(arm,0x424747,-.015,-.03,.015,.29,.23,.30).rotation.z=side*.16;
+        part(arm,0x656960,-.08,.114,.045,.089,.22,.086,cone).rotation.z=.22;
+        part(arm,0x484238,0,-.343,.021,.252,.093,.25);
+      }
+      part(leg,0x344342,0,-.114,0,troll ? .23 : .18,.26,.20);
+      knee.position.y=-.23;leg.add(knee);
+      part(knee,0x344342,0,-.11,0,troll ? .23 : .18,.24,.20);
+      part(knee,0x38403b,.035,-.24,.015,troll ? .31 : .25,.13,.23);
+      group.add(arm,leg);arms.push(arm);legs.push(leg);knees.push(knee);
+    }
+    actors.add(group);
+    return {group,head,arms,legs,knees};
+  }
+  const wife=person(0x9b5260,0x52382c,1.02),child=person(0xcea74f,0x583e2c,.73);
+  const trolls=[person(0x4c4233,0x333424,1.76,true),person(0x6a483a,0x3c3a2a,1.61,true),
+    person(0x514e3a,0x333424,1.52,true)];
+  const club=new T.Group();
+  club.position.set(.03,-.43,.04);club.rotation.z=-.74;trolls[2].arms[1].add(club);
+  part(club,0x5e4433,0,-.25,0,.116,.62,.12);
+  part(club,0x735643,0,-.74,0,.29,.46,.28,sphere);
+  for(const x of [-.14,.16]) part(club,0xa59a7d,x,-.74,.022,.09,.18,.09,cone).rotation.z=-Math.sign(x)*1.21;
+
+  const spider=new T.Group();actors.add(spider);
+  part(spider,0x141521,.61,1.08,-.04,1.02,.66,.68,sphere);
+  part(spider,0x251e30,.62,1.29,.40,.73,.32,.4,sphere);
+  for(const [x,y] of [[.28,1.53],[.64,1.64],[1.0,1.51]]) part(spider,0x282736,x,y,.20,.16,.29,.18,cone).rotation.z=-.27;
+  const spiderHead=new T.Group();spiderHead.position.set(-.53,.92,.07);spider.add(spiderHead);
+  part(spiderHead,0x1d1b27,0,0,0,.57,.39,.51,sphere);
+  part(spiderHead,0x302a36,-.21,.21,.23,.39,.12,.27,sphere).rotation.z=.18;
+  for(const [x,y,z,size] of [[-.36,.058,.391,.085],[-.20,.087,.465,.067],[-.45,.14,.29,.040],[-.08,.156,.444,.042]]) {
+    const eye=part(spiderHead,0xf14c42,x,y,z,size,size*.71,.05,sphere);
+    eye.material.emissive.setHex(0xe63226);eye.material.emissiveIntensity=1.25;
+  }
+  const fangs:T.Group[]=[];
+  for(const side of [-1,1]) {
+    const fang=new T.Group();fang.position.set(-.43,-.14,side*.22);spiderHead.add(fang);
+    part(fang,0x2f2933,-.08,-.06,0,.23,.18,.18,sphere);
+    part(fang,0xbfb1a5,-.17,-.18,.015,.086,.30,.10,cone).rotation.z=Math.PI+.34;
+    fangs.push(fang);
+  }
+  const legTaper=new T.CylinderGeometry(.055,.105,1,6);
+  const spiderLegs:{upper:T.Mesh;lower:T.Mesh;joint:T.Mesh;side:number;i:number}[]=[];
+  for(const side of [-1,1]) for(let i=0;i<4;i++) {
+    const upper=part(spider,side>0 ? 0x23232d : 0x161821,0,0,0,1,1,1,legTaper);
+    const lower=part(spider,side>0 ? 0x1a1924 : 0x151720,0,0,0,.76,1,.76,legTaper);
+    const joint=part(spider,0x39303e,0,0,0,.095,.093,.092,sphere);
+    spiderLegs.push({upper,lower,joint,side,i});
+  }
+  const up=new T.Vector3(0,1,0),linkDirection=new T.Vector3();
+  const hip=new T.Vector3(),elbow=new T.Vector3(),toe=new T.Vector3();
+  function placeLeg(mesh:T.Mesh,from:T.Vector3,to:T.Vector3) {
+    mesh.position.copy(from).lerp(to,.5);
+    linkDirection.subVectors(to,from);
+    mesh.scale.y=linkDirection.length();
+    mesh.quaternion.setFromUnitVectors(up,linkDirection.normalize());
+  }
+
+  const wizard=new T.Group(),wizardUpper=new T.Group(),wizardHead=new T.Group(),staff=new T.Group();
+  actors.add(wizard);wizard.add(wizardUpper);wizardUpper.add(wizardHead,staff);
+  const wizardCape=new T.Group();wizardCape.position.set(-.22,1.56,-.30);wizardUpper.add(wizardCape);
+  const cape=new T.Shape().moveTo(.39,0).lineTo(-.29,.17).lineTo(-.60,-.43).lineTo(-1.28,-1.47)
+    .lineTo(-.83,-1.29).lineTo(-.88,-1.54).lineTo(-.54,-1.37).lineTo(-.36,-1.56).lineTo(.45,-1.42);
+  cape.closePath();
+  wizardCape.add(new T.Mesh(new T.ShapeGeometry(cape),new T.MeshStandardMaterial({color:0x20172e,side:T.DoubleSide})));
+  const robe=new T.CylinderGeometry(.32,.54,1,7);
+  part(wizardUpper,0x271f34,0,.84,.04,1.07,1.60,.91,robe);
+  part(wizardUpper,0x65314d,.18,.77,.44,.12,1.42,.09).rotation.z=-.14;
+  part(wizardUpper,0x16141f,.045,.93,.35,.74,.15,.13);
+  part(wizardUpper,0x947161,.20,.93,.45,.16,.14,.08).rotation.z=Math.PI/4;
+  part(wizardUpper,0x38263d,-.28,1.46,.21,.76,.32,.39).rotation.z=-.22;
+  part(wizardUpper,0x4a2d49,-.40,1.60,.23,.17,.48,.18,cone).rotation.z=.68;
+  part(wizardUpper,0x352238,.36,1.36,.27,.54,.27,.27).rotation.z=-.55;
+  wizardHead.position.set(.08,1.86,.04);
+  part(wizardHead,0x2d1f39,-.10,.08,.04,.45,.45,.37,sphere);
+  part(wizardHead,0x402746,-.23,.41,.035,.35,.85,.30,cone).rotation.z=.54;
+  part(wizardHead,0x5e3a58,-.06,.22,.295,.33,.28,.16,sphere).rotation.z=-.17;
+  part(wizardHead,0x110e1a,.075,.029,.327,.278,.286,.147,sphere).rotation.z=-.16;
+  part(wizardHead,0x8c7d80,.151,-.11,.425,.21,.13,.084).rotation.z=-.23;
+  part(wizardHead,0x8c7d80,.272,.016,.43,.08,.12,.07,cone).rotation.z=-1.85;
+  for(const [x,y,width,tilt] of [[-.016,.077,.106,-.39],[.178,.072,.126,.34]]) {
+    const eye=part(wizardHead,0xff7256,x,y,.47,width,.057,.032);
+    eye.rotation.z=tilt;eye.material.emissive.setHex(0xfc3e24);eye.material.emissiveIntensity=1.5;
+  }
+  const wizardMouth=part(wizardHead,0x211423,.174,-.11,.48,.133,.035,.032);
+  wizardMouth.rotation.z=.13;
+  staff.position.set(.64,1.18,.31);
+  part(staff,0x9b8585,-.076,0,.12,.17,.19,.16);
+  part(staff,0x342538,.02,.08,.005,.11,2.55,.105);
+  part(staff,0x825566,.01,1.24,.015,.25,.21,.24,wheel);
+  for(const side of [-1,1]) {
+    part(staff,0x493044,.02+side*.16,1.43,.022,.125,.43,.13,cone).rotation.z=side*-.27;
+  }
+  const crystal=new T.OctahedronGeometry();
+  const staffStone=part(staff,0xcc6fe6,.02,1.52,.05,.139,.22,.12,crystal);
+  staffStone.material.emissive.setHex(0xa936cd);staffStone.material.emissiveIntensity=1.1;
+  const staffGlow=glow(texture,0xca58ed,1.32,1.35,.02,1.52,-.08,.56);
+  staff.add(staffGlow);
+
+  const portal=portalEffect(texture);root.add(portal.group);
+  const bubble=idleSpeechBubble();root.add(bubble.sprite);
+
+  function walk(actor:ReturnType<typeof person>,x:number,y:number,facing:number,time:number,amount:number) {
+    actor.group.position.set(x,y+Math.abs(Math.sin(time*10))*.06*amount,1.05);
+    actor.group.scale.x=Math.abs(actor.group.scale.x)*facing;
+    actor.group.rotation.z=0;
+    actor.legs.forEach((leg,i)=>leg.rotation.z=Math.sin(time*11+i*Math.PI)*.56*amount);
+    actor.knees.forEach((knee,i)=>knee.rotation.z=Math.max(0,Math.sin(time*11+i*Math.PI))*.34*amount);
+    actor.arms.forEach((arm,i)=>arm.rotation.z=Math.sin(time*11+i*Math.PI)*-.53*amount);
+    actor.head.rotation.z=Math.sin(time*6)*.05*amount;
+  }
+
+  function updateSurfaceGrass(solid:Uint8Array) {
+    const surfaceRow=(SURFACE_Y-1)*WIDTH;
+    for(const {tuft,first,last} of grassTufts) {
+      tuft.visible=true;
+      for(let x=first;x<=last;x++) {
+        if(solid[surfaceRow+x]===Material.Grass) continue;
+        tuft.visible=false;
+        break;
+      }
+    }
+  }
+
+  return {root,updateSurfaceGrass,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number) {
+    root.visible=!!chapter;
+    if(!chapter) return;
+    const attack=intro===null ? null : intro-INTRO_QUIET_SECONDS;
+    const intruders=attack!==null && attack>=0;
+    const line=intro===null ? undefined : introLineAt(intro);
+    const glimpse=(portalGlimpse ?? 0)/PORTAL_GLIMPSE_SECONDS;
+    const escape=glimpse<1 ? chapter.portalEscape : undefined;
+    outside.visible=!!chapter.outdoors;
+    wife.group.visible=intro!==null || index===LAST_CHAPTER;
+    actors.visible=wife.group.visible || !!escape;
+    portal.group.visible=chapter.portal!==null && (attack===null || attack>5.9);
+    if(chapter.portal && portal.group.visible) {
+      portal.group.position.set(chapter.portal.x,chapter.portal.y+.17,.86);
+      const flare=escape ? T.MathUtils.smoothstep(glimpse,.55,.78)-T.MathUtils.smoothstep(glimpse,.82,1) : 0;
+      portal.update(time,ready,flare);
+    }
+    for(const troll of trolls) troll.group.visible=intruders;
+    spider.visible=intruders;
+    wizard.visible=intruders;
+    const hang=intro===null ? 1 : T.MathUtils.smoothstep(intro,.44,1.74);
+    shirt.position.set(3.96,T.MathUtils.lerp(.79,1.41,hang),.085);
+    shirt.rotation.z=(1-hang)*.17+Math.sin(time*3.1)*.056*hang;
+    towel.rotation.z=Math.sin(time*2.7+.8)*.047;
+    const playing=attack===null ? 0 : 1-T.MathUtils.smoothstep(attack,.26,1.33);
+    toy.position.set(2.74+Math.sin((intro ?? 0)*5.6)*.17*playing,0,0);
+    if(intro===null) {
+      bubble.show(undefined);
+      if(index===LAST_CHAPTER) {
+        wife.group.scale.setScalar(1.02);child.group.scale.setScalar(.73);
+        walk(wife,19.5,SURFACE_Y,-1,time,0);
+        walk(child,18.3,SURFACE_Y,-1,time,.20);
+      } else if(escape && chapter.portal) {
+        const troll=trolls[1];
+        const pull=T.MathUtils.smoothstep(glimpse,.56,1);
+        const scale=1-.92*pull;
+        const {x,y}=chapter.portal;
+        const run=T.MathUtils.smoothstep(glimpse,0,.24)*(1-pull);
+        const travel=1-(1-glimpse)**1.5;
+        troll.group.visible=true;
+        walk(troll,T.MathUtils.lerp(escape.startX,x-.04,travel),y-.88+.99*pull,-1,.26+glimpse*.70,run);
+        troll.group.position.z=1.12-.72*pull;
+        const trollSize=1.64*scale;
+        troll.group.scale.set(-trollSize,trollSize,trollSize);
+        troll.group.rotation.z=.15*run;
+        troll.arms[1].rotation.z=1.38;
+        walk(child,troll.group.position.x-.32*scale,troll.group.position.y+1.12*scale,-1,time,.20);
+        child.group.position.z=troll.group.position.z+.36*scale;
+        child.group.scale.set(-.73*scale,.73*scale,.73*scale);
+        child.arms[0].rotation.z=2+.35*Math.sin(time*10);
+        child.arms[1].rotation.z=1.24;
+      }
+      return;
+    }
+    const threatTime=attack ?? 0;
+    const lift=T.MathUtils.smoothstep(threatTime,1.97,2.56);
+    const alarm=T.MathUtils.smoothstep(threatTime,.26,1.33);
+    const vanish=1-T.MathUtils.smoothstep(intro,INTRO_QUIET_SECONDS+6.3,INTRO_SECONDS-.24);
+    if(intruders) {
+      const approach=T.MathUtils.smoothstep(threatTime,.08,2.2);
+      const flee=T.MathUtils.smoothstep(threatTime,2.53,6.70);
+      const motion=Math.min(1,Math.sin(approach*Math.PI)*1.5+Math.sin(flee*Math.PI)*1.9);
+      const facing=threatTime<2.53 ? -1 : 1;
+      trolls.forEach((troll,i)=>{
+        const target=[23.0,21.98,24.31][i];
+        walk(troll,T.MathUtils.lerp(32.7+i*1.4,target,approach)+(32.7-target+i*.28)*flee,SURFACE_Y,
+          facing,threatTime*(.83+i*.067),motion);
+        troll.group.scale.setScalar((1.76-i*.12)*vanish);
+        troll.group.scale.x*=facing;
+        troll.group.rotation.z=-facing*(.085+.10*motion);
+        if(i<2) troll.arms[0].rotation.z=T.MathUtils.lerp(troll.arms[0].rotation.z,1.38,lift);
+        else troll.arms[1].rotation.z=T.MathUtils.lerp(troll.arms[1].rotation.z,2.2,alarm*(1-flee));
+      });
+      spider.position.set(T.MathUtils.lerp(30,25.8,approach)+7.6*flee,SURFACE_Y,.99);
+      spider.scale.set(-facing*vanish,vanish,vanish);
+      spiderHead.rotation.z=Math.sin(threatTime*13)*.10*motion;
+      fangs.forEach((fang,i)=>fang.rotation.z=(i ? -1 : 1)*(.24+.27*Math.sin(threatTime*18)));
+      for(const {upper,lower,joint,side,i} of spiderLegs) {
+        const phase=threatTime*18+i*Math.PI+(side===1 ? 0 : Math.PI*.75);
+        const stride=Math.cos(phase)*.36*motion,raise=Math.max(0,Math.sin(phase))*.32*motion;
+        const spread=i-1.5;
+        hip.set(spread*.29,.94,side*.38);
+        elbow.set(spread*.76+.15+stride*.40,1.34+.42*raise,side*(.66+i%2*.15));
+        toe.set(spread*1.21+.34+stride,.067+raise,side*(.92+i%2*.16));
+        joint.position.copy(elbow);
+        placeLeg(upper,hip,elbow);placeLeg(lower,elbow,toe);
+      }
+
+      const wizardEntry=T.MathUtils.smoothstep(threatTime,.58,2.52);
+      const wizardTurn=T.MathUtils.smoothstep(threatTime,2.6,4.35);
+      const wizardExit=T.MathUtils.smoothstep(threatTime,4.3,7.28);
+      const wizardFade=1-T.MathUtils.smoothstep(threatTime,6.85,INTRO_SECONDS-INTRO_QUIET_SECONDS-.05);
+      const laugh=line?.speaker==='wizard' ? Math.min(1,(threatTime-line.start)*7,(line.end-threatTime)*7) : 0;
+      const laughBeat=Math.sin(threatTime*24);
+      wizard.position.set(T.MathUtils.lerp(36.8,28.15,wizardEntry)-3.4*wizardTurn+7.5*wizardExit,
+        SURFACE_Y+.06*Math.abs(Math.sin(threatTime*8))+.09*lift*laugh*Math.max(0,laughBeat),.72);
+      wizard.scale.set(threatTime<4.3 ? -wizardFade : wizardFade,wizardFade,wizardFade);
+      wizardUpper.rotation.z=lift*laugh*(.11+.045*laughBeat)-.04*Math.sin(threatTime*7);
+      wizardCape.rotation.z=-.05-.08*Math.sin(threatTime*6)-.09*laugh*laughBeat;
+      wizardHead.rotation.z=.06+.22*laugh+.085*laugh*laughBeat;
+      wizardMouth.scale.y=.038+laugh*(.065+.032*laughBeat);
+      staff.rotation.z=-.10+.17*Math.sin(threatTime*7)+laugh*.22;
+      staffGlow.material.opacity=.52+.19*laugh*(.5+.5*laughBeat);
+    }
+    for(const [i,actor] of [wife,child].entries()) {
+      const x=i===0 ? WIFE_X : CHILD_X;
+      const seated=i===1 ? playing : 0;
+      const support=trolls[i].group.position;
+      walk(actor,T.MathUtils.lerp(x,support.x-.34,lift),SURFACE_Y-.345*seated+lift*(1.30-i*.14),
+        alarm<.74 ? 1 : -1,intro,lift*.52);
+      actor.group.position.z+=.48*lift;
+      const size=(i===0 ? 1.02 : .73)*vanish;
+      actor.group.scale.set((alarm<.74 ? 1 : -1)*size,size,size);
+      if(i===0) {
+        const stretching=hang*(1-T.MathUtils.smoothstep(intro,1.76,2.45));
+        actor.arms[0].rotation.z=T.MathUtils.lerp(.48+1.79*stretching,1.96+Math.sin(intro*14)*.35,alarm);
+        actor.arms[1].rotation.z=T.MathUtils.lerp(.67+1.92*stretching,1.34+Math.sin(intro*12)*.26,alarm);
+        actor.head.rotation.z=-.07+.21*stretching+.17*alarm;
+      } else {
+        actor.legs.forEach((leg,j)=>leg.rotation.z=T.MathUtils.lerp(leg.rotation.z,1.60-j*.13,seated));
+        actor.knees.forEach((knee,j)=>knee.rotation.z=T.MathUtils.lerp(knee.rotation.z,-.17+j*.18,seated));
+        actor.arms[0].rotation.z=T.MathUtils.lerp(.70+Math.sin(intro*5.6)*.19,2.03+Math.sin(intro*16)*.39,alarm);
+        actor.arms[1].rotation.z=T.MathUtils.lerp(.99+Math.sin(intro*5.6+.7)*.23,1.19,alarm);
+        actor.head.rotation.z=-.28*seated+.21*alarm;
+      }
+    }
+    bubble.show(line?.text,line ? Math.min(1,(threatTime-line.start)*10,(line.end-threatTime)*9) : 0);
+    if(line && bubble.sprite.visible) {
+      if(line.speaker==='wizard') {
+        bubble.sprite.position.set(wizard.position.x+.28,wizard.position.y+3.40,1.85);
+      } else {
+        const actor=line.speaker==='wife' ? wife : child;
+        bubble.sprite.position.set(actor.group.position.x-.39,actor.group.position.y+(actor===wife ? 1.84 : 1.42),1.85);
+      }
+      bubble.sprite.scale.multiplyScalar(1.46);
+    }
+  }};
+}

@@ -3,6 +3,7 @@ import { Material } from './cave.ts';
 import type { Chunk, Vertex } from './contour.ts';
 import type { FluidPatch } from './fluid-surface.ts';
 import type { IdlePose, IdleSpeech } from './idle-animation.ts';
+import type { IntroLine } from './story.ts';
 
 export function noise(x: number, y: number) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -41,7 +42,9 @@ export const facetMaterial = new T.MeshBasicMaterial({ vertexColors:true, side:T
 
 export const strata:Record<number,number> = {
   [Material.Bedrock]:0x39464a, [Material.Stone]:0x61716d,
-  [Material.Clay]:0xb77b55, [Material.Obsidian]:0x9479a3
+  [Material.Clay]:0xb77b55, [Material.Obsidian]:0x9479a3,
+  [Material.Grass]:0x7d994d, [Material.Dirt]:0x956447, [Material.Sand]:0xc5a171,
+  [Material.Snow]:0xd9e8e4, [Material.Foundation]:0x777368
 };
 
 export function terrainMaterial() {
@@ -170,28 +173,32 @@ export function glow(texture:T.Texture,color:number,w:number,h:number,x:number,y
 }
 
 export function idleSpeechBubble() {
-  const textures=new Map<IdleSpeech,T.CanvasTexture>();
+  type Speech=IdleSpeech|IntroLine['text'];
+  const textures=new Map<Speech,T.CanvasTexture>();
   const material=new T.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
   const sprite=new T.Sprite(material);
   sprite.renderOrder=12;
   sprite.visible=false;
-  return {sprite,show(speech:IdleSpeech|undefined,weight=0) {
+  return {sprite,show(speech:Speech|undefined,weight=0) {
     sprite.visible=!!speech && weight>.05;
     if(!speech || !sprite.visible) return;
     let texture=textures.get(speech);
     if(!texture) {
       const canvas=document.createElement('canvas');
-      canvas.width=176;canvas.height=112;
       const ctx=canvas.getContext('2d')!;
+      const font=`700 ${speech==='♪' ? 63 : 50}px system-ui, sans-serif`;
+      ctx.font=font;
+      canvas.width=Math.max(176,Math.ceil(ctx.measureText(speech).width)+54);canvas.height=112;
+      const center=canvas.width/2;
       ctx.fillStyle='#fff';
       ctx.shadowColor='#17232b99';ctx.shadowBlur=6;
-      ctx.beginPath();ctx.roundRect(11,7,154,79,31);ctx.fill();
+      ctx.beginPath();ctx.roundRect(11,7,canvas.width-22,79,31);ctx.fill();
       ctx.shadowBlur=0;
-      ctx.beginPath();ctx.moveTo(65,80);ctx.lineTo(83,103);ctx.lineTo(104,80);ctx.fill();
+      ctx.beginPath();ctx.moveTo(center-23,80);ctx.lineTo(center-5,103);ctx.lineTo(center+16,80);ctx.fill();
       ctx.fillStyle='#263743';
-      ctx.font=`700 ${speech==='♪' ? 63 : 50}px system-ui, sans-serif`;
+      ctx.font=font;
       ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillText(speech,88,speech==='...' ? 43 : 47);
+      ctx.fillText(speech,center,speech==='...' ? 43 : 47);
       texture=new T.CanvasTexture(canvas);
       texture.colorSpace=T.SRGBColorSpace;
       textures.set(speech,texture);
@@ -202,7 +209,7 @@ export function idleSpeechBubble() {
     }
     material.opacity=weight;
     const size=.92+.13*weight;
-    sprite.scale.set(size,size*112/176,1);
+    sprite.scale.set(size*texture.image.width/176,size*112/176,1);
   }};
 }
 

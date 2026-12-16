@@ -5,13 +5,14 @@ export const upgrades = {
   spin: { name: 'Spin jump', key: 'Move + Space', color: '#a8df89', hint: 'Move as you jump to spin and stay airborne longer.' },
   jet: { name: 'Jet pack', key: 'F', color: '#68dbef', hint: 'Hold F to fly. Land and release F to refuel.' },
   pickaxe: { name: 'Pickaxe', key: '2', color: '#ccd7d2', hint: 'Press Ctrl or E, or left-click to dig.' },
+  shovel: { name: 'Shovel', key: '5', color: '#f0d19d', hint: 'Dig soft ground with Ctrl, E, or left-click.' },
   drill: { name: 'Drill', key: '3 / X', color: '#d8a1f2', hint: 'Hold Ctrl, E, X, or the left mouse button to bore.' },
   grapple: { name: 'Grappling hook', key: '4', color: '#ffe2a8', hint: 'Press Ctrl or E, or left-click to fire. Use Up and Down to adjust the rope, or press Space to jump off.' },
   gravityBoots: { name: 'Gravity Boots', key: '', color: '#90b4ff', hint: 'Run and jump underwater with your normal controls.' },
 } as const;
 
 export type Upgrade = keyof typeof upgrades;
-export type Equipment = 'pickaxe' | 'drill' | 'grapple';
+export type Equipment = 'pickaxe' | 'shovel' | 'drill' | 'grapple';
 export type Tool = 'hands' | Equipment;
 export type Pickup = { kind: Upgrade; x: number; y: number };
 export type AbilityInput = { facing?:number; roll?: boolean; jet?: boolean; drill?: boolean; swim?: boolean; vertical?: number; drillAim?: {x:number;y:number}; drillRetarget?:boolean; grappleReel?:number };
@@ -25,7 +26,7 @@ export function placePickups(cave: Cave): Pickup[] {
   ];
   // The starting ledge is authored. Farther east, find standing room in each
   // generated layout. A dry ledge in the starting chamber is always available.
-  for (const [kind, targetX] of [['jet', 42], ['drill', 53], ['grapple', 47], ['gravityBoots', 21]] as const) {
+  for (const [kind, targetX] of [['jet', 42], ['drill', 53], ['grapple', 47], ['gravityBoots', 21], ['shovel', 37]] as const) {
     let best: Pickup | undefined;
     let bestDistance = Infinity;
     for (let y=2; y<HEIGHT-2; y++) for (let x=2; x<WIDTH-2; x++) {

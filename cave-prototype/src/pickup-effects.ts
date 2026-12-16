@@ -175,6 +175,18 @@ function pickaxeEffect() {
   });
 }
 
+function shovelEffect() {
+  return makeEffect('shovel',.73,(_mesh,sparks)=>{
+    sparks(12,(spark,i,t)=>{
+      const arc=Math.sin(t*Math.PI);
+      spark.position.set(.13+(i%6-2.5)*.23*t,-.68+arc*(.54+i%3*.21),.27);
+      spark.rotation.z=i+t*7;
+      spark.scale.setScalar(.074*(1-t)*Math.min(1,t*12));
+    });
+    return ()=>{};
+  });
+}
+
 function grappleEffect() {
   return makeEffect('grapple',.82,(mesh,sparks)=>{
     const rope=mesh(new T.CylinderGeometry(.018,.018,1,6),.82);
@@ -221,7 +233,7 @@ function gravityBootsEffect() {
 
 export class PickupEffects {
   readonly group=new T.Group();
-  private readonly effects={roll:rollEffect(),spin:spinEffect(),jet:jetEffect(),pickaxe:pickaxeEffect(),
+  private readonly effects={roll:rollEffect(),spin:spinEffect(),jet:jetEffect(),pickaxe:pickaxeEffect(),shovel:shovelEffect(),
     drill:drillEffect(),grapple:grappleEffect(),gravityBoots:gravityBootsEffect()};
   private readonly all=Object.values(this.effects);
 

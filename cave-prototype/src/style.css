@@ -3,12 +3,15 @@
 body { margin: 0 }
 #stage { width: 100%; height: 100vh; height: 100dvh; min-height: 260px; position: relative; overflow: hidden; background: radial-gradient(ellipse at 53% 54%,#526e6b 0%,#2d4d50 37%,#172c34 67%,#101d24 100%) }
 #cave { width: 100%; height: 100%; display: block; outline: none; touch-action: none }
+#stage[data-outdoors] { background: radial-gradient(ellipse at 68% 28%,#f1c48b 0%,#9fb5a1 29%,#57777b 67%,#284b59 100%) }
 header, footer, .mission { position: absolute; z-index: 1 }
 header { top: 0; left: 0; right: 0; padding: 22px 34px; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; background: linear-gradient(#101a20b5, transparent) }
 #loading { position:absolute; inset:0; z-index:3; display:grid; align-content:center; justify-items:center; gap:14px; background:radial-gradient(ellipse at center,#254044,#101b20 70%) }
 #loading[hidden] { display:none }
 #loading p { margin:0; color:#c2d0c8; font-size:13px }
 #stage[data-loading] > :is(header,footer,.mission,#gear,.touch,#status) { visibility:hidden }
+#stage:is([data-intro],[data-menu-preview]) > :is(header,footer,.mission,#gear,.touch,#status) { visibility:hidden }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0 }
 .identity { display: flex; align-items: center; gap: 13px }
 .emblem { width: 43px; height: 48px; display: grid; place-items: center; background: #e4ad70; clip-path: polygon(50% 0,98% 22%,92% 73%,50% 100%,8% 73%,2% 22%) }
 .emblem svg { width: 34px; fill: #253032 }
@@ -16,6 +19,21 @@ small,.mission-label { font: 700 10px/1.1 Consolas, monospace; letter-spacing: .
 h1 { margin: 3px 0 0; font: 600 clamp(21px,2.1vw,34px)/1.08 Georgia,serif; letter-spacing: -.035em; text-shadow: 0 2px 6px #101719 }
 button { pointer-events: auto; cursor: pointer; color: #eeeada; border: 1px solid #71858466; background: #122025d9; border-radius: 6px }
 button:hover,button:focus-visible { background: #364448; border-color: #e2b77f }
+#game-menu { width:min(390px,calc(100% - 32px)); max-height:calc(100% - 32px); padding:clamp(20px,5vw,36px); color:#eeeada;
+  border:1px solid #bf966c88; border-radius:12px; background:linear-gradient(148deg,#283a3d,#122026 72%); box-shadow:0 16px 70px #080f13bb }
+#game-menu::backdrop { background:#091418a0 }
+#stage[data-menu-preview] #game-menu::backdrop { background:#09141855 }
+#game-menu .identity { justify-content:center }
+#menu-title { font-size:clamp(27px,6.6vw,36px); margin:0 }
+#mode-summary { margin:18px 0 20px; color:#d5d9c9; min-height:2.8em; font-size:14px; line-height:1.45; text-align:center }
+.menu-actions { display:grid; gap:8px }
+#play-game { min-height:46px; background:#edbd82; border-color:#ffe0ac; color:#212b29; font:700 16px system-ui,sans-serif }
+#play-game:hover,#play-game:focus-visible { background:#ffdaa4 }
+#restart-game { min-height:40px; padding:0 12px; font:600 14px system-ui,sans-serif }
+#game-mode { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin-top:12px; border:1px solid #71858466; border-radius:8px; background:#101c20 }
+#game-mode button { min-height:38px; border-color:transparent; color:#c1ceca; font:600 13px system-ui,sans-serif }
+#game-mode button[aria-pressed="true"] { color:#ffe2b7; background:#384442; border-color:#b9956c }
+#skip-intro { position:absolute; right:clamp(14px,4vw,36px); bottom:clamp(16px,5vh,48px); z-index:2; min-height:42px; padding:0 14px }
 .tools button { width: 39px; height: 39px; display: grid; place-items: center }
 .tools { display:flex; gap:8px }
 .tools #new-cave { width:auto; padding:0 12px }
@@ -37,9 +55,11 @@ footer { bottom: 0; width: 100%; display: flex; justify-content: space-between; 
 .controls,.legend { gap: 18px; font-size: 12px; color: #cccfca }
 .controls span,.legend span { gap: 5px; white-space: nowrap }
 kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-bottom-width: 2px; background: #243034; border-radius: 4px; padding: 3px 6px; color: #eeeada }
-.legend { gap: 13px }
+.legend { gap: 9px 13px; flex-wrap:wrap }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; transform: rotate(45deg) }
 .clay { background:#bc7950 }.water { background:#5ac8d0 }.lava { background:#ff9145 }.rock { background:#b19cc2 }
+.grass { background:#7d994d }.dirt { background:#956447 }.sand { background:#c5a171 }
+#stage[data-outdoors] .cave-material, #stage:not([data-outdoors]) .surface-material { display:none }
 #status { position:absolute; z-index:2; left:50%; bottom:22%; transform:translateX(-50%); width:max-content; max-width:min(420px,86%); padding:8px 14px; border:1px solid #71858466; border-radius:5px; background:#102027ed; font-size:13px; line-height:1.45; text-align:center; color:#fff1d2; pointer-events:none }
 #status:empty { display:none }
 .touch { display: none }
@@ -56,6 +76,11 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
   background-color:currentColor;
   -webkit-mask:url('./assets/tool-icons.png') var(--tool-icon-x,0%) center / 300% 100% no-repeat;
   mask:url('./assets/tool-icons.png') var(--tool-icon-x,0%) center / 300% 100% no-repeat;
+}
+[data-tool="hands"] .tool-icon {
+  /* The cube sits between the hands in the sprite. */
+  clip-path:polygon(0 0,25% 0,25% 53%,75% 53%,75% 0,100% 0,100% 100%,0 100%);
+  transform:translateY(-4px);
 }
 [data-tool="pickaxe"] { --tool-icon-x:50% }
 [data-tool="drill"] { --tool-icon-x:100% }
@@ -83,6 +108,8 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 @media (max-width: 620px) { .tools #aim-mode { width:39px; padding:0 } #aim-mode span { display:none } }
 @media (pointer:coarse) { .controls { display:none }.touch { display:flex; position:absolute; bottom:50px; left:14px; right:14px; justify-content:space-between; pointer-events:none }.touch button { min-width:44px; height:44px; margin:2px; touch-action:none; user-select:none } }
 @media (max-height: 480px) { header { padding:10px 15px }.mission { top:66px; left:15px; padding:7px 12px }.mission p { margin:4px 0 }.touch { bottom:30px } footer { padding:8px 15px } }
-@media (max-width: 420px) { header { padding-inline:8px } .tools { gap:4px } .tools #new-cave { width:39px; padding:0 } #new-cave span { display:none } .tools #new-cave svg { display:block } }
-@media (max-width: 380px) { #tool-select { gap:3px } #tool-select button { width:36px } .tools button,.tools #aim-mode,.tools #new-cave { width:32px } }
+@media (max-width: 420px) { header { padding-inline:8px } .tools { gap:4px } .tools #new-cave { width:39px; padding:0 } #new-cave span { display:none } .tools #new-cave svg { display:block } #tool-select { gap:3px } #tool-select button { width:36px } }
+@media (max-width: 380px) { .tools button,.tools #aim-mode,.tools #new-cave { width:32px } }
 @media(max-width:540px) and (min-height:481px) { #gear { top:auto;bottom:115px }.mission { max-width:calc(100% - 34px) } #status { bottom:31% } }
+.tools #new-cave[hidden], #gear[hidden], .gear-slot[hidden] { display:none }
+@media (max-width:350px) { .tools #aim-tiles { display:none } }

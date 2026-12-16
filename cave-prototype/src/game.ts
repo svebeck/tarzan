@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Cave, WIDTH, HEIGHT, SPAWN, Material, HAND_REACH, inPickaxeReach, MATERIAL_HARDNESS } from './cave.ts';
+import { Cave, WIDTH, HEIGHT, SPAWN, Material, HAND_REACH, inPickaxeReach, MATERIAL_HARDNESS, digTool, type CaveLayout, type DigMode } from './cave.ts';
 import { lavaDepthAt } from './fluid-surface.ts';
 import { Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
@@ -29,12 +29,21 @@ const LAVA_SINK_SPEED = .48;
 const BOOTS_LAVA_SINK_SPEED = 1.8;
 const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
+export type AuthoredLevel = {
+  layout:CaveLayout;
+  spawn:RAPIER.Vector;
+  pickups:Pickup[];
+  crates:readonly RAPIER.Vector[];
+  startingGear:readonly Upgrade[];
+  leftBoundary?:number;
+};
 
 export class Game {
   cave: Cave;
   physics = new RAPIER.World({ x: 0, y: -25 });
   player: RAPIER.RigidBody;
   readonly pickups: Pickup[];
+  readonly spawn:RAPIER.Vector;
   readonly crates: Crates;
   readonly grapple:Grapple;
   grappleImpact:ReturnType<Grapple['step']>=null;
@@ -87,16 +96,21 @@ export class Game {
   private lavaSinkFloor = 0;
   digCooldown = 0;
 
-  constructor(seed?:number) {
-    this.cave=new Cave(seed);
+  constructor(seed?:number,level?:AuthoredLevel) {
+    this.spawn=level?.spawn ?? SPAWN;
+    this.cave=new Cave(seed,level?.layout);
     this.grapple=new Grapple(this.cave);
-    this.pickups=placePickups(this.cave);
+    this.pickups=level?.pickups ?? placePickups(this.cave);
+    for(const upgrade of level?.startingGear ?? []) this.owned.add(upgrade);
     this.physics.timestep = STEP;
     this.rebuild();
+    if(level?.leftBoundary!==undefined) {
+      this.physics.createCollider(RAPIER.ColliderDesc.cuboid(.25,HEIGHT).setTranslation(level.leftBoundary-.25,0).setFriction(0));
+    }
     this.player = this.physics.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(SPAWN.x, SPAWN.y).lockRotations().setCcdEnabled(true));
+      .setTranslation(this.spawn.x,this.spawn.y).lockRotations().setCcdEnabled(true));
     this.setPlayerCollider(this.capsule);
-    this.crates=new Crates(this.physics,this.cave,this.pickups);
+    this.crates=new Crates(this.physics,this.cave,this.pickups,level?.crates);
   }
 
   private rebuild() {
@@ -153,18 +167,19 @@ export class Game {
     return this.cave.diagonalDigHits(x,y,p.x,p.y,direction,p.y+this.headCenterOffset);
   }
 
-  digTarget(dx:number, dy:number, byHand=false, keyboard=false) {
+  digTarget(dx:number, dy:number, mode:DigMode='pickaxe', keyboard=false) {
     const length=Math.hypot(dx,dy);
     if(!Number.isFinite(length) || length<.001) return null;
-    if(byHand) {dx/=length;dy/=length;}
-    else ({x:dx,y:dy}=pickaxeAim({x:dx,y:dy},keyboard));
+    const tool=digTool(mode), byHand=tool==='hands';
+    if(tool==='pickaxe') ({x:dx,y:dy}=pickaxeAim({x:dx,y:dy},keyboard));
+    else {dx/=length;dy/=length;}
     const p = this.player.translation();
     const column=Math.floor(p.x);
-    if(!byHand && dx && dy) {
+    if(tool==='pickaxe' && dx && dy) {
       const x=column+Math.sign(dx), y=Math.floor(p.y)+Math.sign(dy);
       return this.diagonalDigHits(x,y,{x:dx,y:dy},p).length ? {x,y} : null;
     }
-    const headroom=keyboard && !dy && !byHand && this.grounded ? this.pickaxeHeadTarget(p,dx) : null;
+    const headroom=keyboard && !dy && tool==='pickaxe' && this.grounded ? this.pickaxeHeadTarget(p,dx) : null;
     for (let d=.6;!byHand || d<=HAND_REACH;d+=.2) {
       const x = Math.floor(p.x + dx * d), y = Math.floor(p.y + dy * d);
       if(!byHand && !inPickaxeReach(x,y,p.x,p.y)) break;
@@ -172,20 +187,21 @@ export class Game {
       if(keyboard && dx && dy && x===column) continue;
       if(this.cave.inside(x,y) && this.cave.solid[x+y*WIDTH]) {
         if(headroom && (x-headroom.x)*dx>=(headroom.overhead ? 0 : 1)) break;
-        return this.cave.canDig(x,y,p.x,p.y,byHand) ? {x,y} : null;
+        return this.cave.canDig(x,y,p.x,p.y,tool) ? {x,y} : null;
       }
       if(!keyboard && !dy && this.cave.inside(x,y+1) && this.cave.solid[x+(y+1)*WIDTH]) {
-        return this.cave.canDig(x,y+1,p.x,p.y,byHand) ? {x,y:y+1} : null;
+        return this.cave.canDig(x,y+1,p.x,p.y,tool) ? {x,y:y+1} : null;
       }
     }
     return headroom ? {x:headroom.x,y:headroom.y} : null;
   }
 
-  dig(x: number, y: number, byHand=false, direction?:{x:number;y:number}, keyboard=false) {
-    if(this.lavaBurnTicks || this.digCooldown>0 || (!byHand && !this.owned.has('pickaxe'))) return false;
+  dig(x: number, y: number, mode:DigMode='pickaxe', direction?:{x:number;y:number}, keyboard=false) {
+    const tool=digTool(mode);
+    if(this.lavaBurnTicks || this.digCooldown>0 || (tool!=='hands' && !this.owned.has(tool))) return false;
     const p = this.player.translation();
-    if(!this.cave.dig(x,y,p.x,p.y,byHand,direction,keyboard,p.y+this.headCenterOffset)) return false;
-    this.digCooldown = byHand ? .52 : .16;
+    if(!this.cave.dig(x,y,p.x,p.y,tool,direction,keyboard,p.y+this.headCenterOffset)) return false;
+    this.digCooldown = tool==='hands' ? .65 : .16;
     return true;
   }
 
@@ -340,7 +356,7 @@ export class Game {
     this.respawnReason=reason;
     this.dropCarriedCrate();
     this.stopPlayer();
-    this.player.setTranslation(SPAWN,true);
+    this.player.setTranslation(this.spawn,true);
     this.setPlayerCollider(this.capsule);
     this.player.setGravityScale(1,true);
     this.player.setEnabled(true);

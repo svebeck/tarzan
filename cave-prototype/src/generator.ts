@@ -3,7 +3,9 @@ export const WIDTH = 100;
 export const HEIGHT = 62;
 export const SHELF = 26;
 export const SPAWN = { x: 32.5, y: SHELF + 2.15 };
-export const Material = { Air: 0, Bedrock: 1, Clay: 2, Obsidian: 3, Stone: 4 } as const;
+export const Material = {
+  Air:0, Bedrock:1, Clay:2, Obsidian:3, Stone:4, Grass:5, Dirt:6, Sand:7, Snow:8, Foundation:9
+} as const;
 
 export function generate(seed: number) {
   let state = seed >>> 0;
@@ -113,6 +115,7 @@ export function generate(seed: number) {
         if((x-cx)**2+(y-cy)**2<=radius**2 && map[index(x,y)]) map[index(x,y)]=Material.Clay;
   }
   for(let x=14;x<=15;x++) for(let y=SHELF;y<SHELF+4;y++) map[index(x,y)]=Material.Clay;
+  for(let x=17;x<=20;x++) map[index(x,SHELF-1)]=Material.Sand;
   for(let y=0;y<HEIGHT;y++) for(let x=0;x<WIDTH;x++)
     if(border(x,y)) map[index(x,y)]=Material.Bedrock;
   return map;

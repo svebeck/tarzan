@@ -7,23 +7,30 @@ import { Game } from '../src/game.ts';
 
 await RAPIER.init();
 
-test('hands dig only clay, use a short reach, and take several slow strokes',()=>{
+test('hands dig only sand and snow, use a short reach, and take twelve slow strokes',()=>{
   const game=new Game();
   try {
     const x=33,y=SHELF+1,i=x+y*WIDTH;
     const p={x:x-.45,y:y+.5};
     game.player.setTranslation(p,true);
-    game.cave.solid[i]=Material.Clay;
+    game.cave.solid[i]=Material.Sand;
     game.cave.solid[i+WIDTH]=Material.Stone;
     assert.ok(game.dig(x,y,true));
-    assert.ok(game.digCooldown>=.5);
+    assert.ok(game.digCooldown>=.65);
     assert.equal(game.dig(x,y,true),false);
-    assert.equal(game.cave.solid[i],Material.Clay);
+    assert.equal(game.cave.solid[i],Material.Sand);
     assert.equal(game.cave.canDig(x,y,p.x-1,p.y,true),false);
     assert.equal(game.cave.dig(x,y+1,p.x,p.y,true),false);
-    for(let n=0;n<3;n++) assert.ok(game.cave.dig(x,y,p.x,p.y,true));
+    for(let n=0;n<10;n++) assert.ok(game.cave.dig(x,y,p.x,p.y,true));
+    assert.equal(game.cave.solid[i],Material.Sand);
+    assert.ok(game.cave.dig(x,y,p.x,p.y,true));
     assert.equal(game.cave.solid[i],Material.Air);
-    assert.equal(game.cave.solid[i+WIDTH],Material.Stone);
+    game.cave.solid[i]=Material.Snow;
+    assert.ok(game.cave.canDig(x,y,p.x,p.y,true));
+    for(const material of [Material.Grass,Material.Dirt,Material.Clay,Material.Stone,Material.Obsidian,Material.Foundation]) {
+      game.cave.solid[i]=material;
+      assert.equal(game.cave.dig(x,y,p.x,p.y,true),false);
+    }
   } finally { game.dispose(); }
 });
 
