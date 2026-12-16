@@ -2,8 +2,52 @@ import * as T from 'three';
 import { glow } from './art.ts';
 import { upgrades, type Upgrade } from './upgrades.ts';
 
+function drillModel() {
+  const group=new T.Group();
+  const color=upgrades.drill.color;
+  const enamel=new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.3,metalness:.3});
+  const dark=new T.MeshStandardMaterial({color:0x293d43,roughness:.5});
+  function part(geometry:T.BufferGeometry,material:T.Material,x:number) {
+    const mesh=new T.Mesh(geometry,material);
+    mesh.position.x=x;
+    mesh.rotation.z=-Math.PI/2;
+    group.add(mesh);
+  }
+  part(new T.CylinderGeometry(.19,.21,.23,8),dark,-.31);
+  const base=-.22,length=.86,radius=.32;
+  part(new T.ConeGeometry(radius,length,3),enamel,base+length/2);
+  for(const offset of [.15,.34,.52]) {
+    const width=.042;
+    const heel=radius*(1-offset/length)+.008;
+    const tip=heel-radius*width/length;
+    part(new T.CylinderGeometry(tip,heel,width,3,1,true),dark,base+offset+width/2);
+  }
+  return {group,enamel};
+}
+
+export function heatedDrillModel(texture:T.Texture) {
+  const {group,enamel}=drillModel();
+  const cold=new T.Color(upgrades.drill.color),hotMetal=new T.Color(0xc92d17),hotLight=new T.Color(0xff2409);
+  const halo=glow(texture,0xff3616,1,1,.34,0,0,0);
+  halo.visible=false;
+  group.add(halo);
+  let lastHeat=0;
+  return {group,setHeat(heat:number) {
+    if(heat===lastHeat) return;
+    lastHeat=heat;
+    enamel.color.lerpColors(cold,hotMetal,Math.min(1,heat*2));
+    enamel.emissive.lerpColors(cold,hotLight,Math.min(1,heat*2.75));
+    enamel.emissiveIntensity=.30+heat*1.45;
+    halo.visible=heat>.015;
+    halo.material.opacity=heat*.78;
+    const spread=.80+heat*.95;
+    halo.scale.set(spread,spread*.85,1);
+  }};
+}
+
 // Each collectible has the silhouette of the equipment it unlocks.
 export function gearModel(kind: Upgrade) {
+  if(kind==='drill') return drillModel().group;
   const group = new T.Group();
   const color = upgrades[kind].color;
   const enamel = new T.MeshStandardMaterial({ color, emissive:color, emissiveIntensity:.3, metalness:.3 });
@@ -32,10 +76,6 @@ export function gearModel(kind: Upgrade) {
       part(new T.CapsuleGeometry(.145,.36,3,8),enamel,x,.02);
       part(new T.CylinderGeometry(.11,.16,.14,8),dark,x,-.32);
     }
-  } else {
-    part(new T.CylinderGeometry(.19,.21,.23,8),dark,-.31).rotation.z=-Math.PI/2;
-    part(new T.ConeGeometry(.27,.75,8),enamel,.16).rotation.z=-Math.PI/2;
-    for(let i=0;i<3;i++) part(new T.TorusGeometry(.22-i*.056,.025,4,12),dark,-.12+i*.17).rotation.y=1.1;
   }
   return group;
 }

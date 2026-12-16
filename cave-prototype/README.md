@@ -15,33 +15,38 @@ Open the local URL printed by Vite in a browser with WebGL 2 support.
 
 ## Play
 
-You start on a sloped ledge. Run right into the caves and hold **E** as you approach a wall to cut a tunnel you can walk through. Hold the mouse or touch nearby terrain to aim a cut. Clay takes one strike, stone two, and obsidian three. The outer bedrock rim holds the world closed.
+You start on a sloped ledge. Run right into the caves and hold **E** as you approach a wall to cut a tunnel you can walk through. The pickaxe reaches one tile in any direction. Click or touch to aim. Left and right swings can hit two adjacent tiles in the same column at the miner’s height. Holding a vertical and horizontal direction together targets the diagonal corner and the two tiles that share its inside edges. Straight up and down, each swing hits one tile. Clay takes one strike, stone two, and obsidian three. The outer bedrock rim holds the world closed.
 
 The reservoir is to the left of the starting ledge, across the lava basin. Jump the basin after cooling it or tunnel underneath to reach the clay bank from below. Breaching the bank releases water that turns exposed lava into solid obsidian.
 
 | Action | Control |
 | --- | --- |
 | Run | A / D or left / right arrows |
+| Crouch or stand | Hold S / Down to crouch. Release to stand when there’s enough headroom. W / Up exits ball form. |
 | Jump | Space |
 | Swim up | Hold Space, W, or Up while in water |
-| Choose a tool | 1 for Hands, 2 for Pickaxe, 3 for Drill once collected, or click the loadout |
-| Use the selected tool | Hold the mouse on a spot, or hold E to aim with the movement keys |
-| Dig up or down | Hold W or S with E. Add A or D for a diagonal cut. |
+| Choose a tool | Scroll to cycle unlocked tools, click a badge, or press 1 for Hands, 2 for Pickaxe, or 3 for Drill |
+| Use the selected tool | Left-click to use the tool along the mouse aim, or press E to aim with the movement keys. Hold either input to repeat. Tools animate even in open air. |
+| Aim up or down | Hold W / S or Up / Down. Add Left / Right to aim diagonally. Hold E to use the aimed tool. |
+| Show targeted tiles | G or the crosshair button. Gold marks the first tile, and cyan marks additional tiles. |
+| Carry or drop a crate | Equip Hands and aim at a nearby crate. Press E or click once to pick it up, then press again to drop it. |
 | Restart the same layout | R or the circular arrow |
 | Generate another layout | New cave |
 
-Touchscreens have movement, jump/swim, and tool controls. The miner has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Touching lava or running out of oxygen returns the miner to the ledge and preserves your tunnels.
+Hands can slowly dig through soft clay, and the pickaxe can smash crates. Dropped crates carry the miner’s momentum and shatter on hard impacts. Switching tools puts a carried crate down when there’s room.
+
+Touchscreens have movement, jump/swim, and tool controls. The miner has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Touching a visible pool of lava briefly sets the miner on fire before they return to the ledge. Thin lava residue is safe to cross. Running out of oxygen also returns them to the ledge. Your tunnels survive both.
 
 ## Power-ups
 
-Touch a glowing pickup to unlock it. The gear panel points to the nearest missing upgrade. Ball roll sits uphill to the right of spawn and spin jump downhill to the left. Look for the jet pack and drill on dry ledges elsewhere in the cave.
+Touch a glowing pickup to make it available immediately. The drill becomes your active tool when collected. If you’re carrying a crate and there’s no room to drop it, the drill equips once you put the crate down. The gear panel points to the nearest missing upgrade. Ball roll sits uphill to the right of spawn and spin jump downhill to the left. Look for the jet pack and drill on dry ledges elsewhere in the cave.
 
 | Pickup | How to use it |
 | --- | --- |
-| Ball roll | Hold Shift and steer to gather speed. A fast roll carries you into the air over a crest. Jump while rolling for a deliberate launch. |
+| Ball roll | Double-tap S / Down, then steer to gather speed. W / Up returns you to standing. Hold Shift for a temporary roll. A fast roll can launch off a crest. |
 | Spin jump | Hold left or right as you press Space. The miner spins and falls more slowly until landing. |
 | Jet pack | Hold F to thrust and steer left or right. The tank holds three seconds of thrust. Land and release F to recharge. |
-| Drill | Equip it in the loadout and hold E or click to bore straight ahead. Hold X to equip and use it with the movement keys. Release and press again to aim a new cut. |
+| Drill | Hold left click and move the mouse to steer while boring. Hold E or X to bore and steer with the movement keys or mouse. An overheated drill pauses for 2.5 seconds to cool. |
 
 On touchscreens, tap a tool in the loadout and use the direction buttons to aim. Upgrades survive a respawn. Restarting or generating a cave puts them back on their ledges.
 

@@ -38,7 +38,7 @@ class Facets {
 }
 export const facetMaterial = new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide });
 
-const strata:Record<number,number> = {
+export const strata:Record<number,number> = {
   [Material.Bedrock]:0x39464a, [Material.Stone]:0x61716d,
   [Material.Clay]:0xb77b55, [Material.Obsidian]:0x9479a3
 };
@@ -168,24 +168,34 @@ export function glow(texture:T.Texture,color:number,w:number,h:number,x:number,y
   sprite.scale.set(w,h,1);sprite.position.set(x,y,z);return sprite;
 }
 
+export function crateGeometry(half:number) {
+  const f=new Facets(), h=half, z=.27;
+  const a:Point=[-h,-h,z], b:Point=[h,-h,z], c:Point=[h,h,z], d:Point=[-h,h,z];
+  const e:Point=[-h,-h,-z], g:Point=[h,-h,-z], j:Point=[h,h,-z], k:Point=[-h,h,-z];
+  f.quad(a,b,c,d,0x815337);
+  f.quad(d,c,j,k,0xaf8055);
+  f.quad(a,d,k,e,0x795238);
+  f.quad(b,g,j,c,0x91603b);
+  f.quad(e,g,b,a,0x67452e);
+  f.quad(e,k,j,g,0x775137);
+  const front=z+.002, rim=.075;
+  for(let i=0;i<3;i++) {
+    const row=(2*h-2*rim)/3;
+    f.rect(-h+rim,-h+rim+i*row,h*2-rim*2,row-.018,front,[0xb88550,0x996c45,0xa67946][i]);
+  }
+  f.rect(-h,-h,2*h,rim,front,0xd3a068);
+  f.rect(-h,h-rim,2*h,rim,front,0xe3b37a);
+  for(const x of [-h,h-rim]) f.rect(x,-h+rim,rim,2*(h-rim),front,0xc58c57);
+  const inner=h-rim;
+  f.quad([-inner,-inner,front+.002],[-inner+.086,-inner,front+.002],
+    [inner,inner,front+.002],[inner-.086,inner,front+.002],0xe0aa72);
+  return f.geometry();
+}
+
 export function miner() {
   const group=new T.Group();
   const box=new T.BoxGeometry();
   const finish={flatShading:true,roughness:.88};
-  function movingPart(w:number,h:number,d:number,x:number,y:number,z:number,color:number) {
-    const obj=new T.Mesh(box,new T.MeshStandardMaterial({color,...finish}));
-    obj.scale.set(w,h,d);obj.position.set(x,y,z);group.add(obj);return obj;
-  }
-  const parts=[
-    [.48,.52,.36,0,-.12,0,0xbc8949],
-    [.53,.10,.39,0,-.29,.02,0x463d34],
-    [.2,.41,.42,-.31,-.04,-.03,0x56625b],
-    [.35,.34,.32,.035,.31,0,0xd8ad86],
-    [.5,.12,.43,0,.13,0,0x9e5140],
-    [.53,.22,.44,0,.56,0,0xf2bc62],
-    [.66,.09,.49,.04,.45,0,0xffcf75],
-    [.13,.14,.12,.235,.54,.22,0xffe6aa]
-  ];
   const blockMaterial=new T.MeshStandardMaterial(finish);
   function blocks(layout:number[][]) {
     const mesh=new T.InstancedMesh(box,blockMaterial,layout.length);
@@ -196,18 +206,146 @@ export function miner() {
     });
     return mesh;
   }
-  group.add(blocks(parts));
-  const boots=[movingPart(.23,.41,.38,-.15,-.57,0,0x384849),movingPart(.23,.41,.38,.15,-.57,.02,0x495956)];
+  const torso=new T.Group();
+  torso.position.y=-.23;
+  torso.add(blocks([
+    [.48,.52,.36,0,.11,0,0xbc8949],
+    [.53,.10,.39,0,-.06,.02,0x463d34],
+    [.2,.41,.42,-.31,.19,-.03,0x56625b],
+    [.5,.12,.43,0,.36,0,0x9e5140]
+  ]));
+  group.add(torso);
+  const head=new T.Group();
+  head.position.y=.43;
+  head.add(blocks([
+    [.35,.34,.32,.035,.11,0,0xd8ad86],
+    [.53,.22,.44,0,.36,0,0xf2bc62],
+    [.66,.09,.49,.04,.25,0,0xffcf75],
+    [.13,.14,.12,.235,.34,.22,0xffe6aa]
+  ]));
+  torso.add(head);
+  const legs=new T.InstancedMesh(box,blockMaterial,6);
+  legs.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  legs.boundingSphere=new T.Sphere(new T.Vector3(0,-.5,0),.7);
+  const legColors=[0x495754,0x384849,0x344447,0x59655e,0x495956,0x405253];
+  legColors.forEach((color,i)=>legs.setColorAt(i,new T.Color(color)));
+  group.add(legs);
+  const legMatrix=new T.Matrix4(),legScale=new T.Vector3();
+  const thighLength=.21,shinLength=.19;
+  function legPart(slot:number,w:number,h:number,d:number,x:number,y:number,z:number,angle:number) {
+    legMatrix.makeRotationZ(angle).scale(legScale.set(w,h,d)).setPosition(x,y,z);
+    legs.setMatrixAt(slot,legMatrix);
+  }
+  function poseLeg(i:number,hipOffset:number,hipY:number,step:number,lift:number,bootAngle:number) {
+    const side=i ? .14 : -.14,z=i ? .075 : -.075;
+    const hipX=side+hipOffset;
+    const dx=step-hipOffset,dy=-.70+lift-hipY;
+    const distance=Math.hypot(dx,dy);
+    const reach=Math.min(distance,thighLength+shinLength);
+    const ux=dx/distance,uy=dy/distance;
+    // Solve the two rigid links from hip and ankle, with the knee pointing forward.
+    const along=(thighLength**2-shinLength**2+reach**2)/(2*reach);
+    const bend=Math.sqrt(Math.max(0,thighLength**2-along**2));
+    const kneeX=hipX+ux*along-uy*bend,kneeY=hipY+uy*along+ux*bend;
+    const ankleX=hipX+ux*reach,ankleY=hipY+uy*reach;
+    const slot=i*3;
+    legPart(slot,.20,thighLength+.025,.30,(hipX+kneeX)/2,(hipY+kneeY)/2,z,
+      Math.atan2(kneeX-hipX,hipY-kneeY));
+    legPart(slot+1,.18,shinLength+.025,.31,(kneeX+ankleX)/2,(kneeY+ankleY)/2,z,
+      Math.atan2(ankleX-kneeX,kneeY-ankleY));
+    legPart(slot+2,.26,.13,.36,ankleX+.048,ankleY-.025,z,bootAngle);
+  }
+  const clean=new T.Color(0xffffff),charcoal=new T.Color(0x454249),ember=new T.Color(0xff541c);
+  let charred=false;
+  function setBurn(soot:number,heat:number) {
+    if(!charred && soot===0 && heat===0) return;
+    charred=soot>0 || heat>0;
+    blockMaterial.color.lerpColors(clean,charcoal,soot);
+    blockMaterial.emissive.copy(ember);
+    blockMaterial.emissiveIntensity=heat*.36;
+  }
   const arm=new T.Group();
-  arm.position.set(.19,.035,.23);
-  arm.add(blocks([[.32,.16,.17,.13,0,0,0x56625b],[.15,.14,.15,.32,0,.01,0xd8ad86]]));
+  arm.position.set(.19,.265,.23);
+  const sleeve=blocks([[.32,.16,.17,.13,0,0,0x56625b]]);
+  const fist=blocks([[.15,.14,.15,.32,0,.01,0xd8ad86]]);
+  arm.add(sleeve,fist);
+  const grip=new T.Group();
+  grip.position.set(.32,0,.01);
+  arm.add(grip);
   const pickaxe=blocks([
-    [.60,.066,.081,.43,0,.025,0x886343],
-    [.108,.27,.11,.69,0,.025,0x9caea9],
-    [.081,.18,.09,.665,.195,.025,0xc0cfcb,.34],
-    [.073,.16,.08,.655,-.19,.025,0xb3c3bd,-.48]
+    [.60,.066,.081,.11,0,.015,0x886343],
+    [.108,.27,.11,.37,0,.015,0x9caea9],
+    [.081,.18,.09,.345,.195,.015,0xc0cfcb,.34],
+    [.073,.16,.08,.335,-.19,.015,0xb3c3bd,-.48]
   ]);
-  arm.add(pickaxe);
-  group.add(arm);
-  return {group,boots,arm,pickaxe};
+  grip.add(pickaxe);
+
+  const segments=12,trailGeometry=new T.BufferGeometry();
+  const trailPositions=new T.BufferAttribute(new Float32Array((segments+1)*6),3).setUsage(T.DynamicDrawUsage);
+  const trailColors:number[]=[],trailIndices:number[]=[];
+  for(let i=0;i<=segments;i++) {
+    const fade=(1-i/segments)**1.5;
+    trailColors.push(fade,fade,fade,fade,fade,fade);
+    if(i<segments) {
+      const a=i*2;
+      trailIndices.push(a,a+1,a+2,a+1,a+3,a+2);
+    }
+  }
+  trailGeometry.setAttribute('position',trailPositions);
+  trailGeometry.setAttribute('color',new T.Float32BufferAttribute(trailColors,3));
+  trailGeometry.setIndex(trailIndices);
+  const trail=new T.Mesh(trailGeometry,new T.MeshBasicMaterial({
+    color:0xcae8f3,vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending
+  }));
+  trail.frustumCulled=false;
+  trail.visible=false;
+  arm.add(trail);
+
+  function posePickaxe(size:number,lead:number,tail:number,opacity:number) {
+    pickaxe.scale.setScalar(size);
+    trail.visible=pickaxe.visible && opacity>.01 && tail-lead>.04;
+    if(!trail.visible) return;
+    trail.material.opacity=opacity;
+    for(let i=0;i<=segments;i++) {
+      const t=i/segments,angle=T.MathUtils.lerp(lead,tail,t);
+      const radius=.32+.39*size-.04*t;
+      const width=.115*(1-t)**.65;
+      const x=Math.cos(angle),y=Math.sin(angle);
+      trailPositions.setXYZ(i*2,x*(radius+width*.5),y*(radius+width*.5),.11);
+      trailPositions.setXYZ(i*2+1,x*(radius-width*.5),y*(radius-width*.5),.11);
+    }
+    trailPositions.needsUpdate=true;
+  }
+  function grabHand() {
+    const root=new T.Group();
+    root.add(blocks([[.13,.14,.16,.035,0,0,0xd8ad86]]));
+    const fingers=[-.055,.055].map(y=>{
+      const joint=new T.Group();
+      joint.position.set(.087,y,0);
+      joint.add(blocks([[.12,.042,.12,.048,0,0,0xe6bf9a]]));
+      root.add(joint);
+      return joint;
+    });
+    return {root,fingers};
+  }
+  const frontHand=grabHand(),backHand=grabHand();
+  grip.add(frontHand.root);
+  const backArm=new T.Group();
+  backArm.add(blocks([[.32,.15,.16,.13,0,0,0x52605a]]),backHand.root);
+  backHand.root.position.x=.32;
+  torso.add(backArm,arm);
+  function poseGrab(active:boolean,reach:number,closed:number,angle:number) {
+    fist.visible=!active;
+    frontHand.root.visible=backArm.visible=active;
+    arm.position.x=.19+reach*.12;
+    if(!active) return;
+    backArm.position.set(.13+reach*.11,.29,-.16);
+    backArm.rotation.z=angle+.13;
+    for(const {fingers} of [frontHand,backHand]) {
+      const spread=.45-.73*closed;
+      fingers[0].rotation.z=-spread;
+      fingers[1].rotation.z=spread;
+    }
+  }
+  return {group,legs,poseLeg,torso,head,arm,grip,pickaxe,posePickaxe,poseGrab,setBurn};
 }

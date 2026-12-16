@@ -4,7 +4,11 @@ body { margin: 0 }
 #stage { width: 100%; height: 100vh; height: 100dvh; min-height: 260px; position: relative; overflow: hidden; background: radial-gradient(ellipse at 53% 54%,#526e6b 0%,#2d4d50 37%,#172c34 67%,#101d24 100%) }
 #cave { width: 100%; height: 100%; display: block; outline: none; touch-action: none }
 header, footer, .mission { position: absolute; z-index: 1 }
-header { top: 0; left: 0; right: 0; padding: 27px 34px; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; background: linear-gradient(#101a20b5, transparent) }
+header { top: 0; left: 0; right: 0; padding: 22px 34px; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; background: linear-gradient(#101a20b5, transparent) }
+#loading { position:absolute; inset:0; z-index:3; display:grid; align-content:center; justify-items:center; gap:14px; background:radial-gradient(ellipse at center,#254044,#101b20 70%) }
+#loading[hidden] { display:none }
+#loading p { margin:0; color:#c2d0c8; font-size:13px }
+#stage[data-loading] > :is(header,footer,.mission,#gear,.touch,#status) { visibility:hidden }
 .identity { display: flex; align-items: center; gap: 13px }
 .emblem { width: 43px; height: 48px; display: grid; place-items: center; background: #e4ad70; clip-path: polygon(50% 0,98% 22%,92% 73%,50% 100%,8% 73%,2% 22%) }
 .emblem svg { width: 34px; fill: #253032 }
@@ -15,9 +19,10 @@ button:hover,button:focus-visible { background: #364448; border-color: #e2b77f }
 .tools button { width: 39px; height: 39px; display: grid; place-items: center }
 .tools { display:flex; gap:8px }
 .tools #new-cave { width:auto; padding:0 12px }
+#aim-tiles[aria-pressed="true"] { border-color:#6ce4f7; background:#204854; color:#aff4ff }
 .stone { background:#778580 }
 .tools svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
-.mission { left: 35px; top: 112px; max-width: 275px; padding: 13px 15px 11px; background: linear-gradient(90deg,#121f25e5,#16252acf); border-left: 2px solid #d6a56c; border-radius: 0 5px 5px 0; pointer-events: none }
+.mission { left: 34px; top: 77px; max-width: 275px; padding: 13px 15px 11px; background: linear-gradient(90deg,#121f25e5,#16252acf); border-left: 2px solid #d6a56c; border-radius: 0 5px 5px 0; pointer-events: none }
 .mission-label { display: flex; align-items: center; gap: 7px; color: #d7b48a; font-size: 9px }
 .mission-label i { width: 6px; height: 6px; border: 1px solid currentColor; transform: rotate(45deg) }
 .mission p { font-size: 14px; font-weight: 550; margin: 7px 0 10px }
@@ -35,12 +40,28 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 #status { position:absolute; z-index:2; left:50%; bottom:22%; transform:translateX(-50%); width:max-content; max-width:min(420px,86%); padding:8px 14px; border:1px solid #71858466; border-radius:5px; background:#102027ed; font-size:13px; line-height:1.45; text-align:center; color:#fff1d2; pointer-events:none }
 #status:empty { display:none }
 .touch { display: none }
-#gear { position:absolute; right:32px; top:82px; padding:9px 12px; color:#dfdfd3; border:1px solid #71858445; border-radius:5px; background:#102027dd; pointer-events:none; font-size:12px }
-#tool-select { display:flex; gap:4px; margin-bottom:8px }
-#tool-select button { display:flex; align-items:center; gap:4px; min-height:30px; padding:3px 6px; border-radius:4px; font-size:inherit }
-#tool-select button[aria-pressed="true"] { border-color:#e3b27e; background:#514237; color:#fff1d2 }
+#gear { position:absolute; right:34px; top:77px; padding:9px 12px; color:#dfdfd3; border:1px solid #71858445; border-radius:5px; background:#102027dd; pointer-events:none; font-size:12px }
+#tool-select { display:flex; gap:5px }
+#tool-select button { display:grid; place-items:center; width:42px; height:39px; padding:0; border-radius:7px }
+#tool-select button[aria-pressed="true"] { border-color:#e3b27e; background:#514237; color:#fff1d2; box-shadow:inset 0 -2px #e3b27e66 }
+#tool-select button[data-cooling] { border-color:#eb794d; background:#512c25; color:#ffb390; box-shadow:inset 0 -2px #eb794d66 }
 #tool-select button:disabled,.touch button:disabled { opacity:.5; cursor:default }
-#tool-select kbd { padding:0 3px; font-size:10px; color:#e3b27e }
+.tool-icon {
+  width:24px;
+  height:24px;
+  background-color:currentColor;
+  -webkit-mask:url('./assets/tool-icons.png') var(--tool-icon-x,0%) center / 300% 100% no-repeat;
+  mask:url('./assets/tool-icons.png') var(--tool-icon-x,0%) center / 300% 100% no-repeat;
+}
+[data-tool="pickaxe"] { --tool-icon-x:50% }
+[data-tool="drill"] { --tool-icon-x:100% }
+.drill-badge { position:relative }
+.drill-badge button:enabled .tool-icon { transform:translateY(-2px) }
+#drill-heat { position:absolute; inset:auto 7px 5px; height:4px; overflow:hidden; border-radius:3px; background:#091418; box-shadow:0 0 0 1px #e6eee033; pointer-events:none }
+#drill-heat::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,#76d9e3,#ffd184 65%,#ff674e); clip-path:inset(0 calc(100% - var(--heat-fill,0%)) 0 0) }
+#drill-heat::before { content:''; position:absolute; inset:0 auto 0 78%; width:1px; background:#fff0d399; z-index:1 }
+.drill-badge button[data-cooling] + #drill-heat::after { background:#ff8964 }
+.drill-badge button[data-cooling] + #drill-heat::before { visibility:hidden }
 #loadout { display:grid; grid-template-columns:repeat(2,auto); column-gap:16px; row-gap:6px }
 .gear-slot { display:flex; align-items:center; gap:5px; color:#a0aba7 }
 .gear-slot::before { content:''; width:6px; height:6px; border:1px solid var(--tint); transform:rotate(45deg) }
@@ -52,8 +73,10 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 @media(max-width:860px) { #gear { right:17px;top:69px } }
 @media(max-width:540px), (max-height:480px) { #gear { right:12px; top:auto; bottom:82px; padding:5px 8px; font-size:10px }.touch button { font-size:11px } }
 @media(pointer:coarse) { .touch > div { max-width:48%; display:flex; align-items:end; flex-wrap:wrap } .touch > div:last-child { justify-content:flex-end } #gear { top:64px;bottom:auto } }
-@media(pointer:coarse) { #tool-select kbd { display:none } #tool-select button { min-height:44px; padding:4px 8px } }
-@media (max-width: 860px) { footer { flex-wrap: wrap; padding: 14px 18px }.controls { gap: 10px } header { padding: 17px }.mission { left: 17px; top: 86px } }
+@media(pointer:coarse) { #tool-select button { width:44px; height:44px } }
+@media (max-width: 860px) { footer { flex-wrap: wrap; padding: 14px 18px }.controls { gap: 10px } header { padding: 16px 17px }.mission { left: 17px; top: 69px } }
+@media (max-width: 640px) { .controls .tool-cycle-hint { display:none } }
+@media (max-width: 390px) { header { padding-inline:8px }.tools { gap:4px }.tools #new-cave { padding-inline:6px } }
 @media (pointer:coarse) { .controls { display:none }.touch { display:flex; position:absolute; bottom:50px; left:14px; right:14px; justify-content:space-between; pointer-events:none }.touch button { min-width:44px; height:44px; margin:2px; touch-action:none; user-select:none } }
-@media (max-height: 480px) { header { padding: 10px 15px }.emblem { width:30px; height:35px }.mission { top:12px; left:50%; transform:translateX(-50%); padding:7px 12px }.mission p { margin:4px 0 }.touch { bottom:30px } footer { padding:8px 15px } }
+@media (max-height: 480px) { header { padding:10px 15px }.mission { top:66px; left:15px; padding:7px 12px }.mission p { margin:4px 0 }.touch { bottom:30px } footer { padding:8px 15px } }
 @media(max-width:540px) and (min-height:481px) { #gear { top:auto;bottom:115px }.mission { max-width:calc(100% - 34px) } #status { bottom:31% } }

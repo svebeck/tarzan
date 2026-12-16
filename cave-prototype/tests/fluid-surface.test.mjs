@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fluidRibbons, fluidPatches, waterCrossing } from '../src/fluid-surface.ts';
+import { fluidRibbons, fluidPatches, touchesLava, waterCrossing } from '../src/fluid-surface.ts';
 
 function channel() {
   const width=10, height=10;
@@ -11,6 +11,7 @@ function channel() {
     rock(x,y) { stone[x+y*width]=1; },
     render(time=0,lava=false) { return fluidRibbons(water,stone,width,height,time,lava); },
     patches(time=0) { return fluidPatches(water,stone,width,height,time); },
+    lavaContact(x,y,time=0) { return touchesLava(water,stone,width,height,time,{x,y}); },
   };
 }
 
@@ -116,6 +117,24 @@ test('lava undercut across adjacent columns stays joined to the pool feeding it'
     assert.deepEqual(left,right);
     assert.ok(left[0].top>6 && left[0].bottom<5);
     assert.equal(left[0].cap,0,'no pool highlight across the falling lava');
+  }
+});
+
+test('a thin lava film on a slope is safe while a visible pool can touch the miner', () => {
+  const c=channel();
+  for(let x=1;x<9;x++) c.floor(x,x>=4 ? 4 : 3);
+  for(const time of [0,.5,1.3]) {
+    c.fill(3,3,.04);
+    assert.equal(c.lavaContact(3.5,3.01,time),false);
+
+    c.fill(3,3,.26);
+    assert.equal(c.lavaContact(3.5,3.03,time),true);
+    assert.equal(c.lavaContact(3.5,3.4,time),false);
+    assert.equal(c.lavaContact(3.95,3.45,time),false,'the bevel clips the lava away here');
+
+    c.fill(3,3,.72);
+    assert.equal(c.lavaContact(3.5,3.51,time),true,'the grid seam does not split a deep pool into thin films');
+    assert.equal(c.lavaContact(3.95,3.48,time),true,'rising lava reaches the same spot on the slope');
   }
 });
 

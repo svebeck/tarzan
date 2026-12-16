@@ -6,12 +6,20 @@ import { VISIBLE_FLUID } from './cave.ts';
 type Band = { bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number; streamWidth:number };
 export type Section = { x:number; bottom:number; top:number; cap:number };
 export type Ribbon = { left:Section; right:Section };
+const MIN_HAZARDOUS_LAVA_DEPTH=.12;
+const FOOT_CONTACT_TOLERANCE=.035;
 
 export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
-    width:number, height:number, time:number, lava=false):Ribbon[] {
-  const columns:Band[][]=Array.from({length:width},()=>[]);
+    width:number, height:number, time:number, lava=false, sampleX?:number):Ribbon[] {
+  // A ribbon extends at most one unit from its column center. A local
+  // contact query needs only those columns and their immediate neighbors.
+  const first=sampleX===undefined ? 1 : Math.max(1,Math.ceil(sampleX-1.5));
+  const last=sampleX===undefined ? width-2 : Math.min(width-2,Math.floor(sampleX+.5));
+  const start=first-1;
+  const columns:Band[][]=Array.from({length:last-first+3},()=>[]);
+  const bands=(x:number)=>columns[x-start];
   const wet=(i:number)=>mass[i]>=VISIBLE_FLUID && !solid[i];
-  for(let x=1;x<width-1;x++){
+  for(let x=Math.max(1,start);x<=Math.min(width-2,last+1);x++){
     for(let y=1;y<height-1;y++){
       if(!wet(x+y*width)) continue;
       const bottom=y;
@@ -42,7 +50,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
       // Compacting it first disconnects the fall from the pool feeding it.
       const draining=lava && wetTop-poolTop>.12;
       const streamWidth=draining ? .09+.26*depth/(y-bottom+1) : 0;
-      columns[x].push({
+      bands(x).push({
         bottom,top:draining ? wetTop : poolTop+wave,topRow:y,floor,
         open:open && !draining,calm,streamWidth
       });
@@ -62,10 +70,10 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
   function split(band:Band, lower:Band, upper:Band) {
     return Math.max(band.bottom,Math.min(band.top,(lower.top+upper.bottom)*.5));
   }
-  for(let x=1;x<width-1;x++) for(const band of columns[x]) {
+  for(let x=first;x<=last;x++) for(const band of bands(x)) {
     const center=x+.5;
     for(const direction of [-1,1]){
-      const neighbors=columns[x+direction].filter(other=>connected(band,other));
+      const neighbors=bands(x+direction).filter(other=>connected(band,other));
       function emit(a:Section,b:Section) {
         result.push(direction===1 ? {left:a,right:b} : {left:b,right:a});
       }
@@ -95,7 +103,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         const other=neighbors[k];
         const last=k===neighbors.length-1;
         const top=last ? band.top : split(band,other,neighbors[k+1]);
-        const opposite=columns[x].filter(b=>connected(other,b));
+        const opposite=bands(x).filter(b=>connected(other,b));
         const index=opposite.indexOf(band);
         const otherBottom=index===0 ? other.bottom : split(other,opposite[index-1],band);
         const otherTop=index===opposite.length-1 ? other.top : split(other,band,opposite[index+1]);
@@ -169,9 +177,10 @@ function clip(points:Point[], distance:(p:Point)=>number):Point[] {
 }
 
 export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
-    width:number, height:number, time:number, lava=false):FluidPatch[] {
+    width:number, height:number, time:number, lava=false, sampleX?:number):FluidPatch[] {
   const patches:FluidPatch[]=[];
-  for(const {left,right} of fluidRibbons(mass,solid,width,height,time,lava)) {
+  for(const {left,right} of fluidRibbons(mass,solid,width,height,time,lava,sampleX)) {
+    if(sampleX!==undefined && (sampleX<left.x || sampleX>right.x)) continue;
     // Every half-ribbon (including its extension into a bank) lies between
     // two terrain sample centers, so it only crosses squares in one column.
     const x=Math.floor((left.x+right.x)*.5-.5);
@@ -192,6 +201,7 @@ export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
         if(face.length<3) continue;
         const patch:FluidPatch={face};
         patches.push(patch);
+        if(sampleX!==undefined) continue; // Contact only needs the front face.
         if(!left.cap && !right.cap) continue;
         // Only a left-to-right upper edge on the actual waterline has a top
         // face. Its endpoints are the exact intersections with the rock.
@@ -208,4 +218,46 @@ export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
     }
   }
   return patches;
+}
+
+export function touchesLava(mass:Float32Array, solid:Uint8Array, width:number, height:number,
+    time:number, foot:Point) {
+  const {x,y}=foot;
+  if(x<0 || x>=width || y<0 || y>=height) return false;
+  const col=Math.floor(x),row=Math.floor(y);
+  let nearby=false;
+  for(let u=Math.max(1,col-1);u<=Math.min(width-2,col+1) && !nearby;u++) {
+    for(let v=Math.max(1,row-1);v<=Math.min(height-2,row+1);v++) {
+      if(mass[u+v*width]>=VISIBLE_FLUID) {nearby=true;break;}
+    }
+  }
+  if(!nearby) return false;
+
+  // Use the exposed face after clipping against rock, so a pool beside a
+  // bevel cannot ignite boots standing on the dry side of the same tile.
+  const spans:[number,number][]=[];
+  for(const {face} of fluidPatches(mass,solid,width,height,time,true,x)) {
+    let low=Infinity,high=-Infinity;
+    for(let i=0;i<face.length;i++) {
+      const a=face[i],b=face[(i+1)%face.length];
+      if(x===a.x) {low=Math.min(low,a.y);high=Math.max(high,a.y);}
+      if(x<=Math.min(a.x,b.x) || x>=Math.max(a.x,b.x)) continue;
+      const at=a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x);
+      low=Math.min(low,at);high=Math.max(high,at);
+    }
+    if(high>low) spans.push([low,high]);
+  }
+  // Merge patches along the scanline so a terrain grid seam cannot split
+  // one visible pool into two thin films.
+  spans.sort((a,b)=>a[0]-b[0]);
+  let bottom=Infinity,top=-Infinity;
+  const hazardous=()=>top-bottom>=MIN_HAZARDOUS_LAVA_DEPTH && y>=bottom-FOOT_CONTACT_TOLERANCE && y<top;
+  for(const [low,high] of spans) {
+    if(low>top+1e-8) {
+      if(hazardous()) return true;
+      bottom=low;
+    }
+    top=Math.max(top,high);
+  }
+  return hazardous();
 }

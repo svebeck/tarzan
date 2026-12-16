@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Game } from '../src/game.ts';
+import { Game, DRILL_COOLDOWN_SECONDS, LAVA_BURN_TICKS, STEP } from '../src/game.ts';
 import { SHELF, WIDTH, Material } from '../src/cave.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
 
@@ -29,11 +29,61 @@ test('upgrades require contact, survive lava, and reset in a fresh cave', () => 
     assert.ok(!game.rolling && !game.jetting && !game.drilling);
     for(const pickup of game.pickups) collect(game,pickup.kind);
     moveTo(game,25,SHELF+.1); game.step(0);
+    ticks(game,LAVA_BURN_TICKS);
     assert.equal(game.respawns,1);
     assert.equal(game.owned.size,4);
     const fresh=new Game(324);
     try { assert.deepEqual(fresh.pickups,game.pickups); assert.equal(fresh.owned.size,0); }
     finally { fresh.dispose(); }
+  } finally { game.dispose(); }
+});
+
+test('crouch follows held Down and releasing it waits for headroom to stand', () => {
+  const game=new Game();
+  try {
+    const terrain=[];
+    game.physics.forEachCollider(collider=>{if(!collider.parent()) terrain.push(collider);});
+    for(const collider of terrain) game.physics.removeCollider(collider,true);
+    game.physics.createCollider(RAPIER.ColliderDesc.cuboid(5,.25).setTranslation(15,41.75));
+    moveTo(game,15,42.805);
+    ticks(game,15);
+    assert.ok(game.grounded);
+    const floor=game.player.translation().y-game.footOffset;
+    ticks(game,3,0,{vertical:-1});
+    assert.ok(game.crouching && Math.abs(game.player.translation().y-game.footOffset-floor)<.02);
+    game.step(0);
+    assert.ok(!game.crouching);
+    game.step(0,{vertical:-1});
+    assert.ok(game.crouching);
+
+    const roof=game.physics.createCollider(RAPIER.ColliderDesc.cuboid(2,.25).setTranslation(15,43.35));
+    game.step(0,{vertical:-1});
+    ticks(game,10);
+    assert.ok(game.crouching);
+    game.physics.removeCollider(roof,true);
+    ticks(game,5);
+    assert.ok(!game.crouching && !game.rolling);
+  } finally { game.dispose(); }
+});
+
+test('ball form requires the upgrade and stays active until standing is requested', () => {
+  const game=new Game();
+  try {
+    moveTo(game,17.5,SHELF+1);
+    ticks(game,30);
+    game.step(0,{vertical:-1});
+    game.requestStance('roll');
+    game.step(0,{vertical:-1});
+    assert.ok(game.crouching && !game.rolling);
+
+    game.owned.add('roll');
+    game.requestStance('roll');
+    game.step(0,{vertical:-1});
+    ticks(game,20);
+    assert.ok(game.rolling);
+    game.requestStance('stand');
+    ticks(game,5);
+    assert.ok(!game.crouching && !game.rolling);
   } finally { game.dispose(); }
 });
 
@@ -101,15 +151,120 @@ test('the drill locks a diagonal line through solid terrain, then re-aims and st
     const start=game.player.translation();
     const revision=game.cave.revision;
     game.step(-1,{drill:true,vertical:-1});
+    assert.ok(game.drillImpact);
     for(let i=0;i<42;i++) game.step(1,{drill:true,vertical:1});
     const end=game.player.translation(), dx=end.x-start.x,dy=end.y-start.y;
     assert.ok(dx< -3 && Math.abs(dx-dy)<.2);
     assert.ok(end.x<16 && game.cave.revision>revision);
+    game.step(-1,{drill:true,drillRetarget:true});
+    assert.deepEqual(game.drillDirection,{x:-1,y:0});
     game.step(0);
     assert.equal(game.drillDirection,null);
+    assert.equal(game.drillImpact,null);
+    game.step(0,{drill:true,vertical:1,drillAim:{x:1,y:0}});
+    assert.deepEqual(game.drillDirection,{x:0,y:1});
+    game.step(0);
     ticks(game,240,0,{drill:true,vertical:-1});
     assert.deepEqual(game.drillDirection,{x:0,y:-1});
     assert.ok(game.player.translation().y>1.5 && game.respawns===0);
     assert.equal(game.cave.solid[Math.floor(end.x)+WIDTH],Material.Bedrock);
   } finally {game.dispose();}
+});
+
+test('mouse aim steers a held drill without interrupting its thrust', () => {
+  const game=new Game();
+  try {
+    collect(game,'drill');
+    moveTo(game,18.5,SHELF+.9); ticks(game,25);
+    game.step(0,{drill:true,drillAim:{x:-1,y:-1}});
+    assert.ok(game.drilling && game.drillDirection.y<0);
+
+    game.step(0,{drill:true,drillAim:{x:-1,y:0}});
+    assert.deepEqual(game.drillDirection,{x:-1,y:0});
+    assert.ok(game.drilling && game.player.linvel().x<0);
+
+    game.step(0,{drill:true});
+    assert.deepEqual(game.drillDirection,{x:-1,y:0});
+  } finally { game.dispose(); }
+});
+
+test('drilling harder materials heats the bit more and the heat fades after cutting', () => {
+  const heatAfterCut=[Material.Clay,Material.Stone,Material.Obsidian].map(material=>{
+    const game=new Game();
+    try {
+      game.owned.add('drill');
+      game.cave.solid.fill(Material.Air);
+      moveTo(game,40.5,40.5);
+      game.step(1,{drill:true});
+      assert.equal(game.drillHeat,0);
+
+      const tile=41+40*WIDTH;
+      game.cave.solid[tile]=material;
+      game.step(1,{drill:true});
+      assert.equal(game.cave.solid[tile],Material.Air);
+      const heat=game.drillHeat;
+      assert.ok(heat>0);
+
+      game.step(1,{drill:true});
+      assert.ok(game.drillHeat<heat);
+      const coastingHeat=game.drillHeat;
+      ticks(game,6);
+      assert.ok(game.drillHeat>0 && game.drillHeat<coastingHeat);
+      return heat;
+    } finally { game.dispose(); }
+  });
+  assert.ok(heatAfterCut[0]<heatAfterCut[1] && heatAfterCut[1]<heatAfterCut[2]);
+});
+
+test('a sustained cut through ordinary stone can overheat the drill', () => {
+  const game=new Game();
+  try {
+    game.owned.add('drill');
+    for(let x=34;x<=68;x++) for(let y=36;y<=49;y++)
+      game.cave.change(x,y,y<40 ? Material.Bedrock : x>=45 && y<=45 ? Material.Stone : Material.Air);
+    moveTo(game,43.7,40.8);
+    ticks(game,20);
+
+    let warned=false;
+    for(let i=0;i<140 && !game.drillCoolingDown;i++) {
+      game.step(1,{drill:true});
+      warned ||= game.drillHeatFraction>=.78 && game.drillHeatFraction<1;
+    }
+    assert.ok(warned);
+    assert.ok(game.drillCoolingDown && !game.drilling);
+    assert.ok(game.cave.mined>5);
+  } finally { game.dispose(); }
+});
+
+test('an overheated drill stops cutting and resumes after its cooldown even if held', () => {
+  const game=new Game();
+  try {
+    game.owned.add('drill');
+    game.cave.solid.fill(Material.Air);
+    for(let x=41;x<=49;x++) for(let y=39;y<=42;y++) game.cave.solid[x+y*WIDTH]=Material.Obsidian;
+    const bore={drill:true,drillAim:{x:1,y:0}};
+    moveTo(game,40.5,40.5);
+    for(let i=0;i<30 && !game.drillCoolingDown;i++) game.step(1,bore);
+    assert.ok(game.drillCoolingDown && game.drillHeat===1 && !game.drilling);
+    assert.equal(game.drillHeatFraction,1);
+    assert.ok(game.cave.mined>0);
+
+    const mined=game.cave.mined,tile=41+40*WIDTH;
+    game.cave.solid[tile]=Material.Stone;
+    const cooldownTicks=Math.round(DRILL_COOLDOWN_SECONDS/STEP);
+    for(let i=0;i<cooldownTicks-1;i++) {
+      moveTo(game,40.5,40.5);
+      game.step(1,bore);
+      assert.ok(game.drillCoolingDown && !game.drilling && !game.drillImpact);
+      assert.equal(game.drillHeatFraction,(cooldownTicks-i-1)/cooldownTicks);
+    }
+    assert.equal(game.cave.mined,mined);
+    assert.equal(game.cave.solid[tile],Material.Stone);
+    assert.ok(game.drillHeat<.02);
+
+    moveTo(game,40.5,40.5);
+    game.step(1,bore);
+    assert.ok(!game.drillCoolingDown && game.drilling);
+    assert.equal(game.cave.solid[tile],Material.Air);
+  } finally { game.dispose(); }
 });

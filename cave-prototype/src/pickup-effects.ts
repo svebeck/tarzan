@@ -1,0 +1,191 @@
+import * as T from 'three';
+import { upgrades, type Upgrade } from './upgrades.ts';
+
+type Animate = (t:number) => void;
+type Effect = { root:T.Group; duration:number; started:number; facing:number; update:Animate };
+type AddMesh = (geometry:T.BufferGeometry, opacity?:number) => T.Mesh;
+type AddSparks = (count:number, pose:(spark:T.Object3D,index:number,t:number)=>void) => void;
+const TWO_PI=Math.PI*2;
+
+function makeEffect(kind:Upgrade, duration:number, build:(mesh:AddMesh,sparks:AddSparks,root:T.Group)=>Animate):Effect {
+  const root=new T.Group();
+  const materials:{material:T.MeshBasicMaterial;opacity:number}[]=[];
+  let updateSparks:Animate|undefined;
+  root.visible=false;
+  function material(opacity:number) {
+    const glow=new T.MeshBasicMaterial({
+      color:upgrades[kind].color,transparent:true,depthWrite:false,opacity,
+      blending:T.AdditiveBlending
+    });
+    materials.push({material:glow,opacity});
+    return glow;
+  }
+  const animate=build((geometry,opacity=1)=>{
+    const mesh=new T.Mesh(geometry,material(opacity));
+    root.add(mesh);
+    return mesh;
+  },(count,pose)=>{
+    const particles=new T.InstancedMesh(new T.OctahedronGeometry(1),material(.82),count);
+    particles.frustumCulled=false;
+    root.add(particles);
+    const spark=new T.Object3D();
+    updateSparks=t=>{
+      for(let i=0;i<count;i++){
+        pose(spark,i,t);
+        spark.updateMatrix();
+        particles.setMatrixAt(i,spark.matrix);
+      }
+      particles.instanceMatrix.needsUpdate=true;
+    };
+  },root);
+  return {root,duration,started:-Infinity,facing:1,update(t){
+    const fade=Math.min(1,.26+t*8)*Math.min(1,(1-t)*2.65);
+    for(const entry of materials) entry.material.opacity=entry.opacity*fade;
+    animate(t);
+    updateSparks?.(t);
+  }};
+}
+
+function rollEffect() {
+  return makeEffect('roll',.76,(mesh,sparks,root)=>{
+    const arcs=new T.Group();
+    root.add(arcs);
+    for(let i=0;i<3;i++){
+      const arc=mesh(new T.TorusGeometry(.72,.035,5,16,1.42),.94);
+      arc.rotation.z=i*TWO_PI/3;
+      arcs.add(arc);
+    }
+    const ring=mesh(new T.TorusGeometry(.54,.014,4,36),.48);
+    arcs.add(ring);
+    // The full wheel turns as one piece while the amber sparks peel off.
+    sparks(12,(spark,i,t)=>{
+      const angle=i*TWO_PI/12-t*3.5;
+      const radius=.56+t*(.55+(i%3)*.10);
+      spark.position.set(Math.cos(angle)*radius,Math.sin(angle)*radius-.19,.28);
+      spark.rotation.z=angle+Math.PI/2;
+      spark.scale.set(.043*(1-t),.13*(1-t),.036);
+    });
+    return t=>{
+      arcs.rotation.z=-t*7.5;
+      arcs.position.set(0,-.19,.25);
+      arcs.scale.setScalar(.76+.57*t);
+    };
+  });
+}
+
+class Helix extends T.Curve<T.Vector3> {
+  constructor() { super(); }
+
+  getPoint(t:number,target=new T.Vector3()) {
+    const angle=t*TWO_PI*1.25;
+    const radius=.70-.19*t;
+    return target.set(Math.cos(angle)*radius,1.36*t-.75,Math.sin(angle)*radius);
+  }
+}
+
+function spinEffect() {
+  return makeEffect('spin',.83,(mesh,sparks)=>{
+    const curve=new Helix();
+    const tail=mesh(new T.TubeGeometry(curve,40,.031,5,false),.90);
+    const second=mesh(new T.TubeGeometry(curve,40,.021,5,false),.58);
+    sparks(10,(spark,i,t)=>{
+      const angle=i*TWO_PI/10+t*8.6;
+      const rad=.68+.28*t;
+      spark.position.set(Math.cos(angle)*rad,-.65+t*1.75+((i%5)/5)*.49,Math.sin(angle)*rad);
+      spark.rotation.z=angle;
+      spark.scale.setScalar((.048+(i%3)*.014)*(1-t*.57));
+    });
+    return t=>{
+      const rise=t*.96;
+      tail.position.y=second.position.y=rise;
+      tail.rotation.y=t*8.6;
+      second.rotation.y=tail.rotation.y+Math.PI;
+    };
+  });
+}
+
+function jetEffect() {
+  return makeEffect('jet',.72,(mesh,sparks)=>{
+    const plumes=[-.30,.15].map(x=>{
+      const flame=mesh(new T.ConeGeometry(.15,.83,8).rotateZ(Math.PI),.70);
+      const core=mesh(new T.ConeGeometry(.075,.47,7).rotateZ(Math.PI),.97);
+      flame.position.set(x,-.57,.14);
+      core.position.set(x,-.41,.18);
+      return {flame,core};
+    });
+    sparks(12,(spark,i,t)=>{
+      const plume=i%2 ? -.30 : .15;
+      const travel=t*(.72+(i%6)*.20);
+      spark.position.set(plume+Math.sin(i*3.4)*travel*.33,-.36-travel,.2+Math.cos(i)*.09);
+      spark.rotation.z=Math.sin(i)*.27;
+      spark.scale.set(.045*(1-t),.12*(1-t*.68),.040);
+    });
+    return t=>{
+      const thrust=(.62+(1-t)*.94)*(.89+.11*Math.cos(t*52));
+      for(const {flame,core} of plumes){
+        flame.scale.set(.81+.52*t,thrust,1);
+        flame.position.y=-.12-.415*thrust;
+        core.scale.y=thrust;
+        core.position.y=-.12-.235*thrust;
+      }
+    };
+  });
+}
+
+function drillEffect() {
+  return makeEffect('drill',.80,(mesh,sparks)=>{
+    const bit=mesh(new T.ConeGeometry(.28,.65,3).rotateZ(-Math.PI/2),.80);
+    const collar=mesh(new T.TorusGeometry(.28,.024,5,18).rotateY(Math.PI/2),.70);
+    const wave=mesh(new T.TorusGeometry(.22,.017,5,18).rotateY(Math.PI/2),.68);
+    sparks(13,(spark,i,t)=>{
+      const angle=i*2.39;
+      const travel=t*(.42+(i%5)*.17);
+      spark.position.set(.66+travel,.03+Math.sin(angle)*travel*.84,.20+Math.cos(angle)*travel*.55);
+      spark.rotation.set(t*10+i,angle,t*4);
+      const size=(.07+(i%3)*.025)*(1-t*.80);
+      spark.scale.set(size*1.35,size,size*.8);
+    });
+    return t=>{
+      const thrust=Math.sin(t*Math.PI*.85);
+      bit.position.set(.46+thrust*.39,.03,.20);
+      bit.rotation.x=t*18;
+      bit.scale.setScalar(.80+thrust*.36);
+      collar.position.set(bit.position.x-.27,.03,.20);
+      collar.scale.setScalar(.77+thrust*.53);
+      wave.position.set(.66+t*.97,.03,.20);
+      wave.scale.set(.8,.65+t*1.55,.65+t*1.55);
+    };
+  });
+}
+
+export class PickupEffects {
+  readonly group=new T.Group();
+  private readonly effects={roll:rollEffect(),spin:spinEffect(),jet:jetEffect(),drill:drillEffect()};
+  private readonly all=Object.values(this.effects);
+
+  constructor() {
+    this.group.add(...this.all.map(effect=>effect.root));
+  }
+
+  play(kind:Upgrade,time:number,facing:number) {
+    const effect=this.effects[kind];
+    effect.started=time;
+    effect.facing=facing;
+    effect.root.visible=true;
+  }
+
+  update(time:number,x:number,y:number) {
+    this.group.position.set(x,y,1.17);
+    for(const effect of this.all) {
+      if(!effect.root.visible) continue;
+      const t=(time-effect.started)/effect.duration;
+      if(t>=1){effect.root.visible=false;continue;}
+      effect.root.scale.x=effect.facing;
+      effect.update(t);
+    }
+  }
+
+  clear() {
+    for(const effect of this.all) effect.root.visible=false;
+  }
+}

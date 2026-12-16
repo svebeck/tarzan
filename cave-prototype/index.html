@@ -3,31 +3,42 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101b20"><title>Basalt Hollow · Tarzan</title>
+  <link rel="stylesheet" href="/src/style.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a282c'/%3E%3Cpath d='m7 23 10-12-5-3 9 2 5 7-7-4-10 12z' fill='%23f8bd73'/%3E%3C/svg%3E">
 </head>
 <body>
-  <main id="stage" aria-label="Basalt Hollow cave game">
-    <canvas id="cave" aria-label="Side-view cave. Move with A and D, jump or swim up with Space, select a tool with 1 to 3, and use it with E." tabindex="0"></canvas>
-    <header>
+  <main id="stage" aria-label="Cave game" data-loading>
+    <canvas id="cave" aria-label="Side-view cave. Move with A and D, jump or swim up with Space, select a tool with the mouse wheel or 1 to 3, and use it with E." tabindex="0"></canvas>
+    <div id="loading" role="status">
       <div class="identity"><span class="emblem" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m6 23 11-12-6-4 10 2 6 8-8-4L9 26z"/></svg></span>
         <div><small>TARZAN</small><h1>Basalt Hollow</h1></div>
       </div>
-      <div class="tools"><button id="new-cave" title="Generate a different cave">New cave</button><button id="restart" title="Restart cave (R)" aria-label="Restart cave"><svg viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 1.2 7M4.5 4v6H10"/></svg></button></div>
+      <p>Loading cave…</p>
+    </div>
+    <header>
+      <div id="tool-select" role="group" aria-label="Active tool">
+        <button type="button" data-tool="hands" aria-label="Hands" aria-pressed="false" aria-keyshortcuts="1" title="Hands (1) · Carry crates or dig clay"><span class="tool-icon" aria-hidden="true"></span></button>
+        <button type="button" data-tool="pickaxe" aria-label="Pickaxe" aria-pressed="true" aria-keyshortcuts="2" title="Pickaxe (2)"><span class="tool-icon" aria-hidden="true"></span></button>
+        <div class="drill-badge">
+          <button type="button" data-tool="drill" aria-label="Drill" aria-pressed="false" aria-keyshortcuts="3" title="Find the Drill pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
+          <span id="drill-heat" role="meter" aria-label="Drill heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></span>
+        </div>
+      </div>
+      <div class="tools">
+        <button type="button" id="aim-tiles" title="Show targeted tiles (G)" aria-label="Show targeted tiles" aria-pressed="false" aria-keyshortcuts="G"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6"/></svg></button>
+        <button id="new-cave" title="Generate a different cave">New cave</button>
+        <button id="restart" title="Restart cave (R)" aria-label="Restart cave"><svg viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 1.2 7M4.5 4v6H10"/></svg></button>
+      </div>
     </header>
     <section class="mission" aria-live="polite"><div class="mission-label"><i></i><span id="objective-label">OBJECTIVE</span></div><p id="objective">Explore the cave and cut a tunnel</p><div class="progress" aria-hidden="true"><b></b><b></b><b></b></div></section>
-    <aside id="gear" aria-label="Loadout">
-      <div id="tool-select" role="group" aria-label="Active tool">
-        <button data-tool="hands" aria-pressed="false" aria-keyshortcuts="1"><span>Hands</span><kbd aria-hidden="true">1</kbd></button>
-        <button data-tool="pickaxe" aria-pressed="true" aria-keyshortcuts="2"><span>Pickaxe</span><kbd aria-hidden="true">2</kbd></button>
-        <button data-tool="drill" aria-pressed="false" aria-keyshortcuts="3" title="Find the Drill pickup to unlock" disabled><span>Drill</span><kbd aria-hidden="true">3</kbd></button>
-      </div>
-      <div id="loadout" aria-label="Power-ups"></div><div id="fuel" hidden><label for="tank">Fuel</label><meter id="tank" min="0" max="3" value="3"></meter></div>
+    <aside id="gear" aria-label="Power-ups">
+      <div id="loadout"></div><div id="fuel" hidden><label for="tank">Fuel</label><meter id="tank" min="0" max="3" value="3"></meter></div>
       <div id="oxygen" hidden><label for="air">Oxygen</label><meter id="air" min="0" max="1" low=".25" optimum="1" value="1"></meter></div>
       <div id="nearest"></div>
     </aside>
-    <div id="status" role="status">Loading cave…</div>
-    <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Aim or swim up">▴</button><button data-key="KeyS" aria-label="Aim down">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Dig</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
-    <footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span><span><kbd>E</kbd> or click to use tool</span></div>
+    <div id="status" role="status"></div>
+    <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Stand, aim up, or swim up">▴</button><button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked.">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Dig</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
+    <footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span><span><kbd>E</kbd> or click to use tool</span><span class="tool-cycle-hint">Scroll to switch tools</span></div>
     <div class="legend"><span><i class="stone"></i>Stone</span><span><i class="clay"></i>Clay</span><span><i class="water"></i>Water</span><span><i class="lava"></i>Lava</span><span><i class="rock"></i>Obsidian</span></div></footer>
   </main>
   <script type="module" src="/src/main.ts"></script>

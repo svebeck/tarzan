@@ -1,9 +1,19 @@
 import { WIDTH, HEIGHT, SHELF, Material, generate } from './generator.ts';
 import { CHUNK_SIZE, contour, type Chunk } from './contour.ts';
 export { WIDTH, HEIGHT, SHELF, SPAWN, Material } from './generator.ts';
-export const REACH = 3.25;
+export const PICKAXE_REACH = 1;
+export const HAND_REACH = 1.8;
 export const VISIBLE_FLUID = .008;
+export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
+  [Material.Air]:0,[Material.Bedrock]:4,[Material.Clay]:1,[Material.Stone]:2,[Material.Obsidian]:3
+};
+const STRAIGHT_AIM_SLOPE = .12;
 type Liquid = 'water' | 'lava';
+type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
+
+export function inPickaxeReach(x:number,y:number,px:number,py:number) {
+  return Math.max(Math.abs(x-Math.floor(px)),Math.abs(y-Math.floor(py)))<=PICKAXE_REACH;
+}
 
 export class Cave {
   solid: Uint8Array;
@@ -19,6 +29,7 @@ export class Cave {
   private settled = false;
   mined = 0;
   cooled = 0;
+  onTileBroken?: (x:number,y:number,material:number)=>void;
   private odd = false;
 
   constructor(seed = 1479) {
@@ -48,6 +59,14 @@ export class Cave {
     }
   }
 
+  private breakTile(i:number) {
+    const x=i%WIDTH,y=Math.floor(i/WIDTH),material=this.solid[i];
+    this.damage[i]=0;
+    this.change(x,y,Material.Air);
+    this.mined++;
+    this.onTileBroken?.(x,y,material);
+  }
+
   inside(x: number, y: number) {
     return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
   }
@@ -66,42 +85,107 @@ export class Cave {
     return y<surface;
   }
 
-  canDig(x: number, y: number, px: number, py: number) {
-    return this.inside(x, y) && this.solid[x + y * WIDTH] > Material.Bedrock
-      && Math.hypot(x + 0.5 - px, y + 0.5 - py) <= REACH;
+  canDig(x: number, y: number, px: number, py: number, byHand=false) {
+    if(!this.inside(x,y)) return false;
+    const material=this.solid[x+y*WIDTH];
+    return byHand ? material===Material.Clay && Math.hypot(x+.5-px,y+.5-py)<=HAND_REACH :
+      material>Material.Bedrock && inPickaxeReach(x,y,px,py);
   }
 
-  dig(x: number, y: number, px: number, py: number) {
-    if (!this.canDig(x, y, px, py)) return false;
-    // Two samples of headroom let the upright capsule follow a horizontal cut.
-    for (const row of [y,y+1]) {
-      if(!this.canDig(x,row,px,py)) continue;
-      const i=x+row*WIDTH, material=this.solid[i];
-      const strength=material===Material.Clay ? 1 : material===Material.Obsidian ? 3 : 2;
-      if(++this.damage[i]<strength) continue;
-      this.damage[i]=0;
-      this.change(x,row,Material.Air);
-      this.mined++;
+  diagonalDigHits(x:number,y:number,px:number,py:number,direction:{x:number;y:number},headY=py) {
+    const side=Math.sign(direction.x), vertical=Math.sign(direction.y);
+    const hits:DiagonalDigHit[]=[];
+    const corner=x+y*WIDTH;
+    const hasCorner=this.inside(x,y) && inPickaxeReach(x,y,px,py) && this.solid[corner]!==Material.Air;
+    if(this.canDig(x,y,px,py)) hits.push({tile:corner});
+
+    // At an uphill overhang the miner's head can already be in the row
+    // above their center. Check that row's headroom even after the first
+    // strike has removed one of the rocks forming the bevel.
+    if(vertical>0 && Math.floor(headY)===y && inPickaxeReach(x,y,px,py) &&
+      this.inside(x-side,y) && this.solid[x-side+y*WIDTH]===Material.Air) {
+      const above=y+1, upperHits:DiagonalDigHit[]=[];
+      for(const tx of [x-side,x]) {
+        if(this.canDig(tx,above,px,headY)) upperHits.push({tile:tx+above*WIDTH});
+      }
+      if(upperHits.length) return upperHits.concat(hits);
     }
-    return true;
+
+    for(const [tx,ty,bx,by] of [[x-side,y,x-side,y+vertical],[x,y-vertical,x+side,y-vertical]]) {
+      const tile=tx+ty*WIDTH;
+      if(this.canDig(tx,ty,px,py)) {
+        hits.push({tile});
+        continue;
+      }
+      // Two solid samples sharing the sides of an empty sample's quadrant
+      // create a beveled corner inside that sample's tile. Hit its source
+      // only where the bevel enters the adjacent tile the player is aiming at.
+      if(hasCorner && this.inside(tx,ty) && this.solid[tile]===Material.Air && inPickaxeReach(tx,ty,px,py) &&
+        this.inside(bx,by) && this.solid[bx+by*WIDTH]>Material.Bedrock) {
+        hits.push({tile:bx+by*WIDTH,bevel:{x:tx,y:ty,side,vertical}});
+      }
+    }
+    return hits;
   }
 
-  drillAhead(px:number, py:number, dx:number, dy:number) {
+  digTiles(x: number, y: number, px: number, py: number, byHand=false, direction?:{x:number;y:number}, keyboard=false, headY=py) {
+    if(!byHand && keyboard && direction?.x && direction.y) {
+      return this.diagonalDigHits(x,y,px,py,direction,headY).map(hit=>hit.tile);
+    }
+    if(!this.canDig(x,y,px,py,byHand)) return [];
+    const tiles=[x+y*WIDTH];
+    if(!byHand && direction && Math.abs(direction.x)>Math.abs(direction.y)*STRAIGHT_AIM_SLOPE) {
+      const level=Math.abs(direction.y)<=Math.abs(direction.x)*STRAIGHT_AIM_SLOPE;
+      if(level) {
+        const nextY=y+(py<y+.5 ? -1 : 1);
+        if(this.canDig(x,nextY,px,py)) tiles.push(x+nextY*WIDTH);
+      } else {
+        const side=Math.sign(direction.x), ahead=x+side;
+        // Keep the side-by-side cut inside reach when the first tile is
+        // already in the outer column.
+        const aheadInReach=inPickaxeReach(ahead,y,px,py);
+        const nextX=aheadInReach ? ahead : x-side;
+        if(this.canDig(nextX,y,px,py)) tiles.push(nextX+y*WIDTH);
+        // The third corner opens the slope toward the miner's height.
+        const cornerX=aheadInReach ? ahead : x, cornerY=y-Math.sign(direction.y);
+        if(this.canDig(cornerX,cornerY,px,py)) tiles.push(cornerX+cornerY*WIDTH);
+      }
+    }
+    return tiles;
+  }
+
+  dig(x: number, y: number, px: number, py: number, byHand=false, direction?:{x:number;y:number}, keyboard=false, headY=py) {
+    const tiles=this.digTiles(x,y,px,py,byHand,direction,keyboard,headY);
+    for(const i of tiles){
+      const material=this.solid[i];
+      const strength=byHand ? 4 : MATERIAL_HARDNESS[material];
+      if(++this.damage[i]>=strength) this.breakTile(i);
+    }
+    return tiles.length>0;
+  }
+
+  drillTiles(px:number, py:number, dx:number, dy:number) {
     const cx=px+1.05*dx, cy=py+1.05*dy;
-    let removed=0;
+    const tiles:number[]=[];
     // Sweep a capsule-sized bore ahead of the miner, including diagonal cuts.
     for(let y=Math.floor(cy-1.6); y<=Math.ceil(cy+1.6); y++) {
       for(let x=Math.floor(cx-1.2); x<=Math.ceil(cx+1.2); x++) {
         if(!this.inside(x,y) || this.solid[x+y*WIDTH]<=Material.Bedrock) continue;
         const offsetY=Math.max(0,Math.abs(y+.5-cy)-.48);
         if((x+.5-cx)**2+offsetY**2>1.02**2) continue;
-        this.damage[x+y*WIDTH]=0;
-        this.change(x,y,Material.Air);
-        removed++;
+        tiles.push(x+y*WIDTH);
       }
     }
-    this.mined+=removed;
-    return removed;
+    return tiles;
+  }
+
+  drillAhead(px:number, py:number, dx:number, dy:number, onCut?:(material:number)=>void) {
+    const tiles=this.drillTiles(px,py,dx,dy);
+    for(const i of tiles) {
+      onCut?.(this.solid[i]);
+      this.breakTile(i);
+    }
+    return tiles.length;
   }
 
   // Both liquids fall, then level out. Lava moves less mass per step.

@@ -3,7 +3,7 @@ import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, WIDTH, SHELF, Material, VISIBLE_FLUID } from '../src/cave.ts';
 import { fluidPatches } from '../src/fluid-surface.ts';
-import { Game, OXYGEN_SECONDS } from '../src/game.ts';
+import { Game, LAVA_BURN_TICKS, OXYGEN_SECONDS } from '../src/game.ts';
 
 await RAPIER.init();
 
@@ -14,6 +14,21 @@ test('the intact dam holds; bedrock and distant clay resist digging', () => {
   assert.equal(cave.water.reduce((a,b) => a+b, 0), 40);
   assert.equal(cave.dig(1, SHELF, 2, SHELF), false);
   assert.equal(cave.dig(14, SHELF+3, 25, SHELF), false);
+});
+
+test('tile breaks report their original material when the pickaxe or drill removes them', () => {
+  const cave=new Cave();
+  cave.solid.fill(Material.Air);
+  const broken=[];
+  cave.onTileBroken=(...tile)=>broken.push(tile);
+  cave.solid[8+15*WIDTH]=Material.Stone;
+  assert.ok(cave.dig(8,15,7.5,15.5));
+  assert.deepEqual(broken,[]);
+  assert.ok(cave.dig(8,15,7.5,15.5));
+  cave.solid[9+15*WIDTH]=Material.Obsidian;
+  assert.equal(cave.drillAhead(8.5,15.5,1,0),1);
+  assert.equal(cave.drillAhead(8.5,15.5,1,0),0);
+  assert.deepEqual(broken,[[8,15,Material.Stone],[9,15,Material.Obsidian]]);
 });
 
 test('water stays cached until digging or drilling opens a settled reservoir', () => {
@@ -89,13 +104,14 @@ test('lava flowing down into water solidifies on the lava side', () => {
 test('at the reservoir, dig a channel, run, jump, and land on solidified lava', () => {
   const g = new Game();
   try {
-    g.player.setTranslation({x:17.45,y:SHELF+.93},true);
+    g.player.setTranslation({x:16.45,y:SHELF+.93},true);
     for (let i=0;i<60;i++) g.step(0);
     assert.ok(g.grounded);
     for (let i=0;i<2;i++) {
-      const t=g.keyboardTarget(-1,0);
-      assert.ok(g.dig(t.x,t.y), 'reachable clay in the facing direction');
-      for (let j=0;j<12;j++) g.step(0);
+      const t=g.digTarget(-1,0);
+      assert.ok(t,'a reachable tile lies in the aim direction');
+      assert.ok(g.dig(t.x,t.y,false,{x:-1,y:0}), 'reachable clay in the facing direction');
+      for (let j=0;j<14;j++) g.step(i===0 ? -1 : 0);
     }
     for (let i=0;i<600;i++) g.step(0);
     assert.ok(g.cave.cooled>0);
@@ -115,15 +131,45 @@ test('at the reservoir, dig a channel, run, jump, and land on solidified lava', 
   } finally { g.dispose(); }
 });
 
-test('entering lava respawns the miner and keeps excavated terrain', () => {
+test('lava holds the miner in place through a short burn before respawning', () => {
   const g = new Game();
   try {
-    g.player.setTranslation({x:17.45,y:SHELF+.93},true);
-    g.dig(15,SHELF);
+    g.player.setTranslation({x:16.45,y:SHELF+.93},true);
+    assert.ok(g.dig(15,SHELF));
     g.player.setTranslation({x:25.5,y:SHELF+.15},true);
     g.step(0);
+    const contact=g.player.translation(), mined=g.cave.mined;
+    assert.equal(g.lavaBurnTicks,LAVA_BURN_TICKS);
+    assert.equal(g.respawns,0);
+    assert.equal(g.player.isEnabled(),false);
+    g.owned.add('drill');
+    for(let i=1;i<LAVA_BURN_TICKS;i++) {
+      g.jump();
+      g.step(1,{drill:true,jet:true});
+    }
+    assert.deepEqual(g.player.translation(),contact);
+    assert.equal(g.cave.mined,mined);
+    assert.equal(g.respawns,0);
+    g.step(0);
     assert.equal(g.respawns,1);
+    assert.equal(g.lavaBurnTicks,0);
+    assert.equal(g.respawnReason,'lava');
+    assert.equal(g.player.isEnabled(),true);
+    assert.ok(g.player.translation().x>30);
     assert.equal(g.cave.solid[15+SHELF*WIDTH],Material.Air);
+  } finally { g.dispose(); }
+});
+
+test('the miner can stand in a shallow lava residue', () => {
+  const g=new Game();
+  try {
+    g.cave.lava.fill(0);
+    g.cave.lava[25+(SHELF-2)*WIDTH]=.04;
+    g.player.setTranslation({x:25.5,y:SHELF-1.19},true);
+    for(let i=0;i<30;i++) g.step(0);
+    assert.ok(g.grounded);
+    assert.equal(g.lavaBurnTicks,0);
+    assert.equal(g.respawns,0);
   } finally { g.dispose(); }
 });
 
