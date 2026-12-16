@@ -1026,6 +1026,7 @@ async function start() {
     pointerKnown=true;
   }
   canvas.addEventListener('pointermove',e=>{if(!controlsLocked()) point(e);});
+  canvas.addEventListener('pointerleave',()=>{pointerKnown=false;});
   canvas.addEventListener('pointerdown',e=>{
     if(e.button!==0 || game.dead || controlsLocked()) return;
     point(e);pressed=true;canvas.setPointerCapture(e.pointerId);canvas.focus();useTool();

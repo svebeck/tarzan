@@ -11,8 +11,19 @@ test('mouse mode uses the pointer even while moving, crouching or aiming upward 
   const pointer={x:-.6,y:.8};
   for(const horizontal of [-1,0,1]) for(const vertical of [-1,0,1]) {
     assert.deepEqual(toolAim('mouse',horizontal,vertical,1,true,pointer),{direction:pointer,keyboard:false});
-    assert.deepEqual(toolAim('mouse',horizontal,vertical,1,false),{direction:{x:1,y:0},keyboard:false});
   }
+});
+
+test('mouse mode faces the direction of movement before the first pointer aim on a map', () => {
+  const game=new Game();
+  try {
+    for(const axis of [-1,1]) {
+      const {direction}=toolAim('mouse',axis,0,game.facing,false);
+      game.step(axis,{facing:direction.x});
+      assert.equal(game.facing,axis);
+      assert.deepEqual(toolAim('mouse',0,0,game.facing,false).direction,{x:axis,y:0});
+    }
+  } finally { game.dispose(); }
 });
 
 test('keyboard mode ignores the pointer and Alt reverses aim without reversing movement', () => {

@@ -10,7 +10,7 @@ export function keyboardAim(horizontal:number, vertical:number, facing:number):D
 }
 
 export function toolAim(mode:AimMode,horizontal:number,vertical:number,facing:number,backpedal:boolean,pointer?:Direction):ToolAim {
-  if(mode==='mouse') return {direction:pointer ?? {x:facing,y:0},keyboard:false};
+  if(mode==='mouse') return {direction:pointer ?? {x:Math.sign(horizontal) || facing,y:0},keyboard:false};
   return {direction:keyboardAim(backpedal ? -horizontal : horizontal,vertical,facing),keyboard:true};
 }
 
