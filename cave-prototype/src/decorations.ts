@@ -3,7 +3,7 @@ import { CAVE_BACK, facetMaterial, LIQUID_FRONT, noise, strata } from './art.ts'
 import { Material, WIDTH, HEIGHT, type Cave } from './cave.ts';
 import type { Edge } from './contour.ts';
 import { waterCrossing, type FluidSurface } from './fluid-surface.ts';
-import { clearingHeight } from './story-art.ts';
+import type { MountainSettings } from './mountain-levels.ts';
 
 type Point = [number,number];
 type Shape = {color:number; points:Point[]; depth?:number};
@@ -112,16 +112,19 @@ export class Decorations {
     mesh.setMatrixAt(mesh.count++,this.part.matrix);
   }
 
-  rebuildTerrain(cave:Cave,surface?:number) {
+  rebuildTerrain(cave:Cave,surface?:number,mountain?:MountainSettings) {
     this.surface=surface;
     this.bushes.count=this.mushrooms.count=this.stalactites.count=0;
     this.blades.length=this.drips.length=0;
+    const interior=mountain?.interior;
+    if(mountain && !interior) return;
     const supports:Edge[][]=Array.from({length:WIDTH},()=>[]);
     const wantsDrips:{x:number;y:number;phase:number}[]=[];
     for(const chunk of cave.chunks.values()) for(const edge of chunk.edges) {
       const [a,b]=edge,dx=b.x-a.x;
       const x=(a.x+b.x)*.5,y=(a.y+b.y)*.5;
       if(dx===0 || x<2 || x>WIDTH-2 || y<2 || y>HEIGHT-2) continue;
+      if(interior && (x<interior.left || x>interior.right || y<interior.floor || y>interior.ceiling)) continue;
       const chance=noise(x,y+21),variation=noise(y,x+9);
       if(dx>0) {
         for(let col=Math.floor(a.x);col<=Math.floor(b.x);col++) supports[col].push(edge);
@@ -132,8 +135,9 @@ export class Decorations {
           }
           if(chance>.76 && Math.abs(a.y-b.y)<.2) {
             const size=.40+.40*variation;
-            const z=CAVE_BACK-1.1-variation*2.35;
-            this.place(this.bushes,x,clearingHeight(x,z)-.06,z,size*1.25,size);
+            // Root bushes in the rear of the same turf cap as the front grass blades.
+            const z=CAVE_BACK+.22+variation*.36;
+            this.place(this.bushes,x,y-.06,z,size*1.25,size);
           }
         } else if((surface===undefined || y<surface-1.6) && chance>.85 && dx>=.5 &&
             a.material!==Material.Ice && a.material!==Material.Snow && a.material!==Material.Wood && !cave.isWaterAt(x,y+.22)) {

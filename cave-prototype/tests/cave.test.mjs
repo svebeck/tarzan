@@ -4,6 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, WIDTH, HEIGHT, SHELF, Material, VISIBLE_FLUID } from '../src/cave.ts';
 import { fluidPatches } from '../src/fluid-surface.ts';
 import { Game, DEATH_TICKS, MAX_HEARTS, OXYGEN_SECONDS } from '../src/game.ts';
+import { mountainLevel } from '../src/mountain-levels.ts';
 
 await RAPIER.init();
 
@@ -326,6 +327,52 @@ test('the miner sinks slowly at rest and Gravity Boots restore land movement und
     assert.deepEqual(boots.player.translation(),dry.player.translation());
     assert.deepEqual(boots.player.linvel(),dry.player.linvel());
   } finally { swimmer.dispose();boots.dispose();dry.dispose(); }
+});
+
+test('icy water chills the miner and slows land movement for two seconds after leaving', () => {
+  const {level}=mountainLevel(0);
+  const cold=new Game(undefined,level),dry=new Game(undefined,level);
+  try {
+    cold.player.setTranslation({x:57.5,y:36},true);
+    cold.step(0);
+    assert.ok(cold.inWater && cold.chilled);
+    assert.equal(cold.chillTint,1);
+    assert.equal(cold.dampness,1);
+    for(const game of [cold,dry]) {
+      game.player.setTranslation({x:19.5,y:36.81},true);
+      game.player.setLinvel({x:0,y:0},true);
+      for(let i=0;i<24;i++) game.step(1);
+    }
+    assert.ok(!cold.inWater && cold.chilled);
+    assert.ok(cold.player.linvel().x<dry.player.linvel().x*.78);
+    for(let i=24;i<119;i++) cold.step(0);
+    assert.equal(cold.chilled,true);
+    cold.step(0);
+    assert.equal(cold.chilled,false);
+    assert.equal(cold.chillTint,0);
+    assert.ok(cold.dampness>0);
+    for(let i=120;i<180;i++) cold.step(0);
+    assert.equal(cold.dampness,0);
+  } finally { cold.dispose();dry.dispose(); }
+});
+
+test('swamp stains expire after two seconds, and clear water only wets clothes', () => {
+  const game=new Game();
+  try {
+    game.player.setTranslation({x:53.5,y:26.8},true);
+    game.step(0);
+    assert.ok(game.inWater && !game.chilled);
+    assert.equal(game.mudStain,1);
+    assert.equal(game.dampness,1);
+    game.player.setTranslation({x:9.5,y:SHELF+2.6},true);
+    game.player.setLinvel({x:0,y:0},true);
+    for(let i=0;i<119;i++) game.step(0);
+    assert.ok(game.inWater && game.mudStain>0);
+    game.step(0);
+    assert.equal(game.mudStain,0);
+    assert.equal(game.dampness,1);
+    assert.equal(game.chilled,false);
+  } finally { game.dispose(); }
 });
 
 test('running out of oxygen removes one heart per second before respawning', () => {

@@ -4,12 +4,14 @@ import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, HURT_TICKS, MAX_HEARTS, OXYG
 import { MAX_ROPE_BENDS } from './grapple.ts';
 import { Material, WIDTH, HEIGHT, SHELF, MATERIAL_HARDNESS, type DigTool } from './cave.ts';
 import { CRATE_HALF, CRATE_LAVA_BURN_SECONDS, type Crate } from './crates.ts';
-import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, idleSpeechBubble, LIQUID_FRONT, liquidGeometry, miner, noise, strata, terrainMaterial } from './art.ts';
+import { cavern, crateGeometry, facetMaterial, geology, glow, glowTexture, idleSpeechBubble, lavaGlow, LIQUID_FRONT, liquidGeometry, miner, noise, strata, terrainMaterial } from './art.ts';
 import { fluidPatches, waterCrossing, type FluidSurface } from './fluid-surface.ts';
 import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
 import { Decorations } from './decorations.ts';
 import { caveLight } from './cave-light.ts';
+import { mountainWeather } from './mountain-weather.ts';
+import { MOUNTAIN_GEAR_LOSS, MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START } from './mountain-levels.ts';
 import { RenderScale } from './render-scale.ts';
 import { gearModel, grappleModels, heatedDrillModel, pickupMarker, rollingMinerModel, shovelModel } from './gear-art.ts';
 import { PickupEffects } from './pickup-effects.ts';
@@ -19,14 +21,15 @@ import { isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from '
 import { WalkCycle } from './walk-cycle.ts';
 import { IdleAnimation } from './idle-animation.ts';
 import {
-  AMBUSH_CHAPTER, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X,
+  AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER,
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
   STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
-  storyChapter, storyChapterName, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
+  storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
-import { patrolSpiderModel } from './spider-art.ts';
-import { PATROL_SPIDER_SCALE, SPIDER_CRUMBLE_PROGRESS } from './spider.ts';
+import { patrolSpiderModel, spiderWebArt } from './spider-art.ts';
+import { TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
+import { snowTrollModel } from './snow-troll-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { GameAudio } from './audio.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
@@ -52,6 +55,7 @@ const resultsPanel=document.querySelector<HTMLElement>('#story-results')!;
 const resultsLabel=document.querySelector<HTMLElement>('#story-total-label')!;
 const resultsTotal=document.querySelector<HTMLElement>('#story-total')!;
 const resultsSplits=document.querySelector<HTMLDListElement>('#story-splits')!;
+const resultsScroll=document.querySelector<HTMLElement>('#story-splits-scroll')!;
 const HANDS_STRIKE_TICK=5;
 const PICKAXE_STRIKE_TICK=7;
 const PICKAXE_WINDUP_END=4;
@@ -65,13 +69,14 @@ const DOWN_DOUBLE_TAP_MS=300;
 const AIM_MODE_STORAGE='basalt-hollow-aim-mode';
 const CAMERA_LIFT=5;
 const CAMERA_DISTANCE=35;
+const SNOW_BUILDUP_SECONDS=4;
 const WATER_TINT_OFFSET=1.12;
 const PORTAL_DEPARTURE_SECONDS=.38;
 const PORTAL_ARRIVAL_SECONDS=.34;
 const COTTAGE_WARP_TIMES=[COTTAGE_WARP_START.spider,...COTTAGE_WARP_START.trolls,COTTAGE_WARP_START.wizard];
 const AMBUSH_WARP_TIMES=[...AMBUSH_WARP_START.trolls,AMBUSH_WARP_START.wizard];
 const FLOW_VOLUME_BLEND=1-Math.exp(-STEP*7);
-type ToolTarget = {x:number;y:number;crate?:Crate;spider?:true};
+type ToolTarget = {x:number;y:number;crate?:Crate;monster?:PatrolMonster};
 type CrateVisual = {mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;fire?:ReturnType<typeof lavaBurnEffect>};
 type Aim = ToolAim;
 
@@ -181,6 +186,8 @@ async function start() {
   const idleAnimation=new IdleAnimation(),speechBubble=idleSpeechBubble();
   scene.add(speechBubble.sprite);
   const shoulder=new T.Vector3();
+  const snowOrigin=new T.Vector3();
+  let playerSnow=0;
   const crateMeshes=new Map<Crate,CrateVisual>();
   const woodenCrate=crateGeometry(CRATE_HALF);
   const unburnedWood=new T.Color(0xffffff),charredWood=new T.Color(0x302a31);
@@ -196,10 +203,22 @@ async function start() {
   carryGrips.frustumCulled=false;
   scene.add(carryGrips);
   const texture=glowTexture();
+  const weather=mountainWeather();
+  scene.add(weather.root);
   const markers=new Map((Object.keys(upgrades) as Upgrade[]).map(kind=>[kind,pickupMarker(kind,texture)]));
   const storyVisuals=storyArt(texture,rockSurface);
-  const patrolSpider=patrolSpiderModel();
-  patrolSpider.group.visible=false;
+  type MonsterView=ReturnType<typeof patrolSpiderModel>;
+  const monsterViews:Record<PatrolMonster['kind'],MonsterView[]>={spider:[],webSpider:[],troll:[]};
+  let activeMonsterViews:{monster:PatrolMonster;view:MonsterView}[]=[];
+  const spiderWebs=spiderWebArt();
+  const starShape=new T.Shape(Array.from({length:10},(_,i)=>{
+    const angle=Math.PI/2+i*Math.PI/5,radius=i%2 ? .044 : .10;
+    return new T.Vector2(radius*Math.cos(angle),radius*Math.sin(angle));
+  }));
+  const starGeometry=new T.ShapeGeometry(starShape),starMaterial=new T.MeshBasicMaterial({color:0xffe18c});
+  const stunStars=new T.Group();
+  for(let i=0;i<3;i++) stunStars.add(new T.Mesh(starGeometry,starMaterial));
+  stunStars.visible=false;
   const portalScreen=new T.Vector3();
   const pickupEffects=new PickupEffects();
   const lavaBurn=lavaBurnEffect(texture);
@@ -218,7 +237,8 @@ async function start() {
   hookFlash.visible=hook.visible=launcher.visible=false;
   let hookImpactTime=-Infinity;
   const exhaust=glow(texture,0x68dbef,.45,1.3,0,0,0,.9);
-  scene.add(...markers.values(),storyVisuals.root,patrolSpider.group,rollBall,pickupEffects.group,lavaBurn.group,rope,hook,hookFlash,arrivalBlink.mesh);
+  scene.add(...markers.values(),storyVisuals.root,spiderWebs.root,
+    stunStars,rollBall,pickupEffects.group,lavaBurn.group,rope,hook,hookFlash,arrivalBlink.mesh);
   avatar.torso.add(pack,exhaust);
   avatar.grip.add(bit,launcher,shovel);
   pack.position.set(-.28,.26,-.04);
@@ -248,15 +268,15 @@ async function start() {
     grapple:'Aim with the direction buttons and tap Hook. Use Up and Down to adjust the rope.',
     gravityBoots:upgrades.gravityBoots.hint};
   const pickupHint=(kind:Upgrade)=>touch ? touchHints[kind] : upgrades[kind].hint;
-  const poolGlow=glow(texture,0xf57836,13,6,26,SHELF-.2,.82,.39);
+  const moltenGlow=lavaGlow(texture,WIDTH,HEIGHT);
   const lamp=glow(texture,0xffdb91,1.3,1.3,0,0,0,.68);
   avatar.head.add(lamp);
   lamp.position.set(.24,.34,.38);
   const sandboxLights=new T.Group();
-  sandboxLights.add(poolGlow,
+  sandboxLights.add(
     glow(texture,0x90d5bb,17,14,9,SHELF+6,-9,.22),
     glow(texture,0xffbb69,2.0,2.5,26,SHELF+1.3,-2,.2));
-  scene.add(terrain,water,waterTint,bubbles.mesh,lava,lavaTint,avatar.group,sandboxLights);
+  scene.add(terrain,water,waterTint,bubbles.mesh,lava,lavaTint,moltenGlow.mesh,avatar.group,sandboxLights);
   const bracketPoints:number[]=[];
   for(const [x,y] of [[-.5,-.5],[-.5,.5],[.5,-.5],[.5,.5]]) {
     bracketPoints.push(x*.94,y*.94,0,x*.58,y*.94,0,x*.94,y*.94,0,x*.94,y*.58,0);
@@ -303,6 +323,7 @@ async function start() {
   }),96);
   const normalSmokeColor=new T.Color(0xd5dbd2),overheatedSmokeColor=new T.Color(0x121216);
   const skidDustColor=new T.Color(0xd7beb0);
+  const snowPowderColor=new T.Color(0xecf7ff),snowGrainColor=new T.Color(0xdcecf2);
   smoke.frustumCulled=false;
   smoke.count=0;
   smoke.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -314,6 +335,7 @@ async function start() {
   const puffs:{x:number;y:number;z:number;vx:number;vy:number;age:number;life:number;size:number;color:T.Color}[]=[];
   const debrisColor=new T.Color(0xdfa877),steamColor=new T.Color(0xabcbc8),splashColor=new T.Color(0xa6eff1);
   const swampSplashColor=new T.Color(0xb69769);
+  const coldDripColor=new T.Color(0xbbe6ff);
   const woodColor=new T.Color(0xbf8048);
   const ashColor=new T.Color(0x62686c);
   const sparkColors=[new T.Color(0xfff1b3),new T.Color(0xffa343)];
@@ -420,6 +442,41 @@ async function start() {
     }
   }
 
+  function snowPowder(x:number,y:number,speed:number) {
+    const strength=Math.min(1,Math.abs(speed)/5),direction=Math.sign(speed),wind=game.wind*.07;
+    for(let i=0;i<2+Math.floor(strength*3) && puffs.length<smoke.instanceMatrix.count;i++) {
+      puffs.push({x:x+(Math.random()-.5)*.24,y:y+.27+Math.random()*.11,z:1.55,
+        vx:wind-direction*(.45+Math.random()*(.65+strength)),vy:.55+Math.random()*.85,
+        age:0,life:.27+Math.random()*.24,size:.38+strength*.38+Math.random()*.22,color:snowPowderColor});
+    }
+    for(let i=0;i<3+Math.floor(strength*4) && bursts.length<fragments.instanceMatrix.count;i++) {
+      bursts.push({x:x+(Math.random()-.5)*.21,y:y+.31,z:1.57,
+        vx:wind-direction*(.25+Math.random()*(1.55+strength)),vy:.85+Math.random()*(1.1+strength),
+        color:snowGrainColor,gravity:8,stretch:.72,angle:Math.random()*Math.PI,size:.68+Math.random()*.46,
+        life:.27+Math.random()*.16});
+    }
+    nextSnowPowder=time+.08;
+  }
+
+  function shakeOffSnow() {
+    const wind=game.wind*.09,vx=game.player.linvel().x*.24;
+    for(const patch of avatar.snowPatches) {
+      if(!patch.visible) continue;
+      patch.getWorldPosition(snowOrigin);
+      const {x,y,z}=snowOrigin;
+      for(let i=0;i<Math.ceil(playerSnow*4) && bursts.length<fragments.instanceMatrix.count;i++) {
+        const spread=(Math.random()-.5)*2;
+        bursts.push({x:x+spread*.12,y:y+.025,z:z+.12,vx:vx+wind+spread*1.65,vy:.8+Math.random()*1.25,
+          color:snowGrainColor,gravity:8,stretch:.72,angle:Math.random()*Math.PI,size:.45+Math.random()*.42,
+          life:.28+Math.random()*.19});
+      }
+      if(playerSnow>.35 && puffs.length<smoke.instanceMatrix.count) {
+        puffs.push({x,y:y+.05,z:z+.12,vx:vx+wind,vy:.50,age:0,life:.27,size:.37+playerSnow*.16,color:snowPowderColor});
+      }
+    }
+    playerSnow=0;
+  }
+
   function updatePuffs(dt:number) {
     smoke.count=0;
     for(let i=puffs.length-1;i>=0;i--) {
@@ -498,7 +555,8 @@ async function start() {
   let drillMouseMoved=false;
   let nextDrillSparks=0,nextDrillSmoke=0,drillSpinUntil=0;
   let waterFlowVolume=0,lavaFlowVolume=0;
-  let nextSkidDust=0;
+  let nextSkidDust=0,nextSnowPowder=0,nextWetDrip=0;
+  const snowFootPlanted=[false,false];
   let lastDownTap=-Infinity,crouchBlend=0,hipAdjustment=0;
   let tool:Tool='hands', drillTap=false,handPressHandled=false;
   let pendingEquip:Equipment|null=null;
@@ -565,6 +623,8 @@ async function start() {
       button.disabled=kind!=='hands' && !game.owned.has(kind);
       button.setAttribute('aria-pressed',String(kind===tool));
     }
+    for(const button of touchGear) button.hidden=!game.owned.has(button.dataset.gear as Upgrade);
+    fuel.hidden=!game.owned.has('jet');
     pickaxeButton.title=pickaxeButton.disabled ? 'Find the pickaxe pickup to unlock' : 'Pickaxe (2) · Best on rock and hard materials';
     shovelButton.title=shovelButton.disabled ? 'Find the shovel pickup to unlock' : 'Shovel (5) · Digs grass, dirt, sand, clay, snow, and gravel';
     drillButton.toggleAttribute('data-cooling',game.drillCoolingDown);
@@ -613,7 +673,8 @@ async function start() {
   };
   let wheelDistance=0,lastWheel=-Infinity;
   stage.addEventListener('wheel',e=>{
-    if(controlsLocked() || e.ctrlKey || e.metaKey || !e.deltaY || Math.abs(e.deltaX)>Math.abs(e.deltaY)) return;
+    if(controlsLocked() || e.composedPath().includes(resultsScroll) ||
+      e.ctrlKey || e.metaKey || !e.deltaY || Math.abs(e.deltaX)>Math.abs(e.deltaY)) return;
     e.preventDefault();
     const direction=Math.sign(e.deltaY);
     if(e.timeStamp-lastWheel>160 || wheelDistance*direction<0) wheelDistance=0;
@@ -631,6 +692,21 @@ async function start() {
     audio.clearEffects();
     equippedTools.set(game,tool);
     game=next;chapter=nextChapter;lastSolid=game.cave.solid.slice();
+    for(const {view} of activeMonsterViews) view.group.visible=false;
+    const used={spider:0,webSpider:0,troll:0};
+    activeMonsterViews=game.monsters.map(monster=>{
+      const {kind}=monster,pool=monsterViews[kind],index=used[kind]++;
+      if(!pool[index]) {
+        const view=kind==='troll' ? snowTrollModel() : patrolSpiderModel(kind==='webSpider');
+        pool.push(view);
+        scene.add(view.group);
+      }
+      return {monster,view:pool[index]};
+    });
+    playerSnow=0;
+    storyVisuals.lostGear.clear();
+    weather.activate(chapter?.level.mountain);
+    stage.toggleAttribute('data-mountain',chapter?.mountain!==undefined);
     audio.setUnderwater(game.isHeadUnderwater());
     stage.toggleAttribute('data-menu-preview',game===cottagePreview?.game);
     stage.toggleAttribute('data-story',!!chapter);
@@ -647,7 +723,8 @@ async function start() {
     waterFlowVolume=lavaFlowVolume=0;
     ripples.clear();bubbles.clear();pickupEffects.clear();
     hookImpactTime=-Infinity;
-    puffs.length=0;drillSpinUntil=nextDrillSmoke=nextSkidDust=0;
+    puffs.length=0;drillSpinUntil=nextDrillSmoke=nextSkidDust=nextSnowPowder=nextWetDrip=0;
+    snowFootPlanted.fill(false);
     lastDownTap=-Infinity;crouchBlend=hipAdjustment=0;
     walkCycle.reset();
     idleAnimation.cancel();
@@ -675,7 +752,7 @@ async function start() {
   }
   function updateSceneAudio() {
     if(!hasStarted) return;
-    if(!chapter?.outdoors) audio.setScene('cave');
+    if(!chapter?.outdoors || chapter.mountain!==undefined) audio.setScene('cave');
     else if(introTime!==null && introTime>=INTRO_QUIET_SECONDS) audio.setScene('raid');
     else {
       audio.setScene('woodland');
@@ -683,9 +760,10 @@ async function start() {
     }
   }
   function updateAudioPause() { audio.setPaused(menu.open || document.hidden); }
-  function captureStoryGear() {
+  function captureStoryGear(continuingMap=true) {
     if(!storySave || game!==storyGame) return;
     storySave.gear=[...game.owned];
+    if(continuingMap && game.stolenPickup) storySave.gear.push(game.stolenPickup.kind);
     storySave.equippedTool=tool;
   }
   function saveStory() {
@@ -830,11 +908,29 @@ async function start() {
     if(!chapter || introTime===null || menu.open || document.hidden || portalTravel) return;
     const previous=introTime;
     introTime+=dt;
+    if(storySave?.chapter===FIRST_MOUNTAIN_CHAPTER) {
+      if(previous<MOUNTAIN_SLIP_START && introTime>=MOUNTAIN_SLIP_START) {
+        game.player.setLinvel({x:7,y:0},true);
+      }
+      if(previous<MOUNTAIN_GEAR_LOSS && introTime>=MOUNTAIN_GEAR_LOSS) {
+        storyVisuals.lostGear.start(game.player.translation(),game.owned);
+        takeStoryGear();
+        audio.playEffect('landSoft',.75);
+        storySpeech.textContent='You slip on the ice and lose your gear down the mountainside.';
+      }
+      if(introTime>=MOUNTAIN_INTRO_SECONDS) finishIntro();
+      return;
+    }
     if(storySave?.chapter===AMBUSH_CHAPTER) {
-      if(introTime>=AMBUSH_SPELL_SECONDS) takeStoryGear();
+      if(previous<AMBUSH_SPELL_SECONDS && introTime>=AMBUSH_SPELL_SECONDS) {
+        audio.playEffect('wizardTap');
+        takeStoryGear();
+      }
+      if(previous<AMBUSH_LAUGH_SECONDS && introTime>=AMBUSH_LAUGH_SECONDS) audio.playEffect('wizardLaugh');
       if(introTime>=AMBUSH_SECONDS) { finishIntro();return; }
       playCutsceneWarps(previous,introTime,AMBUSH_WARP_TIMES,.40);
-      const caption=introTime>=AMBUSH_SPELL_SECONDS ? 'The wizard’s spell takes all your gear.' : 'The wizard raises his staff. The trolls block the passage.';
+      const caption=introTime>=AMBUSH_LAUGH_SECONDS ? 'The wizard laughs “Mohahahaha!”' :
+        introTime>=AMBUSH_SPELL_SECONDS ? 'The wizard’s spell takes all your gear.' : 'The wizard raises his staff. The trolls block the passage.';
       if(storySpeech.textContent!==caption) storySpeech.textContent=caption;
       return;
     }
@@ -858,7 +954,7 @@ async function start() {
     if(portalTravel) {
       portalTravel.elapsed+=dt;
       if(portalTravel.phase==='depart' && portalTravel.elapsed>=PORTAL_DEPARTURE_SECONDS) {
-        captureStoryGear();
+        captureStoryGear(false);
         const next=completeStoryMap(storySave);
         if(!next) {portalTravel=null;return;}
         const split=`${storyChapterName(storySave.chapter)} finished in ${formatMapTime(storySave.elapsedMs)}`;
@@ -907,10 +1003,10 @@ async function start() {
     return tool==='hands' || tool==='shovel' ? tool : 'pickaxe';
   }
   function toolTarget({direction,keyboard}:Aim):ToolTarget|null {
-    if(game.dead || game.crates.carried || tool==='grapple') return null;
+    if(game.dead || game.stunned || game.crates.carried || tool==='grapple') return null;
     if(tool==='pickaxe' || tool==='shovel') {
-      const target=game.spiderTarget(direction,tool,keyboard);
-      if(target) return {...target.point,spider:true};
+      const target=game.monsterTarget(direction,tool,keyboard);
+      if(target) return target;
     }
     if(tool==='hands' || tool==='pickaxe') {
       const crate=game.crates.target(game.player,direction,tool);
@@ -928,9 +1024,9 @@ async function start() {
     return x!==0 && y!==0;
   }
   function startSwing(aim:Aim) {
-    if(tool==='drill' || tool==='grapple' || swing || game.rolling || game.crates.carried || game.digCooldown>0) return false;
+    if(game.stunned || tool==='drill' || tool==='grapple' || swing || game.rolling || game.crates.carried || game.digCooldown>0) return false;
     const t=toolTarget(aim);
-    const objectTarget=t?.crate || t?.spider;
+    const objectTarget=t?.crate || t?.monster;
     const corner=aimsAtPickaxeCorner(aim) && !objectTarget;
     let strike=aim.direction;
     let facing=Math.abs(strike.x)>.12 ? Math.sign(strike.x) : game.facing;
@@ -996,20 +1092,20 @@ async function start() {
     burst(x,y,'earth');
   }
   function updateSwing() {
-    if(game.dead || game.rolling) swing=queuedAim=undefined;
+    if(game.dead || game.stunned || game.rolling) swing=queuedAim=undefined;
     if(!swing) return;
     swing.tick++;
     if(swing.tick===swing.strikeTick) {
       if(tool==='pickaxe' || tool==='shovel') {
-        const hit=game.strikeSpider(swing.aim.direction,tool,swing.aim.keyboard);
+        const hit=game.strikeMonster(swing.aim.direction,tool,swing.aim.keyboard);
         if(hit) {
           playWorldEffect(tool==='pickaxe' ? 'pickaxeDirt' : 'shovelDirt',hit);
           flashImpact(hit.x,hit.y,.72);
-          impactFlash.material.color.setHex(0xc0ed68);
+          impactFlash.material.color.setHex(hit.monster.kind==='troll' ? 0xd9efff : 0xc0ed68);
           return;
         }
       }
-      const t=tool==='hands' || tool==='shovel' || swing.target?.spider ? toolTarget(swing.aim) : swing.target ?? toolTarget(swing.aim);
+      const t=tool==='hands' || tool==='shovel' || swing.target?.monster ? toolTarget(swing.aim) : swing.target ?? toolTarget(swing.aim);
       if(t?.crate && tool==='hands' && game.crates.grab(t.crate)) {
         playWorldEffect('handsLift',t);
         swing=queuedAim=undefined;
@@ -1022,12 +1118,12 @@ async function start() {
       if(t?.crate && tool==='pickaxe') {
         if(game.crates.strike(t.crate,game.player)) playWorldEffect('pickaxeHard',t);
       }
-      else if(!t?.crate && !t?.spider) digSwing(swing.aim,t);
+      else if(!t?.crate && !t?.monster) digSwing(swing.aim,t);
     }
     if(swing.tick>=SWING_TICKS) swing=undefined;
   }
   function useTool() {
-    if(game.dead) return;
+    if(game.dead || game.stunned) return;
     idleAnimation.cancel();
     handPressHandled=false;
     if(tool==='drill'){drillTap=true;return;}
@@ -1078,7 +1174,7 @@ async function start() {
       if(!e.repeat) reset();
       return;
     }
-    if(controlsLocked()) return;
+    if(controlsLocked() || e.target===resultsScroll) return;
     if(!keys.includes(e.code) || (e.target instanceof HTMLButtonElement && e.code==='Space')) return;
     if(aimMode==='mouse' && (e.code==='AltLeft' || e.code==='AltRight')) return;
     e.preventDefault();
@@ -1143,7 +1239,8 @@ async function start() {
       const phase=playing ? 0 : crossed ? 5 : practicing ? 4 : game.crateGateOpen ? 3 : ready ? 2 : 1;
       if(phase===lastPhase) return;
       lastPhase=phase;
-      label.textContent=chapter.name.toUpperCase();
+      const level=storyLevelNumber(storySave.chapter);
+      label.textContent=(level ? `Level ${level} · ${chapter.name}` : chapter.name).toUpperCase();
       const goal=practicing ? (crossed ? lesson.after : lesson.instruction) :
         game.crateGateOpen ? chapter.objectiveAfterGate ?? chapter.objective : chapter.objective;
       objective.textContent=playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' : goal;
@@ -1186,16 +1283,22 @@ async function start() {
     updateMapTimer();
     const result=finished && storySave ? storyResults(storySave) : null;
     resultsPanel.hidden=!result?.splits.length;
+    stage.toggleAttribute('data-story-results',!resultsPanel.hidden);
     resultsSplits.replaceChildren();
     if(!result?.splits.length) return;
     resultsLabel.textContent=result.complete ? 'Final time' : 'Recorded time';
     resultsTotal.textContent=formatMapTime(result.total);
     for(const split of result.splits) {
+      const row=document.createElement('div'),level=document.createElement('span');
       const name=document.createElement('dt'), duration=document.createElement('dd');
-      name.textContent=split.name;
+      level.className='split-number';
+      level.textContent=`${split.level}.`;
+      name.append(level,` ${split.name}`);
       duration.textContent=formatMapTime(split.duration);
-      resultsSplits.append(name,duration);
+      row.append(name,duration);
+      resultsSplits.append(row);
     }
+    resultsScroll.scrollTop=0;
   }
 
   function frame(now:number) {
@@ -1205,13 +1308,14 @@ async function start() {
     updateMapClock(elapsed);
     followPortal(dt);
     updateIntro(dt);acc=portalTravel ? 0 : acc+dt;
-    const respawns=game.respawns, ownedBefore=game.owned.size,drillWasCooling=game.drillCoolingDown;
+    const respawns=game.respawns,drillWasCooling=game.drillCoolingDown;
+    let pickupsThisFrame:Upgrade[]|undefined;
     while(acc>=STEP) {
       const alive=!game.dead;
       const axis=alive ? horizontalMovement() : 0,vertical=alive ? verticalMovement() : 0;
       const aim=readToolAim(game.player.translation(),axis,vertical);
       const facing=chapter && introTime!==null ? 1 : Math.abs(aim.direction.x)>.06 ? Math.sign(aim.direction.x) : game.facing;
-      const usingTool=alive && itemUseHeld();
+      const usingTool=alive && !game.stunned && itemUseHeld();
       if(alive && !handPressHandled && tool!=='drill' && tool!=='grapple' && !game.crates.carried) {
         const swingAim=usingTool ? aim : queuedAim;
         if(swingAim) {
@@ -1236,7 +1340,8 @@ async function start() {
       const heartsBefore=game.hearts,oxygenBefore=game.oxygen;
       const onRope=game.grapple.deployed;
       const wasRolling=game.rolling, wasCooling=game.drillCoolingDown, wasOnFire=game.onFire;
-      const spider=game.spider,previousDefeat=spider?.defeat ?? 0;
+      const wasStunned=game.stunned;
+      const wasStolen=game.stolenPickup;
       const jumpHeld=held.has('Space');
       game.step(axis,{
         facing,
@@ -1245,9 +1350,47 @@ async function start() {
         swim:jumpHeld || !onRope && (held.has('KeyW') || held.has('ArrowUp')),stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
+      if(game.pickedUp.length) (pickupsThisFrame ??= []).push(...game.pickedUp);
       const lostHeart=game.hearts<heartsBefore;
       const drowning=lostHeart && game.lastDamage==='oxygen';
       if(lostHeart && !drowning) playWorldEffect('hurt');
+      if(alive && game.webs) {
+        if(game.webs.fired && game.monster) playWorldEffect('hookFire',game.monster.center,.68);
+        const impact=game.webs.impact;
+        if(impact) {
+          playWorldEffect('hookHit',impact.position,.65);
+          flashImpact(impact.position.x,impact.position.y,.36);
+          impactFlash.material.color.setHex(impact.snare ? 0xe6b8ff : 0xf0f0ee);
+        }
+        const stolen=game.stolenPickup;
+        if(stolen && stolen!==wasStolen) {
+          if(impact) spiderWebs.steal(impact.position,stolen,time);
+          if(pendingEquip===stolen.kind) pendingEquip=null;
+          if(tool===stolen.kind) selectTool('hands');
+          updateToolHud();
+          status.textContent=`The spider stole your ${upgrades[stolen.kind].name}. Pick it up from the web!`;
+          messageUntil=time+3.4;
+        }
+      }
+      for(const monster of game.monsters) {
+        if(monster.justCrumbled) crumbleMonster(monster.x,monster.y);
+        if(monster.kind!=='troll') continue;
+        const attack=monster.attackTime;
+        if(attack===0) playWorldEffect('trollGrunt',monster.center);
+        if(attack!==null && attack>=TROLL_BASH_WINDUP && attack-STEP<TROLL_BASH_WINDUP) {
+          const x=monster.x+monster.facing*1.35;
+          playWorldEffect('landHard',{x,y:monster.y+.12},.72);
+          snowPowder(x,monster.y,monster.facing*5);
+        }
+      }
+      if(!wasStunned && game.stunned) {
+        swing=queuedAim=undefined;
+        drillSpinUntil=0;
+        lastDownTap=-Infinity;
+        clearToolInput();
+        status.textContent='Stunned!';
+        messageUntil=time+.7;
+      }
       const ranOutOfAir=oxygenBefore>0 && game.oxygen===0;
       if((ranOutOfAir || drowning) && time>=nextDrownCue) {
         audio.playEffect('drown',1,true);
@@ -1259,8 +1402,14 @@ async function start() {
       waterFlowVolume+=(waterVolume-waterFlowVolume)*FLOW_VOLUME_BLEND;
       lavaFlowVolume+=(lavaVolume-lavaFlowVolume)*FLOW_VOLUME_BLEND;
       if(game.jumped) {
+        if(playerSnow>0) shakeOffSnow();
         playWorldEffect('jump');
         if(game.spinning) playWorldEffect('spinJump');
+      } else if(game.rolling || game.inWater || game.onFire || respawnCount!==game.respawns) {
+        playerSnow=0;
+      } else if(chapter?.mountain!==undefined && game.grounded && !game.dead && !game.jetting &&
+          !game.drilling && game.isSkyExposed()) {
+        playerSnow=Math.min(1,playerSnow+STEP/SNOW_BUILDUP_SECONDS);
       }
       if(game.landingSpeed>=3) {
         const landed=game.player.translation();
@@ -1269,8 +1418,6 @@ async function start() {
       if(!wasRolling && game.rolling) playWorldEffect('ballTransform');
       if(!wasCooling && game.drillCoolingDown) playWorldEffect('drillOverheat');
       if(!wasOnFire && game.onFire) audio.playEffect('burnIgnite');
-      if(spider && previousDefeat<SPIDER_CRUMBLE_PROGRESS && spider.defeat>=SPIDER_CRUMBLE_PROGRESS)
-        crumbleMonster(spider.x,spider.y);
       if(game.grappleImpact) {
         const {point,direction,kind,material}=game.grappleImpact;
         const bounced=kind==='bounce';
@@ -1314,8 +1461,8 @@ async function start() {
       }
       acc-=STEP;flowFrame++;
     }
-    if(game.owned.size>ownedBefore) {
-      const acquired=Array.from(game.owned).slice(ownedBefore);
+    const acquired=pickupsThisFrame?.filter(kind=>game.owned.has(kind));
+    if(acquired?.length) {
       const kind=acquired[acquired.length-1];
       for(const upgrade of acquired) pickupEffects.play(upgrade,time,game.facing);
       const equipment=acquired.filter(isEquipment).at(-1);
@@ -1345,9 +1492,13 @@ async function start() {
     if(respawns!==game.respawns){
       pickupEffects.clear();
       updateToolHud();
+      if(chapter?.mountain!==undefined) {
+        focus=game.spawn.x+1;focusY=game.spawn.y+1.5;
+      }
       status.textContent={
         oxygen:'You ran out of oxygen.',lava:'You burned up.',poison:'You succumbed to the poison.',
-        fall:'The fall was fatal.',hazard:'Back at the start.'
+        fall:'The fall was fatal.',club:'The snow troll knocked you out.',web:'You were caught in the spider’s web.',
+        hazard:chapter?.mountain!==undefined ? 'You fell from the mountain.' : 'Back at the start.'
       }[game.respawnReason];
       messageUntil=time+1.4;
     }
@@ -1362,7 +1513,7 @@ async function start() {
     if(messageUntil && time>messageUntil){status.textContent='';messageUntil=0;}
     const p=game.player.translation(),v=game.player.linvel();
     audio.setUnderwater(game.isHeadUnderwater(p));
-    if(!portalTravel) audio.updateCaveAmbience(dt);
+    if(!portalTravel && chapter?.mountain===undefined) audio.updateCaveAmbience(dt);
     // Interpolate the visible avatar between fixed physics ticks. Foot and
     // body height are sampled separately because changing stance moves the capsule center.
     const alpha=T.MathUtils.clamp(acc/STEP,0,1);
@@ -1385,10 +1536,6 @@ async function start() {
       }
     }
     if(nearest.textContent!==next) {nearest.textContent=next;nearest.hidden=!next;}
-    if(lastPhase===-1 || game.owned.size!==ownedBefore) {
-      for(const button of touchGear) button.hidden=!game.owned.has(button.dataset.gear as Upgrade);
-      fuel.hidden=!game.owned.has('jet');
-    }
     if(!fuel.hidden && tank.value!==game.fuel) tank.value=game.fuel;
     const showOxygen=game.inWater || game.oxygen<OXYGEN_SECONDS;
     if(oxygen.hidden===showOxygen) oxygen.hidden=!showOxygen;
@@ -1402,7 +1549,8 @@ async function start() {
     if(touchJump.textContent!==jumpLabel) touchJump.textContent=jumpLabel;
     const changed=seenRevision!==game.cave.revision;
     if(changed){
-      decorations.rebuildTerrain(game.cave,chapter?.outdoors ? SURFACE_Y : undefined);
+      decorations.rebuildTerrain(game.cave,chapter?.outdoors && chapter.mountain===undefined ? SURFACE_Y : undefined,chapter?.level.mountain);
+      weather.terrainChanged(game.cave);
       for(const [id,chunk] of game.cave.chunks) {
         let mesh=sections.get(id);
         if(mesh && mesh.userData.version===chunk.version) continue;
@@ -1437,11 +1585,13 @@ async function start() {
         const patches=fluidPatches(game.cave.water,game.cave.solid,WIDTH,HEIGHT,0,false,undefined,game.cave.swamp);
         waterSurfaces=patches.flatMap(patch=>patch.surface ? [patch.surface] : []);
         decorations.rebuildWater(game.cave,waterSurfaces);
-        water.geometry.dispose();water.geometry=liquidGeometry(patches);
-        waterTint.geometry.dispose();waterTint.geometry=liquidGeometry(patches,false,true);
+        const icy=chapter?.mountain!==undefined;
+        water.geometry.dispose();water.geometry=liquidGeometry(patches,false,false,icy);
+        waterTint.geometry.dispose();waterTint.geometry=liquidGeometry(patches,false,true,icy);
         waterRevision=game.cave.waterRevision;
       }
       if(changed || lavaInView || lavaRevision!==game.cave.lavaRevision || newLavaTint) {
+        if(changed || lavaRevision!==game.cave.lavaRevision) moltenGlow.rebuild(game.cave.lava);
         const patches=fluidPatches(game.cave.lava,game.cave.solid,WIDTH,HEIGHT,time,true);
         lava.geometry.dispose();
         lava.geometry=liquidGeometry(patches,true);
@@ -1537,8 +1687,6 @@ async function start() {
       fragments.instanceColor!.needsUpdate=true;
     }
     motes.count=0;
-    let poolLevel=0;
-    for(let x=22;x<30;x++) poolLevel+=game.cave.lava[x+(SHELF-1)*WIDTH];
     for(let i=0;i<moteCount;i++){
       const u=(noise(i,8)+time*(.17+.12*noise(i,3)))%1;
       const x=22+noise(i,9)*8;
@@ -1549,15 +1697,17 @@ async function start() {
       motes.setMatrixAt(motes.count++,transform);
     }
     motes.instanceMatrix.needsUpdate=true;
-    poolGlow.material.opacity=.38*poolLevel/8;
     const attackTime=chapter?.outdoors && introTime!==null ? introTime-INTRO_QUIET_SECONDS : null;
     const spellTime=chapter && storySave?.chapter===AMBUSH_CHAPTER && introTime!==null ? introTime-AMBUSH_SPELL_SECONDS : null;
     const cameraTarget=attackTime!==null ? 19.8+1.5*T.MathUtils.smoothstep(attackTime,.12,2.25)+
       9.4*T.MathUtils.smoothstep(attackTime,2.52,6.65) : renderX+(spellTime===null ? 1 : 3.8);
     const follow=Math.max(Math.min(halfWidth-1,WIDTH/2),Math.min(Math.max(WIDTH-halfWidth+1,WIDTH/2),cameraTarget));
     const ease=1-Math.exp(-dt*5);
-    focus+=(follow-focus)*ease;
-    focusY+=(renderY+1.5-focusY)*ease;
+    const drop=game.mountainDropAt(renderX);
+    const cameraFloor=drop ? drop.bottom+(drop.kind==='cloud' ? 6.4 : 4.5) : -Infinity;
+    const followY=renderY+1.5;
+    if(followY>=cameraFloor) focus+=(follow-focus)*ease;
+    focusY+=(Math.max(followY,cameraFloor)-focusY)*ease;
     placeCamera();
 
     const axis=horizontalMovement(),vertical=verticalMovement();
@@ -1568,21 +1718,8 @@ async function start() {
     const isAiming=(inputAim.keyboard ? vertical!==0 : pointerKnown) || tool==='drill' || tool==='grapple';
     const carrying=!!game.crates.carried;
     const dead=game.dead;
-    const spider=game.spider,spiderGroup=patrolSpider.group;
-    spiderGroup.visible=!!spider?.visible;
-    if(spider?.visible) {
-      const collapse=T.MathUtils.smoothstep(spider.collapse,.04,1);
-      const crumble=T.MathUtils.smoothstep(spider.defeat,SPIDER_CRUMBLE_PROGRESS,1);
-      const size=PATROL_SPIDER_SCALE*(1-.92*crumble);
-      const lift=.12*Math.sin(collapse*Math.PI);
-      spiderGroup.position.set(spider.x,spider.y+size*(patrolSpider.pivotHeight+lift-.08*collapse),1.05);
-      spiderGroup.scale.set(-spider.facing*size,size,size);
-      spiderGroup.rotation.set(Math.PI*collapse,0,spider.facing*(spider.stagger*.65*(1-collapse)+.12*collapse));
-      patrolSpider.setDamageFinish(T.MathUtils.smoothstep(spider.collapse,.13,.90),spider.hitFlash);
-      const attack=spider.attackTime;
-      const motion=attack!==null ? 0 : spider.canBite ? 1 : .15*(1-collapse);
-      patrolSpider.pose(time,motion,spider.stride,collapse,attack===null ? null : attack+acc);
-    }
+    for(const {monster,view} of activeMonsterViews) view.update(monster,time,acc);
+    spiderWebs.update(game.webs,{x:renderX,y:renderY},game.webbed && !dead,game.stolenPickup,time);
     const drillRunning=tool==='drill' && time<drillSpinUntil;
     const drillCutting=drillRunning && (game.drilling || !!game.drillImpact);
     const drillAim=game.drillDirection ?? direction;
@@ -1600,7 +1737,7 @@ async function start() {
       attackTime===null ? 0 : T.MathUtils.smoothstep(attackTime,1.85,2.45)*(1-T.MathUtils.smoothstep(attackTime,5.6,7.4));
     const idle=idleAnimation.update(dt,!portalTravel && !watchingIntro && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
       !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
-      stroke===null && !carrying && !dead && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
+      stroke===null && !carrying && !dead && !game.stunned && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
       !swing && !queuedAim && !toolHeld && !held.has('Space'));
     audio.setEffectActive('idleWhistle',idle?.move==='whistle' && idle.time>=.18);
     if(idle && idle.time>=.18 && idle.time-dt<.18) {
@@ -1629,6 +1766,7 @@ async function start() {
     const hipX=-.19*crouchBlend-.07*slideDirection*facing*slideBlend;
     let hipY=-.31-.355*crouchBlend-.05*aimDip*(1-crouchBlend)-(idle?.dip ?? 0)*idleWeight;
     const walking=game.grounded && stroke===null && !game.rolling && !dead && !game.drilling && !game.jetting && !game.spinning;
+    const moving=dt>0 && !portalTravel && Math.abs(v.x)>.6;
     let targetHipAdjustment=0;
     let feet:{x:number;y:number;angle:number}[]|undefined;
     if(walking) {
@@ -1640,7 +1778,12 @@ async function start() {
         const braced=(index ? .14 : -.14)+slideDirection*(leading ? .17 : -.06);
         const offset=T.MathUtils.lerp(step.x,braced,slideBlend),x=renderX+offset;
         const floor=game.footGround(x,baseY);
-        if(floor && leading && Math.abs(game.slideSpeed)>.85 && time>=nextSkidDust && !game.cave.isWaterAt(x,floor.y+.09)) {
+        const onSnow=floor?.material===Material.Snow && !game.cave.isWaterAt(x,floor.y+.17);
+        const justPlanted=step.planted && !snowFootPlanted[index];
+        snowFootPlanted[index]=onSnow && step.planted;
+        if(floor && onSnow && moving && time>=nextSnowPowder && (slideDirection ? leading : justPlanted)) {
+          snowPowder(x,floor.y,v.x);
+        } else if(floor && !onSnow && leading && Math.abs(game.slideSpeed)>.85 && time>=nextSkidDust && !game.cave.isWaterAt(x,floor.y+.09)) {
           skidDust(x,floor.y,floor.angle,game.slideSpeed);
           nextSkidDust=time+.045;
         }
@@ -1655,7 +1798,13 @@ async function start() {
         avatar.legHipLimit(1,hipX,right.x,right.y,right.angle));
       const strideDip=.065*T.MathUtils.smoothstep(Math.abs(v.x),0,4)*(1-crouchBlend);
       targetHipAdjustment=Math.max(left.y+.13,right.y+.13,hipY-.25,Math.min(hipY-strideDip,reach))-hipY;
-    } else walkCycle.reset();
+    } else {
+      walkCycle.reset();
+      snowFootPlanted.fill(false);
+      if(moving && time>=nextSnowPowder && game.rolling && game.grounded && game.groundMaterial===Material.Snow && !game.inWater) {
+        snowPowder(renderX-Math.sign(v.x)*.18,baseY,v.x);
+      }
+    }
     hipAdjustment=T.MathUtils.lerp(hipAdjustment,targetHipAdjustment,1-Math.exp(-dt*11));
     hipY+=hipAdjustment+walkCycle.torsoBob*(1-slideBlend);
     const strideRock=.075*walkCycle.strideSwing*(1-slideBlend)*(1-.5*crouchBlend);
@@ -1663,10 +1812,30 @@ async function start() {
     avatar.group.visible=!game.rolling;
     avatar.group.scale.set(facing,1-soot*.15,1);
     avatar.group.rotation.z=burn!==null ? facing*(Math.sin(burn*29)*.16*(1-soot)-soot*.35) :
-      dead ? facing*collapse*1.52 : game.spinning ? avatar.group.rotation.z-game.facing*dt*14 : 0;
+      dead ? facing*collapse*1.52 : game.spinning ? avatar.group.rotation.z-game.facing*dt*14 :
+      game.stunned ? facing*(.17+.12*Math.sin(time*28)) : 0;
+    stunStars.visible=game.stunned && !dead && !portalTravel;
+    if(stunStars.visible) {
+      stunStars.position.set(renderX,baseY+1.79,1.34);
+      stunStars.children.forEach((star,i)=>{
+        const angle=time*8+i*2*Math.PI/3;
+        star.position.set(Math.cos(angle)*.40,Math.sin(angle)*.115,Math.sin(angle)*.08);
+        star.rotation.z=angle*.5;
+      });
+    }
     const heat=burn===null ? (game.onFire ? .53 : 0) : 1-T.MathUtils.smoothstep(burn,.15,.70);
-    avatar.setInjury(soot,heat,poison,hurtFlash);
-    rollingMiner.setHitFlash(game.rolling ? hurtFlash : 0);
+    const chill=game.chillTint,mud=game.mudStain,damp=game.dampness;
+    avatar.setInjury(soot,heat,poison,hurtFlash,chill,mud,damp);
+    avatar.setSnowCover(playerSnow);
+    rollingMiner.setFinish(game.rolling ? hurtFlash : 0,chill,mud);
+    if(dt>0 && !game.inWater && !game.rolling && !dead && !portalTravel && damp>.22 &&
+        time>=nextWetDrip && bursts.length<fragments.instanceMatrix.count) {
+      const offset=(Math.random()-.5)*.49;
+      bursts.push({x:renderX+offset,y:baseY+.40,z:1.28,vx:v.x*.22+offset,vy:-.3,gravity:10,
+        color:mud>.2 ? swampSplashColor : chill>.2 ? coldDripColor : splashColor,
+        angle:0,spin:0,life:.27,size:.37,stretch:1.65});
+      nextWetDrip=time+.13+.22*(1-damp);
+    }
     lavaBurn.update(burn,renderX,renderY,!dead && game.onFire ? time : undefined);
     const lean=T.MathUtils.lerp(avatar.torso.rotation.z,
       posePitch*.21*(1-.5*crouchBlend)-.54*crouchBlend+.23*slideDirection*facing*slideBlend+
@@ -1841,19 +2010,19 @@ async function start() {
     const aimHidden=!!portalTravel || tool==='drill' && game.drillCoolingDown;
     const t=aimHidden || (showAimTiles && tool==='drill') ? null :
       (tool==='hands' || tool==='shovel' ? null : pending?.target) ?? toolTarget(previewAim);
-    const objectTarget=t?.crate || t?.spider;
+    const objectTarget=t?.crate || t?.monster;
     const activeCrate=t?.crate && game.crates.active.has(t.crate.collider.handle) ? t.crate : null;
-    const activeSpider=t?.spider && game.spider?.hearts ? game.spider : null;
+    const activeMonster=t?.monster?.hearts ? t.monster : null;
     const diagonalHits=t && !objectTarget && aimsAtPickaxeCorner(previewAim)
       ? game.diagonalDigHits(t.x,t.y,previewAim.direction,p) : undefined;
     const targetTiles=diagonalHits?.map(hit=>hit.tile) ?? (t && !objectTarget
       ? game.cave.digTiles(t.x,t.y,p.x,p.y,terrainTool(),previewAim.direction,previewAim.keyboard) : []);
     const primaryTile=targetTiles[0];
-    reticle.visible=t!==null && (objectTarget ? !!(activeCrate || activeSpider) :
+    reticle.visible=t!==null && (objectTarget ? !!(activeCrate || activeMonster) :
       !showAimTiles && primaryTile!==undefined);
     reticle.scale.setScalar(objectTarget ? .86 : 1);
-    if(activeCrate || activeSpider) {
-      const point=activeCrate ? activeCrate.body.translation() : activeSpider!.center;
+    if(activeCrate || activeMonster) {
+      const point=activeCrate ? activeCrate.body.translation() : activeMonster!.center;
       reticle.position.set(point.x,point.y,1.30);
     } else if(primaryTile!==undefined) reticle.position.set(primaryTile%WIDTH+.5,Math.floor(primaryTile/WIDTH)+.5,.71);
     tileGizmos.visible=false;
@@ -1905,11 +2074,14 @@ async function start() {
     const storyIndex=game===cottagePreview?.game ? 0 : storySave?.chapter ?? 0;
     storyVisuals.update(chapter,storyIndex,chapter ? introTime : null,portalGlimpseTime,
       !!chapter && !!storySave && storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled),time,Math.sin(departure*Math.PI),game.crateGateOpen);
-    const outdoorSurface=chapter?.outdoors ? SURFACE_Y : undefined;
+    const interior=chapter?.level.mountain?.interior;
+    const tunnelSurface=interior && renderX>=interior.left && renderX<=interior.right ? interior.ceiling : 0;
+    const outdoorSurface=chapter?.outdoors ? chapter.mountain===undefined ? SURFACE_Y : tunnelSurface : undefined;
     // Portals restart local map coordinates, so offset the entry depth by story progress.
     const surface=outdoorSurface ?? (chapter ? game.spawn.y+11+STORY_ORDER.indexOf(storyIndex)*1.65 : HEIGHT-2);
     headlamp.update(camera,renderX,renderY+(game.rolling ? .2 : .58),1,surface-renderY,outdoorSurface);
     if(dt || changed) decorations.animate(time,camera.position.x,halfWidth,focusY,camera.top,game.cave);
+    weather.update(time,dt,game.wind,camera,focusY);
     ripples.update(time);
     lavaInView=false;
     renderer.render(scene,camera);

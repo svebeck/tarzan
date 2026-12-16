@@ -17,6 +17,7 @@ export const effectSounds={
   spinJump:{url:new URL('./assets/audio/effects/spin-jump.mp3',import.meta.url),gain:.44},
   jump:{url:new URL('./assets/audio/effects/jump.mp3',import.meta.url),gain:.45},
   hurt:{url:new URL('./assets/audio/effects/hurt.mp3',import.meta.url),gain:.64},
+  trollGrunt:{url:new URL('./assets/audio/trolls.mp3',import.meta.url),gain:.37},
   drown:{url:new URL('./assets/audio/effects/drown.mp3',import.meta.url),gain:.68},
   ballTransform:{url:new URL('./assets/audio/effects/ball-transform.mp3',import.meta.url),gain:.48},
   idleWhistle:{url:new URL('./assets/audio/effects/idle-whistle.mp3',import.meta.url),gain:.24},
@@ -33,6 +34,8 @@ export const effectSounds={
   caveDripStone:{url:new URL('./assets/audio/effects/cave-drip-stone.mp3',import.meta.url),gain:3.1},
   portalWarp:{url:new URL('./assets/audio/effects/portal-warp.mp3',import.meta.url),gain:1.55},
   portalBlink:{url:new URL('./assets/audio/effects/portal-blink.mp3',import.meta.url),gain:3.0},
+  wizardTap:{url:new URL('./assets/audio/effects/wizard-tap.wav',import.meta.url),gain:.95},
+  wizardLaugh:{url:new URL('./assets/audio/wizard.mp3',import.meta.url),gain:.47},
   burnIgnite:{url:new URL('./assets/audio/effects/burn-ignite.mp3',import.meta.url),gain:.59},
   burnCrackle:{url:new URL('./assets/audio/effects/burn-crackle.mp3',import.meta.url),gain:2.2},
 };

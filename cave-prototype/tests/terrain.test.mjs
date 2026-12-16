@@ -4,6 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, WIDTH, HEIGHT, SHELF, Material } from '../src/cave.ts';
 import { generate } from '../src/generator.ts';
 import { contour } from '../src/contour.ts';
+import { geology } from '../src/art.ts';
 import { Game } from '../src/game.ts';
 import { keyboardAim } from '../src/tool-aim.ts';
 
@@ -40,6 +41,20 @@ test('all Unity square masks have the expected filled area and contour count', (
     assert.equal(Math.abs(twiceArea)/2, areas[mask]);
     assert.equal(edges.length, [0,15].includes(mask) ? 0 : [5,10].includes(mask) ? 2 : 1);
   }
+});
+
+test('the loose snow face overlaps the packed base on a slope', () => {
+  const a={x:4,y:5,material:Material.Snow},b={x:4.5,y:5.5,material:Material.Snow};
+  const geometry=geology({faces:[],edges:[[a,b]],version:0});
+  const positions=geometry.getAttribute('position');
+  for(const end of [a,b]) {
+    const ys=[];
+    for(let i=0;i<positions.count;i++) {
+      if(positions.getZ(i)>1.4 && positions.getX(i)===end.x) ys.push(positions.getY(i));
+    }
+    assert.ok(Math.min(...ys)<end.y && Math.max(...ys)>end.y+.4);
+  }
+  geometry.dispose();
 });
 
 test('mining at a four-chunk junction refreshes every touching contour', () => {

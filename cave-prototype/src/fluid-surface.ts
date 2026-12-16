@@ -72,10 +72,15 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
   function split(band:Band, lower:Band, upper:Band) {
     return Math.max(band.bottom,Math.min(band.top,(lower.top+upper.bottom)*.5));
   }
-  function submergedDivider(x:number,lower:Band|undefined,upper:Band|undefined) {
-    if(!lower || !upper?.floor || lower.top<lower.topRow+1-VISIBLE_FLUID) return false;
-    for(let y=lower.topRow+1;y<upper.bottom;y++) if(!solid[x+y*width]) return false;
+  function solidRoof(x:number,band:Band,top:number) {
+    const roof=band.topRow+1;
+    if(top<=roof || mass[x+band.topRow*width]<1-VISIBLE_FLUID) return false;
+    for(let y=roof;y<top;y++) if(!solid[x+y*width]) return false;
     return true;
+  }
+  function submergedDivider(x:number,lower:Band|undefined,upper:Band|undefined) {
+    // Compaction can put the drawn top below a cell that actually reaches rock.
+    return !!lower && !!upper?.floor && solidRoof(x,lower,upper.bottom);
   }
   function meetAtDivider(a:number,b:number,aSplit:boolean,bSplit:boolean) {
     if(aSplit===bSplit) return undefined;
@@ -134,10 +139,16 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         const midBottom=meetAtDivider(bottom,otherBottom,
           submergedDivider(x+direction,neighbors[k-1],other),
           submergedDivider(x,opposite[index-1],band)) ?? slopeBottom;
-        const midTop=meetAtDivider(top,otherTop,
+        const dividerTop=meetAtDivider(top,otherTop,
           submergedDivider(x+direction,other,neighbors[k+1]),
-          submergedDivider(x,band,opposite[index+1])) ?? (top+otherTop)*.5;
-        const mid=section(center+direction*.5,midBottom,midTop,open && otherOpen,(band.calm+other.calm)*.5);
+          submergedDivider(x,band,opposite[index+1]));
+        // A pool can meet a solid bank above a short, flooded passage. Carry
+        // the higher surface to the bank and let the contour clip its edge.
+        const againstRoof=last && index===opposite.length-1 &&
+          (solidRoof(x,band,otherTop) || solidRoof(x+direction,other,top));
+        const midTop=dividerTop ?? (againstRoof ? Math.max(top,otherTop) : (top+otherTop)*.5);
+        const mid=section(center+direction*.5,midBottom,midTop,
+          open && otherOpen || againstRoof && (open || otherOpen),(band.calm+other.calm)*.5);
         emit(side,mid);
         bottom=top;
       }

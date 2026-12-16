@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Game } from '../src/game.ts';
-import { Cave, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
+import { Game, STEP } from '../src/game.ts';
+import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
+import { touchesLava } from '../src/fluid-surface.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
-import { AMBUSH_CHAPTER, BURIED_STEPS_CHAPTER, COTTAGE_LEFT_X, COTTAGE_X, INTRO_QUIET_SECONDS, LAST_CHAPTER, STORY_ORDER, SURFACE_Y, completeStoryMap, formatMapTime, introLineAt, newStorySave, nextStoryChapter, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults } from '../src/story.ts';
+import { AMBUSH_CHAPTER, BURIED_STEPS_CHAPTER, COTTAGE_LEFT_X, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER, INTRO_QUIET_SECONDS, LAST_CHAPTER, MOUNTAIN_CHAPTERS, STORY_ORDER, SURFACE_Y, completeStoryMap, formatMapTime, introLineAt, newStorySave, nextStoryChapter, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults } from '../src/story.ts';
+import { MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START, mountainGust, mountainLevel } from '../src/mountain-levels.ts';
 
 await RAPIER.init();
 
@@ -56,7 +58,8 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
   let chapter=BURIED_STEPS_CHAPTER;
   for(const name of ['The Long Seam','The Old Quarry','The Drowned Grotto','The Ember Crossing',
     'Sandfall Cavern','The Troll Den','The Hanging Gallery','The Flooded Mine','The Cinder Shaft','The Split Basin',
-    'The Tollworks','The Twin Sluices','The Wizard’s Lock']) {
+    'The Tollworks','The Twin Sluices','The Wizard’s Lock','Whitecap Pass','Gale Ridge','The Frozen Divide',
+    'Frostfang Hollow','The Avalanche Run']) {
     chapter=nextStoryChapter(chapter);
     assert.equal(storyChapter(chapter).name,name);
   }
@@ -122,14 +125,14 @@ test('Story saves record one split per cleared map and sum them in route order',
   assert.deepEqual(restored,save);
   const result=storyResults(restored);
   assert.deepEqual(result.splits,STORY_ORDER.slice(0,-1).map((chapter,index)=>({
-    name:storyChapterName(chapter),duration:(index+1)*12500,
+    level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'31:52.5');
+  assert.equal(formatMapTime(result.total),'52:42.5');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
-  assert.deepEqual(storyResults(partial),{splits:[{name:'The Troll Den',duration:4200}],total:4200,complete:false});
+  assert.deepEqual(storyResults(partial),{splits:[{level:10,name:'The Troll Den',duration:4200}],total:4200,complete:false});
 });
 
 test('the ambush follows the Split Basin and an old cleared game resumes at the new act', () => {
@@ -146,6 +149,221 @@ test('the ambush follows the Split Basin and an old cleared game resumes at the 
   const afterSpell={...arrival,introSeen:true,gear:[],equippedTool:'hands'};
   assert.deepEqual(readStorySave(JSON.stringify(afterSpell)),afterSpell);
   assert.equal(storyPortalReady(afterSpell.chapter,afterSpell.introSeen,0),true);
+});
+
+test('a save at the old ending resumes at the mountain slip with its recorded times', () => {
+  const wizardLock=STORY_ORDER.find(id=>storyChapterName(id)==='The Wizard’s Lock');
+  const gear=['pickaxe','shovel','grapple','drill'];
+  const arrival=completeStoryMap({...newStorySave(),chapter:wizardLock,gear,equippedTool:'drill',elapsedMs:24000});
+  assert.equal(arrival.chapter,FIRST_MOUNTAIN_CHAPTER);
+  assert.equal(arrival.introSeen,false);
+  assert.equal(storyPortalReady(arrival.chapter,false,0),false);
+  assert.deepEqual(readStorySave(JSON.stringify({...arrival,chapter:LAST_CHAPTER,introSeen:true})),arrival);
+  const afterSlip={...arrival,introSeen:true,gear:[],equippedTool:'hands'};
+  assert.deepEqual(readStorySave(JSON.stringify(afterSlip)),afterSlip);
+  assert.equal(storyPortalReady(afterSlip.chapter,true,0),true);
+});
+
+test('the first three mountain passes can be crossed with regular jumps and swimming', () => {
+  const jumps=[[26.4,38.38],[25.78,48.76,82.64],[65.7,83.62,88.45]];
+  for(const [pass,id] of MOUNTAIN_CHAPTERS.slice(0,3).entries()) {
+    const chapter=storyChapter(id),game=new Game(undefined,chapter.level);
+    try {
+      assert.equal(chapter.outdoors,true);
+      assert.equal(game.owned.size,0);
+      assert.ok(game.cave.water.some(amount=>amount>0));
+      if(pass===0) {
+        for(let i=0;i<Math.ceil(MOUNTAIN_INTRO_SECONDS/STEP);i++) {
+          if(i===Math.ceil(MOUNTAIN_SLIP_START/STEP)) game.player.setLinvel({x:7,y:0},true);
+          game.step(0);
+        }
+        assert.ok(game.player.translation().x>17 && game.groundMaterial===Material.Snow);
+      }
+      let nextJump=0,swam=false;
+      advanceUntil(game,()=>reachedPortal(game,chapter),1600,1,
+        {swim:true,stroke:true},()=>{
+          swam ||= game.inWater;
+          if(game.grounded && game.player.translation().x>=jumps[pass][nextJump]) {
+            game.jump();nextJump++;
+          }
+        });
+      assert.ok(swam);
+      assert.equal(nextJump,jumps[pass].length);
+      assert.equal(game.hearts,3);
+      assert.equal(game.respawns,0);
+      if(pass===2) assert.equal(game.monster.hearts,3);
+    } finally { game.dispose(); }
+  }
+});
+
+test('saves from the previous mountain ending open the first new pass with their existing times', () => {
+  const saved={...newStorySave(),chapter:LAST_CHAPTER,introSeen:true,gear:['shovel'],mapTimes:{20:12800}};
+  const continued=readStorySave(JSON.stringify(saved));
+  assert.equal(continued.chapter,MOUNTAIN_CHAPTERS[3]);
+  assert.deepEqual(continued.gear,saved.gear);
+  assert.deepEqual(continued.mapTimes,saved.mapTimes);
+  assert.equal(readStorySave(JSON.stringify({...saved,mapTimes:{...saved.mapTimes,21:14040}})).chapter,MOUNTAIN_CHAPTERS[4]);
+});
+
+test('Frostfang Hollow can be cleared by fighting four patrols through the tunnel', () => {
+  const chapter=chapterNamed('Frostfang Hollow'),game=new Game(undefined,chapter.level);
+  try {
+    let sheltered=false;
+    advanceUntil(game,()=>reachedPortal(game,chapter),1600,1,{},()=>{
+      const {x,y}=game.player.translation();
+      if(x>23 && x<82) {
+        assert.ok(y<37);
+        sheltered ||= !game.isSkyExposed();
+      }
+      if(game.owned.has('pickaxe')) game.strikeMonster(right,'pickaxe',true);
+    });
+    assert.ok(sheltered);
+    assert.deepEqual(game.monsters.map(monster=>monster.kind),['spider','troll','spider','troll']);
+    assert.ok(game.monsters.every(monster=>!monster.hearts));
+    assert.equal(game.hearts,3);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('Frostfang Hollow can also be crossed on the exposed pillars', () => {
+  const chapter=chapterNamed('Frostfang Hollow'),game=new Game(undefined,chapter.level);
+  const lips=[15.82,25.75,33.73,41.72,48.73,56.72,63.73,72.72];
+  try {
+    for(const lip of lips) {
+      advanceUntil(game,()=>game.grounded && game.player.translation().x>=lip,180,1);
+      assert.ok(game.player.translation().y>39);
+      assert.ok(game.isSkyExposed());
+      game.jump();
+    }
+    advanceUntil(game,()=>reachedPortal(game,chapter),320,1);
+    assert.deepEqual(game.monsters.map(monster=>monster.hearts),[2,3,2,3]);
+    assert.equal(game.hearts,3);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('Avalanche Run requires a ball-speed jump across the final chasm', () => {
+  const chapter=chapterNamed('The Avalanche Run');
+  for(const ball of [true,false]) {
+    const game=new Game(undefined,chapter.level),position=()=>game.player.translation();
+    try {
+      assert.equal(game.isSkyExposed(),false);
+      for(const lip of [24.49,39.5]) {
+        advanceUntil(game,()=>position().x>=lip && game.grounded,340,1);
+        game.jump();
+      }
+      advanceUntil(game,()=>position().x>=45.7 && game.grounded,135,1);
+      assert.ok(game.owned.has('roll') && game.isSkyExposed());
+      if(ball) game.requestStance('roll');
+      advanceUntil(game,()=>position().x>=67.5 && game.grounded,350,1);
+      if(ball) assert.ok(game.rolling && game.player.linvel().x>=15);
+      game.jump();
+      if(ball) {
+        advanceUntil(game,()=>position().x>=91 && game.grounded,185,1);
+        game.requestStance('stand');
+        advanceUntil(game,()=>reachedPortal(game,chapter),85,1);
+        assert.equal(game.hearts,3);
+        assert.equal(game.respawns,0);
+      } else {
+        advanceUntil(game,()=>game.respawns===1,185,1);
+        assert.equal(game.respawnReason,'hazard');
+      }
+    } finally { game.dispose(); }
+  }
+});
+
+test('the Frozen Divide troll can be defeated with the shovel found on the summit route', () => {
+  const chapter=storyChapter(MOUNTAIN_CHAPTERS[2]),game=new Game(undefined,chapter.level);
+  try {
+    const shovel=game.pickups.find(pickup=>pickup.kind==='shovel');
+    game.player.setTranslation(shovel,true);
+    game.step(0);
+    assert.ok(game.owned.has('shovel'));
+    game.player.setTranslation({x:88,y:46.82},true);
+    game.player.setLinvel({x:0,y:0},true);
+    let swing=7;
+    advanceUntil(game,()=>game.monster.hearts===0,180,1,{},()=>{
+      if(--swing>0) return;
+      game.strikeMonster(right,'shovel',true);
+      swing=14;
+    });
+    assert.equal(game.hearts,3);
+    advanceUntil(game,()=>reachedPortal(game,chapter),120,1);
+  } finally { game.dispose(); }
+});
+
+test('a troll club hit takes one heart and blocks jumps until the stun wears off', () => {
+  const chapter=storyChapter(MOUNTAIN_CHAPTERS[2]),game=new Game(undefined,chapter.level);
+  try {
+    game.player.setTranslation({x:89.1,y:46.81},true);
+    game.step(0);
+    assert.equal(game.monster.attackTime,0);
+    assert.equal(game.hearts,3);
+    advanceUntil(game,()=>game.stunned,45);
+    assert.equal(game.hearts,2);
+    assert.equal(game.lastDamage,'club');
+    assert.ok(game.player.linvel().x<0);
+    advanceUntil(game,()=>!game.stunned,45,0,{},()=>{
+      game.jump();
+      assert.equal(game.jumped,false);
+    });
+    assert.equal(game.hearts,2);
+    assert.equal(game.jumped,false);
+    game.jump();
+    game.step(0);
+    assert.equal(game.jumped,true);
+  } finally { game.dispose(); }
+});
+
+test('mountain wind ebbs between gusts and pushes an airborne miner downwind', () => {
+  assert.equal(mountainGust(1,18,0),0);
+  assert.ok(mountainGust(4.65,18,0)>17);
+  assert.ok(mountainGust(13.15,18,0)<-17);
+  const {level}=mountainLevel(0);
+  const exposed=new Game(undefined,level),calm=new Game(undefined,{...level,mountain:undefined});
+  try {
+    for(let i=0;i<Math.round(4.35/STEP);i++) { exposed.step(0);calm.step(0); }
+    for(const game of [exposed,calm]) {
+      game.player.setTranslation({x:12,y:49},true);
+      game.player.setLinvel({x:0,y:0},true);
+      for(let i=0;i<25;i++) game.step(0);
+    }
+    assert.ok(exposed.player.translation().x-calm.player.translation().x>.6);
+    assert.ok(exposed.wind>0);
+  } finally { exposed.dispose();calm.dispose(); }
+});
+
+test('a fall into Gale Ridge clouds respawns the miner before the bottom of the map', () => {
+  const {level}=mountainLevel(1),game=new Game(undefined,level);
+  try {
+    const drop=game.mountainDropAt(28);
+    assert.equal(drop.kind,'cloud');
+    const spawn=game.player.translation();
+    game.player.setTranslation({x:28,y:34},true);
+    let lowest=34;
+    advanceUntil(game,()=>game.respawns===1,90,0,{},()=>{
+      const {y}=game.player.translation();
+      lowest=Math.min(lowest,y);
+      assert.equal(game.dead,false);
+    });
+    assert.ok(lowest>=drop.bottom && lowest<drop.bottom+1);
+    assert.deepEqual(game.player.translation(),spawn);
+  } finally { game.dispose(); }
+});
+
+test('the rock at the bottom of a mountain gap causes a fatal landing', () => {
+  const {level}=mountainLevel(1),game=new Game(undefined,level);
+  try {
+    const drop=game.mountainDropAt(51);
+    assert.equal(drop.kind,'rock');
+    game.player.setTranslation({x:51,y:37},true);
+    advanceUntil(game,()=>game.dead,90);
+    assert.equal(game.deathCause,'fall');
+    assert.ok(game.player.translation().y>drop.bottom);
+    assert.ok(game.player.translation().y<drop.bottom+2);
+    advanceUntil(game,()=>game.respawns===1,60);
+    assert.equal(game.respawnReason,'fall');
+  } finally { game.dispose(); }
 });
 
 test('the Burrow can be cleared with the stolen pickaxe', () => {
@@ -310,13 +528,13 @@ test('the Long Seam can be cleared by mining and fighting the spider with the st
     assert.ok(game.player.translation().x-chapter.level.spawn.x<7.5);
     for(let i=0;i<800 && !reachedPortal(game,chapter);i++) {
       const {x,y}=game.player.translation();
-      if(!game.strikeSpider(right,'pickaxe',true)) digAhead(game);
+      if(!game.strikeMonster(right,'pickaxe',true)) digAhead(game);
       const distance=x-chapter.level.spawn.x;
       if(game.grounded && distance>=24.5 && distance<32.5 && y<30.7) game.jump();
       game.step(1);
     }
     assert.ok(game.cave.mined>=8);
-    assert.equal(game.spider.hearts,0);
+    assert.equal(game.monster.hearts,0);
     assert.equal(game.respawns,0);
     assert.ok(reachedPortal(game,chapter));
   } finally { game.dispose(); }
@@ -374,11 +592,11 @@ test('the Old Quarry can be mined down to its original eastern exit', () => {
   try {
     assert.ok(chapter.portal.x>chapter.level.spawn.x && chapter.portal.y<chapter.level.spawn.y);
     for(let i=0;i<600 && !reachedPortal(game,chapter);i++) {
-      if(!game.strikeSpider(right,'pickaxe',true)) digAhead(game);
+      if(!game.strikeMonster(right,'pickaxe',true)) digAhead(game);
       game.step(1);
     }
     assert.ok(game.cave.mined>0);
-    assert.equal(game.spider.hearts,0);
+    assert.equal(game.monster.hearts,0);
     assert.ok(reachedPortal(game,chapter));
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,0);
@@ -414,6 +632,18 @@ test('the Split Basin drains shallow water from the open shaft', () => {
     assert.ok(cave.water[x+35*WIDTH]<VISIBLE_FLUID,`water should drain at column ${x}`);
   }
   assert.ok(cave.cooled>0);
+});
+
+test('the Split Basin fills up to the submerged bank and rock tip', () => {
+  const {level}=chapterNamed('The Split Basin');
+  const cave=new Cave(undefined,level.layout);
+  const time=40;
+  for(let i=0;i<30*time;i++) cave.flow();
+  const isLava=(x,y)=>touchesLava(cave.lava,cave.solid,WIDTH,HEIGHT,time,{x,y});
+
+  assert.ok(isLava(24.08,22.22),'lava fills against the submerged bank');
+  assert.ok(isLava(29.83,21.5),'lava meets the protruding rock');
+  assert.equal(isLava(30.13,21.5),false,'the rock itself remains dry');
 });
 
 test('the Split Basin keeps both fluids and can be crossed from east to west with a refuel stop', () => {
@@ -532,7 +762,7 @@ test('the Twin Sluices cools two basins and teaches a spin jump with a safe swim
   } finally { game.dispose(); }
 });
 
-test('the Wizard’s Lock can be cleared with three hook climbs and cuts through both obsidian seals', () => {
+test('the Wizard’s Lock can be cleared by cutting both obsidian seals and defeating the spider with the drill', () => {
   const chapter=chapterNamed('The Wizard’s Lock',['shovel','roll','spin']);
   const game=new Game(undefined,chapter.level);
   const p=()=>game.player.translation(),diagonal={x:1,y:1};
@@ -562,9 +792,63 @@ test('the Wizard’s Lock can be cleared with three hook climbs and cuts through
     game.jump();
     for(let i=0;i<55;i++) game.step(1);
     advanceUntil(game,()=>game.grounded,60);
-    advanceUntil(game,()=>reachedPortal(game,chapter),230,1,drill);
+    advanceUntil(game,()=>game.grounded && game.webs.shot && game.webs.shot.position.x-p().x<3.6,180,1,drill);
+    game.jump();
+    for(let i=0;i<42;i++) game.step(0);
+    advanceUntil(game,()=>reachedPortal(game,chapter),330,1,drill);
     assert.ok(game.cave.mined>=12);
+    assert.equal(game.monster.hearts,0);
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('jumping over the web and the giant spider reaches the last cave portal with no damage', () => {
+  const chapter=chapterNamed('The Wizard’s Lock'),game=new Game(undefined,chapter.level);
+  try {
+    game.player.setTranslation({x:77.7,y:43.81},true);
+    let jumps=0;
+    advanceUntil(game,()=>reachedPortal(game,chapter),240,1,{},()=>{
+      const p=game.player.translation(),shot=game.webs.shot;
+      const incoming=jumps===0 && shot && shot.position.x-p.x<3.4;
+      const atSpider=jumps===1 && game.monster.x-p.x<1.22;
+      if(game.grounded && (incoming || atSpider)) { game.jump();jumps++; }
+    });
+    assert.equal(jumps,2);
+    assert.equal(game.monster.hearts,6);
+    assert.equal(game.hearts,3);
+  } finally { game.dispose(); }
+});
+
+test('a snaring web drops exactly one random item as a recoverable pickup and a respawn restores it', t=>{
+  const chapter=chapterNamed('The Wizard’s Lock',['drill','grapple','spin']);
+  const game=new Game(undefined,chapter.level);
+  // Choose the snaring shot and then the second eligible item.
+  const rolls=[.1,.9,.1,.9];
+  t.mock.method(Math,'random',()=>rolls.shift() ?? .9);
+  try {
+    game.player.setTranslation({x:83,y:43.81},true);
+    advanceUntil(game,()=>!!game.stolenPickup,120);
+    const drop=game.stolenPickup;
+    assert.equal(drop.kind,'grapple');
+    assert.deepEqual([...game.owned],['drill','spin']);
+    assert.equal(game.pickups.filter(p=>p.kind==='grapple').length,1);
+    assert.equal(game.hearts,3);
+    assert.ok(game.webbed);
+    game.player.setTranslation(drop,true);
+    game.step(0);
+    assert.deepEqual(game.pickedUp,['grapple']);
+    assert.ok(game.owned.has('grapple'));
+    assert.equal(game.stolenPickup,null);
+
+    game.player.setTranslation({x:83,y:43.81},true);
+    advanceUntil(game,()=>!!game.stolenPickup,185);
+    const stolenAgain=game.stolenPickup.kind;
+    game.player.setTranslation({x:83,y:-3},true);
+    game.step(0);
+    assert.equal(game.respawns,1);
+    assert.ok(game.owned.has(stolenAgain));
+    assert.equal(game.stolenPickup,null);
+    assert.equal(game.webs.shot,null);
   } finally { game.dispose(); }
 });

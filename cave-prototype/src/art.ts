@@ -40,6 +40,8 @@ class Facets {
 }
 export const facetMaterial = new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide });
 export const HIT_FLASH_COLOR = new T.Color(0xfff3e5);
+export const CHILLED_COLOR = new T.Color(0x527eff);
+export const MUD_STAIN_COLOR = new T.Color(0x906944);
 
 export const strata:Record<number,number> = {
   [Material.Bedrock]:0x39464a, [Material.Stone]:0x61716d,
@@ -126,11 +128,11 @@ export function geology(chunk:Chunk) {
       color,1.4+.22*dx/len);
     finish(a.material,12);
     if(dx>0 && (a.material===Material.Snow || b.material===Material.Snow)) {
-      // The soft part sits above the compacted base and in front of the boots.
-      const front=1.36, lift=.10;
+      // Extend the front of the drift into the packed snow so it masks the boots at the seam.
+      const front=1.48, lift=.12, overlap=.22;
       const depth=(v:Vertex)=>v.material===Material.Snow ? SNOW_DEPTH*(.82+.18*noise(v.x,v.y)) : 0;
       const ha=depth(a),hb=depth(b);
-      f.quad([a.x,a.y+lift,front],[b.x,b.y+lift,front],
+      f.quad([a.x,a.y+lift-(ha>0 ? overlap : 0),front],[b.x,b.y+lift-(hb>0 ? overlap : 0),front],
         [b.x,b.y+lift+hb,front],[a.x,a.y+lift+ha,front],0xc6dadd);
       f.quad([a.x,a.y+lift+ha*.78,front+.001],[b.x,b.y+lift+hb*.78,front+.001],
         [b.x,b.y+lift+hb,front+.001],[a.x,a.y+lift+ha,front+.001],0xe1edea);
@@ -151,16 +153,17 @@ export function geology(chunk:Chunk) {
 export const LIQUID_FRONT=.59;
 export const CAVE_BACK=-1.7;
 const WATER_COLORS=[0x358a97,0x91e2d9,0x55aaa9];
+const ICY_WATER_COLORS=[0x478cb1,0xc0e9f4,0x74b7d5];
 const SWAMP_COLORS=[0x5b412c,0xa28b5b,0x795b36];
-const LAVA_COLORS=[0xe9602e,0xffc564,0xff963e];
+const LAVA_COLORS=[0xf66c2d,0xffdc81,0xffa345];
 const waterToSwamp=Array.from({length:17},(_,i)=>WATER_COLORS.map((color,j)=>
   new T.Color(color).lerp(new T.Color(SWAMP_COLORS[j]),i/16).getHex()));
 
-export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false) {
+export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, icy=false) {
   const f = new Facets();
   const z=LIQUID_FRONT;
   for(const {face,surface,lip,mud=0} of patches) {
-    const [body,edge,top]=hot ? LAVA_COLORS : waterToSwamp[Math.min(16,Math.round(mud*16))];
+    const [body,edge,top]=hot ? LAVA_COLORS : icy ? ICY_WATER_COLORS : waterToSwamp[Math.min(16,Math.round(mud*16))];
     f.polygon(face,z,body);
     if(lip) f.polygon(lip,z+.002,edge);
     if(surface && !frontOnly) {
@@ -225,6 +228,44 @@ export function glowTexture() {
 export function glow(texture:T.Texture,color:number,w:number,h:number,x:number,y:number,z:number,opacity:number) {
   const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,color,opacity,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
   sprite.scale.set(w,h,1);sprite.position.set(x,y,z);return sprite;
+}
+
+export function lavaGlow(texture:T.Texture,width:number,height:number) {
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
+    map:texture,transparent:true,opacity:.56,depthWrite:false,blending:T.AdditiveBlending
+  }),Math.ceil(width/2)*Math.ceil(height/2));
+  mesh.count=0;
+  mesh.frustumCulled=false;
+  // Keep molten rock luminous through the cave's darkness overlay.
+  mesh.renderOrder=9;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const matrix=new T.Matrix4(),amber=new T.Color(0xff751e),tint=new T.Color();
+
+  return {mesh,rebuild(lava:Float32Array) {
+    mesh.count=0;
+    for(let y=1;y<height-1;y+=2) for(let x=1;x<width-1;x+=2) {
+      let heat=0,centerX=0,centerY=0;
+      for(let row=y;row<Math.min(y+2,height-1);row++) for(let col=x;col<Math.min(x+2,width-1);col++) {
+        const i=col+row*width,amount=lava[i];
+        if(amount<.08) continue;
+        // Light the boundary of the lava, including banks and thin falling streams.
+        if(lava[i-1]>.40 && lava[i+1]>.40 && lava[i-width]>.40 && lava[i+width]>.40) continue;
+        heat+=amount;
+        centerX+=(col+.5)*amount;
+        centerY+=(row+.5)*amount;
+      }
+      if(!heat) continue;
+      const strength=Math.min(1,heat/.95),radius=2.1+2.6*Math.sqrt(strength);
+      matrix.makeScale(radius*1.18,radius,1).setPosition(centerX/heat,centerY/heat+.18,.85);
+      mesh.setMatrixAt(mesh.count,matrix);
+      mesh.setColorAt(mesh.count++,tint.copy(amber).multiplyScalar(.18+.82*strength));
+    }
+    mesh.visible=mesh.count>0;
+    if(mesh.visible) {
+      mesh.instanceMatrix.needsUpdate=true;
+      mesh.instanceColor!.needsUpdate=true;
+    }
+  }};
 }
 
 export function idleSpeechBubble() {
@@ -296,8 +337,9 @@ export function miner() {
   const box=new T.BoxGeometry();
   const finish={flatShading:true,roughness:.88};
   const blockMaterial=new T.MeshStandardMaterial(finish);
-  function blocks(layout:number[][]) {
-    const mesh=new T.InstancedMesh(box,blockMaterial,layout.length);
+  const clothMaterial=new T.MeshStandardMaterial(finish);
+  function blocks(layout:number[][],material=blockMaterial) {
+    const mesh=new T.InstancedMesh(box,material,layout.length);
     layout.forEach(([w,h,d,x,y,z,color,angle=0],i)=>{
       const matrix=new T.Matrix4().makeRotationZ(angle).scale(new T.Vector3(w,h,d)).setPosition(x,y,z);
       mesh.setMatrixAt(i,matrix);
@@ -312,7 +354,7 @@ export function miner() {
     [.53,.10,.39,0,-.06,.02,0x463d34],
     [.2,.41,.42,-.31,.19,-.03,0x56625b],
     [.5,.12,.43,0,.36,0,0x9e5140]
-  ]));
+  ],clothMaterial));
   group.add(torso);
   const head=new T.Group();
   head.position.y=.43;
@@ -327,7 +369,40 @@ export function miner() {
   closedEye.visible=whistleMouth.visible=false;
   head.add(closedEye,whistleMouth);
   torso.add(head);
-  const legs=new T.InstancedMesh(box,blockMaterial,6);
+  const snowMaterial=new T.MeshStandardMaterial({color:0xe9f5ff,emissive:0x91b3c9,emissiveIntensity:.13,...finish});
+  const snowShape=new T.IcosahedronGeometry(1,1);
+  function snowPatch(parent:T.Group,x:number,y:number,z:number,clumps:number[][]) {
+    const patch=new T.InstancedMesh(snowShape,snowMaterial,clumps.length);
+    const matrix=new T.Matrix4(),scale=new T.Vector3();
+    clumps.forEach(([dx,dy,dz,sx,sy,sz],i)=>{
+      matrix.makeRotationZ((i%3-1)*.16).scale(scale.set(sx,sy,sz)).setPosition(dx,dy,dz);
+      patch.setMatrixAt(i,matrix);
+    });
+    patch.position.set(x,y,z);
+    patch.visible=false;
+    parent.add(patch);
+    return patch;
+  }
+  const snowPatches=[
+    snowPatch(head,-.015,.468,0,[
+      [-.13,.011,.04,.13,.061,.17],[.039,.016,.02,.15,.076,.18],
+      [.15,.005,.075,.103,.056,.125],[-.062,-.002,.155,.145,.045,.080],
+    ]),
+    snowPatch(torso,.215,.365,.202,[
+      [.016,.004,.014,.112,.053,.108],[-.049,.005,.061,.085,.046,.069],
+    ]),
+    snowPatch(torso,-.253,.392,-.075,[
+      [-.032,.006,.010,.115,.056,.104],[.052,0,.051,.080,.037,.081],
+    ]),
+  ];
+  function setSnowCover(amount:number) {
+    for(let i=0;i<snowPatches.length;i++) {
+      const patch=snowPatches[i],depth=T.MathUtils.smoothstep(amount,i===0 ? 0 : .10,i===0 ? .88 : 1);
+      patch.visible=depth>.025;
+      if(patch.visible) patch.scale.set(.74+.26*depth,depth,.82+.18*depth);
+    }
+  }
+  const legs=new T.InstancedMesh(box,clothMaterial,6);
   legs.instanceMatrix.setUsage(T.DynamicDrawUsage);
   legs.boundingSphere=new T.Sphere(new T.Vector3(0,-.5,0),.85);
   const legColors=[0x495754,0x384849,0x344447,0x59655e,0x495956,0x405253];
@@ -383,17 +458,25 @@ export function miner() {
   }
   const clean=new T.Color(0xffffff),charcoal=new T.Color(0x454249),ember=new T.Color(0xff541c);
   const poisoned=new T.Color(0x67ed38),poisonGlow=new T.Color(0x51b80d);
+  const chillGlow=new T.Color(0x579cff);
   let tinted=false;
-  function setInjury(soot:number,heat:number,poison:number,flash:number) {
-    if(!tinted && soot===0 && heat===0 && poison===0 && flash===0) return;
-    tinted=soot>0 || heat>0 || poison>0 || flash>0;
-    blockMaterial.color.lerpColors(clean,charcoal,soot).lerp(poisoned,poison);
-    blockMaterial.emissive.copy(poison>0 ? poisonGlow : ember).lerp(HIT_FLASH_COLOR,flash);
-    blockMaterial.emissiveIntensity=(poison>0 ? poison*.40 : heat*.36)*(1-flash)+flash*.96;
+  function setInjury(soot:number,heat:number,poison:number,flash:number,chill:number,mud:number,damp:number) {
+    const affected=soot>0 || heat>0 || poison>0 || flash>0 || chill>0 || mud>0 || damp>0;
+    if(!tinted && !affected) return;
+    tinted=affected;
+    blockMaterial.color.lerpColors(clean,CHILLED_COLOR,chill).lerp(MUD_STAIN_COLOR,mud*.76)
+      .lerp(poisoned,poison).lerp(charcoal,soot);
+    const coldLight=chill*(1-poison)*(1-soot);
+    blockMaterial.emissive.copy(poison>0 ? poisonGlow : ember).lerp(chillGlow,coldLight).lerp(HIT_FLASH_COLOR,flash);
+    blockMaterial.emissiveIntensity=((poison>0 ? poison*.40 : heat*.36)+coldLight*.18)*(1-flash)+flash*.96;
+    clothMaterial.color.copy(blockMaterial.color).multiplyScalar(1-.36*damp);
+    clothMaterial.roughness=finish.roughness-.35*damp;
+    clothMaterial.emissive.copy(blockMaterial.emissive);
+    clothMaterial.emissiveIntensity=blockMaterial.emissiveIntensity;
   }
   const arm=new T.Group();
   arm.position.set(.19,.265,.23);
-  const sleeve=blocks([[.32,.16,.17,.13,0,0,0x56625b]]);
+  const sleeve=blocks([[.32,.16,.17,.13,0,0,0x56625b]],clothMaterial);
   const fist=blocks([[.15,.14,.15,.32,0,.01,0xd8ad86]]);
   arm.add(sleeve,fist);
   const grip=new T.Group();
@@ -458,7 +541,7 @@ export function miner() {
   const frontHand=grabHand(),backHand=grabHand();
   grip.add(frontHand.root);
   const backArm=new T.Group();
-  backArm.add(blocks([[.32,.15,.16,.13,0,0,0x52605a]]),backHand.root);
+  backArm.add(blocks([[.32,.15,.16,.13,0,0,0x52605a]],clothMaterial),backHand.root);
   backHand.root.position.x=.32;
   torso.add(backArm,arm);
   function poseHands(grabbing:boolean,reach:number,closed:number,angle:number,backSwing?:number) {
@@ -481,9 +564,9 @@ export function miner() {
     const cloth=back ? 0x52605a : 0x56625b;
     upper.position.set(back ? -.14 : .19,.265,back ? -.19 : .23);
     upper.visible=false;
-    upper.add(blocks([[.26,.15,.16,.105,0,0,cloth]]),forearm);
+    upper.add(blocks([[.26,.15,.16,.105,0,0,cloth]],clothMaterial),forearm);
     forearm.position.x=.21;
-    forearm.add(blocks([[.14,.135,.14,.064,0,0,cloth],[.13,.14,.15,.167,0,.01,0xd8ad86]]));
+    forearm.add(blocks([[.14,.135,.14,.064,0,0,cloth]],clothMaterial),blocks([[.13,.14,.15,.167,0,.01,0xd8ad86]]));
     torso.add(upper);
     return {upper,forearm};
   }
@@ -502,5 +585,6 @@ export function miner() {
     posedBack.forearm.rotation.z=pose.backElbow*pose.weight;
   }
 
-  return {group,legs,poseLeg,legHipLimit,torso,head,arm,grip,pickaxe,posePickaxe,poseHands,poseArms,setInjury,setGravityBoots};
+  return {group,legs,poseLeg,legHipLimit,torso,head,arm,grip,pickaxe,posePickaxe,poseHands,poseArms,
+    setInjury,setGravityBoots,snowPatches,setSnowCover};
 }

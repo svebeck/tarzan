@@ -132,6 +132,41 @@ test('branching water at an overhang preserves the gap and emits no internal top
   assert.ok(left[0].right.top<left[1].right.bottom);
 });
 
+test('a higher pool meets the rock above a flooded passage', () => {
+  for(const lava of [false,true]) {
+    const c=channel();
+    c.floor(3,2);
+    c.floor(4,2);
+    c.fill(3,2,.94);
+    c.fill(3,3,1);
+    for(let y=4;y<=6;y++) c.rock(3,y);
+    for(let y=2;y<=5;y++) c.fill(4,y,1);
+
+    const patches=c.patches(0,lava);
+    assert.ok(covers(patches,4.05,5.75),'the pool reaches the wall above the passage');
+    assert.equal(covers(patches,3.8,5.75),false,'the fluid is clipped inside the solid bank');
+    assert.equal(covers(patches,4.2,6.12),false,'the pool stays below its surface');
+  }
+});
+
+test('a full column remains continuous beside a submerged divider when the lower band is compacted', () => {
+  for(const lava of [false,true]) {
+    const c=channel();
+    c.floor(3,2);
+    c.floor(4,2);
+    for(let y=2;y<=6;y++) c.fill(3,y,1);
+    c.fill(4,2,.94);
+    c.fill(4,3,1);
+    c.rock(4,4);
+    c.fill(4,5,1);
+    c.fill(4,6,1);
+
+    const patches=c.patches(0,lava);
+    assert.ok(covers(patches,3.85,4.47),'the open side of the divider has no wedge');
+    assert.equal(covers(patches,4.15,4.5),false,'the divider still excludes liquid');
+  }
+});
+
 test('lava undercut across adjacent columns stays joined to the pool feeding it', () => {
   const c=channel();
   for(const x of [2,3,6,7]) {

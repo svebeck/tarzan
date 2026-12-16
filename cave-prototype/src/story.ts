@@ -2,6 +2,7 @@ import { HEIGHT, Material, WIDTH } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
 import { stampUnityMap, type UnityScene } from './story-unity-maps.ts';
 import { isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
+import { mountainLevel, MOUNTAIN_NAMES } from './mountain-levels.ts';
 
 export type GameMode = 'sandbox' | 'story';
 export type StorySave = {
@@ -14,6 +15,7 @@ export type StoryChapter = {
   portal:{x:number;y:number}|null;
   level:AuthoredLevel;
   outdoors?:boolean;
+  mountain?:number;
   preferredTool?:Equipment;
   portalEscape?:{startX:number;afterX:number};
   objectiveAfterGate?:string;
@@ -41,12 +43,15 @@ export const AMBUSH_CHAPTER=15;
 const TWIN_SLUICES_CHAPTER=16;
 const WIZARDS_LOCK_CHAPTER=17;
 export const AMBUSH_SPELL_SECONDS=1.65;
+export const AMBUSH_LAUGH_SECONDS=2.16;
 export const AMBUSH_SECONDS=4.4;
+export const MOUNTAIN_CHAPTERS=[18,19,20,21,22] as const;
+export const FIRST_MOUNTAIN_CHAPTER=MOUNTAIN_CHAPTERS[0];
 // Chapter numbers are saved IDs. Keep existing checkpoints when inserting a map.
 export const STORY_ORDER:readonly number[]=[
   0,1,2,BURIED_STEPS_CHAPTER,LONG_SEAM_CHAPTER,OLD_QUARRY_CHAPTER,DROWNED_GROTTO_CHAPTER,EMBER_CROSSING_CHAPTER,
   SANDFALL_CAVERN_CHAPTER,3,HANGING_GALLERY_CHAPTER,FLOODED_MINE_CHAPTER,CINDER_SHAFT_CHAPTER,SPLIT_BASIN_CHAPTER,
-  AMBUSH_CHAPTER,TWIN_SLUICES_CHAPTER,WIZARDS_LOCK_CHAPTER,LAST_CHAPTER
+  AMBUSH_CHAPTER,TWIN_SLUICES_CHAPTER,WIZARDS_LOCK_CHAPTER,...MOUNTAIN_CHAPTERS,LAST_CHAPTER
 ];
 const TIMED_CHAPTERS=STORY_ORDER.slice(0,-1);
 const CHAPTER_NAMES:Readonly<Record<number,string>>={
@@ -55,7 +60,9 @@ const CHAPTER_NAMES:Readonly<Record<number,string>>={
   [LONG_SEAM_CHAPTER]:'The Long Seam',[DROWNED_GROTTO_CHAPTER]:'The Drowned Grotto',[EMBER_CROSSING_CHAPTER]:'The Ember Crossing',
   [HANGING_GALLERY_CHAPTER]:'The Hanging Gallery',[FLOODED_MINE_CHAPTER]:'The Flooded Mine',[CINDER_SHAFT_CHAPTER]:'The Cinder Shaft',
   [OLD_QUARRY_CHAPTER]:'The Old Quarry',[SANDFALL_CAVERN_CHAPTER]:'Sandfall Cavern',[SPLIT_BASIN_CHAPTER]:'The Split Basin',
-  [AMBUSH_CHAPTER]:'The Tollworks',[TWIN_SLUICES_CHAPTER]:'The Twin Sluices',[WIZARDS_LOCK_CHAPTER]:'The Wizard’s Lock'
+  [AMBUSH_CHAPTER]:'The Tollworks',[TWIN_SLUICES_CHAPTER]:'The Twin Sluices',[WIZARDS_LOCK_CHAPTER]:'The Wizard’s Lock',
+  [MOUNTAIN_CHAPTERS[0]]:MOUNTAIN_NAMES[0],[MOUNTAIN_CHAPTERS[1]]:MOUNTAIN_NAMES[1],[MOUNTAIN_CHAPTERS[2]]:MOUNTAIN_NAMES[2],
+  [MOUNTAIN_CHAPTERS[3]]:MOUNTAIN_NAMES[3],[MOUNTAIN_CHAPTERS[4]]:MOUNTAIN_NAMES[4],
 };
 export const SURFACE_Y=37;
 export const COTTAGE_X=19;
@@ -80,8 +87,9 @@ export function newStorySave():StorySave {
 }
 
 export function storyChapterName(chapter:number) { return CHAPTER_NAMES[chapter]; }
+export function storyLevelNumber(chapter:number) { return TIMED_CHAPTERS.indexOf(chapter)+1; }
 
-export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER; }
+export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER || chapter===FIRST_MOUNTAIN_CHAPTER; }
 
 function savedTime(value:unknown) {
   return typeof value==='number' && value>=0 && Number.isFinite(value) ? value : undefined;
@@ -106,15 +114,20 @@ export function readStorySave(value:string|null):StorySave|null {
     }
     const resumesAtAmbush=saved.chapter===LAST_CHAPTER && mapTimes[SPLIT_BASIN_CHAPTER]!==undefined &&
       mapTimes[WIZARDS_LOCK_CHAPTER]===undefined;
-    const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : saved.chapter;
+    const resumesAtMountain=saved.chapter===LAST_CHAPTER && mapTimes[WIZARDS_LOCK_CHAPTER]!==undefined &&
+      mapTimes[MOUNTAIN_CHAPTERS[2]]===undefined;
+    const nextMountain=saved.chapter===LAST_CHAPTER && mapTimes[MOUNTAIN_CHAPTERS[2]]!==undefined ?
+      MOUNTAIN_CHAPTERS.slice(3).find(id=>mapTimes[id]===undefined) : undefined;
+    const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : resumesAtMountain ? FIRST_MOUNTAIN_CHAPTER : nextMountain ?? saved.chapter;
     const savedGear:unknown[]|null=Array.isArray(saved.gear) ? saved.gear : null;
     const gear=savedGear ? Array.from(new Set(savedGear.filter(
       (kind:unknown):kind is Upgrade=>typeof kind==='string' && Object.hasOwn(upgrades,kind)
     ))) : legacyGear(saved.chapter,saved.shovelUnlocked===true);
     const selected=saved.equippedTool;
     const equippedTool=selected==='hands' || isEquipment(selected) && gear.includes(selected) ? selected : null;
-    return {chapter,introSeen:!hasStoryIntro(chapter) || !resumesAtAmbush && saved.introSeen===true,gear,equippedTool,
-      elapsedMs:resumesAtAmbush ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
+    const resumesAtNewAct=resumesAtAmbush || resumesAtMountain || nextMountain!==undefined;
+    return {chapter,introSeen:!hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,gear,equippedTool,
+      elapsedMs:resumesAtNewAct ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
 }
 
@@ -134,9 +147,9 @@ export function completeStoryMap(save:StorySave):StorySave|null {
 }
 
 export function storyResults(save:StorySave) {
-  const splits=TIMED_CHAPTERS.flatMap(chapter=>{
+  const splits=TIMED_CHAPTERS.flatMap((chapter,index)=>{
     const duration=save.mapTimes[chapter];
-    return duration===undefined ? [] : [{name:storyChapterName(chapter),duration}];
+    return duration===undefined ? [] : [{level:index+1,name:storyChapterName(chapter),duration}];
   });
   return {splits,total:splits.reduce((sum,split)=>sum+split.duration,0),complete:splits.length===TIMED_CHAPTERS.length};
 }
@@ -498,20 +511,34 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
   rect(61,29,67,31,Material.Bedrock);
   rect(64,46,69,49,Material.Stone);
   rect(67,41,73,43,Material.Bedrock);
-  rect(73,43,92,51,Material.Air);
+  rect(73,43,97,51,Material.Air);
   rect(73,43,77,48,Material.Obsidian);
   rect(73,48,77,51,Material.Bedrock);
   rect(84,48,92,51,Material.Stone);
+  rect(77,41,97,43,Material.Bedrock);
   const pickups=[{kind:'grapple',x:16.5,y:22.83},{kind:'drill',x:37.5,y:26.83}] as const;
   return {
-    name:storyChapterName(WIZARDS_LOCK_CHAPTER),objective:'Recover the hook before the chasm, then find the drill and climb to the far lock',
-    preferredTool:'grapple',portal:{x:88.5,y:43.88},
-    level:{layout,spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind))}
+    name:storyChapterName(WIZARDS_LOCK_CHAPTER),objective:'Recover the hook and drill. Climb to the lock, then fight or dodge the giant spider.',
+    preferredTool:'grapple',portal:{x:94.5,y:43.88},
+    level:{layout,spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
+      webSpider:{x:87.8,y:43,left:86.2,right:90.8,dropSpots:[{x:80.5,y:43.85},{x:83,y:43.85},{x:93,y:43.85}]}}
   };
 }
 
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
   if(index===0 || index===LAST_CHAPTER) return outside(index===LAST_CHAPTER,startingGear);
+  const mountain=MOUNTAIN_CHAPTERS.findIndex(id=>id===index);
+  if(mountain>=0) {
+    const route=mountainLevel(mountain);
+    route.level.startingGear=startingGear;
+    route.level.pickups=route.level.pickups.filter(pickup=>!startingGear.includes(pickup.kind));
+    const movementLesson:StoryChapter['movementLesson']=mountain===4 ? {
+      ability:'roll',startX:44,endX:91,cue:{x:67.5,y:29},
+      instruction:'Double-tap Down on the snow. Hold Right to build speed and jump at the gold markers.',
+      after:'Press Up to stand and enter the portal.',
+    } : undefined;
+    return {...route,name:storyChapterName(index),outdoors:true,mountain,movementLesson};
+  }
   if(index===AMBUSH_CHAPTER) return tollworks(startingGear,introPending);
   if(index===TWIN_SLUICES_CHAPTER) return twinSluices(startingGear);
   if(index===WIZARDS_LOCK_CHAPTER) return wizardsLock(startingGear);

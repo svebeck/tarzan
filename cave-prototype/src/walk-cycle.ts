@@ -48,6 +48,7 @@ export class WalkCycle {
     const offset=(PLANTED*.5-phase+advance)*this.stride*this.direction*this.weight;
     return {
       x:(index ? .14 : -.14)+offset,
+      planted:phase<=PLANTED,
       lift:Math.sin(Math.PI*swing)*this.lift*this.weight,
       pitch:-this.direction*Math.sin(2*Math.PI*swing)*.38*this.weight
     };

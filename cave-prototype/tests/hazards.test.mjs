@@ -3,7 +3,7 @@ import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, DEATH_TICKS, MAX_HEARTS } from '../src/game.ts';
 import { HEIGHT, WIDTH, Material } from '../src/cave.ts';
-import { SPIDER_CRUMBLE_PROGRESS } from '../src/spider.ts';
+import { MONSTER_CRUMBLE_PROGRESS } from '../src/patrol-monster.ts';
 
 await RAPIER.init();
 
@@ -28,7 +28,7 @@ const patrol={x:14,y:4,left:13,right:16};
 test('the spider turns inside its patrol area and a normal jump clears it', () => {
   const game=new Game(undefined,arena(patrol));
   try {
-    const spider=game.spider;
+    const spider=game.monster;
     for(let i=0;i<100;i++) {
       const {x}=game.player.translation();
       if(game.grounded && x>=11.4 && x<12) game.jump();
@@ -48,44 +48,44 @@ test('a swing can hit the nearest spider legs while the body is out of reach, wi
   const right={x:1,y:0};
   try {
     game.step(0);
-    const {x}=game.spider;
+    const {x}=game.monster;
     moveTo(game,x-2.1,4.81);
-    assert.equal(game.spiderTarget(right,'pickaxe'),null);
+    assert.equal(game.monsterTarget(right,'pickaxe'),null);
     moveTo(game,x-1.85,4.81);
-    assert.equal(game.spiderTarget({x:-1,y:0},'pickaxe'),null);
-    const keyboard=game.spiderTarget(right,'pickaxe',true);
-    const mouse=game.spiderTarget(right,'pickaxe');
-    assert.ok(keyboard?.point.x<x-.5 && mouse?.point.x<x-.5);
-    assert.deepEqual(game.strikeSpider(right,'pickaxe'),mouse.point);
-    assert.equal(game.spider.hearts,1);
+    assert.equal(game.monsterTarget({x:-1,y:0},'pickaxe'),null);
+    const keyboard=game.monsterTarget(right,'pickaxe',true);
+    const mouse=game.monsterTarget(right,'pickaxe');
+    assert.ok(keyboard?.x<x-.5 && mouse?.x<x-.5);
+    assert.deepEqual(game.strikeMonster(right,'pickaxe'),mouse);
+    assert.equal(game.monster.hearts,1);
   } finally { game.dispose(); }
 
   for(let y=4;y<8;y++) level.layout.solid[13+y*WIDTH]=Material.Bedrock;
   const blocked=new Game(undefined,level);
   try {
     blocked.step(0);
-    moveTo(blocked,blocked.spider.x-1.85,4.81);
-    assert.equal(blocked.strikeSpider(right,'pickaxe',true),null);
-    assert.equal(blocked.spider.hearts,2);
+    moveTo(blocked,blocked.monster.x-1.85,4.81);
+    assert.equal(blocked.strikeMonster(right,'pickaxe',true),null);
+    assert.equal(blocked.monster.hearts,2);
   } finally { blocked.dispose(); }
 });
 
 test('a defeated spider drops, stays on the ground, and then crumbles away', () => {
   const game=new Game(undefined,arena(patrol));
-  const spider=game.spider,right={x:1,y:0};
+  const spider=game.monster,right={x:1,y:0};
   try {
     game.step(0);
     const before=spider.x;
     moveTo(game,before-1.10,4.81);
-    assert.equal(game.strikeSpider({x:-1,y:0},'pickaxe',true),null);
-    assert.ok(game.strikeSpider(right,'pickaxe',true));
+    assert.equal(game.strikeMonster({x:-1,y:0},'pickaxe',true),null);
+    assert.ok(game.strikeMonster(right,'pickaxe',true));
     assert.equal(spider.hearts,1);
-    assert.equal(game.strikeSpider(right,'pickaxe',true),null);
+    assert.equal(game.strikeMonster(right,'pickaxe',true),null);
     ticks(game,21);
     assert.ok(spider.x>before+.25);
     moveTo(game,spider.x-1.10,4.81);
-    assert.ok(game.strikeSpider(right,'pickaxe',true));
-    assert.equal(spider.canBite,false);
+    assert.ok(game.strikeMonster(right,'pickaxe',true));
+    assert.equal(spider.ready,false);
     assert.equal(spider.hitFlash,1);
     ticks(game,10);
     assert.ok(spider.y>patrol.y);
@@ -93,9 +93,9 @@ test('a defeated spider drops, stays on the ground, and then crumbles away', () 
     ticks(game,10);
     assert.ok(Math.abs(spider.y-patrol.y)<.001);
     assert.equal(spider.visible,true);
-    assert.ok(spider.defeat>0 && spider.defeat<SPIDER_CRUMBLE_PROGRESS);
+    assert.ok(spider.defeat>0 && spider.defeat<MONSTER_CRUMBLE_PROGRESS);
     ticks(game,10);
-    assert.ok(spider.defeat>=SPIDER_CRUMBLE_PROGRESS && spider.visible);
+    assert.ok(spider.defeat>=MONSTER_CRUMBLE_PROGRESS && spider.visible);
     ticks(game,14);
     assert.equal(spider.visible,false);
     assert.equal(game.hearts,MAX_HEARTS);
@@ -107,14 +107,14 @@ test('shovel, pickaxe, and drill hits flash the spider and push it back by diffe
   const right={x:1,y:0};
   for(const tool of ['shovel','pickaxe','drill']) {
     const game=new Game(undefined,{...arena(patrol),startingGear:[tool]});
-    const spider=game.spider;
+    const spider=game.monster;
     try {
       game.step(0);
       const startX=spider.x;
       moveTo(game,startX-1.10,4.81);
       assert.equal(spider.hitFlash,0);
       if(tool==='drill') game.step(0,{drill:true,drillAim:right});
-      else assert.ok(game.strikeSpider(right,tool,true));
+      else assert.ok(game.strikeMonster(right,tool,true));
       assert.equal(spider.hearts,1);
       assert.ok(spider.hitFlash>.8);
       ticks(game,10);
@@ -122,7 +122,7 @@ test('shovel, pickaxe, and drill hits flash the spider and push it back by diffe
       assert.ok(distance>previousDistance);
       previousDistance=distance;
       assert.equal(spider.hitFlash,0);
-      assert.equal(spider.canBite,false);
+      assert.equal(spider.ready,false);
     } finally { game.dispose(); }
   }
 });
@@ -131,10 +131,10 @@ test('spider bites wind up, take one heart per attack, and kill by poison at zer
   const game=new Game(undefined,arena(patrol));
   try {
     for(let hit=1;hit<=3;hit++) {
-      moveTo(game,game.spider.x-.5,4.81);
+      moveTo(game,game.monster.x-.5,4.81);
       game.step(0);
-      assert.equal(game.spider.attackTime,0);
-      assert.equal(game.spider.facing,-1);
+      assert.equal(game.monster.attackTime,0);
+      assert.equal(game.monster.facing,-1);
       ticks(game,12);
       assert.equal(game.hearts,MAX_HEARTS-hit+1);
       ticks(game,3);
@@ -142,7 +142,7 @@ test('spider bites wind up, take one heart per attack, and kill by poison at zer
       assert.equal(game.lastDamage,'poison');
       if(hit===3) break;
       assert.ok(game.player.linvel().x<0);
-      moveTo(game,game.spider.x-.5,4.81);
+      moveTo(game,game.monster.x-.5,4.81);
       game.step(0);
       assert.equal(game.hearts,MAX_HEARTS-hit);
       moveTo(game,10,4.81);
@@ -161,16 +161,16 @@ test('the spider commits to its bite direction and the miner can jump clear or i
     const game=new Game(undefined,arena({...patrol,left:8}));
     try {
       game.step(0);
-      moveTo(game,game.spider.x+.55,4.81);
+      moveTo(game,game.monster.x+.55,4.81);
       ticks(game,7);
-      assert.ok(game.spider.attackTime>0);
-      assert.equal(game.spider.facing,1);
+      assert.ok(game.monster.attackTime>0);
+      assert.equal(game.monster.facing,1);
       if(escape==='jump') {
         game.jump();
         ticks(game,14,1);
       } else {
-        assert.ok(game.strikeSpider({x:-1,y:0},'pickaxe',true));
-        assert.equal(game.spider.attackTime,null);
+        assert.ok(game.strikeMonster({x:-1,y:0},'pickaxe',true));
+        assert.equal(game.monster.attackTime,null);
         ticks(game,14,1);
       }
       assert.equal(game.hearts,MAX_HEARTS);
@@ -219,7 +219,7 @@ test('cleansing removes fire and poison immediately without changing the current
   const game=new Game(undefined,{...poolArena(),spider:{x:33,y:4,left:30,right:35}});
   try {
     ticks(game,15);
-    moveTo(game,game.spider.x-.5,4.81);
+    moveTo(game,game.monster.x-.5,4.81);
     ticks(game,16);
     assert.ok(game.onFire && !game.inLava);
     assert.equal(game.lastDamage,'poison');

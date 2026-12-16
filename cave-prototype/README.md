@@ -15,7 +15,7 @@ Open the local URL printed by Vite in a browser with WebGL 2 support.
 
 ## Play
 
-Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through sixteen puzzle caves. Portals carry your tools, power-ups, and selected tool between chapters. Continue restores your chapter and gear from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
+Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through puzzle caves and five mountain passes. Portals carry your tools, power-ups, and selected tool between chapters. Continue restores your chapter and gear from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
 
 The Long Seam, the Drowned Grotto, and the Ember Crossing are adapted from Unity Levels 3, 5, and 6. Their terrain comes from the original scene seeds. The web route adds diggable seams, a submerged arch with air on both sides, and rock ledges spaced for the miner's regular jump.
 
@@ -24,6 +24,8 @@ The Old Quarry, Sandfall Cavern, and the Split Basin use the terrain and fluids 
 Beyond the Troll Den, swing across the Hanging Gallery, recover the drill to bore through the Flooded Mine, and refuel on the Cinder Shaft's ledges as you climb with the jet pack.
 
 After the Split Basin, the wizard takes your gear in the Tollworks. Dig a way to the crate, leave it on the brass plate, and build speed in ball form to launch from the ramp and reach the shovel. The Twin Sluices asks you to cool two lava basins before practicing a spin jump over water. Both movement lessons let you swim back for another try. The grappling hook and drill return in the Wizard’s Lock, where a mid-shaft landing and two obsidian seals stand between you and the final portal.
+
+Beyond the Wizard’s Lock, a slip at Whitecap Pass sends your gear down the mountainside. Use snowy ledges to brake and jump, time gusts in Gale Ridge, and cross the icy pools and summit gaps of the Frozen Divide. Digging through some snow patches exposes slippery ice underneath.
 
 The map timer counts active play and pauses in menus and during cutscenes and portal travel. Story shows each map’s time at its exit and adds up those times when you get home. The current map time and completed splits are saved with Story progress. In Sandbox, landing on obsidian stops the timer.
 
@@ -55,7 +57,7 @@ Head right past the ball roll pickup to reach knee-deep snow, ice, gravel, and a
 
 Hands take many strokes to dig through sand or snow. The shovel digs grass, dirt, sand, clay, and snow. Use the pickaxe or drill for harder terrain. The pickaxe can smash crates. Dropped crates carry the miner’s momentum and shatter on hard impacts. Switching tools puts a carried crate down when there’s room and releases an active grapple. The rope wraps around rock as you swing, and the hook comes loose if you mine away its anchor.
 
-Touchscreens have movement, jump/swim, and tool controls. The miner sinks slowly when idle in water and has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Thin lava residue is safe to cross. Your tunnels survive a respawn.
+Touchscreens have movement, jump/swim, and tool controls. The miner sinks slowly when idle in water and has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Icy mountain water turns the miner blue and slows them until two seconds after they get out. Swamp mud stains them for two seconds after leaving, and wet clothes dry over three seconds. Thin lava residue is safe to cross. Your tunnels survive a respawn.
 
 ## Power-ups
 

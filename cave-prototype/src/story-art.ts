@@ -1,14 +1,15 @@
 import * as T from 'three';
 import { CAVE_BACK, glow, idleSpeechBubble, noise } from './art.ts';
-import { gearModel, shovelModel } from './gear-art.ts';
+import { gearModel, lostGearEffect, shovelModel } from './gear-art.ts';
 import { WIDTH } from './generator.ts';
 import { portalEffect, portalWarp } from './portal-effect.ts';
 import { spiderModel } from './spider-art.ts';
 import {
-  AMBUSH_CHAPTER, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, INTRO_QUIET_SECONDS,
+  AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, INTRO_QUIET_SECONDS,
   LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION, SURFACE_Y, introLineAt, type StoryChapter,
 } from './story.ts';
 import { upgrades } from './upgrades.ts';
+import { MOUNTAIN_GEAR_LOSS } from './mountain-levels.ts';
 
 const WIFE_X=COTTAGE_X+3.45;
 const CHILD_X=COTTAGE_X+2.13;
@@ -22,7 +23,8 @@ export function clearingHeight(x:number,z:number) {
 
 export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
   const root=new T.Group(),outside=new T.Group(),actors=new T.Group();
-  root.add(outside,actors);
+  const lostGear=lostGearEffect();
+  root.add(outside,actors,lostGear.group);
   const box=new T.BoxGeometry(),sphere=new T.IcosahedronGeometry(1,1);
   const cone=new T.ConeGeometry(1,1,5),wheel=new T.CylinderGeometry(1,1,1,8);
   const materials=new Map<number,T.MeshStandardMaterial>();
@@ -356,8 +358,12 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     wizard.visible=wizardExit<1;
     wizard.position.set(T.MathUtils.lerp(x+2.55,exit,wizardRun),floor+.09*Math.sin(time*7)*wizardRun,1.12);
     wizard.scale.set(time<2.76 ? -1 : 1,1,1);
-    wizardUpper.rotation.z=-.20*flare;
-    wizardHead.rotation.z=.10+.14*flare;
+    const laugh=T.MathUtils.smoothstep(time,AMBUSH_LAUGH_SECONDS,AMBUSH_LAUGH_SECONDS+.13)*
+      (1-T.MathUtils.smoothstep(time,3.35,AMBUSH_WARP_START.wizard));
+    const laughBeat=.5+.5*Math.sin(time*22);
+    wizardUpper.rotation.z=-.20*flare+.12*laugh*laughBeat;
+    wizardHead.rotation.z=.10+.14*flare+.17*laugh;
+    wizardMouth.scale.y=.038+laugh*(.065+.032*laughBeat);
     wizardCape.rotation.z=-.08-.15*wizardRun;
     staff.rotation.z=-.16-.93*flare;
     staffGlow.visible=true;staffGlow.material.opacity=.52+.44*flare;
@@ -389,14 +395,15 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
       toolBag.rotation.z=-stolen*3.2;
       toolBag.scale.setScalar(1-.8*stolen);
     }
-    const line=time<1.62 ? 'Your gear is mine.' : time>=2.20 && time<3.36 ? 'Catch us if you can!' : undefined;
+    const line=time<1.62 ? 'Your gear is mine.' : time>=AMBUSH_LAUGH_SECONDS && time<3.78 ? 'Mohahahaha!' : undefined;
     bubble.show(line,line ? Math.min(1,time*9+.15) : 0);
     bubble.sprite.position.set(wizard.position.x,wizard.position.y+3.38,1.85);
   }
 
-  return {root,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
+  return {root,lostGear,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
     root.visible=!!chapter;
     if(!chapter) return;
+    lostGear.update(chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
     const lesson=chapter.movementLesson;
     lessonCue.visible=!!lesson && intro===null;
     if(lesson) {
@@ -418,6 +425,21 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
       gateStraps.forEach((strap,i)=>{strap.position.y=(i-1)*Math.max(0,remaining-1)/2;});
     }
     escapePortal.group.visible=spell.visible=strikeLight.visible=false;
+    if(chapter.mountain!==undefined) {
+      outside.visible=false;
+      actors.visible=false;
+      wife.group.visible=child.group.visible=spider.visible=wizard.visible=false;
+      for(const troll of trolls) troll.group.visible=false;
+      spiderWarp.reset();wizardWarp.reset();
+      for(const warp of trollWarps) warp.reset();
+      bubble.show(undefined);
+      portal.group.visible=!!chapter.portal && intro===null;
+      if(chapter.portal && portal.group.visible) {
+        portal.group.position.set(chapter.portal.x,chapter.portal.y+.17,.86);
+        portal.update(time,ready,playerFlare);
+      }
+      return;
+    }
     if(index===AMBUSH_CHAPTER && intro!==null) {
       outside.visible=false;portal.group.visible=false;
       showAmbush(chapter,intro);

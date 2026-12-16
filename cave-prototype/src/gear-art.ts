@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { glow, HIT_FLASH_COLOR } from './art.ts';
+import { CHILLED_COLOR, glow, HIT_FLASH_COLOR, MUD_STAIN_COLOR } from './art.ts';
 import { upgrades, type Upgrade } from './upgrades.ts';
 
 function drillModel() {
@@ -98,12 +98,12 @@ export function rollingMinerModel() {
   const finishes=Array.from(materials,material=>({material,color:material.color.clone(),
     emissive:material instanceof T.MeshStandardMaterial ? material.emissive.clone() : null,
     glow:material instanceof T.MeshStandardMaterial ? material.emissiveIntensity : 0}));
-  let flash=0;
-  return {group,setHitFlash(strength:number) {
-    if(strength===flash) return;
-    flash=strength;
+  let flash=0,chill=0,mud=0;
+  return {group,setFinish(strength:number,cold:number,dirty:number) {
+    if(strength===flash && cold===chill && dirty===mud) return;
+    flash=strength;chill=cold;mud=dirty;
     for(const {material,color,emissive,glow} of finishes) {
-      material.color.lerpColors(color,HIT_FLASH_COLOR,flash);
+      material.color.lerpColors(color,CHILLED_COLOR,chill*.74).lerp(MUD_STAIN_COLOR,mud*.78).lerp(HIT_FLASH_COLOR,flash);
       if(material instanceof T.MeshStandardMaterial && emissive) {
         material.emissive.lerpColors(emissive,HIT_FLASH_COLOR,flash);
         material.emissiveIntensity=glow*(1-flash)+flash*.85;
@@ -181,4 +181,48 @@ export function pickupMarker(kind:Upgrade, texture:T.Texture) {
   group.add(ring,gearModel(kind),glow(texture,new T.Color(upgrades[kind].color).getHex(),
     2.4,2.4,0,0,-.12,.46));
   return group;
+}
+
+export function lostGearEffect() {
+  const group=new T.Group();
+  group.visible=false;
+  const models=new Map<Upgrade,T.Group>();
+  const pieces:{model:T.Group;vx:number;vy:number;spin:number;depth:number}[]=[];
+  const origin=new T.Vector2();
+
+  return {
+    group,
+    start(point:{x:number;y:number},owned:Iterable<Upgrade>) {
+      for(const model of models.values()) model.visible=false;
+      pieces.length=0;
+      origin.set(point.x,point.y+.18);
+      const gear=[...owned];
+      for(const [i,kind] of gear.entries()) {
+        let model=models.get(kind);
+        if(!model) {
+          model=new T.Group();
+          model.add(gearModel(kind));
+          models.set(kind,model);
+          group.add(model);
+        }
+        model.visible=true;
+        const angle=Math.PI/5+2*Math.PI*i/gear.length;
+        const speed=4.5+(i%3)*.65;
+        pieces.push({model,vx:Math.cos(angle)*speed+.55,vy:Math.sin(angle)*speed+1.5,
+          spin:(i%2 ? -1 : 1)*(3.1+(i%3)*1.5),depth:(i%4)*.17});
+      }
+    },
+    update(age:number|null) {
+      group.visible=age!==null && age>=0 && age<1.46 && pieces.length>0;
+      if(age===null || !group.visible) return;
+      const fallBehind=T.MathUtils.smoothstep(age,.67,1.35);
+      const size=(.82+.19*T.MathUtils.smoothstep(age,0,.24))*(1-.88*T.MathUtils.smoothstep(age,.88,1.46));
+      for(const {model,vx,vy,spin,depth} of pieces) {
+        model.position.set(origin.x+vx*age,origin.y+vy*age-4.9*age*age,1.45+depth-fallBehind*3.2);
+        model.rotation.set(age*spin*.25,age*spin*.38,age*spin);
+        model.scale.setScalar(size);
+      }
+    },
+    clear() { pieces.length=0;group.visible=false; },
+  };
 }

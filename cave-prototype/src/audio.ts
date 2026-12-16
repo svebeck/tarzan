@@ -6,11 +6,9 @@ const sounds={
   woodlandBirds:{url:new URL('./assets/audio/woodland-birds.mp3',import.meta.url),gain:.22},
   cave:{url:new URL('./assets/audio/cave.mp3',import.meta.url),gain:.22},
   raid:{url:new URL('./assets/audio/raid.mp3',import.meta.url),gain:.24},
-  trolls:{url:new URL('./assets/audio/trolls.mp3',import.meta.url),gain:.37},
   help:{url:new URL('./assets/audio/help.mp3',import.meta.url),gain:.46},
   dad:{url:new URL('./assets/audio/dad.mp3',import.meta.url),gain:.42},
   mum:{url:new URL('./assets/audio/mum.mp3',import.meta.url),gain:.53},
-  wizard:{url:new URL('./assets/audio/wizard.mp3',import.meta.url),gain:.47},
 };
 type SceneSound='woodland'|'cave'|'raid';
 type RaidVoice='trolls'|'help'|'dad'|'mum'|'wizard';
@@ -23,7 +21,7 @@ const UNDERWATER_GAIN=.72;
 const CAVE_ECHO_GAIN=.10;
 const CAVE_ECHO_EFFECTS=new Set<Sound>([
   'pickaxeHard','shovelHard','hookFire','hookHit','hookPlink','drillOverheat','spinJump','landHard','idleWhistle',
-  'steamHiss','portalWarp','portalBlink','caveDripPool','caveDripStone',
+  'steamHiss','portalWarp','portalBlink','wizardTap','wizardLaugh','caveDripPool','caveDripStone',
 ]);
 
 export class GameAudio {
@@ -153,7 +151,7 @@ export class GameAudio {
 
   preloadRaid() {
     if(!this.context) return;
-    for(const cue of ['raid','trolls','help','dad','mum','wizard'] as const) void this.load(cue,this.context);
+    for(const cue of ['raid','trollGrunt','help','dad','mum','wizardLaugh'] as const) void this.load(cue,this.context);
   }
 
   preloadEffects() {
@@ -162,7 +160,7 @@ export class GameAudio {
   }
 
   playVoice(voice:RaidVoice,age:number) {
-    if(this.scene==='raid') this.play(voice,false,age);
+    if(this.scene==='raid') this.play(voice==='wizard' ? 'wizardLaugh' : voice==='trolls' ? 'trollGrunt' : voice,false,age);
   }
 
   playEffect(sound:Exclude<EffectSound,ActiveEffect>,strength=1,submerged=false) {
