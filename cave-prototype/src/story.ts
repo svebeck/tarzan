@@ -175,6 +175,11 @@ function tiles(fill:number=Material.Bedrock) {
 
 export type EmberScene='start'|'cave'|'snow';
 
+export function emberSceneFor(chapter:StoryChapter|null):EmberScene {
+  if(chapter?.mountain!==undefined) return 'snow';
+  return chapter?.outdoors ? 'start' : 'cave';
+}
+
 // Each demo starts with its own inventory and never reads a campaign checkpoint.
 export function emberdeepSave(scene:EmberScene):StorySave {
   const save=newStorySave();

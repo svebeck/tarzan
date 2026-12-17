@@ -50,6 +50,7 @@ export class Cave {
   waterRevision = 0;
   lavaRevision = 0;
   readonly nearbyFlow={water:0,lava:0};
+  nearbySand=0;
   private settled = false;
   private sandColumns?:Set<number>;
   private liquidsReacted = false;
@@ -245,7 +246,9 @@ export class Cave {
   // Sand falls before the liquids fall and level out. Lava moves less mass per step.
   flow(listener?:FlowListener,sandOccupied?:SandOccupancy) {
     this.nearbyFlow.water=this.nearbyFlow.lava=0;
-    const displaced=!this.odd && this.sandColumns?.size!==0 ? this.fallSand(sandOccupied) : undefined;
+    // Keep the last reading between sand updates, which run at half the liquid rate.
+    if(!this.odd) this.nearbySand=0;
+    const displaced=!this.odd && this.sandColumns?.size!==0 ? this.fallSand(sandOccupied,listener) : undefined;
     // A full sweep without a transfer leaves both sweep directions at rest.
     // Digging, drilling and cooling all invalidate this through change().
     if(!this.settled) {
@@ -277,7 +280,7 @@ export class Cave {
       x>0 && this.sandAnchorThrough(tile-1,x-1) || x+1<WIDTH && this.sandAnchorThrough(tile+1,x+1);
   }
 
-  private fallSand(occupied?:SandOccupancy) {
+  private fallSand(occupied?:SandOccupancy,listener?:FlowListener) {
     if(!this.sandColumns) {
       // Seed from the layout once. Later terrain edits wake nearby columns.
       this.sandColumns=new Set();
@@ -298,13 +301,20 @@ export class Cave {
 
         // A contiguous stack shifts as a unit. Only the ends change terrain
         // material, even though each grain carries its dig damage down a row.
-        this.invalidateTerrain(x,y-1);
+        const bottom=y-1;
+        this.invalidateTerrain(x,bottom);
         while(this.solid[top+WIDTH]===Material.Sand && !this.sandAnchored(top+WIDTH,x) && !occupied?.(x+.5,y+.5)) {
           this.damage[top-WIDTH]=this.damage[top];
           top+=WIDTH;
           y++;
         }
         this.damage[top-WIDTH]=this.damage[top];this.damage[top]=0;
+        if(listener) {
+          // Measure the nearest part of the falling column, even for tall stacks.
+          const dx=x+.5-listener.x,dy=Math.max(0,bottom+.5-listener.y,listener.y-(y-.5));
+          const proximity=Math.max(0,1-(dx*dx+dy*dy)/(FLOW_SOUND_RADIUS*FLOW_SOUND_RADIUS));
+          this.nearbySand+=Math.min(4,y-bottom)*proximity*proximity;
+        }
 
         // Displace liquid into the space the stack leaves above it.
         water ||= this.water[below]>0;

@@ -412,6 +412,8 @@ test('the Frozen Divide troll can be defeated with the shovel found on the summi
     game.player.setLinvel({x:0,y:0},true);
     let swing=7;
     advanceUntil(game,()=>game.monster.hearts===0,180,1,{},()=>{
+      // Wait out the club guard instead of feeding the troll a counter.
+      if(game.monster.guarding) return;
       if(--swing>0) return;
       game.strikeMonster(right,'shovel',true);
       swing=14;

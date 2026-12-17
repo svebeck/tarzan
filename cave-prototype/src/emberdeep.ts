@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { glow, noise, type miner } from './art.ts';
-import { COTTAGE_X, SURFACE_Y, type EmberScene, type StoryChapter } from './story.ts';
-import { WIDTH } from './generator.ts';
+import { COTTAGE_X, SURFACE_Y, emberSceneFor, type EmberScene, type StoryChapter } from './story.ts';
+import type { FluidPatch } from './fluid-surface.ts';
+import type { PatrolMonster } from './patrol-monster.ts';
+import { HEIGHT, WIDTH, Material } from './generator.ts';
 
 const art:Record<string,T.Texture>={};
 
@@ -12,24 +14,58 @@ function pixelMap(map:T.Texture) {
   return map;
 }
 
-export async function loadEmberArt(scene:EmberScene) {
+export async function loadEmberArt() {
   const loader=new T.TextureLoader();
   const urls={
     basalt:new URL('./assets/emberdeep/basalt.png',import.meta.url),
-    ...(scene==='start' ? {
-      sky:new URL('./assets/emberdeep/valley.png',import.meta.url),
-      cottage:new URL('./assets/emberdeep/cottage.png',import.meta.url)
-    } : scene==='snow' ? {
-      sky:new URL('./assets/emberdeep/summit.png',import.meta.url),
-      spruce:new URL('./assets/emberdeep/spruce.png',import.meta.url)
-    } : {sky:new URL('./assets/emberdeep/fortress.png',import.meta.url)}),
+    start:new URL('./assets/emberdeep/valley.png',import.meta.url),
+    cottage:new URL('./assets/emberdeep/cottage.png',import.meta.url),
+    snow:new URL('./assets/emberdeep/summit.png',import.meta.url),
+    spruce:new URL('./assets/emberdeep/spruce.png',import.meta.url),
+    cave:new URL('./assets/emberdeep/fortress.png',import.meta.url),
     gate:new URL('./assets/emberdeep/gate.png',import.meta.url)
   };
   await Promise.all(Object.entries(urls).map(async ([name,url])=>{
     art[name]=pixelMap(await loader.loadAsync(url.href));
   }));
   art.basalt.wrapS=art.basalt.wrapT=T.RepeatWrapping;
+  art.earth=packedEarth();
   pixelHud();
+}
+
+// Bake a seamless relief once. Broad sediment pockets overlap smaller clods,
+// with a lit upper edge and a shadow underneath each raised patch.
+function packedEarth() {
+  const size=256,relief=new Float32Array(size*size);
+  const mask=size-1;
+  const index=(x:number,y:number)=>(y&mask)*size+(x&mask);
+  let seed=1;
+  function scatter(count:number,radius:number,stretch:number,weight:number) {
+    for(let i=0;i<count;i++,seed++){
+      const x=noise(seed,1)*size,y=noise(seed,2)*size;
+      const h=radius*(.5+noise(seed,3)*.65),w=h*stretch;
+      const slope=(noise(seed,4)-.5)*.8,amount=weight*(noise(seed,5)-.5);
+      for(let u=Math.floor(-w);u<=w;u++) for(let v=Math.floor(-h);v<=h;v++){
+        const d=1-(u/w)**2-(v/h)**2;
+        if(d>0) relief[index(Math.floor(x+u),Math.floor(y+v+u*slope))]+=amount*d;
+      }
+    }
+  }
+  scatter(130,14,2,.52);
+  scatter(1450,5,1.35,.73);
+  scatter(6200,2,1.15,.56);
+  const shades=[0x431d25,0x60262a,0x80332b,0xa1462a,0xbd5c32,0xd97a40,0xf5a559];
+  const pixels=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+    const i=index(x,y),light=relief[index(x,y-1)]-relief[index(x,y+1)];
+    const tone=3.45+relief[i]*3.2+light*4.5+(noise(x,y)-.5)*.85;
+    const color=shades[T.MathUtils.clamp(Math.floor(tone),0,shades.length-1)];
+    pixels[i*4]=color>>16;pixels[i*4+1]=color>>8;pixels[i*4+2]=color;pixels[i*4+3]=255;
+  }
+  const map=pixelMap(new T.DataTexture(pixels,size,size));
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.needsUpdate=true;
+  return map;
 }
 
 function plane(map:T.Texture,w:number,h:number,x:number,y:number,z:number) {
@@ -40,132 +76,220 @@ function plane(map:T.Texture,w:number,h:number,x:number,y:number,z:number) {
   return mesh;
 }
 
-const hillside=/* glsl */`
-  float soil=step(.24,deposit.y+deposit.x+.08*grit);
-  vec3 stone=slab*vec3(.62,.85,.82);
-  if(soil>.5){
-    float band=grain(floor((p+vec2(floor(p.y/6.)*4.,0.))/vec2(8.,5.)));
-    stone=mix(vec3(.113,.023,.023),vec3(.39,.115,.029),band)*(.8+lum);
-    if(grit>.89) stone*=.49;
-    if(grit<.06) stone+=vec3(.12,.044,.011);
+const terrainFunctions=/* glsl */`
+  // Sample a broken rock outline across chunk boundaries, in whole art pixels.
+  float fracture(float x,float seed) {
+    float a=floor(x);
+    return mix(grain(vec2(a,seed)),grain(vec2(a+1.,seed)),fract(x));
   }
-  if(deposit.w>.39){
+
+  vec3 deepRock(sampler2D basalt,vec2 p,float edge,float grit) {
+    // Plum slate with copper glints, cooled to violet under the snow.
+    vec2 cleft=vec2(fracture(p.y/16.,9.),fracture(p.x/19.,11.))-.5;
+    vec3 plate=texture2D(basalt,(vec2(p.x-.32*p.y,p.y)+cleft*8.)/vec2(157.,104.)).rgb;
+    float relief=dot(plate,vec3(.55,.35,.10));
+    vec3 facet=winter ? vec3(.45,.39,.95) : vec3(.61,.235,.51);
+    vec3 glint=winter ? vec3(.49,.57,.91) : vec3(.82,.31,.14);
+    vec3 color=vec3(.006,.002,.011)+relief*facet;
+    color+=glint*max(0.,plate.r-.29)*(.28+.55*fracture((p.x+p.y)/34.,17.));
+    if(edge>=3.){
+      // Follow each exposed side continuously across tile and chunk seams.
+      bool wall=edge>=5.;
+      bool rear=rock.z<0.;
+      float span=wall ? 8. : rear ? 6. : 3.;
+      float depth=(edge-(wall ? 5. : 3.))*span;
+      // Measure from the original contour so every pixel in a chip shares
+      // its silhouette, including where a sloped floor meets a flat one.
+      float s=wall ? p.y+.35*floor(rock.x+.5)*22. : p.x+.35*(rock.y*22.-depth);
+      float shape=fracture(s/14.,21.)+.52*fracture(s/6.,15.)+.18*fracture(s/3.,8.);
+      float lip=floor(clamp((shape-.45)*1.3,0.,1.)*(span-1.))-floor(depth);
+      if(lip<0.) discard;
+      if(wall) color*=.54+.46*smoothstep(0.,3.,lip);
+      if(rear) color=mix(color,glint,.055);
+      if(lip<1.) color=mix(color,glint,(wall ? .08 : rear ? .13 : .39)*(.35+.65*grit));
+    } else if(edge>.1){
+      float chip=grain(floor(p/vec2(4.,2.)));
+      float highlight=edge>1.5 ? .32+.54*chip : .04+.12*chip;
+      color=mix(color,glint,highlight*(.7+.3*grit));
+    }
+    return color;
+  }
+
+  vec3 weatheredRock(sampler2D basalt,vec2 p,float dust) {
+    // Break the tall columns into smaller, worn fragments. Use the same
+    // sediment grain as the adjacent soil to chip the edges and dull the shine.
+    vec2 wear=vec2(fracture(p.y/13.,5.),fracture(p.x/11.,7.))-.5;
+    vec2 uv=vec2(p.x+.32*p.y,p.y)+wear*8.+(dust-.35)*3.;
+    vec3 chips=texture2D(basalt,uv/vec2(135.,94.)).rgb;
+    float relief=dot(chips,vec3(.55,.35,.10));
+    float tone=clamp(relief*4.2+dust*.5,0.,1.);
+    vec3 shadow=vec3(.01,.009,.023);
+    vec3 body=vec3(.114,.064,.092);
+    vec3 light=vec3(.28,.136,.10);
+    vec3 color=mix(shadow,body,min(1.,tone*1.65));
+    color=mix(color,light,smoothstep(.57,1.,tone));
+    return winter ? color*vec3(.62,.95,1.58) : color;
+  }
+
+  vec3 foundation(vec2 p,float lum,float grit){
     vec2 brick=p/vec2(21.,10.);
     brick.x+=floor(brick.y)*.5;
     vec2 b=fract(brick);
     float seam=min(min(b.x,1.-b.x),min(b.y,1.-b.y)*.48);
-    stone=seam<.048 ? vec3(.039,.015,.029) :
+    vec3 color=seam<.048 ? vec3(.039,.015,.029) :
       vec3(.31,.17,.13)*(.42+grain(floor(brick))*.49+lum+grit*.14);
-    if(b.x<.11 || b.y<.21) stone*=.55;
-    if(b.y>.86 && b.x>.05) stone+=vec3(.21,.125,.061);
+    if(b.x<.11 || b.y<.21) color*=.55;
+    if(b.y>.86 && b.x>.05) color+=vec3(.21,.125,.061);
+    return color;
   }
-  if(deposit.w<-.4) stone=vec3(.81,.39,.085)*(.8+grit*.28+lum);
-  float tuft=grain(vec2(floor(p.x/2.),3.));
-  if(deposit.x>.37+tuft*.29){
-    stone=deposit.x<.85 ? vec3(.034,.12,.019) : vec3(.18,.36,.017);
-    stone*=.53+.67*tuft+.42*grit;
-    if(grain(floor(p/vec2(4.,3.)))>.76) stone*=.48;
-  }
-  if(deposit.z>.3){
-    vec3 lip=deposit.x>.5 ? vec3(.56,.76,.045) : deposit.w<-.5 ? vec3(1.,.72,.24) : vec3(.56,.32,.14);
-    stone=mix(stone,lip,deposit.z>1.5 ? .82 : .21+.45*grit);
-  }
-`;
 
-const snowfield=/* glsl */`
-  vec3 stone=vec3(.009,.013,.067)+lum*vec3(.45,.7,1.66);
-  if(grit>.83) stone*=.8;
-  if(deposit.y>.34+.07*grit){
-    float streak=fract((p.x+p.y*.85)/29.);
-    float gleam=step(.83,streak)*.2+step(.94,streak)*.25;
-    stone=mix(vec3(.004,.084,.35),vec3(.019,.63,.94),deposit.y*.92)+gleam+lum*.6;
-    if(deposit.z>.2) stone=mix(stone,vec3(.39,.98,1.),.65);
-  }
-  float lip=deposit.x+.12*grain(vec2(floor(p.x/3.),4.));
-  if(lip>.42){
-    stone=lip<.62 ? vec3(.063,.13,.43) : lip<.84 ? vec3(.19,.42,.81) : vec3(.56,.79,.99);
-    if(rock.z>1.4 || deposit.z>.25) stone=vec3(.85,.96,1.);
-    if(grit>.92) stone+=.21;
-  }
-  if(deposit.w>.45){
+  vec3 planks(vec2 p,float grit){
     float joint=mod(p.y,9.);
-    stone=joint<1. ? vec3(.024,.009,.031) :
+    vec3 color=joint<1. ? vec3(.024,.009,.031) :
       vec3(.26,.061,.027)*(.53+grain(floor(p/vec2(7.,2.)))*.72+.21*grit);
-    if(mod(p.x,22.)<2.) stone*=.36;
-    if(joint>7.) stone+=vec3(.27,.114,.05);
+    if(mod(p.x,22.)<2.) color*=.36;
+    if(joint>7.) color+=vec3(.27,.114,.05);
+    return color;
   }
-  if(deposit.z>1.5 && deposit.x+deposit.y>.25) stone=deposit.y>.5 ? vec3(.29,.98,1.) : vec3(.89,.97,1.);
 `;
 
 // The material masks come from the diggable contour mesh. Anchor the pixel
 // clusters in world space so opening the dam never moves the surrounding stone.
-export function emberdeepRock(scene:EmberScene) {
-  const material=new T.MeshBasicMaterial({map:art.basalt,vertexColors:true,side:T.DoubleSide});
+export function emberdeepRock(damDemo:boolean) {
+  const material=new T.MeshBasicMaterial({map:art.basalt,side:T.DoubleSide});
+  const winter={value:false},portal={value:new T.Vector2(-100,-100)};
   material.onBeforeCompile=shader=>{
-    shader.vertexShader=`
-      attribute vec4 terrainFinish;
-      varying vec4 deposit;
-      varying vec3 rock;
-    `+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.winter=winter;
+    shader.uniforms.earth={value:art.earth};
+    shader.uniforms.portal=portal;
+    const varyings='varying vec4 ore,soilMask,climate; varying vec3 rock;\n';
+    shader.vertexShader=varyings+'attribute vec4 minerals,ground,weather;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      deposit=terrainFinish;
+      ore=minerals;
+      soilMask=ground;
+      climate=weather;
       rock=position;
     `);
-    shader.fragmentShader=`
-      varying vec4 deposit;
-      varying vec3 rock;
+    shader.fragmentShader=varyings+`
+      uniform bool winter;
+      uniform sampler2D earth;
+      uniform vec2 portal;
       float grain(vec2 p) { return fract(sin(dot(p,vec2(57.13,71.67)))*1782.6); }
+      ${terrainFunctions}
     `+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 p=floor((rock.xy+vec2(.08,.33)*(.65-rock.z))*22.);
-      vec3 slab=texture2D(map,p/211.).rgb;
       float grit=grain(p);
-      float lum=dot(slab,vec3(.55,.35,.10));
-      ${scene==='start' ? hillside : scene==='snow' ? snowfield : `
-      vec3 stone=slab*vec3(.78,.89,1.12);
-      float heat=exp(-length(rock.xy-clamp(rock.xy,vec2(17.,22.),vec2(25.,25.)))*1.6);
-      float magic=exp(-distance(rock.xy,vec2(31.,28.))*.95);
-      stone+=vec3(.68,.045,.009)*heat*(lum*4.+.16)+vec3(.28,.023,.55)*magic*(lum*3.+.15);
+      float edge=ore.z;
+      float lip=0.;
+      if(edge<=-2.){
+        float depth=(-edge-2.)*11.;
+        float roofY=rock.y*22.+depth;
+        float fall=fracture((p.x+.41*roofY)/19.,3.)+.55*fracture((p.x-.23*roofY)/7.,7.)
+                  +.16*fracture((p.x+.35*roofY)/3.,2.);
+        lip=floor(clamp(fall*10.-3.,0.,10.))-floor(depth);
+        if(lip<0.) discard;
+      }
 
-      float edge=deposit.z;
-      float clay=step(.45,deposit.x+.11*grit);
-      float glass=step(.38,deposit.y+.1*grit);
-      if(clay>.5) {
-        vec2 block=p/vec2(14.,13.);
-        block.x+=floor(block.y)*.45;
-        vec2 b=fract(block);
-        vec2 border=min(b,1.-b);
-        float seam=min(border.x,border.y);
-        float tint=grain(floor(block));
-        stone=seam<.05 ? vec3(.14,.013,.008) : seam<.13 ? vec3(.38,.048,.009) :
-          vec3(.95,.218,.042)*(.60+.5*tint);
-        if(grit>.89) stone*=.49;
-        if(b.y>.88 && b.x>.12) stone+=vec3(.5,.205,.035);
+      vec3 slab=texture2D(map,p/211.).rgb;
+      float lum=dot(slab,vec3(.55,.35,.10));
+      // Leave pure materials intact. Feather mixed cells along uneven veins,
+      // including on the exposed faces and lips rebuilt after digging.
+      vec4 minerals=vec4(ore.xy,ore.w,soilMask.w); // clay, obsidian, sand, bedrock
+      vec4 cover=vec4(soilMask.xyz,0.);
+      vec4 surface=climate;
+      cover.w=max(0.,1.-dot(minerals+cover+surface,vec4(1.))); // stone
+      if(dot(minerals,minerals)+dot(cover,cover)+dot(surface,surface)<.9999){
+        float shift=(fracture((p.x+.41*p.y)/7.,floor((p.y-.34*p.x)/4.))-.5)*.30
+                   +(grit-.5)*.10+clamp(lum-.08,-.08,.08);
+        minerals=smoothstep(.04,.96,minerals+shift*vec4(1.,-.7,.8,-1.)*step(.001,minerals));
+        cover=smoothstep(.04,.96,cover+shift*vec4(.7,1.,-.3,0.)*step(.001,cover));
+        surface=smoothstep(.04,.96,surface+shift*vec4(.9,-.6,.1,.7)*step(.001,surface));
+        float total=dot(minerals+cover+surface,vec4(1.));
+        minerals/=total;cover/=total;surface/=total;
       }
-      if(glass>.5) {
-        stone=lum<.052 ? vec3(.019,.003,.042) : lum<.125 ? vec3(.082,.004,.14) :
-          lum<.24 ? vec3(.29,.012,.44) : vec3(.86,.14,1.);
+
+      vec3 stone=vec3(0.);
+      if(cover.w+minerals.x+cover.y>0.){
+        vec3 soil=texture2D(earth,p/256.).rgb;
+        stone=soil*(minerals.x+cover.y*vec3(.68,.77,.88));
+        if(cover.w>0.){
+          vec3 rockColor=weatheredRock(map,p,soil.r);
+          ${damDemo ? `
+          float heat=exp(-length(rock.xy-clamp(rock.xy,vec2(17.,22.),vec2(25.,25.)))*1.6);
+          rockColor+=vec3(.68,.045,.009)*heat*(lum*4.+.16);
+          ` : ''}
+          stone+=rockColor*cover.w;
+        }
       }
-      if(edge>.1) {
-        vec3 rim=glass>.5 ? vec3(.82,.20,1.) : vec3(1.,.34,.04);
-        if(rock.y<=25.1 && rock.x<16.) rim=vec3(.01,.45,.52);
-        float blend=edge>1.5 ? .38+grit*.68 : .05+step(.77,grit)*.23;
-        stone=mix(stone,rim,blend);
-        if(grit>.91) stone+=vec3(.37,.32,.11);
+      if(minerals.w>0.) stone+=deepRock(map,p,edge,grit)*minerals.w;
+      if(minerals.y>0.){
+        // Keep obsidian nearly black except for narrow violet reflections.
+        vec3 glass=lum<.052 ? vec3(.002,.001,.006) : lum<.125 ? vec3(.011,.005,.028) :
+                   lum<.24 ? vec3(.048,.019,.106) : vec3(.21,.105,.39);
+        stone+=glass*minerals.y;
       }
-      `}
-      diffuseColor.rgb=stone;
+      stone+=minerals.z*vec3(.81,.39,.085)*(.8+grit*.28+lum);
+      if(cover.x>0.){
+        float tuft=grain(vec2(floor(p.x/2.),3.));
+        vec3 grass=cover.x<.85 ? vec3(.034,.12,.019) : vec3(.18,.36,.017);
+        grass*=.53+.67*tuft+.42*grit;
+        if(grain(floor(p/vec2(4.,3.)))>.76) grass*=.48;
+        stone+=grass*cover.x;
+      }
+      if(cover.z>0.) stone+=cover.z*foundation(p,lum,grit);
+      if(surface.x>0.){
+        float snow=surface.x+.12*grain(vec2(floor(p.x/3.),4.));
+        vec3 frost=snow<.62 ? vec3(.063,.13,.43) : snow<.84 ? vec3(.19,.42,.81) : vec3(.56,.79,.99);
+        if(rock.z>1.4 || edge>.25) frost=vec3(.85,.96,1.);
+        if(grit>.92) frost+=.21;
+        stone+=frost*surface.x;
+      }
+      if(surface.y>0.){
+        float streak=fract((p.x+p.y*.85)/29.);
+        float gleam=step(.83,streak)*.2+step(.94,streak)*.25;
+        vec3 ice=mix(vec3(.004,.084,.35),vec3(.019,.63,.94),surface.y*.92)+gleam+lum*.6;
+        if(edge>.2) ice=mix(ice,vec3(.39,.98,1.),.65);
+        stone+=ice*surface.y;
+      }
+      if(surface.z>0.) stone+=surface.z*planks(p,grit);
+      if(surface.w>0.){
+        float pebble=grain(floor((p+grit)/vec2(4.,3.)));
+        stone+=surface.w*vec3(.35,.25,.24)*(.26+pebble*.94)*(.57+grit*.78);
+      }
+      if(edge>.1){
+        vec3 rim=vec3(1.,.34,.04);
+        ${damDemo ? 'if(rock.y<=25.1 && rock.x<16.) rim=vec3(.01,.45,.52);' : ''}
+        float blend=edge>1.5 ? .52+.45*grit : .05+step(.77,grit)*.23;
+        vec3 wornEdge=winter ? vec3(.32,.44,.68) : vec3(.42,.235,.155);
+        vec3 tint=minerals.x*rim+cover.w*wornEdge+minerals.y*vec3(.20,.10,.38)
+                 +cover.x*vec3(.56,.76,.045)+minerals.z*vec3(1.,.72,.24)+(cover.y+cover.z)*vec3(.56,.32,.14);
+        float amount=dot(minerals.xyz+cover.xyz,vec3(1.))+cover.w;
+        stone=stone*(1.-blend*amount)+tint*blend;
+        if(grit>.91) stone+=vec3(.37,.32,.11)*(amount-.84*cover.w-.9*minerals.y);
+      }
+      if(edge<=-2.){
+        stone*=mix(.32,1.,smoothstep(0.,4.,lip));
+        if(lip<1. && grit>.52) stone+=winter ? vec3(.027,.071,.11) : vec3(.07,.013,.007);
+      }
+      float magic=exp(-distance(rock.xy,portal)*.95);
+      diffuseColor.rgb=stone+vec3(.28,.023,.55)*magic*(lum*3.+.15);
     `);
   };
-  return material;
+  return {material,setChapter(chapter:StoryChapter|null) {
+    winter.value=emberSceneFor(chapter)==='snow';
+    portal.value.set(chapter?.portal?.x ?? -100,chapter?.portal?.y ?? -100);
+  }};
 }
 
 const palette:Record<string,string>={
   k:'#100b1b',v:'#341831',b:'#62231c',B:'#a0471d',c:'#dc732b',g:'#ffa31a',y:'#ffdc52',w:'#fff8ca',
   p:'#ffbe81',s:'#ec7a46',r:'#eb1422',R:'#981326',t:'#0b3854',T:'#086484',a:'#19a1af',l:'#56d7ca',
   m:'#4f485f',M:'#9190a3',h:'#d5deea',W:'#ffffff',d:'#372438',e:'#ff5034',
-  f:'#768a3c',F:'#b1bd51',j:'#434e2d',J:'#253327',u:'#63286f',U:'#ae49a3',n:'#ffc697'
+  f:'#768a3c',F:'#b1bd51',j:'#434e2d',J:'#253327',u:'#63286f',U:'#ae49a3',n:'#ffc697',
+  o:'#042034',q:'#073b43',G:'#075858',A:'#128076',L:'#7ffac2',N:'#202349',i:'#39497a',
+  D:'#92280d',C:'#df460e',O:'#ff7818',Y:'#ffae43'
 };
-function pixels(rows:string[]) {
+function pixels(rows:readonly string[]) {
   const canvas=document.createElement('canvas');
   canvas.width=Math.max(...rows.map(row=>row.length));
   canvas.height=rows.length;
@@ -179,9 +303,91 @@ function pixels(rows:string[]) {
   return canvas;
 }
 
-function sprite(rows:string[],x:number,y:number,z:number) {
+function sprite(rows:readonly string[],x:number,y:number,z:number) {
   const canvas=pixels(rows);
   return plane(pixelMap(new T.CanvasTexture(canvas)),canvas.width/22,canvas.height/22,x,y,z);
+}
+
+export function pixelJetpack(texture:T.Texture) {
+  // The brass bell sits at the origin so the exhaust pivots with the nozzle.
+  const pack=new T.Group();
+  pack.position.set(-.49,-.13,.115);
+  pack.add(sprite([
+    '...kkkkk...', '..kyggBbk..', '.kBBBBbbkk.', 'khhhMMmmmk.', 'kMttttttmk.',
+    'ktlWllaatk.', 'ktWllaaTtk.', 'ktllaaTTtk.', 'ktlaaTTttk.', 'kgyggcBBbk.',
+    'kBccBBBbbk.', 'ktaTTtttok.', 'kTTtttookk.', '.kMmmmmvk..', '..kBBbbk...',
+    '.kgygcBBk..', 'kgyyggcBBk.', 'kbbDDDbbbk.'
+  ],0,9/22,0));
+  const nozzle=new T.Group();
+  pack.add(nozzle);
+  const crown=[
+    '..OwwwwwO..', '.OywWWWwyO.', '.gywWWWwyg.', 'OyywWWWwyyO', 'OgywwwwwygO',
+    'CgyywWwyygC', '.OgywwwygO.'
+  ];
+  // Split and reconnect the tongues of fire on successive animation cels.
+  const frames=[
+    ['.OgyywwygO.', 'COgyywyggO.', 'COgywwygO.C', '.CgywwygO.C', '.OgyyyygO..',
+     '.OggygygO..', '..OgyggOC..', 'C.OgyggO...', '..COggOC...', '...OggO....',
+     '...OgOC.C..', '...COO..C..', '....OC.....', '....O......', '....C......'],
+    ['.CgywwwygO.', '..OyywwygOC', 'C.OgyywyggC', '..OggyyygO.', '..COggyygO.',
+     '.C.OOgyygO.', '.C..COgygO.', '....COggOC.', '.....OgOC..', '...C.OgO...',
+     '.....COO...', '......OC...', '......C....', '...........', '.....C.....'],
+    ['COgywwwygO.', 'COgywwygOC.', '.OgywwygO..', '.CgyyyygO..', '..OgyygOC.C',
+     '..OgyygO..C', '..COgygO...', '..COgggOC..', '..C.OggO...', '....OggO...',
+     '....COgC...', '.....Og....', '.....OO....', '.....OC....', '.....C.....',
+     '....C......', '....C......'],
+    ['.OgyywwygO.', '.OgyywyggOC', '.CggywyggOC', 'C.OgyyygOC.', 'C.OgyyggO..',
+     '..OgyygOC..', '...OggO.C..', '...OgOC....', '...OO...C..', '...OC......',
+     '....C......', '...........', '......C....', '......C....']
+  ].map(tail=>pixelMap(new T.CanvasTexture(pixels([...crown,...tail]))));
+  const flame=plane(frames[0],11/22,1,0,0,-.055);
+  flame.geometry.translate(0,-.5,0);
+  const flare=glow(texture,0xff8826,1,1,0,-.32,.24,.8);
+  nozzle.add(flame,flare);
+  let ignition=0;
+  nozzle.visible=false;
+  return {pack,nozzle,update(time:number,active:boolean,sideSpeed:number,rise:number,clearance:number) {
+    const starting=active && !nozzle.visible;
+    nozzle.visible=active;
+    if(!active) return;
+    if(starting) ignition=time;
+    const kick=1-T.MathUtils.smoothstep(time-ignition,0,.18);
+    const frame=Math.floor((time-ignition)*18);
+    const map=frames[frame%frames.length];
+    flame.material.map=map;
+    flame.scale.x=(frame%8<4 ? 1 : -1)*(1+kick*.35);
+    flame.scale.y=Math.min(clearance,map.image.height/22*(.88+.04*rise+.25*kick));
+    nozzle.rotation.z=-T.MathUtils.clamp(sideSpeed*.045,-.38,.38);
+    const size=1.38+kick*.9+.10*Math.sin(time*41);
+    flare.scale.set(size,size*1.25,1);
+    flare.material.opacity=.82+.4*kick;
+  }};
+}
+
+// Show the window to hold fire, then the damage that got through the guard.
+export function guardMarker() {
+  const group=new T.Group();
+  const shield=sprite([
+    '....kkk....','..kkWWWkk..','kkWWlllWWkk','kWlllaaalWk',
+    'kWlaaaTTlWk','kWlaaTTTlWk','kWlaaTTTlWk','.kWlaTTlWk.',
+    '.kWllTlWWk.','..kWlllWk..','...kWWWk...','....kkk....'
+  ],0,0,0);
+  const halfHeart=sprite([
+    '..kkk...kkk..','.kWWrk.kmmmk.','kWrrrrkmmmmmk','kWrrrrkmmdddk',
+    'krrrrrkdddddk','.krrrrkddddk.','..krrrkdddk..','...krrkddk...',
+    '....krkdk....','.....kkk.....','......k......'
+  ],0,0,0);
+  group.add(shield,halfHeart);
+  group.visible=false;
+  return {group,update(enemy:PatrolMonster) {
+    group.visible=enemy.guarding || enemy.blockFlash>0;
+    if(!group.visible) return;
+    halfHeart.visible=enemy.blockFlash>0;
+    shield.visible=!halfHeart.visible;
+    const height=enemy.kind==='webSpider' ? 3.2 : enemy.kind==='troll' ? (enemy.caveTroll ? 1.86 : 2.45) : 1.32;
+    group.position.set(enemy.x,enemy.y+height+(halfHeart.visible ? .42*(1-enemy.blockFlash) : 0),2.1);
+    group.scale.setScalar(halfHeart.visible ? 1.25 : .6+.4*enemy.guardPose);
+  }};
 }
 
 // Keep the story rig's joints, poses and warp animation under each pixel costume.
@@ -229,40 +435,45 @@ export function dressRaid(wife:Actor,child:Actor,trolls:Actor[],wizardHead:T.Gro
   ],.179,.505);
 }
 
-const helm=[
-  '.......kkkkkkk......',
-  '.....kkgyygggck.....',
-  '....kgywwyygggckkkk.',
-  '...kgyyygggckkbkywk.',
-  '...kyyggggcBkgykwwk.',
-  '..kBggggccBBkgckwwk.',
-  '..kccccBBBbbkkbkyyk.',
-  '.kkbbbbbbbbbbbckkkk.',
-  'kccgggggggggggggck..',
-  '.kkkkkkkkkkkkkkkkk..',
-  '...kbbkkssppppkk....',
-  '...kbsskpsppppkk....',
-  '...kbppbppppppkwk...',
-  '....kbsbsspppppppk..',
-  '....kkbbbbssppppsk..',
-  '.....kRrrrbssbbbk...',
-  '.....kRrrrrrrrkk....',
-  '......kkRRRRkk......',
-  '........kkkk........'
+const hood=[
+  '..........kkkkkk........',
+  '........kkLLLLAAkk......',
+  '......kkLLAAGGGGAkk.....',
+  '....kkLAAGGGGGGGGAAkkk..',
+  '..kkLAGGGGqqGGGGGGLkgyk.',
+  '.kLAGGqqqqqGGGGLLkkgywk.',
+  'kLAGqqqooGGGGGLkygBkywk.',
+  'kkqqqkoqGGGGLAkcgbbkgyk.',
+  '..kkkkoqGGGLGqkkkkkkkk..',
+  '.....kqGGGLqkdbbbBBbk...',
+  '....koqGGLqkbbpsppbkk...',
+  '....kqGGLqkspbpppkkpk...',
+  '....kqGLGqpspbpppkwpk...',
+  '.....koGLqsspppppkwgpk..',
+  '......koGLqbspsppppppk..',
+  '......kkqqLqbssbppbbk...',
+  '.....krerkkkdbbbssbk....',
+  '.....kRrreeerrrbbbk.....',
+  '......kRRrrrreeerrrk....',
+  '.......kkRRRrrrrRkk.....',
+  '.........kkkkkkkk.......'
 ];
-const jacket=[
-  '..kkkkk..kkkkkk.....',
-  '.kcggcckkrrrrrrkk...',
-  'kBcBBcckRRRrrrRk....',
-  'kBBggBBkttTaTTTBk...',
-  'kbbbbbbktTaTTTtBk...',
-  'kBcgygBktTTTTTtBk...',
-  'kBcbybBktTTTTttBk...',
-  'kBbbbbbktTtttttck...',
-  'kbBBBbbkbbbbbgyyk...',
-  'kbBbbbkktTTttggbk...',
-  '.kkkkk.ktTtttttk....',
-  '.......kkkkkkkk.....'
+const cloak=[
+  '.......kkkkkkkkkk...',
+  '......kGGrrrrrrrrk..',
+  '.....kGAAGRRrrrrRkk.',
+  '....kGAAGGqkkRRRkk..',
+  '...kAGGqqkygkicBNk..',
+  '..kAGqqqokgBkBbiNk..',
+  '..kLLGqokNNcBbiiNk..',
+  '.kGqLLokNNcBbiiNNk..',
+  '.kGqooqkNBbbNNNNNk..',
+  'kAGqoookbbBBggggBk..',
+  'kGqoqokBbbBbgdbgBk..',
+  'kLqookkNNNNNggggbk..',
+  'kqokk.kiiiNNNNNNNk..',
+  'kkk...kNNNNNNNNNNk..',
+  '......kkkkkkkkkkk...'
 ];
 const pick=[
   '.........kkk......',
@@ -283,14 +494,211 @@ const pick=[
   '..........kk......'
 ];
 const glove=[
-  '...kkkkk........',
-  '..kaaaTTkk......',
-  '.kaTTTTTtkkk....',
-  '.kTTTTttkpppk...',
-  '.ktttttbpsppsk..',
-  '..kkkkkksspbbk..',
-  '........kbbkk...'
+  '..kkkkkk......',
+  '.kGAAALkkgkk..',
+  'kGGGGGLkgcggk.',
+  'kqqqGGLkcgccck',
+  '.kqqGLkBcBcBbk',
+  '..kkk.kBbBBbk.',
+  '.......kkkkk..'
 ];
+
+const characters=[
+  {
+    id:'hearthkeeper',name:'Hearthkeeper',
+    legs:[0x205065,0x214158,0x70381c,0x2d6871,0x224957,0x914825],
+    face:[
+      '.........kkkkkkk........',
+      '.......kkgyyygggkk......',
+      '......kgywwyyggggckkkk..',
+      '.....kgyyygggcccBkkgyyk.',
+      '....kyyyggggcBBBkgkywwk.',
+      '....kygggcccBBBbkgkywwk.',
+      '...kggccBBBBbbbbbkkgyyk.',
+      '...kccBBBBbbbbbbbbbkkk..',
+      '..kgggggggggggggggggck..',
+      '.kBBcccccccccccccccBk...',
+      '..kkkbbBccbbssppbbbkk...',
+      '....kBBbbppbpppppkkpk...',
+      '...kBcbbspsbpppppkwpk...',
+      '....kbbBbpssspspppppnk..',
+      '.....kRbDCbsCOOOOsssppk.',
+      '.....krRkCCOOYYOCOOOOk..',
+      '......krkCCODDDDDCCCOCk.',
+      '.......kDbCCCOOOODbbDDk.',
+      '........kDCCOCOOCOOOCk..',
+      '........kDbCCCOCCOCCOk..',
+      '.........kDbDCCOCCCDk...',
+      '..........kDDbCCCDdk....',
+      '...........kkDggyk......',
+      '.............kCCOk......',
+      '..............kDk.......',
+      '...............k........'
+    ],
+    body:[
+      '........kkkkkkkkk...',
+      '...kkkkkrrreeerrRk..',
+      '..kccBBbkRRrrrrRkk..',
+      '.kccBBbkwwwtRRRtpk..',
+      '.kBBBBbkpppTtttTnk..',
+      '.kbbbgcksspgyttgyk..',
+      '.kBgBBbktttTTTTTtk..',
+      '.kByBBbkttTtaaatTk..',
+      '.kbbbbbktTTooootTk..',
+      '.kBBbbbktTTttttttk..',
+      '..kkkkkktTTTTTTttk..',
+      '.......ktttttttttk..',
+      '.......kttttttoook..',
+      '.......kooooooook...',
+      '........kkkkkkkk....'
+    ],
+    arm:['..kkkkkk......','.kwwwwpnkkk...','kwnnppsbBBck..','kpppppBbcBBbk.','.kssssbBbBbbk.','..kkkkkBbbbk..','.......kkkk...'],
+    boot:['.kBbbk..','.kbbbk..','.kBBcck.','kbbBBBbk','kcyyyygk','kkkkkkkk']
+  },
+  {
+    id:'wayfarer',name:'Wayfarer',
+    legs:[0x222142,0x1e1b36,0x53281e,0x384572,0x262548,0x914825],
+    face:hood,body:cloak,arm:glove,
+    boot:['.kgccBk.', '.kBbkk..', '.kBBcbk.', 'kbbBccBk','kBBBBBBk','kkkkkkkk']
+  },
+  {
+    id:'tinkerer',name:'Tinkerer',
+    legs:[0xa33f22,0x542238,0x332640,0xff7926,0xc75823,0x443353],
+    face:[
+      '.............kk.........',
+      '.......kkkk..kWkk.......',
+      '.....kkWWWWkkkWWhk...k..',
+      '...kkWWWhWWWWWWWhhkkWhk.',
+      '...kWWWhhWWWWWWWWWWWWhk.',
+      '....khhWWWWWWWWWhhWhhk..',
+      '..kkkWWWWWWWhhMMhhhMk...',
+      '..kWWWhhhhMssssppbkk....',
+      '...khhMMbBBbssbbbkk.....',
+      '..khMbbbbygBkkggggkk....',
+      '...kbbbBggBkgykLLLbgk...',
+      '...kMhWWssbkgaWLkkagk...',
+      '..khhWhspsbkgallaTagk...',
+      '...kkMhsbsskbTaaaaBbk...',
+      '.....khhhsWWkBggggkpsk..',
+      '.....kkMhshhpskkbbpsk...',
+      '......kBbspsskbbkkkbk...',
+      '......krcBsspppppsk.....',
+      '......kBercBbbssbk......',
+      '.......kBBrrkkkkk.......',
+      '........kkkkk...........'
+    ],
+    body:[
+      '.kkk....kkkkkkk.....',
+      '.kMk..kkceeeBBckk...',
+      '.kMkkkBbkcreebcnk...',
+      '..kMgygBkbcrebcnk...',
+      '..kBBccBkbbecbckk...',
+      '.kgyygBBkBbbbccek...',
+      '.kBBbbbBkcebbBccBk..',
+      '.kallaBBkcebbbccBk..',
+      '.klWlaBbkbByyybBbk..',
+      '.klWlaBbkbBybgbbbk..',
+      '.kBBbbbBkBbyyyBbBk..',
+      '..kgcygBkceccBBcBk..',
+      '...kkkkkBeeccBccBk..',
+      '.......kBBcBBBBBBk..',
+      '........kkkkkkkkk...'
+    ],
+    arm:['..kkkkkk......','.kceccBgkkk...','kccBBbMNiNNk..','kBccBbMiNimNk.','.kBbbbmNNNNNk.','..kkkkkNNNNk..','.......kkkk...'],
+    boot:['.kimNk..','.kNygk..','.kNNMMk.','kNNMhhMk','kNNNmmNk','kkkkkkkk']
+  }
+] as const;
+type Character=typeof characters[number]['id'];
+
+const lanternPixels=[
+  '..kgk..','.kBBbk.','kgggggk','kbywybk','kgywygk','kbyyybk','kBBBBBk','.kkkkk.'
+];
+
+// Two frames at the same pixel scale as the playable rig. Keep boots planted
+// while the selected character breathes, even when the game itself is paused.
+function characterPreview(c:typeof characters[number]) {
+  const sheet=document.createElement('canvas');
+  // Extra scenery on the sides fills the wider cards on short screens.
+  sheet.width=144;sheet.height=96;
+  sheet.setAttribute('aria-hidden','true');
+  const ctx=sheet.getContext('2d')!;
+  ctx.imageSmoothingEnabled=false;
+  const face=pixels(c.face),body=pixels(c.body),boot=pixels(c.boot),arm=pixels(c.arm);
+  const scene=art[c.id==='hearthkeeper' ? 'cave' : c.id==='wayfarer' ? 'start' : 'snow'].image;
+  const scarf=pixels([
+    '...........kkk','......kkkkkrrk','..kkkkerrrrrrk','kkererrrrRRRkk',
+    'kkrrrRRRkkkk..','.kRRRkkk......','..kkk.........'
+  ]);
+  const lantern=pixels(lanternPixels);
+  function sleeve(x:number,y:number) {
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/2);
+    ctx.drawImage(arm,0,0);ctx.restore();
+  }
+  for(let frame=0;frame<2;frame++){
+    ctx.setTransform(1,0,0,1,48,48*frame);
+    ctx.drawImage(scene,0,scene.height*.12,scene.width,scene.height*.78,-48,0,144,48);
+    ctx.fillStyle='#160b29a6';ctx.fillRect(-48,0,144,48);
+    ctx.drawImage(art.basalt.image,0,0,360,14,-48,42,144,6);
+    ctx.fillStyle='#11091d';ctx.fillRect(11,43,27,2);
+    for(let i=0;i<2;i++){
+      const x=i ? 17 : 26;
+      ctx.fillStyle='#100b1b';ctx.fillRect(x,33,7,9);
+      ctx.fillStyle=new T.Color(c.legs[i*3]).getStyle();ctx.fillRect(x+1,33,5,7);
+      ctx.drawImage(boot,x,38);
+    }
+    ctx.translate(0,-frame);
+    if(c.id==='wayfarer') ctx.drawImage(scarf,4,21+frame);
+    sleeve(35,24);
+    ctx.drawImage(body,13,21);
+    if(c.id==='wayfarer') ctx.drawImage(lantern,23,29);
+    sleeve(22,24);
+    ctx.drawImage(face,12,5);
+  }
+  const portrait=document.createElement('span');
+  portrait.className='portrait';
+  portrait.append(sheet);
+  return portrait;
+}
+
+export function characterPicker(root:HTMLElement,play:HTMLButtonElement,equip:(id:Character)=>void,onSelect:()=>void) {
+  const key='emberdeep.character';
+  let saved:string|null=null;
+  try { saved=localStorage.getItem(key); } catch { /* Storage is optional. */ }
+  const selected=characters.find(item=>item.id===saved)?.id ?? 'wayfarer';
+  const choices=characters.map(character=>{
+    const {id,name}=character;
+    const label=document.createElement('label');
+    const input=document.createElement('input');
+    input.type='radio';
+    input.name='character';
+    input.value=id;
+    input.checked=id===selected;
+    input.onchange=()=>{
+      if(!input.checked) return;
+      equip(id);
+      onSelect();
+      try { localStorage.setItem(key,id); } catch { /* Storage is optional. */ }
+    };
+    label.append(input,characterPreview(character),name);
+    root.append(label);
+    return input;
+  });
+  // Start has initial focus. Native radio navigation takes over after Tab.
+  play.addEventListener('keydown',e=>{
+    if(e.key!=='ArrowLeft' && e.key!=='ArrowRight') return;
+    e.preventDefault();
+    const index=choices.findIndex(input=>input.checked);
+    choices[(index+(e.key==='ArrowRight' ? 1 : -1)+choices.length)%choices.length].click();
+  });
+  root.addEventListener('keydown',e=>{
+    if(e.key==='Enter') {
+      e.preventDefault();
+      play.click();
+    }
+  });
+  equip(selected);
+  root.hidden=false;
+}
 
 function lanternBeam() {
   const canvas=document.createElement('canvas');
@@ -308,31 +716,140 @@ function lanternBeam() {
   return beam;
 }
 
+// A narrow strip of cloth with a fixed neck and a free tip. Keep the angles
+// in world space so turning around doesn't instantly mirror the whole scarf.
+function scarfTail(long:boolean) {
+  const steps=12;
+  const geometry=new T.PlaneGeometry(1,1,steps,1);
+  const positions=geometry.getAttribute('position') as T.BufferAttribute;
+  positions.setUsage(T.DynamicDrawUsage);
+  const fabric=pixels([
+    'kkkkkkkkkkkkkkkkkkkkkk..',
+    'eeeeeeeeeeeeeeeeeeerrrkk',
+    'rrrrrrrrrrrrrrrrrrrrrkk.',
+    'RRRrrrrrRRRRRrrrrRRkk...',
+    'kkkkkkkkkkkkkkkkkkk.....'
+  ]);
+  const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({
+    map:pixelMap(new T.CanvasTexture(fabric)),side:T.DoubleSide,alphaTest:.5
+  }));
+  mesh.frustumCulled=false;
+  mesh.position.set(-.16,long ? .43 : .39,long ? .015 : -.025);
+  const angles=new Float32Array(steps+1);
+  let first=true,ripple=0;
+  return {mesh,update(time:number,dt:number,vx:number,vy:number,facing:number,water:boolean) {
+    const speed=T.MathUtils.smoothstep(Math.abs(vx),.12,5);
+    const flow=water ? .72 : speed;
+    const lift=T.MathUtils.clamp(-vy*.064,-.58,.85);
+    const heading=T.MathUtils.lerp(facing,Math.sign(vx),speed);
+    ripple+=(flow-ripple)*(1-Math.exp(-dt*9));
+    const phase=time*(water ? 4 : 10)+(long ? 0 : 1.1);
+    const length=(long ? 1.29 : 1.02)/steps;
+    let x=0,y=0;
+    for(let i=0;i<=steps;i++) {
+      const t=i/steps;
+      const drape=T.MathUtils.lerp(1.33,.26,t);
+      const angle=heading*(T.MathUtils.lerp(drape,1.62,flow)+lift+(long ? .21 : -.16));
+      const ease=first ? 1 : 1-Math.exp(-dt*(long ? 19 : 23)/(1+2*t));
+      angles[i]+=(angle-angles[i])*ease;
+      // Propagate the wave along the cloth independently of the turn lag.
+      const wave=Math.sin(phase-t*7.5)*(.06+.65*ripple)*(.45+.55*t);
+      const bend=angles[i]+Math.sin(angles[i])*wave;
+      const dx=-facing*Math.sin(bend),dy=-Math.cos(bend);
+      if(i) { x+=dx*length;y+=dy*length; }
+      const w=(long ? .125 : .105)*(1-.22*t);
+      positions.setXYZ(i,x+w*dy,y-w*dx,0);
+      positions.setXYZ(i+steps+1,x-w*dy,y+w*dx,0);
+    }
+    positions.needsUpdate=true;
+    first=false;
+  }};
+}
+
 export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   const {head,torso,arm,grip,blockMaterial,clothMaterial}=avatar;
-  const face=sprite(helm,.035,.231,.19);
-  const clothes=sprite(jacket,-.125,.144,.085);
-  const hand=sprite(glove,.165,0,.139);
+  // All outfits fit the same joints. Reuse the meshes as well as the poses.
+  // Warp effects cache a shader per material, so keep each costume distinct.
+  const material=(rows:readonly string[])=>new T.MeshBasicMaterial({
+    map:pixelMap(new T.CanvasTexture(pixels(rows))),side:T.DoubleSide,alphaTest:.5
+  });
+  const outfits=characters.map(c=>({
+    id:c.id,face:material(c.face),body:material(c.body),arm:material(c.arm),boot:material(c.boot),legs:c.legs
+  }));
+  function part(surface:T.MeshBasicMaterial,x:number,y:number,z:number) {
+    const {width,height}=surface.map!.image as HTMLCanvasElement;
+    const mesh=new T.Mesh(new T.PlaneGeometry(width/22,height/22),surface);
+    mesh.position.set(x,y,z);
+    return mesh;
+  }
+  const face=part(outfits[0].face,-.02,.244,.19);
+  const clothes=part(outfits[0].body,-.09,.144,.085);
+  const hand=part(outfits[0].arm,.155,0,.105);
+  const freeHand=part(outfits[0].arm,.155,0,0);
+  avatar.backArm.add(freeHand);
+  // Split the same 14-pixel sleeve at the elbow for gestures and swim strokes.
+  // One shared column keeps the joint closed when the wrist bends.
+  const arms=[hand,freeHand];
+  for(const {upper,forearm} of [avatar.posedFront,avatar.posedBack]) {
+    for(const [joint,from,to] of [[upper,0,8],[forearm,7,14]] as const) {
+      const piece=part(outfits[0].arm,(from+to-7)/44-(joint===forearm ? .21 : 0),0,joint===forearm ? .01 : 0);
+      piece.scale.x=(to-from)/14;
+      const uv=piece.geometry.getAttribute('uv');
+      for(let i=0;i<uv.count;i++) uv.setX(i,(from+uv.getX(i)*(to-from))/14);
+      joint.add(piece);
+      arms.push(piece);
+    }
+  }
   const tool=sprite(pick,.19,0,.06);
-  const scarf=sprite([
-    '...rrrrr......rrrk',
-    '..reeerrrr..krrrrk',
-    '.rrrRRRrrrrrrrrRk.',
-    'rrR..RRRRRRRRRkk..',
-    '..rR...kkkkkk.....',
-    '.rr...............'
-  ],-.525,.39,.01);
+  const tails=[scarfTail(true),scarfTail(false)];
+  const lantern=sprite(lanternPixels,-.09,-.022,.255);
+  const boots=[-.075,.075].map(z=>{
+    const boot=part(outfits[0].boot,0,0,z+.19);
+    avatar.group.add(boot);
+    return boot;
+  });
+  const legMatrix=new T.Matrix4();
+  avatar.snowPatches[0].position.set(-.02,.687,.19);
   const beam=lanternBeam();
   head.add(face,beam);
-  torso.add(clothes,scarf);
+  torso.add(clothes,lantern,...tails.map(tail=>tail.mesh));
   arm.add(hand);
   grip.add(tool);
-  return {update(time:number,speed:number,lit:boolean) {
+  function equip(id:Character) {
+    const outfit=outfits.find(item=>item.id===id)!;
+    face.material=outfit.face;
+    // Keep the crown and eyes fixed while allowing a longer beard over the bib.
+    const height=(outfit.face.map!.image as HTMLCanvasElement).height;
+    face.scale.y=height/(22*face.geometry.parameters.height);
+    face.position.y=.244+(21-height)/44;
+    clothes.material=outfit.body;
+    for(const piece of arms) piece.material=outfit.arm;
+    for(const boot of boots) boot.material=outfit.boot;
+    lantern.visible=id==='wayfarer';
+    for(const tail of tails) tail.mesh.visible=lantern.visible;
+    beam.position.set((id==='tinkerer' ? .28 : .43)+36/22,id==='tinkerer' ? .23 : .395,-.25);
+    beam.material.color.setHex(id==='tinkerer' ? 0x6fffff : 0xffffff);
+    outfit.legs.forEach((color,index)=>avatar.legs.setColorAt(index,new T.Color(color)));
+    avatar.legs.instanceColor!.needsUpdate=true;
+  }
+  return {equip,update(time:number,dt:number,vx:number,vy:number,water:boolean,lit:boolean) {
     tool.visible=avatar.pickaxe.visible;
     tool.scale.copy(avatar.pickaxe.scale);
     beam.visible=lit;
-    scarf.rotation.z=Math.round(7*Math.sin(time*8))/45-Math.min(.25,Math.abs(speed)*.04);
-    scarf.position.y=.39+Math.round(Math.sin(time*10))/22;
+    if(lantern.visible) for(const tail of tails) {
+      tail.update(time,dt,vx,vy,avatar.group.scale.x,water);
+      tail.mesh.material.color.copy(clothMaterial.color);
+    }
+    lantern.rotation.z=Math.sin(time*11)*Math.min(.24,Math.abs(vx)*.04);
+    lantern.material.color.copy(clothMaterial.color);
+    for(let i=0;i<boots.length;i++) {
+      avatar.legs.getMatrixAt(3*i+2,legMatrix);
+      const m=legMatrix.elements,boot=boots[i];
+      boot.rotation.z=Math.atan2(m[1],m[0]);
+      boot.position.x=m[12];
+      boot.position.y=m[13]+.08;
+      boot.material.color.copy(clothMaterial.color);
+    }
     face.material.color.copy(blockMaterial.emissive).multiplyScalar(blockMaterial.emissiveIntensity).add(blockMaterial.color);
     clothes.material.color.copy(clothMaterial.color);
     hand.material.color.copy(face.material.color);
@@ -376,22 +893,127 @@ function pixelHud() {
   }
 }
 
-function brazier(texture:T.Texture,x:number) {
+function brazier(texture:T.Texture,x:number,seed=x) {
   const fire=sprite([
     '....e.....','....g.....','...eg.....','...rge..e.','..eggg.eg.',
     '..egygegg.','.egyygggye','.ggywyygge','egyywwyyge','.ggwwwwyg.','..gywwwg..'
   ],x,1.085,.46);
   const light=glow(texture,0xff8821,2.4,2.45,x,1.04,.5,.59);
   return {fire,light,update(tick:number){
-    const value=noise(tick,x);
+    const value=noise(tick,seed);
     fire.scale.y=.7+value*.64;
-    fire.scale.x=noise(x,tick)>.5 ? 1 : -1;
+    fire.scale.x=noise(seed,tick)>.5 ? 1 : -1;
     fire.position.y=.81+fire.scale.y*.24;
     light.material.opacity=.45+value*.29;
   }};
 }
 
+// Round offsets in screen space, after accounting for the camera's 1:7 tilt.
+// Rounding world positions makes nearest-filtered detail shimmer during a pan.
+const snap=(v:number)=>Math.round(v*22)/22;
+
+function panorama(root:T.Group,scene:EmberScene) {
+  const sky=plane(art[scene],1,1,0,0,-12);
+  root.add(sky);
+  const cave=scene==='cave',winter=scene==='snow';
+  const originX=winter ? WIDTH/2 : 21;
+  const originY=winter ? 42 : cave ? 29.35 : SURFACE_Y+2.3;
+  const speed=winter ? .095 : cave ? .23 : .21;
+  // Leave room to pan even in landscape. Keep the eclipse and moon near
+  // the top when cropping a wider slice of the illustration.
+  const margin=cave ? 1.65 : 3.25;
+  return (cx:number,cy:number,halfWidth:number,halfHeight:number)=>{
+    const viewHeight=halfHeight*Math.sqrt(1+1/49);
+    const rise=cave ? .18 : .52;
+    const height=2*Math.max(viewHeight+rise+.12,(halfWidth+margin)*9/16);
+    const travel=height*8/9-halfWidth-.08;
+    const x=travel*Math.tanh((cx-originX)*speed/travel);
+    const y=rise*Math.tanh((cy-originY)*.18);
+    const top=viewHeight+.09+rise-y;
+    sky.scale.set(height*16/9,height,1);
+    sky.position.set(cx-snap(x),cy+snap(top-height*.5)-12/7,-12);
+  };
+}
+
+// Two rows of trees behind the cottage. Paint once at game resolution so
+// an entire bank of branches and leaves scrolls as one textured quad.
+function grove(root:T.Group,near:boolean) {
+  const sheet=document.createElement('canvas');
+  sheet.width=22*70;
+  sheet.height=22*7;
+  const ctx=sheet.getContext('2d')!;
+  const greens=near ? ['#092e30','#115038','#357332','#73a33a','#c8cf43'] :
+    ['#154454','#195860','#1e715c','#43864f','#96b949'];
+  const gold=['#532835','#93351a','#cb5314','#f89316','#ffcb36'];
+  const block=(x:number,y:number,w:number,h:number,color:string)=>{
+    ctx.fillStyle=color;
+    ctx.fillRect(Math.floor(x),sheet.height-Math.floor(y)-h,w,h);
+  };
+  for(let i=0;i<75;i++) {
+    const x=i*21+noise(i,5)*16;
+    const high=near ? 42 : 90;
+    const height=Math.floor(11+high*noise(i,15)*(.53+.47*Math.sin(i*.65)));
+    const amber=near && i%4===0;
+    const colors=amber ? gold : greens;
+    block(x-1,0,3,height,'#33252d');
+    for(let y=height;y>4;y--) {
+      const spread=amber ? Math.sqrt(y/height*(1-y/height))*.93 : (1-y/height)*.32;
+      const r=height*spread*(.58+.42*((height-y)%8)/7);
+      for(let side=-1;side<=1;side+=2) {
+        const w=Math.floor(r*(.74+.45*noise(x,y*side)))+1;
+        const branch=side<0 ? x-w : x;
+        block(branch,y,w+1,2,colors[side<0 ? 0 : 1]);
+        // Stagger the lit tips in small clusters, leaving dark hollows below.
+        for(let j=1;j<=w;j+=2) {
+          const tone=noise(x+side*j,Math.floor(y/3))*.67+noise(y,j)*.33;
+          const tint=tone+side*.1+(amber ? .17 : 0);
+          if(tint>.4) block(x+side*j-1,y,2,2,colors[tint>.98 ? 4 : tint>.76 ? 3 : tint>.56 ? 2 : 1]);
+        }
+      }
+    }
+  }
+  const z=near ? -4 : -8;
+  const strip=plane(pixelMap(new T.CanvasTexture(sheet)),70,7,0,0,z);
+  root.add(strip);
+  return (cx:number,cy:number)=>{
+    const dx=(cx-21)*(near ? .74 : .43);
+    // Keep roots below the grass line, including at the peak of a jump.
+    const dy=cy-SURFACE_Y-2.3;
+    const rise=Math.min(.14,dy*(near ? .16 : .35));
+    strip.position.set(cx-snap(dx),cy+1+z/7-snap(dy-rise),z);
+  };
+}
+
+function hangingFires(root:T.Group,texture:T.Texture) {
+  const chains=new T.Group();
+  root.add(chains);
+  const fires:ReturnType<typeof brazier>[]=[];
+  const links=Array(40).fill(['.kbbk.','kv..bk','kv..vk','.kvvk.','..kb..']).flat();
+  for(const [x,y] of [[-11.4,1.8],[-6.3,3.55],[6.9,2.78],[12.4,4.1],[22,2],[31,3.2],[43,2.4],[51,3.7],[64,2]]) {
+    const basket=new T.Group();
+    basket.position.set(x,y,0);
+    const chain=sprite(links,0,1.1+links.length/44,0);
+    const iron=sprite([
+      '.........kbk.........','........kbvbk........','.......kbk.kbk.......',
+      '......kvk...kbk......','.....kvk.....kbk.....','....kvk.......kbk....',
+      '...kvk.........kbk...','..kvk...........kbk..','.kvk.............kbk.',
+      'kBBBccccccgggggcccBBk','kbbbkbbkbbkbbkbbkbbbk','.kvvbcbkbckbckbcbvvk.',
+      '..kkvvbbvvvvvbbvvkk..','....kkvbbbbbvvkkk....','......kkkkkkkkk......',
+      '.........kbk.........','..........k..........'
+    ],0,.83,.5);
+    const flame=brazier(texture,0,x);
+    basket.add(chain,iron,flame.fire,flame.light);
+    chains.add(basket);
+    fires.push(flame);
+  }
+  return (time:number,cx:number,cy:number)=>{
+    chains.position.set(cx-snap((cx-21)*.68),cy-snap(1.7*Math.tanh((cy-29.35)*.35))-5/7,-5);
+    for(const flame of fires) flame.update(Math.floor(time*12));
+  };
+}
+
 function homestead(root:T.Group,texture:T.Texture) {
+  const copse=grove(root,false),hedge=grove(root,true);
   const cottage=plane(art.cottage,6,5.25,COTTAGE_X,SURFACE_Y+2.55,-.34);
   const windows=glow(texture,0xffac37,2.7,2.3,COTTAGE_X+1,SURFACE_Y+1.43,-.2,.35);
   const backing=art.basalt.clone();
@@ -417,7 +1039,9 @@ function homestead(root:T.Group,texture:T.Texture) {
     if(x>15.9 && x<30) continue;
     root.add(sprite(flowers[i%2],x,SURFACE_Y+.065,-.14));
   }
-  return (time:number)=>{
+  return (time:number,cx:number,cy:number)=>{
+    copse(cx,cy);
+    hedge(cx,cy);
     windows.material.opacity=.29+.04*Math.sin(time*5);
     puffs.forEach((puff,i)=>{
       const age=(time*.24+i/7)%1;
@@ -436,7 +1060,7 @@ function winterForest(root:T.Group,texture:T.Texture) {
   ridge.moveTo(-12,10);
   for(let i=0;i<44;i++) {
     const x=i*2.7-9;
-    const bank=(x<14 ? 41 : x<47 ? 34 : x<55 ? 38 : x<76 ? 42 : 45)-4+noise(i,3);
+    const bank=36+1.3*Math.sin(x*.31)+noise(i,3);
     ridge.lineTo(x-.6,bank);
     ridge.lineTo(x+.5,bank-.15);
     ridge.lineTo(x+1.4,bank-.74);
@@ -449,38 +1073,98 @@ function winterForest(root:T.Group,texture:T.Texture) {
   const slope=new T.Mesh(new T.ShapeGeometry(ridge),new T.MeshBasicMaterial({color:0x242858}));
   slope.position.z=-8.5;
   forest.add(slope);
-  for(const [x,y,h] of [[4.7,41,6.45],[11.3,41,3.8],[14.2,41,5.2],[48.5,38,5.1],
-    [61,44,4.7],[64,44,6],[78.4,45,5.6],[87.8,46,3.8]]) {
-    root.add(plane(art.spruce,h*.54,h,x,y+h*.5-.24,-.56));
-  }
-  // Timber frame behind the shovel shelter on the climb out of the pools.
-  for(const [x,base,dir] of [[53.5,40.5,1],[57.5,42.5,-1]]) {
+  const trees=Array.from({length:12},()=>{
+    const tree=plane(art.spruce,.54,1,0,0,-.56);
+    root.add(tree);
+    return tree;
+  });
+  const shelter=new T.Group();
+  root.add(shelter);
+  const supports=[1,-1].map(dir=>{
     const post=sprite(['kdbBcBbk','kdbBcBbk','kdBbcBbk','kdBbcBbk','kdbBcBbk',
-      'kdbBccbk','kdBBcBbk','kdbBcBbk'],x,(47.2+base)/2,-.55);
-    post.scale.y=(47.2-base)*22/8;
+      'kdbBccbk','kdBBcBbk','kdbBcBbk'],0,0,-.55);
     const brace=post.clone();
     brace.scale.set(.8,5.5,1);
-    brace.position.set(x+dir*.61,46.47,-.49);
     brace.rotation.z=-dir*Math.PI/4;
-    root.add(post,brace);
-  }
+    shelter.add(post,brace);
+    return {post,brace,dir};
+  });
   const lamp=sprite([
     '....kmk....','....kmk....','....kmk....','....kmk....','....kmk....',
     '....kmk....','....kmk....','....kmk....','...kMMmk...','..kmbcbmk..',
     '.kbbBcBbbk.','kBBBBBBBBBk','.kgyyyyygk.','.kgywwwygk.','.kgywwwygk.',
     '.kgywwwygk.','.kcgyyygck.','kBBBBBBBBBk','.kkkkkkkkk.'
-  ],55.5,46.66,-.42);
-  const light=glow(texture,0xff9632,3,3,55.5,46.46,-.2,.7);
-  root.add(lamp,light);
-  return (time:number,cx:number)=>{
-    forest.position.x=(cx-43)*.13;
+  ],0,-.34,-.42);
+  const light=glow(texture,0xff9632,3,3,0,-.54,-.2,.7);
+  shelter.add(lamp,light);
+  function reset(chapter:StoryChapter,solid:Uint8Array) {
+    // Suspended pillars have clouds beneath them all the way across.
+    forest.visible=!chapter.level.mountain?.drops.some(drop=>drop.left<=0 && drop.right>=WIDTH);
+    let next=0;
+    for(const tree of trees) tree.visible=false;
+    const original=chapter.level.layout.solid;
+    for(let x=4;x<WIDTH-2 && next<trees.length;x++) {
+      let i=x+(HEIGHT-1)*WIDTH;
+      while(i>=WIDTH && !original[i]) i-=WIDTH;
+      if(original[i]!==Material.Snow || !original[i-1] || !original[i+1] ||
+        !original[x] || Math.abs(x-(chapter.portal?.x ?? WIDTH))<3) continue;
+      const tree=trees[next++],h=3.4+3.1*noise(x,7);
+      tree.visible=solid[i]===Material.Snow;
+      tree.scale.setScalar(h);
+      tree.position.set(x+.5,Math.floor(i/WIDTH)+1+h*.5-.24,-.56);
+      x+=2+Math.floor(noise(x,19)*4);
+    }
+    const roof=original.indexOf(Material.Wood);
+    shelter.visible=roof>=0 && solid[roof]===Material.Wood;
+    if(!shelter.visible) return;
+    let end=roof;
+    while(original[end+1]===Material.Wood) end++;
+    const y=Math.floor(roof/WIDTH);
+    shelter.position.set((roof%WIDTH+end%WIDTH+1)*.5,y,0);
+    for(const {post,brace,dir} of supports) {
+      const col=dir===1 ? roof : end;
+      let base=col-WIDTH;
+      while(base>=WIDTH && !original[base]) base-=WIDTH;
+      const x=col%WIDTH+.5-shelter.position.x,low=Math.floor(base/WIDTH)+.5-y;
+      post.position.set(x,(.2+low)*.5,-.55);
+      post.scale.y=(.2-low)*22/8;
+      brace.position.set(x+dir*.61,-.53,-.49);
+    }
+  }
+  return {reset,update(time:number,cx:number,cy:number) {
+    forest.position.x=cx-43-snap((cx-43)*.49);
+    forest.position.y=cy-42-snap(2*Math.tanh((cy-42)*.22));
     light.material.opacity=.7+.09*Math.sin(time*8);
-  };
+  }};
 }
 
-export function emberdeepScenery(texture:T.Texture,scene:EmberScene) {
+// Match the arch to the authored passage without changing the trigger or
+// letting the portal grow when the player digs the ceiling away.
+export function portalFrame(chapter:StoryChapter) {
+  if(!chapter.portal) return null;
+  const {x,y}=chapter.portal,base=y-.88;
+  const {solid}=chapter.level.layout;
+  let clearance=5;
+  for(let col=Math.floor(x)-1;col<=Math.floor(x)+1;col++) {
+    for(let row=0;row<clearance;row++) {
+      if(solid[col+(Math.round(base)+row)*WIDTH]) clearance=row;
+    }
+  }
+  const scale=T.MathUtils.clamp(clearance/4.5,.44,1);
+  return {x,base,scale,center:base+1.6*scale};
+}
+
+export function emberdeepScenery(texture:T.Texture,damDemo:boolean) {
   const root=new T.Group();
-  const sky=plane(art.sky,1,1,0,0,-12);
+  const layers={start:new T.Group(),cave:new T.Group(),snow:new T.Group()};
+  root.add(layers.start,layers.cave,layers.snow);
+  const winter=winterForest(layers.snow,texture);
+  const views={
+    start:{sky:panorama(layers.start,'start'),middle:homestead(layers.start,texture)},
+    snow:{sky:panorama(layers.snow,'snow'),middle:winter.update},
+    cave:{sky:panorama(layers.cave,'cave'),middle:hangingFires(layers.cave,texture)}
+  };
+  let scene:EmberScene='cave',current:StoryChapter|null=null;
   const gateway=new T.Group();
   const gate=plane(art.gate,4.52,4.52,0,2.22,.21);
   const torches=[brazier(texture,-1.78),brazier(texture,1.78)];
@@ -488,9 +1172,8 @@ export function emberdeepScenery(texture:T.Texture,scene:EmberScene) {
   const aura=glow(texture,0x9729ff,5,6,0,1.6,-1,.49);
   gateway.add(gate,aura);
   const furnace=glow(texture,0xff4218,13,5,21,25,-2,.6);
-  furnace.visible=scene==='cave';
-  root.add(sky,gateway,furnace);
-  const outdoors=scene==='start' ? homestead(root,texture) : scene==='snow' ? winterForest(root,texture) : null;
+  furnace.visible=damDemo;
+  root.add(gateway,furnace);
   const motes=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial(),76);
   motes.frustumCulled=false;
   const colors=[0xff741f,0xffcf43,0xe54412,0xff8530,0xffefa0];
@@ -519,20 +1202,36 @@ export function emberdeepScenery(texture:T.Texture,scene:EmberScene) {
       wisp.y=y;
     }
   }
-  function reset(chapter:StoryChapter|null) {
-    if(chapter?.portal) gateway.position.set(chapter.portal.x,chapter.portal.y-.88,0);
+  const embers:{x:number;y:number}[]=[];
+  function lavaChanged(patches:readonly FluidPatch[]) {
+    embers.length=0;
+    for(const {surface} of patches) if(surface) {
+      const [a,b]=surface;
+      if(b.x-a.x>.15) embers.push({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5});
+    }
+  }
+  function terrainChanged(solid:Uint8Array) {
+    if(current && scene==='snow') winter.reset(current,solid);
+  }
+  function reset(chapter:StoryChapter|null,portal:T.Group) {
+    current=chapter;
+    scene=emberSceneFor(chapter);
+    for(const [name,group] of Object.entries(layers)) group.visible=name===scene;
+    embers.length=0;
+    const frame=chapter && portalFrame(chapter);
+    if(frame) {
+      gateway.position.set(frame.x,frame.base,0);
+      gateway.scale.set(frame.scale,frame.scale,1);
+      portal.position.set(frame.x,frame.center,-.14);
+      portal.scale.set(1.89*frame.scale,1.68*frame.scale,1);
+    }
     for(const wisp of wisps) {wisp.start=-10;wisp.puff.visible=false;}
     lastTick=-1;
   }
-  return {root,steam,reset,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean) {
-    gateway.visible=showPortal;
-    const height=(scene==='cave' ? 2.025 : 2.15)*Math.max(halfHeight*1.012,halfWidth*9/16);
-    const travel=height*8/9-halfWidth;
-    const scroll=scene==='snow' ? (cx-WIDTH/2)*.09 : (cx-21)*.43;
-    const parallax=T.MathUtils.clamp(scroll,-travel,travel);
-    sky.scale.set(height*16/9,height,1);
-    sky.position.set(cx-parallax,cy-12/7,-12);
-    outdoors?.(time,cx);
+  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean) {
+    gateway.visible=!!current?.portal && showPortal;
+    views[scene].sky(cx,cy,halfWidth,halfHeight);
+    views[scene].middle(time,cx,cy);
     const tick=Math.floor(time*15);
     if(tick===lastTick) return;
     lastTick=tick;
@@ -545,21 +1244,23 @@ export function emberdeepScenery(texture:T.Texture,scene:EmberScene) {
       puff.material.opacity=.83*(1-age);
     }
     for(const torch of torches) torch.update(tick);
+    motes.visible=scene==='cave';
     if(scene!=='cave') {
-      motes.visible=false;
       aura.material.opacity=.6+.12*Math.sin(time*3);
       return;
     }
     aura.material.opacity=(cooled ? .72 : .35)+.12*Math.sin(time*3);
     furnace.material.opacity=(cooled ? .09 : .43)+.055*Math.sin(time*5);
-    motes.count=cooled ? 18 : 76;
+    motes.count=18+Math.min(58,embers.length*3);
     for(let i=0;i<motes.count;i++) {
       const t=(noise(i,12)+time*(.21+.37*noise(i,7)))%1;
       const far=i<18;
-      const x=far ? 9+noise(i,1)*23 : 17.2+noise(i,1)*7.5;
+      const source=embers[Math.floor(noise(i,1)*embers.length)];
+      const x=far ? cx+T.MathUtils.euclideanModulo(noise(i,1)*26-cx*.55,26)-13 : source.x;
+      const y=far ? cy-5 : source.y;
       const r=far ? .045 : t<.34 ? .075 : .046;
       matrix.makeScale(r,r*(i%3===0 ? 1.7 : 1),1)
-        .setPosition(x+.31*Math.sin(i+t*6),25+t*(far ? 9 : 1+3.1*noise(i,3)),far ? -3 : .78);
+        .setPosition(x+.31*Math.sin(i+t*6),y+t*(far ? 9 : 1+3.1*noise(i,3)),far ? -3 : .78);
       motes.setMatrixAt(i,matrix);
     }
     motes.instanceMatrix.needsUpdate=true;

@@ -21,7 +21,7 @@ const UNDERWATER_GAIN=.72;
 const CAVE_ECHO_GAIN=.10;
 const CAVE_ECHO_EFFECTS=new Set<Sound>([
   'pickaxeHard','shovelHard','hookFire','hookHit','hookPlink','drillOverheat','spinJump','landHard','idleWhistle',
-  'steamHiss','portalWarp','portalBlink','wizardTap','wizardLaugh','caveDripPool','caveDripStone',
+  'steamHiss','spiderHiss','portalWarp','portalBlink','wizardTap','wizardLaugh','caveDripPool','caveDripStone',
 ]);
 
 export class GameAudio {

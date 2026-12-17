@@ -3,6 +3,9 @@ import type { Pickup } from './upgrades.ts';
 
 export type PatrolArea = {x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean};
 const STAGGER_SECONDS=.32;
+// Recover, plant the feet, then brace against a repeated frontal swing.
+const GUARD_SECONDS=.42;
+const GUARD_DELAY=STAGGER_SECONDS+.05;
 const HIT_FLASH_SECONDS=.13;
 const DEFEAT_SECONDS=.44;
 export const MONSTER_CRUMBLE_PROGRESS=.50;
@@ -49,6 +52,9 @@ export class PatrolMonster {
   carriedPickup:Pickup|undefined;
   private attackElapsed:number|null=null;
   private attackSpent=false;
+  private guardTimer=0;
+  private counter=false;
+  private blockedTime=0;
   private defeatTime=0;
   private vx=0;
   private vy=0;
@@ -72,6 +78,17 @@ export class PatrolMonster {
 
   get center() { return {x:this.x,y:this.y+this.rules.centerY}; }
   get ready() { return this.hearts>0 && this.stagger===0; }
+  get guarding() { return this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
+  get canAttack() { return this.ready && !this.guardTimer && this.attackElapsed===null; }
+  get countering() { return this.counter && this.attackElapsed!==null; }
+  get blockFlash() { return this.blockedTime/.13; }
+  get guardPose() {
+    if(!this.guarding) return this.blockFlash;
+    return Math.min(1,(GUARD_SECONDS-this.guardTimer)/.07,this.guardTimer/.07);
+  }
+  get attackRate() {
+    return this.countering ? (this.kind==='spider' ? 1 : 1.65) : 1;
+  }
   get attackTime() { return this.attackElapsed; }
   get visible() { return this.hearts>0 || this.defeat<1; }
   get collapse() { return Math.min(1,this.defeatTime/.30); }
@@ -109,18 +126,36 @@ export class PatrolMonster {
 
   hit(direction:number,weapon:MonsterAttack) {
     if(!this.hearts || (weapon!=='snowball' && !this.ready)) return false;
+    const melee=weapon==='pickaxe' || weapon==='shovel';
+    const frontal=direction===-this.facing;
+    // A counter commits to its direction. A rear strike can still interrupt it.
+    if(melee && frontal && this.counter && this.attackElapsed!==null && this.attackElapsed<this.rules.windup) return false;
+    const blocked=melee && frontal && this.guarding;
     const {speed,lift}=KNOCKBACK[weapon];
-    this.hearts=Math.max(0,this.hearts-(this.kind==='troll' && weapon==='drill' ? 2 : 1));
+    const damage=blocked ? .5 : this.kind==='troll' && weapon==='drill' ? 2 : 1;
+    this.hearts=Math.max(0,this.hearts-damage);
+    this.guardTimer=0;
+    this.blockedTime=blocked ? .13 : 0;
+    if(blocked && this.hearts>0) {
+      this.beginAttack(this.facing,true);
+      return true;
+    }
     this.attackElapsed=null;
+    if(this.hearts && melee) {
+      this.facing=-direction;
+      this.guardTimer=GUARD_DELAY+GUARD_SECONDS;
+    }
     this.stagger=STAGGER_SECONDS;
     const weight=this.kind==='webSpider' ? .34 : this.kind==='troll' ? .68 : 1;
-    this.vx=direction*speed*weight;
+    this.vx=direction*speed*weight*1.22;
     this.vy=lift*weight;
     return true;
   }
 
-  beginAttack(towardPlayer:number) {
+  beginAttack(towardPlayer:number,counter=false) {
+    if(!this.canAttack) return;
     this.facing=towardPlayer;
+    this.counter=counter;
     this.attackElapsed=0;
     this.attackSpent=false;
   }
@@ -139,16 +174,32 @@ export class PatrolMonster {
     const floorAt=(x:number,y:number,distance:number)=>
       world.castRayAndGetNormal(new RAPIER.Ray({x,y},{x:0,y:-1}),distance,true,terrain);
     this.stagger=Math.max(0,this.stagger-dt);
+    this.guardTimer=Math.max(0,this.guardTimer-dt);
+    this.blockedTime=Math.max(0,this.blockedTime-dt);
     if(this.attackElapsed!==null) {
-      this.attackElapsed+=dt;
+      this.attackElapsed+=dt*this.attackRate;
       if(this.attackElapsed>=this.rules.duration) this.attackElapsed=null;
     }
     if(this.attackElapsed!==null) {
+      // Accelerate into the impact and stop on the planted front foot.
+      // The web boss only needs a small step to launch its shot.
+      const duration=this.kind==='spider' ? .14 : .19;
+      const phase=1+(this.attackElapsed-this.rules.windup-.035)/duration;
+      const travel=this.kind==='webSpider' ? .16 : this.countering ? (this.kind==='spider' ? 1.06 : .68) : .37;
+      this.vx=phase>0 && phase<1 ? this.facing*travel*this.attackRate*Math.sin(phase*Math.PI)*Math.PI/(2*duration) : 0;
+      if(this.vx) {
+        const ahead=this.x+this.vx*dt;
+        const ground=floorAt(ahead,this.y+.48,1);
+        if(!ground || ground.normal.y<=.65 || (ahead<this.area.left && this.vx<0) ||
+          (ahead>this.area.right && this.vx>0)) this.vx=0;
+      }
+    } else if(this.guardTimer>0 && this.ready) {
       this.vx=0;
     } else if(this.ready) {
       const ahead=this.x+this.facing*.36;
       const ground=floorAt(ahead,this.y+.48,1);
-      if(ahead<this.area.left || ahead>this.area.right || !ground || ground.normal.y<=.65)
+      if((ahead<this.area.left && this.facing<0) || (ahead>this.area.right && this.facing>0) ||
+        !ground || ground.normal.y<=.65)
         this.facing*=-1;
       this.vx=this.facing*this.rules.speed;
     } else {
@@ -159,7 +210,7 @@ export class PatrolMonster {
     if(!wall) {
       this.x+=this.vx*dt;
       this.stride+=distance*12;
-    } else if(this.ready) this.facing*=-1;
+    } else if(this.canAttack) this.facing*=-1;
     this.vy-=22*dt;
     const floor=floorAt(this.x,this.y+.48,.53+Math.max(0,-this.vy*dt));
     const landed=this.vy<=0 && floor && floor.normal.y>.65;

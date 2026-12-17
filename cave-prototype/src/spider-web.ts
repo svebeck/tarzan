@@ -37,14 +37,16 @@ export class SpiderWebs {
       if(this.impact || shot.remaining<=0) this.shot=null;
     }
 
-    if(spider.attackTime===null) {
+    // A block starts the boss's counter before the normal targeting pass.
+    // Aim it once, just as for a regular web shot.
+    if(spider.attackTime===null || (spider.countering && !this.aim)) {
       this.aim=null;
       const from=spider.center;
       const dx=player.x-from.x,dy=player.y-from.y,distance=Math.hypot(dx,dy);
-      if(!spider.ready || this.shot || distance>spider.rules.trigger || distance<.1) return;
+      if((!spider.canAttack && !spider.countering) || this.shot || distance>spider.rules.trigger || distance<.1) return;
       const direction={x:dx/distance,y:dy/distance};
       if(world.castRay(new RAPIER.Ray(from,direction),distance,true,FIXED)) return;
-      spider.beginAttack(Math.sign(dx) || spider.facing);
+      if(!spider.countering) spider.beginAttack(Math.sign(dx) || spider.facing);
       this.aim=direction;
       this.snare=canSteal && Math.random()<.45;
     } else if(this.aim && spider.strike()) {

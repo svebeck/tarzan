@@ -88,6 +88,7 @@ export class Game {
   crateGateOpen=false;
   readonly grapple:Grapple;
   readonly monsters:readonly PatrolMonster[];
+  onMonsterHit?:(monster:PatrolMonster,weapon:MonsterAttack)=>void;
   readonly icicles:readonly FallingIcicle[];
   get monster() { return this.monsters[0] ?? null; }
   readonly webs:SpiderWebs|null;
@@ -434,11 +435,14 @@ export class Game {
     if(!point) return null;
     const {monster}=point;
     const away=Math.sign(monster.x-this.player.translation().x) || this.facing;
-    return this.damageMonster(monster,away,tool) ? point : null;
+    if(!this.damageMonster(monster,away,tool)) return null;
+    if(monster.blockFlash) this.digCooldown=Math.max(this.digCooldown,.24);
+    return point;
   }
 
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
     if(!monster.hit(away,attack)) return false;
+    if(!monster.blockFlash) this.onMonsterHit?.(monster,attack);
     if(!monster.hearts && monster.carriedPickup) {
       const pickup=monster.carriedPickup;
       monster.carriedPickup=undefined;
@@ -726,7 +730,7 @@ export class Game {
 
     if(!monster.ready || this.attackRecovery || monster.kind==='webSpider') return;
     const club=monster.kind==='troll';
-    if(club && this.physics.castRay(new RAPIER.Ray({x:monster.x,y:monster.y+height*.55},{x:away,y:0}),
+    if(this.physics.castRay(new RAPIER.Ray({x:monster.x,y:monster.y+height*.55},{x:away,y:0}),
       distance,true,RAPIER.QueryFilterFlags.ONLY_FIXED)) return;
     if(monster.attackTime===null) {
       if(distance<=trigger) monster.beginAttack(away);
@@ -887,9 +891,17 @@ export class Game {
     const gust=this.wind;
     const wind=gust && !inWater && this.isSkyExposed(start) ? gust : 0;
     const chillSpeed=this.chilled ? CHILLED_SPEED : 1;
-    const target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * (lavaDrag ? .52 : waterDrag ? .65+.13*strokePower : 1) *
+    let target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * (lavaDrag ? .52 : waterDrag ? .65+.13*strokePower : 1) *
       (inSnow ? .58 : 1) * (1-.46*mud) * chillSpeed * (this.webbed ? .63 : 1) +
       wind*(wasGrounded ? onIce ? .17 : axis ? .04 : 0 : .18);
+    // Drive the step through the normal ground controller so walls, slopes and
+    // braking still work. Never use repeated swings as midair propulsion.
+    const swing=input.swing;
+    if(swing && followingGround && !this.crates.carried && this.attackRecovery<=ATTACK_RECOVERY_TICKS-9) {
+      const {x,contactTick:t,blocked}=swing;
+      const drive=blocked ? -Math.max(0,1-t/4) : Math.max(0,1-Math.abs(t)/3.5);
+      target+=x*drive*(swing.tool==='pickaxe' ? 3.6 : 2.8)*(this.crouching ? .45 : 1);
+    }
     const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
     const change=grappleJump || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
       ? 0 : acceleration*STEP*traction*(waterDrag ? .72 : 1);

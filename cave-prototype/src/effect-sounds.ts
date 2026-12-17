@@ -17,6 +17,9 @@ export const effectSounds={
   spinJump:{url:new URL('./assets/audio/effects/spin-jump.mp3',import.meta.url),gain:.44},
   jump:{url:new URL('./assets/audio/effects/jump.mp3',import.meta.url),gain:.45},
   hurt:{url:new URL('./assets/audio/effects/hurt.mp3',import.meta.url),gain:.64},
+  enemyThump:{url:new URL('./assets/audio/effects/enemy-thump.wav',import.meta.url),gain:.68},
+  enemySlap:{url:new URL('./assets/audio/effects/enemy-slap.wav',import.meta.url),gain:.58},
+  spiderHiss:{url:new URL('./assets/audio/effects/spider-hiss.wav',import.meta.url),gain:.32},
   trollGrunt:{url:new URL('./assets/audio/trolls.mp3',import.meta.url),gain:.37},
   drown:{url:new URL('./assets/audio/effects/drown.mp3',import.meta.url),gain:.68},
   ballTransform:{url:new URL('./assets/audio/effects/ball-transform.mp3',import.meta.url),gain:.48},
@@ -29,6 +32,7 @@ export const effectSounds={
   waterExit:{url:new URL('./assets/audio/effects/water-exit.mp3',import.meta.url),gain:.53},
   waterFlow:{url:new URL('./assets/audio/effects/water-flow.mp3',import.meta.url),gain:.90},
   lavaFlow:{url:new URL('./assets/audio/effects/lava-flow.mp3',import.meta.url),gain:.38},
+  sandFall:{url:new URL('./assets/audio/effects/sand-fall.wav',import.meta.url),gain:.39},
   steamHiss:{url:new URL('./assets/audio/effects/steam-hiss.mp3',import.meta.url),gain:.66},
   caveDripPool:{url:new URL('./assets/audio/effects/cave-drip-pool.mp3',import.meta.url),gain:5.2},
   caveDripStone:{url:new URL('./assets/audio/effects/cave-drip-stone.mp3',import.meta.url),gain:3.1},
@@ -41,4 +45,4 @@ export const effectSounds={
 };
 
 export type EffectSound=keyof typeof effectSounds;
-export type ActiveEffect='drillMotor'|'drillCut'|'jetThrust'|'idleWhistle'|'burnCrackle'|'waterFlow'|'lavaFlow';
+export type ActiveEffect='drillMotor'|'drillCut'|'jetThrust'|'idleWhistle'|'burnCrackle'|'waterFlow'|'lavaFlow'|'sandFall';

@@ -160,7 +160,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
 type Point = { x:number; y:number };
 type SurfacePoint = Point & { cap:number };
 export type FluidSurface = [SurfacePoint,SurfacePoint];
-export type FluidPatch = { face:Point[]; surface?:FluidSurface; lip?:Point[]; mud?:number };
+export type FluidPatch = { face:Point[]; surface?:FluidSurface; lip?:Point[]; mud?:number; waterline?:number };
 
 // Find the first exposed surface crossed by a moving point. Using the clipped
 // edges keeps splashes off banks and lets them work in separate stacked pools.
@@ -236,6 +236,7 @@ export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
         if(mud!==undefined) patch.mud=mud;
         patches.push(patch);
         if(sampleX!==undefined) continue; // Contact only needs the front face.
+        if(!lava) patch.waterline=(left.top+right.top)*.5;
         if(!left.cap && !right.cap) continue;
         // Only a left-to-right upper edge on the actual waterline has a top
         // face. Its endpoints are the exact intersections with the rock.

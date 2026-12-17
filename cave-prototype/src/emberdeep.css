@@ -1,4 +1,4 @@
-#emberdeep-link {
+#emberdeep-link:not([hidden]) {
   display:block;
   text-align:center;
   margin-top:14px;
@@ -23,16 +23,76 @@
   border:1px solid #986150;font:bold 14px Consolas,monospace;
 }
 #emberdeep-scenes a:hover,#emberdeep-scenes a[aria-current] { color:#291026;background:#ffc064 }
-#stage[data-emberdeep] #begin-intro {
-  z-index:2;position:absolute;bottom:9%;left:50%;transform:translateX(-50%);
-  font:700 18px/1 Consolas,monospace;white-space:nowrap;letter-spacing:1px;padding:14px 26px;
-  color:#ffe8b4;background:var(--frame);border:2px solid #ffbc57;border-radius:0;box-shadow:var(--edge);
-}
-#stage[data-emberdeep] #begin-intro:hover { color:#291026;background:#ffc064 }
 [data-emberdeep] #skip-intro { color:#ffe8b4;background:var(--frame);border:1px solid #d59d70;border-radius:0 }
 [data-emberdeep] .mission #objective { max-width:min(410px,84vw) }
-[data-emberdeep] :is(#game-mode,footer,.progress,#aim-mode span),
-#stage[data-emberdeep] #tool-select button::after { display:none }
+[data-emberdeep] #aim-mode span,[data-demo] :is(#game-mode,.progress,#controls-help),
+#stage[data-demo] #tool-select button::after { display:none }
+[data-emberdeep] .tools #new-cave span { display:none }
+[data-emberdeep] .tools #new-cave svg { display:block }
+[data-emberdeep] .tools :is(#aim-mode,#new-cave) { width:38px;padding:4px }
+[data-emberdeep] #tool-select button[aria-keyshortcuts]::after {
+  border-radius:0;background:#271729;border-color:#97664f;color:#ffdbaa;font-family:Consolas,monospace;
+}
+[data-emberdeep] .progress {margin-top:7px;gap:3px}
+[data-emberdeep][data-story] .progress b {width:12px;flex:1 1 12px}
+[data-emberdeep] .progress b {background:#624150}
+[data-emberdeep] .progress b.on {background:#ffc064}
+#controls-help {float:left;font-size:13px;line-height:24px;color:#ffe9bf}
+#controls-help summary {cursor:pointer}
+#controls-help[open] {float:none}
+#controls-help .controls {flex-wrap:wrap;gap:4px 16px;color:#efceb0}
+#controls-help .controls span {white-space:normal}
+#controls-help kbd {background:#321928;border:1px solid #986150;border-radius:0;font:inherit;line-height:1}
+@media (pointer:coarse) { #controls-help {display:none} }
+[data-emberdeep] :is(#gear,#status,.touch button) {
+  border-radius:0;border-color:#b17b60;background:#190c1def;color:#fff1cf;font-family:Consolas,monospace;
+}
+#stage[data-story-results] .mission {
+  top:var(--mission-y);left:var(--mission-left);bottom:auto;transform:none;
+}
+.wordmark {
+  margin:0 auto;width:min(100%,396px);aspect-ratio:132/19;
+  background:url('./assets/emberdeep/title.svg') center/contain no-repeat;
+  font-size:0;text-shadow:none;image-rendering:pixelated;
+}
+#loading {isolation:isolate;overflow:hidden;padding-top:24vh}
+.loading-scene,#loading::before {
+  position:absolute;inset:0;width:100%;height:100%;z-index:-1;
+}
+.loading-scene {object-fit:cover;object-position:center 21%;image-rendering:pixelated;z-index:-2}
+#loading::before {
+  content:"";background:linear-gradient(transparent 25%,#19091c44 46%,#120719ca 80%,#100917);
+}
+#loading .wordmark {
+  width:min(84%,80vh,792px);filter:drop-shadow(0 5px #10071980);
+}
+#loading p {
+  text-transform:uppercase;letter-spacing:.18em;margin:16px 0 0;
+  font:700 clamp(12px,2vh,18px)/1.2 Consolas,monospace;color:#ffe5a7;text-shadow:0 2px #190719;
+}
+.loading-track {
+  margin-top:clamp(16px,5vh,50px);width:min(54%,43vh,380px);height:16px;position:relative;
+  background:#251227;box-shadow:var(--edge);border:2px solid #e29a5b;overflow:hidden;
+}
+.loading-track::before,.loading-track::after {content:"";position:absolute;inset:2px}
+.loading-track::before {
+  background:linear-gradient(90deg,transparent,#fd5522,#ffcc47,#fff4a8,#ffcc47,#fd5522,transparent);
+  animation:mine 1.65s steps(30) infinite;
+}
+.loading-track::after {background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 2px),#251227 0 5%)}
+@keyframes mine {from{transform:translateX(-84%)} to{transform:translateX(84%)}}
+.embers,.embers::before {
+  position:absolute;left:0;bottom:0;width:4px;height:4px;z-index:-1;
+  box-shadow:10vw -15vh #ff9824,18vw -48vh #ffca46,26vw -10vh #ff6817,31vw -28vh #ffbb32,
+    46vw -19vh #ffae18,68vw -6vh #ff943b,78vw -33vh #ffcf52,91vw -18vh #ff5018;
+  animation:embers 4s steps(48) infinite;
+}
+.embers::before {content:"";animation-delay:-2s;left:4vw;width:2px;height:2px}
+@keyframes embers {
+  0%,100% {opacity:0}
+  25%,69% {opacity:1}
+  100% {transform:translate(3vw,-26vh)}
+}
 [data-emberdeep] header { padding:clamp(9px,1vw,18px);background:none }
 [data-emberdeep] .player-hud {
   display:flex;
@@ -79,16 +139,134 @@
 }
 [data-emberdeep] .mission-label { color:#ffb144;font:700 12px/1.1 Consolas,monospace;letter-spacing:2px }
 [data-emberdeep] .mission p { margin:4px 0 0;font:700 13px/1.2 Consolas,monospace }
-[data-emberdeep] #game-menu { background:var(--frame);border:2px solid #e8ab77;border-radius:0;box-shadow:var(--edge) }
+[data-emberdeep]:has(#game-menu[open]) > :is(header,.mission,#gear,.touch,#skip-intro,#status) {visibility:hidden}
+[data-emberdeep] #game-menu {
+  width:min(556px,calc(100% - 24px));max-height:calc(100% - 24px);
+  padding:clamp(8px,2.4vmin,18px);border:16px solid transparent;
+  border-image:url('./assets/emberdeep/frame.svg') 14 / 28px / 1px stretch;
+  border-radius:0;background:linear-gradient(#391c30f5,#190e20fa 56%),url('./assets/emberdeep/basalt.png');
+  box-shadow:0 6px #100719aa,0 16px 70px #080412b0;scrollbar-color:#a46143 #160e1e;
+}
+#stage[data-emberdeep] #game-menu::backdrop {background:#10091d69}
+[data-emberdeep] #menu-title {font-size:0;margin:0 auto}
+[data-demo] #menu-title.wordmark {
+  font:bold clamp(24px,6vw,36px)/1 Consolas,monospace;text-align:center;letter-spacing:.08em;
+  color:#ffcb5b;background:none;aspect-ratio:auto;text-transform:uppercase;text-shadow:0 3px #ae411d,0 5px #0e0511;
+}
+[data-emberdeep] #mode-summary {
+  color:#ffe9bf;min-height:0;margin:12px auto 16px;font:bold 14px/1.35 Consolas,monospace;
+  text-wrap:balance;
+}
+[data-emberdeep] #game-mode {
+  max-width:342px;margin:16px auto 0;padding:0;gap:4px;
+  background:none;border:0;
+}
+[data-emberdeep] #game-mode button {
+  font:bold 14px Consolas,monospace;background:#251428;color:#ebcbad;
+  min-height:36px;border:2px solid #59324b;box-shadow:inset 0 -3px #190e20;
+}
+[data-emberdeep] #game-mode button:hover {border-color:#d29e72}
+[data-emberdeep] #game-mode button[aria-pressed=true] {
+  border-color:#ffc064;background:#482336;color:#ffe08b;box-shadow:inset 0 -3px #8e4333;
+}
+#game-mode button[aria-pressed=true]::before,#play-game::before {
+  content:"";display:inline-block;width:7px;height:11px;margin-right:9px;background:currentColor;
+  clip-path:polygon(0 0,33% 0,33% 18%,66% 18%,66% 36%,100% 36%,100% 64%,66% 64%,66% 82%,33% 82%,33% 100%,0 100%);
+}
+#character-picker:not([hidden]) {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1.5vw,12px);margin-bottom:18px;
+}
+#character-picker label {
+  position:relative;cursor:pointer;text-align:center;padding:2px 2px 9px;
+  border:2px solid #855169;box-shadow:0 0 0 2px #0f0819,inset 0 -3px #120919;
+  color:#e7caaa;font:700 clamp(11px,3vw,16px)/1.1 Consolas,monospace;
+  background:#2e182c;
+}
+#character-picker input {
+  position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;
+}
+.portrait {
+  display:block;position:relative;pointer-events:none;overflow:hidden;
+  height:min(144px,25vw,25vh);margin-bottom:9px;background:#1a1025;
+}
+.portrait canvas {
+  display:block;position:absolute;left:50%;translate:-50% 0;height:200%;width:auto;
+}
+#character-picker label:has(:checked) canvas {animation:breathe 1.65s steps(1) infinite}
+@keyframes breathe {50%{transform:translateY(-50%)}}
+#character-picker label:hover {border-color:#e8a96d}
+#character-picker label:has(:checked) {
+  color:#ffe088;background:#502332;border-color:#ffdd65;
+  box-shadow:inset 0 -4px #953a1a,0 0 0 2px #e96319,0 0 15px #f467154d;
+}
+#character-picker label:has(:checked)::after {
+  content:"";position:absolute;right:5px;top:5px;width:16px;height:16px;
+  background:#ffdf75;pointer-events:none;
+  clip-path:polygon(37% 0,63% 0,63% 18%,82% 18%,82% 37%,100% 37%,100% 63%,82% 63%,82% 82%,63% 82%,63% 100%,37% 100%,37% 82%,18% 82%,18% 63%,0 63%,0 37%,18% 37%,18% 18%,37% 18%);
+}
+#character-picker label:has(:focus-visible) {outline:2px solid white;outline-offset:3px}
 [data-emberdeep] #game-menu button {border-radius:0}
-[data-emberdeep] #menu-title { font:900 30px/1 Consolas,monospace; text-transform:uppercase; color:#ffce72;text-shadow:0 3px #a03828 }
+[data-emberdeep] #game-menu .menu-actions {grid-template-columns:1fr;margin-bottom:12px}
+[data-emberdeep] #game-menu .menu-actions:has(#restart-game:not([hidden])) {grid-template-columns:2fr 1fr}
+[data-emberdeep] #game-menu .menu-actions button {
+  min-height:46px;font:bold 17px Consolas,monospace;border:2px solid #ffbd62;
+}
+[data-emberdeep] #play-game {
+  background:#ffb13b;color:#281326;letter-spacing:.05em;text-transform:uppercase;
+  box-shadow:inset 0 3px #ffe179,inset 0 -5px #be5119,0 0 0 2px #11081b;
+}
+[data-emberdeep] #play-game:is(:hover,:focus-visible) {background:#ffd276}
+[data-emberdeep] #restart-game {background:#321928;color:#ffe4b2;padding:0 4px;box-shadow:var(--edge)}
+[data-emberdeep] #restart-game:hover {background:#532535}
+[data-emberdeep] #emberdeep-scenes {margin:12px 0}
+[data-emberdeep] #emberdeep-link,[data-emberdeep] #sound-choice,#controls-help {
+  font-size:14px;margin:0;padding:0;line-height:24px;color:#ffe2b1;
+}
+[data-emberdeep] #emberdeep-link {float:left}
+[data-emberdeep] #sound-choice {float:right}
+#game-sound {
+  appearance:none;width:16px;height:16px;margin:0;background:#190e20;
+  border:2px solid #da9357;box-shadow:0 0 0 2px #110817;cursor:pointer;
+}
+#game-sound:checked {background:#ffc248;box-shadow:inset 0 0 0 2px #351623,0 0 0 2px #110817}
+@media(max-height:550px) {
+  [data-emberdeep] #game-menu {padding:6px 12px;border-width:12px;border-image-width:22px}
+  [data-emberdeep] #game-mode {margin-top:7px}
+  [data-emberdeep] #game-mode button {min-height:30px}
+  [data-emberdeep] #game-menu #menu-title {width:min(270px,94%)}
+  [data-emberdeep] #mode-summary {margin:6px auto 9px;font-size:13px}
+  #character-picker:not([hidden]) {margin-bottom:9px}
+  .portrait {height:clamp(52px,calc(100dvh - 295px),105px);margin-bottom:5px}
+  #character-picker label {padding-bottom:6px;font-size:12px}
+  [data-emberdeep] #game-menu .menu-actions {margin-bottom:5px}
+  [data-emberdeep] #game-menu .menu-actions button {min-height:36px;font-size:14px}
+  [data-emberdeep] #emberdeep-scenes {margin:7px 0}
+  #emberdeep-scenes a {padding:6px 0}
+}
+@media(max-width:440px) {
+  [data-emberdeep] #game-menu {border-image-width:20px;border-width:12px;padding:8px}
+  [data-emberdeep] #emberdeep-link,[data-emberdeep] #sound-choice,#controls-help {font-size:12px}
+  #character-picker label {letter-spacing:-.4px}
+  [data-emberdeep] #game-menu .menu-actions button {font-size:14px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #character-picker label:has(:checked) canvas,.loading-track::before,.embers,.embers::before {animation:none}
+}
 @media (pointer:coarse) {
-  [data-emberdeep] .mission { top:70px;bottom:auto }
+  [data-emberdeep] .mission { top:70px;bottom:auto;left:12px;transform:none;max-width:52% }
 }
 @media (max-width:510px) {
   [data-emberdeep] #health { position:absolute;top:56px;left:9px }
   [data-emberdeep] #tool-select { --tool-width:30px }
   [data-emberdeep] .tools { gap:5px }
-  [data-emberdeep] .tools :is(button,#aim-mode) { width:30px;height:30px;padding:4px }
-  [data-emberdeep] .mission { top:auto;bottom:105px }
+  [data-emberdeep] .tools :is(button,#aim-mode,#new-cave) { width:30px;height:30px;padding:4px }
+  [data-emberdeep] .mission { top:auto;bottom:12px;left:50%;transform:translateX(-50%);max-width:93% }
+  [data-emberdeep] #gear { top:58px;right:9px;bottom:auto;max-width:60% }
+}
+@media (pointer:coarse) and (max-width:510px) {
+  [data-emberdeep] .mission { bottom:calc(var(--touch-bottom) + 108px) }
+}
+@media (max-width:365px) {
+  [data-emberdeep] #tool-select { --tool-width:26px;gap:4px }
+  [data-emberdeep] .tools :is(button,#aim-mode,#new-cave) { width:27px;height:27px }
 }

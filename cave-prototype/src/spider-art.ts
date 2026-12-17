@@ -78,15 +78,15 @@ export function spiderModel(part:SpiderPart,sphere:T.BufferGeometry,cone:T.Buffe
     mesh.quaternion.setFromUnitVectors(up,linkDirection.normalize());
   }
 
-  function pose(threatTime:number,motion:number,gait=threatTime*18,collapse=0,attackTime:number|null=null) {
+  function pose(threatTime:number,motion:number,gait=threatTime*18,collapse=0,attackTime:number|null=null,brace=0) {
     const windupEnd=boss ? BOSS_WEB_WINDUP : SPIDER_BITE_WINDUP;
     const snapStart=windupEnd-.065;
     const snap=attackTime===null ? 0 : T.MathUtils.smoothstep(attackTime,snapStart,windupEnd);
     const windup=attackTime===null ? 0 : T.MathUtils.smoothstep(attackTime,0,snapStart)*(1-snap);
     const lunge=attackTime===null ? 0 : snap*(1-T.MathUtils.smoothstep(attackTime,windupEnd+.035,
       boss ? windupEnd+.32 : SPIDER_BITE_DURATION));
-    body.position.set(.13*windup-.30*lunge,.15*windup+.08*lunge,0);
-    body.rotation.z=-.23*windup+.22*lunge;
+    body.position.set(.13*windup-.30*lunge+.16*brace,.15*windup+.08*lunge-.17*brace,0);
+    body.rotation.z=-.23*windup+.22*lunge+.12*brace;
     spiderHead.rotation.z=Math.sin(threatTime*13)*.10*motion-.12*windup+.11*lunge;
     fangs.forEach((fang,i)=>{
       if(poisonous) {
@@ -111,6 +111,13 @@ export function spiderModel(part:SpiderPart,sphere:T.BufferGeometry,cone:T.Buffe
         elbow.y+=front*(.36*windup-.21*lunge);
         toe.x-=front*(.16*windup+.46*lunge);
         toe.y+=front*.64*windup;
+        if(i<2) {
+          // Fold the leading legs across the fangs, then open into the bite.
+          elbow.x=T.MathUtils.lerp(elbow.x,-1.18-i*.16,brace);
+          elbow.y+=brace*(i===0 ? .40 : -.59);
+          toe.x=T.MathUtils.lerp(toe.x,-1.66,brace);
+          toe.y+=brace*(i===0 ? .36 : 1.74);
+        }
       } else {
         hip.set(spread*.29,.94,side*.38);
         elbow.set(spread*(.76-.24*collapse)+.15+stride*.40,1.34+.42*raise-.26*collapse,side*(.66+i%2*.15-.18*collapse));
@@ -200,8 +207,8 @@ export function patrolSpiderModel(boss=false,icy=false,emberdeep=false) {
     group.rotation.set(Math.PI*collapse,0,spider.facing*(spider.stagger*.65*(1-collapse)+.12*collapse));
     setDamageFinish(T.MathUtils.smoothstep(spider.collapse,.13,.90),spider.hitFlash);
     const attack=spider.attackTime;
-    const motion=attack!==null ? 0 : spider.ready ? 1 : .15*(1-collapse);
-    model.pose(time,motion,spider.stride,collapse,attack===null ? null : attack+acc);
+    const motion=spider.canAttack ? 1 : spider.stagger ? .15*(1-collapse) : 0;
+    model.pose(time,motion,spider.stride,collapse,attack===null ? null : attack+acc*spider.attackRate,spider.guardPose);
   }};
 }
 

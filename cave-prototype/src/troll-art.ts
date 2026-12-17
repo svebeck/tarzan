@@ -64,22 +64,25 @@ export function trollModel(cave=false) {
     const scale=cave ? CAVE_TROLL_SCALE : 1;
     const size=scale*(1-.92*T.MathUtils.smoothstep(troll.defeat,MONSTER_CRUMBLE_PROGRESS,1));
     const attack=troll.attackTime;
-    const swing=attack===null ? 0 : attack+acc;
+    const swing=attack===null ? 0 : attack+acc*troll.attackRate;
+    const brace=troll.guardPose;
     const raise=T.MathUtils.smoothstep(swing,0,TROLL_BASH_WINDUP-.12);
     const strike=T.MathUtils.smoothstep(swing,TROLL_BASH_WINDUP-.12,TROLL_BASH_WINDUP+.035);
     const recover=T.MathUtils.smoothstep(swing,TROLL_BASH_WINDUP+.08,1.09);
-    const walk=troll.ready && attack===null ? Math.sin(troll.stride*.66) : 0;
+    const walk=troll.canAttack ? Math.sin(troll.stride*.66) : 0;
     group.position.set(troll.x-troll.facing*.68*collapse*scale,troll.y+.20*collapse*scale,1.04);
     group.scale.set(troll.facing*size,size,size);
     group.rotation.z=troll.facing*(1.55*collapse+.42*troll.stagger);
-    body.position.y=.024*Math.sin(time*3)+.046*Math.abs(walk)-.14*strike*(1-recover);
-    body.rotation.z=.23*(raise-strike)-.28*strike*(1-recover);
-    clubArm.rotation.z=.15+.22*walk+(2.65*raise-2.91*strike)*(1-recover);
-    club.rotation.z=-1.85+.52*strike*(1-recover);
-    offArm.rotation.z=.12-.39*walk+.79*raise-.44*strike;
-    head.rotation.z=-.15*(raise-strike)+.18*strike*(1-recover);
-    feet[0].rotation.z=-.47*walk;
-    feet[1].rotation.z=.47*walk;
+    const plant=strike*(1-recover);
+    body.position.y=.024*Math.sin(time*3)+.046*Math.abs(walk)-.14*plant-.11*brace;
+    body.rotation.z=.23*(raise-strike)-.28*plant+.09*brace;
+    // Plant the club upright in front of the face and tuck the chin behind it.
+    clubArm.rotation.z=T.MathUtils.lerp(.15+.22*walk+(2.65*raise-2.91*strike)*(1-recover),1.04,brace);
+    club.rotation.z=T.MathUtils.lerp(-1.85+.52*plant,-1.23,brace);
+    offArm.rotation.z=.12-.39*walk+(.79*raise-.44*strike)*(1-recover)+1.15*brace;
+    head.rotation.z=-.15*(raise-strike)+.18*plant-.28*brace;
+    feet[0].rotation.z=-.47*walk-.24*plant-.18*brace;
+    feet[1].rotation.z=.47*walk+.34*plant+.20*brace;
     for(const [material,color] of finishes) material.color.copy(color).lerp(ash,collapse).lerp(flash,troll.hitFlash*.86);
   }};
 }

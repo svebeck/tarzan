@@ -1,7 +1,6 @@
 import * as T from 'three';
-import { CAVE_BACK, glow, idleSpeechBubble, noise } from './art.ts';
+import { glow, idleSpeechBubble } from './art.ts';
 import { gearModel, lostGearEffect, shovelModel } from './gear-art.ts';
-import { WIDTH } from './generator.ts';
 import { portalEffect, portalWarp } from './portal-effect.ts';
 import { spiderModel } from './spider-art.ts';
 import {
@@ -15,14 +14,8 @@ import { dressRaid } from './emberdeep.ts';
 const WIFE_X=COTTAGE_X+3.45;
 const CHILD_X=COTTAGE_X+2.13;
 const ENEMY_WARP_SECONDS=.44;
-const GROUND_BACK=CAVE_BACK-.015;
 
-export function clearingHeight(x:number,z:number) {
-  const depth=Math.max(0,GROUND_BACK-z);
-  return SURFACE_Y+Math.min(1,depth/4)*(.026*depth+.47*Math.sin(x*.27+z*.12)+.23*Math.sin(z*.52+x*.17));
-}
-
-export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,emberdeep=false) {
+export function storyArt(texture:T.Texture) {
   const root=new T.Group(),outside=new T.Group(),actors=new T.Group();
   const lostGear=lostGearEffect();
   root.add(outside,actors,lostGear.group);
@@ -36,84 +29,6 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
     mesh.position.set(x,y,z);mesh.scale.set(w,h,d);parent.add(mesh);
     return mesh;
   }
-
-  // The clearing and the exposed soil meet behind the diggable terrain.
-  const landscapeWidth=WIDTH+8;
-  const subsoil=new T.PlaneGeometry(landscapeWidth,SURFACE_Y+3,136,40)
-    .translate(WIDTH/2,(SURFACE_Y-3)/2,GROUND_BACK);
-  const subsoilPositions=subsoil.attributes.position,subsoilUv=subsoil.attributes.uv;
-  const soil=new T.Color(0x5c483e),rock=new T.Color(0x3e4749),earth=new T.Color();
-  const subsoilColors=[];
-  for(let i=0;i<subsoilPositions.count;i++) {
-    const x=subsoilPositions.getX(i),y=subsoilPositions.getY(i),depth=SURFACE_Y-y;
-    const soilDepth=3.8+.95*Math.sin(x*.29)+.60*Math.cos(x*.51);
-    const stoneMix=T.MathUtils.smoothstep(depth,soilDepth-1,soilDepth+2);
-    const band=Math.sin(depth*2.5+.68*Math.sin(x*.53)+x*.16);
-    const shade=.91+.06*band+.08*noise(x,y)-.25*T.MathUtils.smoothstep(depth,1,16);
-    earth.copy(soil).lerp(rock,stoneMix).multiplyScalar(shade);
-    subsoilColors.push(earth.r,earth.g,earth.b);
-    subsoilUv.setXY(i,x/8,y/8);
-  }
-  subsoil.setAttribute('color',new T.Float32BufferAttribute(subsoilColors,3));
-  subsoil.setAttribute('terrainFinish',new T.Float32BufferAttribute(new Float32Array(subsoilPositions.count*4),4));
-  outside.add(new T.Mesh(subsoil,groundMaterial));
-
-  const trees=[[5,-8,5.9],[10,-5,4.2],[15,-14,6.1],[24,-8,5.6],[28,-15,6.2],[35,-6,5],[41,-9,6.4]];
-  const clearing=new T.PlaneGeometry(landscapeWidth,36,136,72).rotateX(-Math.PI/2)
-    .translate(WIDTH/2,0,GROUND_BACK-18);
-  const terrain=clearing.attributes.position;
-  const grassNear=new T.Color(0x78875e),grassFar=new T.Color(0x6d8471),grassColor=new T.Color();
-  const grassColors=[];
-  for(let i=0;i<terrain.count;i++) {
-    const x=terrain.getX(i),z=terrain.getZ(i);
-    terrain.setY(i,clearingHeight(x,z));
-    grassColor.lerpColors(grassNear,grassFar,T.MathUtils.smoothstep(-z,3,33));
-    let shade=0;
-    for(const [treeX,treeZ] of trees) {
-      const distance=Math.hypot((x-treeX-.35)/1.45,(z-treeZ+.18)/.83);
-      shade=Math.max(shade,1-T.MathUtils.smoothstep(distance,.1,1));
-    }
-    grassColor.multiplyScalar(.94+.05*Math.sin(x*.43+z*.27)+.04*Math.sin(z*.84-x*.21)-.30*shade);
-    grassColors.push(grassColor.r,grassColor.g,grassColor.b);
-  }
-  clearing.setAttribute('color',new T.Float32BufferAttribute(grassColors,3));
-  clearing.computeVertexNormals();
-  outside.add(new T.Mesh(clearing,new T.MeshStandardMaterial({vertexColors:true,roughness:.95})));
-  function hills(color:number,z:number,points:readonly (readonly [number,number])[]) {
-    const shape=new T.Shape();
-    shape.moveTo(points[0][0],-2);
-    for(const [x,y] of points) shape.lineTo(x,y);
-    shape.lineTo(points[points.length-1][0],-2);shape.closePath();
-    const ridge=new T.Mesh(new T.ShapeGeometry(shape),new T.MeshBasicMaterial({color,side:T.DoubleSide}));
-    ridge.position.set(0,SURFACE_Y,z);outside.add(ridge);
-  }
-  hills(0x77938a,-35,[[-5,3],[5,7],[14,2.7],[22,6.8],[29,3.8],[37,7.5],[46,3],[54,6],[66,2.5],[83,6],[101,3]]);
-  hills(0x688577,-27,[[-5,1.8],[8,3.7],[18,.7],[27,3.7],[35,1.6],[48,4.2],[58,1.3],[72,4],[101,2.1]]);
-
-  const cottage=new T.Group();
-  cottage.position.set(COTTAGE_X,SURFACE_Y,-.7);outside.add(cottage);
-  part(cottage,0xc19465,0,1.14,0,4.8,2.28,1.7);
-  part(cottage,0x76513d,0,.13,.91,4.95,.26,.23);
-  part(cottage,0x69412f,-.82,.74,.92,.78,1.48,.14);
-  part(cottage,0xe5ae65,-.56,.74,1.01,.07,.07,.04);
-  part(cottage,0x543a30,.84,1.36,.88,1.12,1.02,.16);
-  part(cottage,0xffd489,.84,1.36,.98,.91,.80,.05);
-  part(cottage,0x875a3f,.84,1.36,1.02,.06,.82,.06);
-  part(cottage,0x875a3f,.84,1.36,1.02,.92,.06,.06);
-  for(const x of [-2.32,2.32]) part(cottage,0x744934,x,1.19,.92,.17,2.34,.16);
-  for(let i=1;i<=5;i++) part(cottage,0x9c6d50,0,i*.37,.858,4.55,.024,.035);
-  const gable=new T.Shape();
-  gable.moveTo(-2.51,0);gable.lineTo(0,1.52);gable.lineTo(2.51,0);gable.closePath();
-  const face=new T.Mesh(new T.ShapeGeometry(gable),new T.MeshStandardMaterial({color:0x9b6949,side:T.DoubleSide}));
-  face.position.set(0,2.25,.875);cottage.add(face);
-  for(const side of [-1,1]) {
-    part(cottage,0x844838,side*1.29,3.01,0,3.04,.23,2.18).rotation.z=-side*.55;
-    part(cottage,0xb76c4b,side*1.31,2.94,1.10,3.07,.15,.13).rotation.z=-side*.55;
-  }
-  part(cottage,0x62584f,1.34,3.43,-.33,.53,1.24,.57);
-  part(cottage,0x897665,1.34,4.04,-.33,.68,.18,.72);
-  const windowGlow=glow(texture,0xffbe6a,2.0,1.85,.85,1.36,1.05,.40);
-  cottage.add(windowGlow);
 
   const yard=new T.Group();
   yard.position.set(COTTAGE_X,SURFACE_Y,1.15);outside.add(yard);
@@ -163,21 +78,6 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
   bagShovel.rotation.z=1.94;bagShovel.position.set(-.21,-.19,0);
   toolBag.add(bagPickaxe,bagShovel);
 
-  const treeTrunk=new T.CylinderGeometry(.10,.24,1,7);
-  const rootFlare=new T.CylinderGeometry(.19,.39,1,7);
-  const crown=new T.ConeGeometry(1,1,6);
-  const brush=new T.ConeGeometry(1,1,4);
-  for(const [x,z,height] of trees) {
-    const tree=new T.Group();
-    tree.position.set(x,clearingHeight(x,z),z);outside.add(tree);
-    part(tree,0x665342,0,height*.30,0,1,height*.64,1,treeTrunk);
-    part(tree,0x665342,0,.045,0,1,.34,1,rootFlare);
-    for(const [dx,dz,bladeHeight] of [[-.44,.20,.40],[-.32,.27,.25],[.30,.38,.26],[.41,.42,.37],[.61,.13,.22]]) {
-      const y=clearingHeight(x+dx,z+dz);
-      part(outside,0x546d46,x+dx,y+bladeHeight*.31,z+dz,.09,bladeHeight,.11,brush).rotation.z=-dx*.70;
-    }
-    for(let i=0;i<3;i++) part(tree,0x335d52,0,height*(.48+i*.16),0,1.4-i*.27,height*.45,1.1-i*.20,crown);
-  }
   function person(tunic:number,hair:number,size:number,troll=false) {
     const group=new T.Group();group.scale.setScalar(size);
     const skin=troll ? 0x626e49 : 0xe7b088;
@@ -277,9 +177,8 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
   const staffGlow=glow(texture,0xca58ed,1.32,1.35,.02,1.52,-.08,.56);
   staff.add(staffGlow);
 
-  const portal=portalEffect(texture,emberdeep);root.add(portal.group);
-  if(emberdeep) portal.group.scale.set(1.89,1.68,1);
-  const escapePortal=portalEffect(texture);root.add(escapePortal.group);
+  const portal=portalEffect(texture,true);root.add(portal.group);
+  const escapePortal=portalEffect(texture,true);root.add(escapePortal.group);
   const trollWarps=[portalWarp(trolls[0].group,wife.group),portalWarp(trolls[1].group,child.group),portalWarp(trolls[2].group,toolBag)];
   const spiderWarp=portalWarp(spider), wizardWarp=portalWarp(wizard);
   const bubble=idleSpeechBubble();root.add(bubble.sprite);
@@ -320,7 +219,7 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
   }
 
   function showPackEscape({x,y}:{x:number;y:number},elapsed:number,time:number,ready:boolean,playerFlare:number) {
-    const floor=y-.88,center=y+.17;
+    const floor=y-.88,center=portal.group.position.y;
     outside.visible=false;
     actors.visible=true;
     wife.group.visible=child.group.visible=toolBag.visible=spider.visible=false;
@@ -355,7 +254,6 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
     wizardWarp.update(wizardWarpProgress,x,center,.82);
 
     portal.group.visible=true;
-    portal.group.position.set(x,center,.86);
     portal.update(time,ready,Math.max(flare,Math.sin(wizardWarpProgress*Math.PI)));
   }
 
@@ -442,12 +340,8 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
     bubble.sprite.position.set(wizard.position.x,wizard.position.y+3.38,1.85);
   }
 
-  if(emberdeep) {
-    dressRaid(wife,child,trolls,wizardHead);
-    // Keep the animated washing line and toys in front of the illustrated cottage.
-    for(const child of outside.children) child.visible=child===yard;
-  }
-  return {root,lostGear,portalVisible:()=>portal.group.visible,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
+  dressRaid(wife,child,trolls,wizardHead);
+  return {root,lostGear,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
     root.visible=!!chapter;
     if(!chapter) return;
     lostGear.update(chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
@@ -482,7 +376,6 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
       bubble.show(undefined);
       portal.group.visible=!!chapter.portal && intro===null;
       if(chapter.portal && portal.group.visible) {
-        portal.group.position.set(chapter.portal.x,chapter.portal.y+(emberdeep ? .72 : .17),emberdeep ? -.14 : .86);
         portal.update(time,ready,playerFlare);
       }
       return;
@@ -517,11 +410,10 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
     actors.visible=intro!==null || index===LAST_CHAPTER || !!escape;
     portal.group.visible=chapter.portal!==null && (attack===null || attack>5.9);
     if(chapter.portal && portal.group.visible) {
-      portal.group.position.set(chapter.portal.x,chapter.portal.y+(emberdeep ? .72 : .17),emberdeep ? -.14 : .86);
-      const {x,y}=chapter.portal;
-      trollWarps.forEach((warp,i)=>warp.update(trollProgress[i],x,y+.17,.82));
-      spiderWarp.update(spiderProgress,x,y+.17,.82);
-      wizardWarp.update(wizardProgress,x,y+.17,.82);
+      const {x}=chapter.portal;
+      trollWarps.forEach((warp,i)=>warp.update(trollProgress[i],x,portal.group.position.y,.82));
+      spiderWarp.update(spiderProgress,x,portal.group.position.y,.82);
+      wizardWarp.update(wizardProgress,x,portal.group.position.y,.82);
       const enemyFlare=Math.max(...[...trollProgress,spiderProgress,wizardProgress].map(progress=>Math.sin(progress*Math.PI)));
       portal.update(time,ready || intruders,Math.max(playerFlare,enemyFlare));
     } else {

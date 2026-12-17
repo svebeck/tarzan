@@ -44,98 +44,70 @@ export const CHILLED_COLOR = new T.Color(0x527eff);
 export const MUD_STAIN_COLOR = new T.Color(0x906944);
 
 export const strata:Record<number,number> = {
-  [Material.Bedrock]:0x39464a, [Material.Stone]:0x61716d,
-  [Material.Clay]:0xb77b55, [Material.Obsidian]:0x9479a3,
+  [Material.Bedrock]:0x503047, [Material.Stone]:0x67535b,
+  [Material.Clay]:0xb77b55, [Material.Obsidian]:0x33244f,
   [Material.Grass]:0x7d994d, [Material.Dirt]:0x956447, [Material.Sand]:0xc5a171,
   [Material.Snow]:0xd9e8e4, [Material.Foundation]:0x777368,
   [Material.Ice]:0x77bad1, [Material.Wood]:0xa46e40, [Material.Gravel]:0x88857d
 };
 
-export function terrainMaterial() {
-  const material=facetMaterial.clone();
-  material.onBeforeCompile=shader=>{
-    shader.vertexShader=`attribute vec4 terrainFinish;
-      varying vec4 vTerrainFinish;
-      varying vec3 vTerrainPoint;
-    `+shader.vertexShader.replace('#include <begin_vertex>', `
-      #include <begin_vertex>
-      vTerrainFinish = terrainFinish;
-      vTerrainPoint = position;
-    `);
-    shader.fragmentShader=`varying vec4 vTerrainFinish;
-      varying vec3 vTerrainPoint;
-    `+shader.fragmentShader.replace('#include <map_fragment>', `
-      #ifdef USE_MAP
-        vec3 stone = texture2D(map, vMapUv).rgb;
-        float grain = dot(stone, vec3(0.299, 0.587, 0.114));
-        float rock = 0.62 + 1.02 * grain;
-        float shade = rock + vTerrainFinish.x * (0.96 + 0.12 * grain - rock);
-        if (vTerrainFinish.y > 0.0) {
-          float ice = 0.94 + 0.14 * grain + 0.22 * pow(0.5 + 0.5 * sin(vTerrainPoint.y * 11.0 + vTerrainPoint.x * 2.4), 12.0);
-          shade += vTerrainFinish.y * (ice - rock);
-        }
-        if (vTerrainFinish.z > 0.0) {
-          vec2 timber = vec2(vTerrainPoint.x + vTerrainPoint.z, vTerrainPoint.y);
-          float plank = timber.y * 3.0;
-          float joint = min(fract(plank), fract(timber.x * 0.62 + floor(plank) * 0.5));
-          float wood = (0.86 + 0.23 * grain + 0.09 * sin(timber.y * 83.0 + sin(timber.x * 3.0))) *
-            mix(0.46, 1.0, smoothstep(0.0, 0.065, joint));
-          shade += vTerrainFinish.z * (wood - rock);
-        }
-        if (vTerrainFinish.w > 0.0) {
-          float gravel = 0.48 + 1.33 * dot(texture2D(map, vMapUv * 4.0).rgb, vec3(0.299, 0.587, 0.114));
-          shade += vTerrainFinish.w * (gravel - rock);
-        }
-        diffuseColor.rgb *= shade;
-      #endif
-    `);
-  };
-  new T.TextureLoader().load(new URL('./assets/rock1.jpg',import.meta.url).href, texture=>{
-    texture.wrapS=texture.wrapT=T.RepeatWrapping;
-    material.map=texture;
-    material.needsUpdate=true;
-  });
-  return material;
-}
-
-export function geology(chunk:Chunk,emberdeep=false) {
+// Materials can coexist on any map, including the Sandbox test chamber.
+// Interpolate masks across contour triangles, never the material IDs themselves.
+export function geology(chunk:Chunk) {
   const f=new Facets(), z=.65;
-  const finishes:number[]=[];
-  function finish(material:number,count:number,edge=0) {
-    if(emberdeep) {
-      // Reuse the mask channels for the surface materials in each demo.
-      const top=material===Material.Clay || material===Material.Grass || material===Material.Snow;
-      const layer=material===Material.Obsidian || material===Material.Dirt || material===Material.Ice;
-      const base=material===Material.Foundation || material===Material.Wood ? 1 : material===Material.Sand ? -1 : 0;
-      for(let i=0;i<count;i++) finishes.push(Number(top),Number(layer),edge,base);
-      return;
+  const minerals:number[]=[],ground:number[]=[],weather:number[]=[];
+  function finish(m:number,count:number,edge=0) {
+    for(let i=0;i<count;i++) {
+      minerals.push(Number(m===Material.Clay),Number(m===Material.Obsidian),edge,Number(m===Material.Sand));
+      ground.push(Number(m===Material.Grass),Number(m===Material.Dirt),Number(m===Material.Foundation),Number(m===Material.Bedrock));
+      weather.push(Number(m===Material.Snow),Number(m===Material.Ice),Number(m===Material.Wood),Number(m===Material.Gravel));
     }
-    for(let i=0;i<count;i++) finishes.push(Number(material===Material.Snow),Number(material===Material.Ice),
-      Number(material===Material.Wood),Number(material===Material.Gravel));
-  }
-  function colorAt(v:Vertex) {
-    // Layering in world coordinates continues across both material and chunk seams.
-    const band=Math.sin(v.y*2.7+.6*Math.sin(v.x*.55)+v.x*.2);
-    return new T.Color(emberdeep ? 0xffffff : strata[v.material]).multiplyScalar(.76+.10*band+.07*noise(v.x,v.y));
   }
   for(const polygon of chunk.faces) {
-    const colors=polygon.map(colorAt);
     for(let i=1;i<polygon.length-1;i++) for(const k of [0,i,i+1]) {
-      const v=polygon[k], c=colors[k];
+      const v=polygon[k];
       f.positions.push(v.x,v.y,z);
-      f.colors.push(c.r,c.g,c.b);
       finish(v.material,1);
     }
   }
   for(const [a,b] of chunk.edges) {
     const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
-    const color=emberdeep ? 0xffffff : strata[a.material];
+    const color=0xffffff;
+    // Match each vertex of the two triangles to its contour endpoint.
+    function edgeMasks(top:number,bottom=top) {
+      finish(a.material,1,top);finish(b.material,1,top);finish(b.material,1,bottom);
+      finish(a.material,1,top);finish(b.material,1,bottom);finish(a.material,1,bottom);
+    }
     f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,-1.7],[a.x,a.y,-1.7],color,1.05+.42*dx/len);
-    const ix=dy/len*.075,iy=-dx/len*.075;
-    f.quad([a.x,a.y,z+.002],[b.x,b.y,z+.002],[b.x+ix,b.y+iy,z+.002],[a.x+ix,a.y+iy,z+.002],
-      color,1.4+.22*dx/len);
-    finish(a.material,6,dx/len);
-    finish(a.material,6,dx>0 ? 2 : -1);
+    edgeMasks(dx/len);
+    if(dx>=0 && a.material===Material.Bedrock && b.material===Material.Bedrock) {
+      // Only extend the visible rock. The shader trims these strips in world
+      // pixels, leaving the collision surface and the dig grid untouched.
+      if(dx===0) {
+        const out=-Math.sign(dy)*8/22;
+        f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x+out,b.y,z],[a.x+out,a.y,z],color);
+        edgeMasks(5,6);
+      } else {
+        // Deeper chips at the back, shallow ones at the player's feet.
+        for(const depth of [z,-1.7]) {
+          const lift=(depth===z ? 3 : 6)/22;
+          f.quad([a.x,a.y,depth],[b.x,b.y,depth],[b.x,b.y+lift,depth],[a.x,a.y+lift,depth],color);
+          edgeMasks(3,4);
+        }
+      }
+    } else {
+      const ix=dy/len*.075,iy=-dx/len*.075;
+      f.quad([a.x,a.y,z+.002],[b.x,b.y,z+.002],[b.x+ix,b.y+iy,z+.002],[a.x+ix,a.y+iy,z+.002],
+        color,1.4+.22*dx/len);
+      edgeMasks(dx>0 ? 2 : -1);
+    }
+    if(dx<0 && a.material!==Material.Wood && b.material!==Material.Wood &&
+       a.material!==Material.Foundation && b.material!==Material.Foundation) {
+      // The shader chips away this visual apron. Collision still follows the contour.
+      const front=z-.001;
+      f.quad([a.x,a.y,front],[b.x,b.y,front],[b.x,b.y-.5,front],[a.x,a.y-.5,front],color);
+      edgeMasks(-2,-3);
+    }
     if(dx>0 && (a.material===Material.Snow || b.material===Material.Snow)) {
       // Extend the front of the drift into the packed snow so it masks the boots at the seam.
       const front=1.48, lift=.12, overlap=.22;
@@ -148,14 +120,11 @@ export function geology(chunk:Chunk,emberdeep=false) {
       finish(Material.Snow,12);
     }
   }
-  const geometry=f.geometry();
-  geometry.setAttribute('terrainFinish',new T.Float32BufferAttribute(finishes,4));
-  const uv:number[]=[];
-  for(let i=0;i<f.positions.length;i+=3) {
-    const [x,y,z]=[f.positions[i],f.positions[i+1],f.positions[i+2]];
-    uv.push((x+z*.55)/5,(y+z*.7)/5);
-  }
-  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(f.positions,3));
+  geometry.setAttribute('minerals',new T.Float32BufferAttribute(minerals,4));
+  geometry.setAttribute('ground',new T.Uint8BufferAttribute(ground,4));
+  geometry.setAttribute('weather',new T.Uint8BufferAttribute(weather,4));
   return geometry;
 }
 
@@ -171,7 +140,9 @@ const waterToSwamp=Array.from({length:17},(_,i)=>WATER_COLORS.map((color,j)=>
 export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, icy=false) {
   const f = new Facets();
   const z=LIQUID_FRONT;
-  for(const {face,surface,lip,mud=0} of patches) {
+  const waterData:number[]=[];
+  for(const {face,surface,lip,mud=0,waterline=0} of patches) {
+    const start=f.positions.length;
     const [body,edge,top]=hot ? LAVA_COLORS : icy ? ICY_WATER_COLORS : waterToSwamp[Math.min(16,Math.round(mud*16))];
     f.polygon(face,z,body);
     if(lip) f.polygon(lip,z+.002,edge);
@@ -181,49 +152,13 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
       f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,z-caveDepth*b.cap],[a.x,a.y,z-caveDepth*a.cap],
         top);
     }
-  }
-  return f.geometry();
-}
-
-export function cavern() {
-  const f=new Facets();
-  // Distant chambers, overlapping jagged ridges and hanging mineral columns.
-  for(let layer=0;layer<3;layer++) {
-    const z=-18+layer*4;
-    const col=[0x476367,0x3b565a,0x30494d][layer];
-    for(let i=-20;i<44;i++) {
-      const x=i*2.7;
-      const ridge=(j:number)=>2+layer*.45+Math.sin(j*.68+layer)*1.1+noise(j,layer)*2.1;
-      f.quad([x,-22,z],[x+2.7,-22,z],[x+2.7,ridge(i+1),z],[x,ridge(i),z],col);
-      if(noise(i,layer)>.67) {
-        const y=ridge(i);
-        f.tri([x-.8,y-.5,z+.02],[x+.15,y+2.2+noise(layer,i)*2.1,z+.02],[x+.85,y-.5,z+.02],col);
-      }
+    if(!hot && !frontOnly) for(let i=start;i<f.positions.length;i+=3) {
+      waterData.push(waterline-f.positions[i+1],mud,Number(icy));
     }
   }
-  for(let i=-35;i<75;i++){
-    const x=i*1.12, n=noise(i,83), z=-9;
-    const roof=(j:number)=>16+1.6*Math.sin(j*.23)+noise(j,14)*.9;
-    const y=roof(i);
-    f.quad([x,y,z],[x+1.12,roof(i+1),z],[x+1.12,50,z],[x,50,z],0x283e44);
-    const tip:Point=[x+.2+n*.9,y-1.1-n*n*4,z+.03];
-    f.tri([x-.35,y+.5,z+.03],tip,[x+.55,y+.5,z+.03],0x304a4e);
-    f.tri([x+.55,y+.5,z+.03],tip,[x+1.32,y+.65,z+.03],0x253b41);
-  }
-  // Old timber shoring behind the bank and a distant passage.
-  for (const [x,y,w] of [[7.3,3.8,4.2],[24.6,2.1,4.9],[33.5,3.4,3.2]]) {
-    const z=-3;
-    f.quad([x,y,z],[x+.27,y,z],[x+.62,y+4.0,z],[x+.36,y+4.0,z],0x354447);
-    f.quad([x+w-.2,y,z],[x+w+.09,y,z],[x+w-.15,y+4,z],[x+w-.42,y+4,z],0x364549);
-    f.rect(x-.08,y+3.85,w+.3,.31,z+.1,0x475353);
-    f.rect(x+.7,y+3.35,.035,.5,z+.2,0x323d3e);
-    f.rect(x+.6,y+3.06,.22,.29,z+.3,0xd7ae72);
-  }
-  for(let i=0;i<100;i++){
-    const x=noise(i,34)*65-12,y=3+noise(i,5)*14, size=.012+noise(i,99)*.026;
-    f.rect(x,y,size,size,-6,0x91afa6,.7);
-  }
-  return new T.Mesh(f.geometry(),facetMaterial);
+  const geometry=f.geometry();
+  if(waterData.length) geometry.setAttribute('waterData',new T.Float32BufferAttribute(waterData,3));
+  return geometry;
 }
 
 export function glowTexture() {
@@ -465,7 +400,7 @@ export function miner(emberdeep=false) {
   const legs=new T.InstancedMesh(box,clothMaterial,6);
   legs.instanceMatrix.setUsage(T.DynamicDrawUsage);
   legs.boundingSphere=new T.Sphere(new T.Vector3(0,-.5,0),.85);
-  const legColors=emberdeep ? [0x205065,0x214158,0x70381c,0x2d6871,0x224957,0x914825] :
+  const legColors=emberdeep ? [0x222142,0x1e1b36,0x53281e,0x384572,0x262548,0x914825] :
     [0x495754,0x384849,0x344447,0x59655e,0x495956,0x405253];
   legColors.forEach((color,i)=>legs.setColorAt(i,new T.Color(color)));
   let wearingBoots=false;
@@ -535,8 +470,13 @@ export function miner(emberdeep=false) {
     clothMaterial.emissive.copy(blockMaterial.emissive);
     clothMaterial.emissiveIntensity=blockMaterial.emissiveIntensity;
   }
+  // In the pixel costumes the forward shoulder is on the far side of the
+  // chest. Facing left mirrors X only, so the same depth order works both ways.
+  const toolDepth=emberdeep ? -.12 : .23;
+  const freeDepth=emberdeep ? .30 : -.16;
+  const freeArmRest=emberdeep ? -1.97 : -1.63;
   const arm=new T.Group();
-  arm.position.set(.19,.265,.23);
+  arm.position.set(.19,.265,toolDepth);
   const sleeve=blocks([[.32,.16,.17,.13,0,0,emberdeep ? 0x327889 : 0x56625b]],clothMaterial);
   const fist=blocks([[.15,.14,.15,.32,0,.01,0xd8ad86]]);
   if(!emberdeep) arm.add(sleeve,fist);
@@ -602,17 +542,19 @@ export function miner(emberdeep=false) {
   const frontHand=grabHand(),backHand=grabHand();
   grip.add(frontHand.root);
   const backArm=new T.Group();
-  backArm.add(blocks([[.32,.15,.16,.13,0,0,0x52605a]],clothMaterial),backHand.root);
+  if(!emberdeep) backArm.add(blocks([[.32,.15,.16,.13,0,0,0x52605a]],clothMaterial));
+  backArm.add(backHand.root);
   backHand.root.position.x=.32;
   torso.add(backArm,arm);
   function poseHands(grabbing:boolean,reach:number,closed:number,angle:number,backSwing?:number) {
     fist.visible=!grabbing;
     frontHand.root.visible=grabbing;
-    backArm.visible=grabbing || backSwing!==undefined;
+    backArm.visible=emberdeep || grabbing || backSwing!==undefined;
+    backHand.root.visible=grabbing || !emberdeep;
     arm.position.x=.19+reach*.12;
     if(!backArm.visible) return;
-    backArm.position.set(grabbing ? .13+reach*.11 : -.13,grabbing ? .29 : .265,-.16);
-    backArm.rotation.z=backSwing ?? angle+.13;
+    backArm.position.set(grabbing ? .13+reach*.11 : -.13,grabbing ? .29 : .265,freeDepth);
+    backArm.rotation.z=backSwing ?? (grabbing ? angle+.13 : freeArmRest);
     const spread=grabbing ? .45-.73*closed : -.21;
     for(const {fingers} of [frontHand,backHand]) {
       fingers[0].rotation.z=-spread;
@@ -623,11 +565,15 @@ export function miner(emberdeep=false) {
   function jointedArm(back:boolean) {
     const upper=new T.Group(),forearm=new T.Group();
     const cloth=back ? 0x52605a : 0x56625b;
-    upper.position.set(back ? -.14 : .19,.265,back ? -.19 : .23);
+    const depth=back ? (emberdeep ? freeDepth : -.19) : toolDepth;
+    upper.position.set(back ? -.14 : .19,.265,depth);
     upper.visible=false;
-    upper.add(blocks([[.26,.15,.16,.105,0,0,cloth]],clothMaterial),forearm);
+    upper.add(forearm);
     forearm.position.x=.21;
-    forearm.add(blocks([[.14,.135,.14,.064,0,0,cloth]],clothMaterial),blocks([[.13,.14,.15,.167,0,.01,0xd8ad86]]));
+    if(!emberdeep) {
+      upper.add(blocks([[.26,.15,.16,.105,0,0,cloth]],clothMaterial));
+      forearm.add(blocks([[.14,.135,.14,.064,0,0,cloth]],clothMaterial),blocks([[.13,.14,.15,.167,0,.01,0xd8ad86]]));
+    }
     torso.add(upper);
     return {upper,forearm};
   }
@@ -640,12 +586,15 @@ export function miner(emberdeep=false) {
     closedEye.visible=idle?.move==='sleep' && idle.weight>.55;
     whistleMouth.visible=idle?.move==='whistle' && idle.weight>.5;
     if(!pose) return;
-    posedFront.upper.rotation.z=T.MathUtils.lerp(-1.35,pose.frontArm,pose.weight);
-    posedBack.upper.rotation.z=T.MathUtils.lerp(-1.65,pose.backArm,pose.weight);
-    posedFront.forearm.rotation.z=pose.frontElbow*pose.weight;
-    posedBack.forearm.rotation.z=pose.backElbow*pose.weight;
+    if(emberdeep) backArm.visible=false;
+    // Scratch with the hand nearest the camera.
+    const scratch=emberdeep && idle?.move==='scratch' && !stroke;
+    posedFront.upper.rotation.z=T.MathUtils.lerp(-1.35,scratch ? pose.backArm : pose.frontArm,pose.weight);
+    posedBack.upper.rotation.z=T.MathUtils.lerp(emberdeep ? freeArmRest : -1.65,scratch ? pose.frontArm : pose.backArm,pose.weight);
+    posedFront.forearm.rotation.z=(scratch ? pose.backElbow : pose.frontElbow)*pose.weight;
+    posedBack.forearm.rotation.z=(scratch ? pose.frontElbow : pose.backElbow)*pose.weight;
   }
 
-  return {group,legs,poseLeg,legHipLimit,torso,head,arm,grip,pickaxe,posePickaxe,poseHands,poseArms,
+  return {group,legs,poseLeg,legHipLimit,torso,head,arm,backArm,freeArmRest,posedFront,posedBack,grip,pickaxe,posePickaxe,poseHands,poseArms,
     setInjury,setGravityBoots,snowPatches,setSnowCover,blockMaterial,clothMaterial};
 }

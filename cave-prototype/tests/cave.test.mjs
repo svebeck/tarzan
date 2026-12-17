@@ -110,6 +110,29 @@ test('sand hangs within two connected tiles and falls after the anchor is dug aw
   }
 });
 
+test('sand sound follows nearby moving stacks and stops once they land',()=>{
+  function drop(height,x,occupied=false) {
+    const {cave,cell}=shaft();
+    cave.solid.fill(Material.Air,10*WIDTH);
+    for(let i=0;i<height;i++) cave.solid[cell(8,11+i)]=Material.Sand;
+    const listener={x,y:11};
+    cave.flow(listener,()=>occupied);
+    const volume=cave.nearbySand;
+    cave.flow(listener);
+    assert.equal(cave.nearbySand,volume);
+    if(!occupied) {
+      cave.flow(listener);
+      assert.equal(cave.nearbySand,0);
+    }
+    return volume;
+  }
+  const single=drop(1,8.5);
+  assert.ok(single>0 && drop(3,8.5)>single);
+  assert.ok(drop(1,15)<single);
+  assert.equal(drop(1,24),0);
+  assert.equal(drop(1,8.5,true),0);
+});
+
 test('falling sand displaces water and lava without losing liquid or leaving it inside terrain', () => {
   for(const liquid of ['water','lava']) {
     const {cave,cell}=shaft(),below=cell(8,10),above=cell(8,11);

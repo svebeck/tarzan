@@ -10,35 +10,36 @@ export class WaterRipples {
   private readonly clock={value:0};
   private next=0;
 
-  constructor(emberdeep=false) {
+  constructor() {
     this.material.onBeforeCompile=shader=>{
       shader.uniforms.waterImpacts={value:this.impacts};
       shader.uniforms.waterTime=this.clock;
-      shader.vertexShader='varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
+      shader.vertexShader='attribute vec3 waterData; varying vec3 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n vWaterPoint = position;'
+        '#include <begin_vertex>\n vWaterPoint = position; water = waterData;'
       );
       shader.fragmentShader=`
         varying vec3 vWaterPoint;
+        varying vec3 water;
         uniform vec4 waterImpacts[${COUNT}];
         uniform float waterTime;
       `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
-        ${emberdeep ? `
         vec2 p = vWaterPoint.xy + vec2(0.,vWaterPoint.z*.23);
         float t = floor(waterTime*9.)/9.;
         float ray = floor((p.x-.13*p.y)*4.)*.25;
         float light = step(.6,sin(ray*5.+sin(ray*2.7+t)));
         float row = floor(p.y*22.);
         float glint = sin(p.x*6.+row*13.+t*3.+sin(p.x*5.-t*1.7))+cos(row*2.+t+p.x*2.7);
-        bool icy = p.y>30.;
-        float depth = floor(6.*(icy ? smoothstep(34.,36.65,p.y) : smoothstep(25.,28.,p.y)))/6.;
+        bool icy = water.z>.5;
+        float depth = floor(6.*(1.-smoothstep(0.,3.,water.x)))/6.;
         diffuseColor.rgb = mix(vec3(.001,.024,.044),vec3(.001,.195,.21),depth)
           + vec3(.001,.05,.06)*light*(.3+depth) + step(1.96,glint)*vec3(.016,.14,.16);
         if (icy) diffuseColor.rgb += vec3(.006,.003,.08+.27*depth+.07*light);
         if (vWaterPoint.z < ${LIQUID_FRONT-.0005} || vColor.g>.5)
           diffuseColor.rgb = glint>.62 ? vec3(.78,1.,1.) : glint>-.7 ? vec3(.01,.81,.94) : vec3(.005,.4,.52);
-        ` : ''}
+        vec3 silt = vColor.rgb*(.58+.42*depth+.18*light);
+        diffuseColor.rgb = mix(diffuseColor.rgb,silt,water.y);
         // Shade the existing top faces so ripples follow slopes and stop at rock.
         if (vWaterPoint.z < ${LIQUID_FRONT-.0005}) {
           float crest = 0.0;

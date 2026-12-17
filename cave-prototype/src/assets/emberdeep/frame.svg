@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 32 32" width="32" height="32" shape-rendering="crispEdges">
+  <rect x="3" y="3" width="26" height="26" fill="#10091b" stroke="#10091b" stroke-width="4"/>
+  <rect x="3" y="3" width="26" height="26" fill="#754038" stroke="#e6954a" stroke-width="2"/>
+  <path d="M4 4h24v1H5v23H4z" fill="#ffda83"/>
+  <rect x="6" y="6" width="20" height="20" fill="#201124" stroke="#3b1d2c" stroke-width="2"/>
+  <g id="corner">
+    <path d="M0 0h9v3h3v3H9v2H8v1H6v3H3V9H0z" fill="#120a19"/>
+    <path d="M1 1h7v3h3v1H7v2H5v4H4V8H1z" fill="#da8342"/>
+    <path d="M1 1h7v1H2v6H1zM4 8h1v2H4z" fill="#ffdf8a"/>
+    <path d="M3 3h4v4H3z" fill="#6c2928"/>
+    <path d="M4 4h2v2H4z" fill="#ff9e26"/>
+    <path d="M4 4h1v1H4z" fill="#fff5a9"/>
+  </g>
+  <use xlink:href="#corner" transform="translate(32 0) scale(-1 1)"/>
+  <use xlink:href="#corner" transform="translate(0 32) scale(1 -1)"/>
+  <use xlink:href="#corner" transform="translate(32 32) scale(-1 -1)"/>
+</svg>

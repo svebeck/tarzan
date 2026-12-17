@@ -18,7 +18,11 @@ export function isEquipment(kind:unknown):kind is Equipment {
   return kind==='pickaxe' || kind==='shovel' || kind==='drill' || kind==='grapple';
 }
 export type Pickup = { kind: Upgrade; x: number; y: number };
-export type AbilityInput = { facing?:number; roll?: boolean; jet?: boolean; drill?: boolean; swim?: boolean; stroke?:boolean; vertical?: number; drillAim?: {x:number;y:number}; drillRetarget?:boolean; grappleReel?:number };
+export type AbilityInput = {
+  facing?:number; roll?:boolean; jet?:boolean; drill?:boolean; swim?:boolean; stroke?:boolean; vertical?:number;
+  drillAim?:{x:number;y:number}; drillRetarget?:boolean; grappleReel?:number;
+  swing?:{tool:'shovel'|'pickaxe';x:number;contactTick:number;blocked:boolean};
+};
 export const FUEL_SECONDS = 3;
 
 export function placePickups(cave: Cave): Pickup[] {

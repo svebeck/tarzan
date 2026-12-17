@@ -2,17 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101b20"><title>Basalt Hollow · Tarzan</title>
+  <meta name="theme-color" content="#190e20"><title>Basalt Hollow · Tarzan</title>
   <link rel="stylesheet" href="/src/style.css">
+  <link rel="stylesheet" href="/src/emberdeep.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a282c'/%3E%3Cpath d='m7 23 10-12-5-3 9 2 5 7-7-4-10 12z' fill='%23f8bd73'/%3E%3C/svg%3E">
 </head>
 <body>
-  <main id="stage" aria-label="Cave game" data-loading>
+  <main id="stage" aria-label="Cave game" data-emberdeep data-loading>
     <canvas id="cave" aria-label="Side-view cave. Move with A and D, jump or swim up with Space, select a tool with the mouse wheel or 1 to 5, and use it with Ctrl, E, or left click." tabindex="0"></canvas>
     <div id="loading" role="status">
-      <div class="identity"><span class="emblem" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m6 23 11-12-6-4 10 2 6 8-8-4L9 26z"/></svg></span>
-        <div><small>TARZAN</small><h1>Basalt Hollow</h1></div>
-      </div>
+      <img class="loading-scene" src="/src/assets/emberdeep/fortress.png" fetchpriority="high" alt="">
+      <div class="embers" aria-hidden="true"></div>
+      <h1 class="wordmark">Basalt Hollow</h1>
+      <div class="loading-track" aria-hidden="true"></div>
       <p>Loading cave…</p>
     </div>
     <header>
@@ -63,28 +65,33 @@
     <div id="status" role="status"></div>
     <div id="story-speech" class="sr-only" aria-live="assertive"></div>
     <button type="button" id="skip-intro" hidden>Skip intro</button>
-    <button type="button" id="begin-intro" hidden>Begin story</button>
     <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Stand, aim up, or swim up">▴</button><button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked.">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Use hands</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
-    <footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span><span><kbd>Ctrl</kbd> / <kbd>E</kbd> / Left click to use tool</span><span class="tool-cycle-hint">Scroll to switch tools</span></div></footer>
     <dialog id="game-menu" aria-labelledby="menu-title" aria-describedby="mode-summary">
-      <div class="identity"><span class="emblem" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m6 23 11-12-6-4 10 2 6 8-8-4L9 26z"/></svg></span>
-        <h1 id="menu-title">Basalt Hollow</h1>
-      </div>
-      <p id="mode-summary"></p>
-      <div class="menu-actions">
-        <button type="button" id="play-game" autofocus>Start</button>
-        <button type="button" id="restart-game" hidden>Restart</button>
-      </div>
+      <h1 id="menu-title" class="wordmark">Basalt Hollow</h1>
       <div id="game-mode" role="group" aria-label="Game mode">
         <button type="button" data-mode="story" aria-pressed="true">Story</button>
         <button type="button" data-mode="sandbox" aria-pressed="false">Sandbox</button>
+      </div>
+      <p id="mode-summary"></p>
+      <div id="character-picker" role="radiogroup" aria-label="Choose your character" hidden></div>
+      <div class="menu-actions">
+        <button type="button" id="play-game" autofocus>Start</button>
+        <button type="button" id="restart-game" hidden>Restart</button>
       </div>
       <nav id="emberdeep-scenes" aria-label="Emberdeep demos" hidden>
         <a href="?emberdeep=start" data-scene="start">Cottage</a>
         <a href="?emberdeep" data-scene="cave">Cavern</a>
         <a href="?emberdeep=snow" data-scene="snow">Snow</a>
       </nav>
-      <a id="emberdeep-link" href="?emberdeep">Play Emberdeep</a>
+      <a id="emberdeep-link" hidden href="./">Back to Basalt Hollow</a>
+      <details id="controls-help">
+        <summary>Controls</summary>
+        <div class="controls">
+          <span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span>
+          <span><kbd>Ctrl</kbd> / <kbd>E</kbd> / Left click to use tool</span>
+          <span>Scroll or press 1–5 to switch tools</span>
+        </div>
+      </details>
       <label id="sound-choice"><input type="checkbox" id="game-sound" checked> Game audio</label>
     </dialog>
   </main>

@@ -25,6 +25,94 @@ function moveTo(game,x,y,vy=0) {
 
 const patrol={x:14,y:4,left:13,right:16};
 
+test('a swing steps toward the aim on the ground, without air boosts or vertical drift',()=>{
+  const game=new Game(undefined,{...arena(),startingGear:['pickaxe','shovel']});
+  function swing(tool,x) {
+    const start=game.player.translation().x;
+    for(let t=-6;t<7;t++) game.step(0,{swing:{tool,x,contactTick:t,blocked:false}});
+    return game.player.translation().x-start;
+  }
+  try {
+    ticks(game,5);
+    const pick=swing('pickaxe',1),shovel=-swing('shovel',-1);
+    assert.ok(pick>shovel && shovel>.1 && pick<.3);
+    assert.equal(swing('pickaxe',0),0);
+    game.jump();
+    game.step(0);
+    assert.equal(swing('pickaxe',1),0);
+  } finally { game.dispose(); }
+});
+
+function guardEncounter(kind) {
+  const area={...patrol,left:8,right:18,dropSpots:[]};
+  const game=new Game(undefined,{...arena(),[kind]:area});
+  game.step(0);
+  moveTo(game,game.monster.x-1.10,4.81);
+  assert.ok(game.strikeMonster({x:1,y:0},'pickaxe',true));
+  ticks(game,27);
+  assert.ok(game.monster.guarding);
+  return game;
+}
+
+test('a frontal block absorbs half a heart and commits to one advancing counter',()=>{
+  for(const kind of ['spider','troll']) {
+    const game=guardEncounter(kind),enemy=game.monster;
+    try {
+      const {x,hearts}=enemy;
+      const direction={x:1,y:0};
+      game.onMonsterHit=()=>assert.fail('blocks should only play the metallic cue');
+      assert.ok(game.strikeMonster(direction,'pickaxe',true));
+      assert.equal(enemy.hearts,hearts-.5);
+      assert.ok(enemy.countering && enemy.blockFlash>0 && !enemy.guarding);
+      assert.equal(game.strikeMonster(direction,'pickaxe',true),null);
+      ticks(game,7);
+      assert.equal(game.hearts,3,'there is time to jump');
+      ticks(game,18);
+      assert.ok(enemy.x<x-.4);
+      assert.equal(game.hearts,2);
+      assert.equal(game.lastDamage,kind==='troll' ? 'club' : 'poison');
+      ticks(game,25);
+      assert.equal(game.hearts,2);
+    } finally { game.dispose(); }
+  }
+});
+
+test('the miner can jump a counter, wait out the guard or flank it',()=>{
+  for(const tactic of ['jump','wait','flank']) {
+    const game=guardEncounter('spider'),enemy=game.monster;
+    try {
+      if(tactic==='wait') ticks(game,23);
+      const flank=tactic==='flank';
+      if(flank) moveTo(game,enemy.x+1,4.81);
+      game.owned.add('shovel');
+      assert.ok(game.strikeMonster({x:flank ? -1 : 1,y:0},'shovel',true));
+      if(tactic==='jump') {
+        game.jump();
+        ticks(game,26);
+        assert.equal(enemy.hearts,.5);
+        assert.equal(game.hearts,3);
+      } else {
+        assert.equal(enemy.hearts,0);
+        assert.equal(enemy.countering,false);
+      }
+    } finally { game.dispose(); }
+  }
+});
+
+test('the giant spider retaliates with a web after blocking',()=>{
+  const game=guardEncounter('webSpider');
+  try {
+    assert.ok(game.strikeMonster({x:1,y:0},'pickaxe',true));
+    assert.equal(game.monster.hearts,4.5);
+    let shots=0;
+    for(let i=0;i<30;i++) {
+      game.step(0);
+      if(game.webs.fired) shots++;
+    }
+    assert.equal(shots,1);
+  } finally { game.dispose(); }
+});
+
 test('Hands can gather snowballs and thrown snow hits a monster only on a clear flight path', () => {
   for(const blocked of [false,true]) {
     const level=arena({...patrol,carriedPickup:{kind:'drill',x:14,y:4.82}});
@@ -138,8 +226,11 @@ test('shovel, pickaxe, and drill hits flash the spider and push it back by diffe
   for(const tool of ['shovel','pickaxe','drill']) {
     const game=new Game(undefined,{...arena(patrol),startingGear:[tool]});
     const spider=game.monster;
+    const hits=[];
+    game.onMonsterHit=(target,weapon)=>hits.push([target,weapon]);
     try {
       game.step(0);
+      assert.equal(game.strikeMonster(right,tool,true),null);
       const startX=spider.x;
       moveTo(game,startX-1.10,4.81);
       assert.equal(spider.hitFlash,0);
@@ -148,6 +239,7 @@ test('shovel, pickaxe, and drill hits flash the spider and push it back by diffe
       assert.equal(spider.hearts,1);
       assert.ok(spider.hitFlash>.8);
       ticks(game,10);
+      assert.deepEqual(hits,[[spider,tool]]);
       const distance=spider.x-startX;
       assert.ok(distance>previousDistance);
       previousDistance=distance;
