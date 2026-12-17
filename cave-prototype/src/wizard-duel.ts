@@ -3,7 +3,7 @@ import { PatrolMonster } from './patrol-monster.ts';
 
 type Point=RAPIER.Vector;
 type Bolt={position:Point;direction:Point;remaining:number};
-export const KEEP={floor:27,west:49,east:56,cage:59.5,portal:63.95,wall:66};
+export const KEEP={floor:27,west:77,east:84,cage:87.5,portal:91.95,wall:94};
 
 export class WizardDuel {
   readonly boss=new PatrolMonster('wizard',{x:KEEP.east,y:KEEP.floor,left:KEEP.west,right:KEEP.east});

@@ -4,11 +4,13 @@ import type { Ladder } from './woodlands.ts';
 import type { Pickup, Upgrade } from './upgrades.ts';
 
 type Point={x:number;y:number};
-type Patrol=PatrolArea & {kind:'monkey'|'piranha'|'snake'|'crocodile'};
+type Patrol=PatrolArea & {kind:'monkey'|'piranha'|'shark'|'snake'|'crocodile'};
 export type JunglePlan={
   id:number;slug:string;name:string;objective:string;
   ground:[end:number,top:number,material:number][];
   pools:[left:number,right:number,surface:number][];
+  // Where the water table starts climbing under the ridge between pools.
+  riseFrom?:number;
   // Rooms are cut before filling the pools. The original ground stays as the back wall.
   rooms?:[left:number,right:number,bottom:number,top:number][];
   vines:(Point & {length:number})[];
@@ -24,6 +26,20 @@ export type JunglePlan={
   afterKey?:string;
   props:{reeds:number[][];fern:number[][];obelisk:number[][]};
 };
+
+// Use the same banks for the reflected surface and the underground supply.
+export function swampBanks({pools:[first,second],riseFrom}:JunglePlan) {
+  return {from:riseFrom ?? first[1],to:second?.[0] ?? first[1]+1,
+    lower:first[2],upper:(second ?? first)[2]};
+}
+
+export function swampWaterline(plan:JunglePlan) {
+  const {from,to,lower,upper}=swampBanks(plan);
+  return Uint8Array.from({length:WIDTH},(_,x)=>{
+    const t=Math.max(0,Math.min(1,(x+.5-from)/(to-from)));
+    return Math.round(lower+(upper-lower)*t*t*(3-2*t));
+  });
+}
 
 const gear=(kind:Upgrade,x:number,y=26):Pickup=>({kind,x,y:y+.85});
 const monkey=(x:number,y:number):Patrol=>({kind:'monkey',x,y,left:x-1.5,right:x+1.5});
@@ -54,6 +70,7 @@ export const swamp:JunglePlan={
   patrols:[
     {kind:'piranha',x:23,y:23.8,left:22,right:29.9},
     {kind:'crocodile',x:28,y:24.5,left:24.5,right:29.8},
+    {kind:'shark',x:25,y:22,left:23.35,right:28.65},
     {kind:'monkey',x:34,y:30,left:32.5,right:35.5},
     {kind:'snake',x:38,y:26,left:36.4,right:41},
     {kind:'monkey',x:54,y:31,left:52.5,right:55.5},
@@ -121,7 +138,8 @@ export const jungleLevels:JunglePlan[]=[
       [58,30,M.Grass],[75,40,M.Foundation],
       [76,32,M.Stone],[84,27,M.Clay],[85,28,M.Clay],[86,29,M.Clay],[87,30,M.Clay],[88,31,M.Clay],
       [90,32,M.Stone],[WIDTH,35,M.Grass]],
-    pools:[[34,44,25],[76,88,32]],
+    // Keep the key chamber dry. The water rises under the exit shaft.
+    pools:[[34,44,25],[76,88,32]],riseFrom:67,
     rooms:[[20,29,26,27],[58,61,30,31],[61,70,30,35],[69,73,30,40]],
     vines:[vine(38.5,35,26.3),vine(80,48,33.2),vine(86,49,33)],
     walls:[{x:63,bottom:30,top:35}],
@@ -129,7 +147,8 @@ export const jungleLevels:JunglePlan[]=[
       {x:59,y:40},{x:60,y:40},{x:62,y:40},{x:63,y:40},{x:91,y:35},{x:92,y:35}],
     patrols:[croc(36,40,25),fish(36,43,25),croc(40,43,25),monkey(26,35),
       snake(52,55,30),monkey(56,34),monkey(61,44),snake(65,68.6,30),monkey(74,44),
-      croc(77,81,32),fish(78,83,32),fish(83,87,32),croc(83,87,32),monkey(84,36)],
+      croc(77,81,32),fish(78,83,32),{kind:'shark',x:81,y:28.2,left:77.4,right:82.6},
+      fish(83,87,32),croc(83,87,32),monkey(84,36)],
     ladders:[ladder(46,25,30),ladder(73,30,40),ladder(90,32,35)],
     key:{x:66.5,y:30.9},exit:96,
     pickups:[gear('spin',12),gear('pickaxe',14.5),gear('roll',16.5)],

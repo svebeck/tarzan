@@ -7,7 +7,7 @@ const DURATION=.72;
 
 export class WaterRipples {
   readonly material=facetMaterial.clone();
-  readonly island={value:false};
+  readonly projected={value:false};
   readonly lagoon=new Lagoon();
   private readonly impacts=Array.from({length:COUNT},()=>new Vector4(0,0,0,-10));
   private readonly clock={value:0};
@@ -17,7 +17,7 @@ export class WaterRipples {
     this.material.onBeforeCompile=shader=>{
       shader.uniforms.waterImpacts={value:this.impacts};
       shader.uniforms.waterTime=this.clock;
-      shader.uniforms.island=this.island;
+      shader.uniforms.projected=this.projected;
       Object.assign(shader.uniforms,this.lagoon);
       shader.vertexShader='attribute vec3 waterData; varying vec3 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -28,7 +28,7 @@ export class WaterRipples {
         varying vec3 water;
         uniform vec4 waterImpacts[${COUNT}];
         uniform float waterTime;
-        uniform bool island;
+        uniform bool projected;
         ${lagoonShader}
       `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
@@ -47,10 +47,16 @@ export class WaterRipples {
           diffuseColor.rgb = glint>.62 ? vec3(.78,1.,1.) : glint>-.7 ? vec3(.01,.81,.94) : vec3(.005,.4,.52);
         vec3 silt = vColor.rgb*(.58+.42*depth+.18*light);
         diffuseColor.rgb = mix(diffuseColor.rgb,silt,water.y);
-        if (island) {
-          if (vWaterPoint.z < ${LIQUID_FRONT-.0005} || vColor.g>.5) {
+        if (projected) {
+          if (abs(vWaterPoint.z-${LIQUID_FRONT})>.0005) {
             diffuseColor.rgb=lagoonSurface(projectSea(vWaterPoint));
-            if (vWaterPoint.z > ${LIQUID_FRONT}) diffuseColor.rgb+=vec3(.2,.48,.41);
+            if (vWaterPoint.z > ${LIQUID_FRONT}) diffuseColor.rgb+=marsh ? vec3(.075,.21,.05) : vec3(.2,.48,.41);
+          } else if (marsh) {
+            vec3 tint=mix(vec3(.003,.033,.024),vec3(.01,.20,.085),depth);
+            float streak=sin(floor(p.x*22.)*.28+t*1.4)+.6*sin(row+p.x*4.-t);
+            tint+=vec3(.016,.09,.027)*step(water.x,.08+.04*streak);
+            diffuseColor.rgb=tint+vec3(.002,.034,.014)*light*(.3+depth)
+              +step(1.94,glint)*vec3(.044,.12,.038);
           } else {
             float clarity=floor(16.*(1.-smoothstep(0.,3.7,water.x)))/16.;
             vec3 tint=mix(vec3(.002,.047,.135),vec3(.001,.46,.54),clarity);

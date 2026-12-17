@@ -63,7 +63,8 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
     'The Tollworks','The Twin Sluices','The Wizard’s Lock','Whitecap Pass','Gale Ridge','The Frozen Divide',
     'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing',
     'Jungle Swamp','Howler Heights','Blackwater Lock','Thorncoil Temple','Lantern Forest','The Hollow Oak',
-    'Wolfroot Den','Bandit Lookout','Sunken Desert','Beach Island','The Hollow Keep']) {
+    'Wolfroot Den','Bandit Lookout','Sunken Desert','Beach Island','The Gatehouse','The Shattered Armoury',
+    'The Old Throne Room','The Hollow Keep']) {
     chapter=nextStoryChapter(chapter);
     assert.equal(storyChapter(chapter).name,name);
   }
@@ -132,7 +133,7 @@ test('Story saves record one split per cleared map and sum them in route order',
     level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'131:15.0');
+  assert.equal(formatMapTime(result.total),'154:22.5');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
@@ -549,13 +550,23 @@ test('completed mountain saves continue through the new environments and stay co
   assert.deepEqual(save.gear,previous.gear);
   assert.equal(save.equippedTool,'pickaxe');
   assert.deepEqual(save.mapTimes,previous.mapTimes);
-  for(const name of ['swamp','swamp','swamp','swamp','forest','forest','forest','forest','desert','island','castle']) {
+  for(const name of ['swamp','swamp','swamp','swamp','forest','forest','forest','forest','desert','island']) {
     const map=storyChapter(save.chapter,save.gear);
     assert.equal(map.environment,name);
     assert.deepEqual(map.level.startingGear,previous.gear);
     assert.equal(map.level.pickups.some(p=>previous.gear.includes(p.kind)),false);
     save=completeStoryMap({...save,elapsedMs:1800});
   }
+  assert.deepEqual(save.gear,[]);
+  for(const reward of ['shovel','pickaxe','spin']) {
+    const map=storyChapter(save.chapter,save.gear);
+    assert.equal(map.environment,'castle');
+    assert.deepEqual(map.level.startingGear,save.gear);
+    assert.deepEqual(map.level.pickups.map(p=>p.kind),[reward]);
+    save=completeStoryMap({...save,gear:[...save.gear,reward],elapsedMs:1800});
+  }
+  assert.equal(storyChapterName(save.chapter),'The Hollow Keep');
+  save=completeStoryMap({...save,elapsedMs:1800});
   assert.equal(save.chapter,LAST_CHAPTER);
   assert.deepEqual(readStorySave(JSON.stringify(save)),save);
 });
@@ -601,7 +612,7 @@ for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${
   try {
     const jumps={
       swamp:[19,36,50.4,55,76],forest:[19,24.5,28.5,34,38,41],
-      desert:[25,36],island:[17,25,33,41]
+      desert:[20,27,36,45],island:[18.1,26,34,43,50,57]
     }[name];
     const controls=game.jungle ? {vertical:1} : {swim:true,stroke:true};
     advanceUntil(game,()=>reachedPortal(game,chapter),950,1,controls,()=>{
@@ -617,6 +628,7 @@ for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${
       }
     });
     assert.equal(game.respawns,0);
+    if(name==='desert') assert.equal(game.hearts,3);
   } finally { game.dispose(); }
 });
 
@@ -629,7 +641,7 @@ test('completed saves can play the three forest additions without losing their e
     save=completeStoryMap({...save,elapsedMs:500});
   }
   assert.equal(save.chapter,LAST_CHAPTER);
-  assert.equal(storyResults(save).total,33500);
+  assert.equal(storyResults(save).total,36500);
   assert.equal(storyResults(save).complete,true);
   assert.equal(readStorySave(JSON.stringify(save)).chapter,LAST_CHAPTER);
 });
@@ -715,16 +727,23 @@ test('the wizard aims before firing and cannot be bypassed by flying to the gate
 test('the castle can be cleared from an empty inventory by fighting, freeing the family and following them home',()=>{
   const chapter=storyChapter(CASTLE_CHAPTER),game=new Game(undefined,chapter.level);
   try {
-    const {duel}=game,{boss}=duel,jumps=[18,26,34];
+    const {duel}=game,{boss}=duel,jumps=[14.2,25.9,35,47.75];
     let blinks=0,swings=0;
-    for(let i=0;i<1100 && boss.hearts;i++) {
+    for(let i=0;i<1450 && boss.hearts;i++) {
       const {x}=game.player.translation(),dx=boss.x-x;
       if(game.grounded && x>=jumps[0]) { game.jump();jumps.shift(); }
-      if(Math.abs(dx)<1.6 && !boss.guarding && boss.ready && game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true)) swings++;
-      game.step(Math.abs(dx)<1.15 ? 0 : Math.sign(dx));
+      for(const enemy of game.monsters) {
+        const distance=enemy.x-x;
+        if(Math.abs(distance)>=1.6 || enemy.guarding || !enemy.ready) continue;
+        const hit=game.strikeMonster({x:Math.sign(distance),y:0},'pickaxe',true);
+        if(hit?.monster===boss) swings++;
+        if(hit) break;
+      }
+      game.step(Math.abs(dx)<1.15 ? 0 : Math.sign(dx),{vertical:x>59.4 && x<68 ? -1 : 0});
       if(duel.blink===1) blinks++;
     }
     assert.equal(boss.hearts,0);
+    assert.ok(game.castle.doors.every(door=>door.taken && door.lift===1));
     assert.equal(blinks,2);
     assert.equal(swings,6);
     assert.equal(duel.bolts.length,0);

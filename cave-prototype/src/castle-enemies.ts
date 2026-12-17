@@ -1,0 +1,115 @@
+import * as T from 'three';
+import { pixelRig } from './forest-enemies.ts';
+import { deathFinish, topple } from './death-art.ts';
+import type { PatrolMonster } from './patrol-monster.ts';
+
+type Guard='swordsman'|'axeman'|'archer'|'vampire';
+const smooth=T.MathUtils.smoothstep;
+export const arrowPixels=['..............hk','Rrk...........lhk','ooyyyyyyyyyyyiiwwk','Rrk...........lhk','..............hk'];
+const skull=[
+  '....kkkkkkkk','..kkhwwwwwhhkk','.khwwwhhhhhhlmk','.kwhhhhhhhhhlmk',
+  'khhhlhhhhhlhhhlk','klmlllhhlmllhlhk','kmllkkkkhlkkkkhk','klhlkkrRkkkRekkk',
+  'klhhkkookkkyoklk','.kmhlkkkhmkkklk','.klhhhlhkkhhlhk','..kkmhhlkkhhhkk',
+  '....klhkhkhkhk','....kmkkkkkkk','.....klhlhlhk','......kkkkkk'
+];
+const count=[
+  '..kkk....kkkkkkk','..ksnkkkkbffbbbnk','...knssbfmfbssnnnk','...knnnsbbbnnnnnsk',
+  '....knnnsnnnllhhk','kk..knsnknllhhhhlk','klmkkbnkllkkklhlkk',
+  '.klhlmklhlRRekhek','.kmlhlklhhlllhmk','..kkmlklhlhhhlhhk',
+  '....kkkmllhllllk','.....kmlhlkrrrkk','.....kkmlhkwrwk',
+  '.......kmhlrrrk','........klhhlk','.........kkkk'
+];
+const axe=[
+  '.......kkk.......k','......kyyyk.....khk','......kockk...kkihk','..kk..kcckkkkkliiwk',
+  '.khhkkkgggffmiiihwk','khiiilkoookjiiiiwwk','khiitakywykttaiiwhk',
+  '.khikkkoookffaaiihk','..kk..kcckkkftaawhk','......kcck..kkftihk',
+  '......kcck....kkahk','......kcck......kk','......kcck','......kcck',
+  '......kcck','......kcck','......kcck','......kcck','......kcck','......kcck',
+  '......kllk','......khhk','......khlk','......kcck','......koyk','.......kk'
+];
+const sword=[
+  '.....k','....khk','...kiwwk',...Array(15).fill('...kaiwk'),
+  '...ktihk','kk.ktihk.kk','kykkkkkkkyk','.koyyRyyok','..kkoyokk',
+  '....kck','...khhk','...klhk','....kck','...kyyk','....kk'
+];
+
+export function castleEnemy(kind:Guard) {
+  const {group,body,materials,piece}=pixelRig();
+  const vampire=kind==='vampire',bow=kind==='archer',heavy=kind==='axeman';
+  const cape=vampire ? piece([
+    '........k.............k','........krkk.......kkrk','........kRRRkkkkkkRRRk',
+    '.........krRRRRRRRRrk','........knnrRRRRRrrnk','.......knsnnrrrrrnnnk',
+    '......knsnnsnnnnnsnnk','.....knsnbnsnnnnnsnnk','.....knsnbsnsnnnnsnnk',
+    '....knssbsnsnnsnnsnnk','...knssbsnnsnnnsnsnnk','...knsbsnnsnnnnsnsnnk',
+    '..knsbsnnsnnnnnsnsnnk','..knbsnnnsnnnnnsnnsnk','.knbsnnnsnnnnnnsnnsnk',
+    'knbsnnnsnnnnnnnsnnnsk','kssnnnsnnnnnnnnsnnnsk','knnnnsnnnnnnnnnsnnnnk',
+    'knnnnnnnnnnnnnnnnnnnk','krrnnnnnkrrnnnnnkrrnk','kRrkrrrkkRRkrrrkkRrkk','kk..kkk..kk.kkk..kk'
+  ],-1,25,-.06,14,2) : null;
+  const legs=[-1,1].map(side=>piece(vampire ?
+    ['kkkkkk','kffssk','kbbnsk','ksssnk','knnnnk','ksbbsk','knssnk','knnnnk','ksssnkkk','kbssssssk','kkkkkkkkk'] :
+    ['.kkkkk','.klhhk','..klhk','..klhk','.khhlk','.klhmk','..klhk','..klhk','.klhlkkk','.khhhhhlk','..kkkkkk'],
+    side*3,11,side*.012,3));
+  piece(vampire ? [
+    '.kkkkkkkkkkk','kbbrRRhhRRrbk','kbnsrrhhrnsbk','ksnnsryrsnnsk','knsnsnynsnsnk',
+    '.knnsnonsnnk','.ksnsnhnsnsk','.ksnnhhhnnsk','.knnnhhhnnnk','.krrroyrRRrk',
+    '.kRRroyoRRrk','.knnnsnsnnnk','knsnnnsnnnsnk','kssnnnsnnnssk','kkknnkkknnkkk'
+  ] : [
+    '.kkkkkkkkkkk','kllhhhhhhlhmk','klkkkllkkkkhk','khhhhhhhhlhhk','kllkkllkkkllk',
+    '.klhhhhhhhlk','.klkkllkkklk','..klhhhhhlk','...kkllkkk','....klhk',
+    '.kkkklhkkkkk','kddcoyyhoccdk','khhkkookkhhlk','.klhlhhlhhmk','..kkkkkkkk'
+  ],-6,24,0);
+  const head=piece(vampire ? count : skull,1,24,.03,8,13);
+  if(heavy) piece(['.....kkk','....koyok','..kkkoyokkk','kkmmmgymmmgkk','kjjgffoffgjjk',
+    'kmfgggogggfmk','kookkkokkkook','kkkkkkkkkkkkk'],-7,38,.04).scale.x=1.2;
+  if(!vampire) piece(['..kkkkkkkkk','kkrRRRRRRRrk','krRRrrrrrrkk','kkrrkkkkkkk','krrk','kk'],
+    -7,24,.05);
+  const arm=piece(vampire ? ['kkkkkk','kbbssk','kffbbk','ksssnk','kbbssk','kssnnk','klhhhk','khhlhk','kkhkhk'] :
+    ['kkkkk','khlhk','klhlk','kkkkk'],0,19,.06,0,2);
+  const weapon=piece(bow ? ['.kk','..kck','...kpk','....kpk','.....kck','.....kock',
+    '......kpk','......kpk','......kpk','......kck','......kok','......kyk','......kok',
+    '......kck','......kpk','......kpk','......kpk','.....kock','.....kck','....kpk','...kpk','..kck','.kk'] :
+    vampire ? ['..kk..kk','..khkkhk...k','kklhhhlkkkkh','klhhhlhhhhhk','kkmlhhlkkkk','..kkkkk'] :
+    heavy ? axe : sword,9,17,.08,bow ? 6 : vampire ? 3 : heavy ? 8 : 5,bow ? 11 : vampire ? 3 : heavy ? 21 : 24);
+  const shaft=bow ? piece(arrowPixels,8,28,.09,9,2) : null;
+  const strings=bow ? [-1,1].map(()=>piece(['lllllllllll'],0,0,.07)) : [];
+  const finish=deathFinish(group);
+  return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
+    group.visible=!!enemy?.visible;
+    if(!enemy?.visible) return;
+    const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;
+    const impact=enemy.rules.windup;
+    const strike=smooth(t,impact-.16,impact+.015);
+    const wind=smooth(t,0,impact-.16)-strike;
+    const hit=strike*(1-smooth(t,impact+.09,impact+.53));
+    const brace=enemy.guardPose,fall=enemy.collapse;
+    const walk=enemy.canAttack && !bow ? Math.sin(enemy.stride*.48) : 0;
+    group.position.set(enemy.x,enemy.y,1.04);
+    group.scale.set(enemy.facing,1,1);
+    group.rotation.z=enemy.facing*enemy.stagger*.58;
+    body.rotation.z=bow ? 0 : .12*wind-(vampire ? .48 : .22)*hit;
+    body.position.y=vampire && enemy.hearts ? .13+.07*Math.sin(time*5)+.22*wind : .042*Math.abs(walk);
+    head.rotation.z=.035*Math.sin(time*4)-brace*.16+.14*wind;
+    if(cape) cape.rotation.z=-.12+.09*Math.sin(time*6)-.58*hit;
+    legs.forEach((leg,i)=>leg.rotation.z=(i ? 1 : -1)*(walk*.39+hit*.33+fall*.28)-(vampire ? .18 : 0));
+    const x=bow ? 14 : 9-6*wind+7*hit-4*brace;
+    const y=bow ? 21+7*wind : 17+7*wind+3*hit+4*brace;
+    weapon.position.set(x/22,y/22,.08);
+    if(!vampire && !bow) weapon.rotation.z=-.47+.12*walk+(heavy ? 1.65 : .82)*wind-(heavy ? 1.47 : .99)*hit+.5*brace+fall;
+    arm.rotation.z=Math.atan2(y-19,x)+(vampire ? Math.PI/2 : 0);
+    if(vampire) arm.scale.y=Math.hypot(x,y-19)/8;
+    else arm.scale.x=Math.hypot(x,y-19)/5;
+    if(shaft) {
+      shaft.visible=t>=0 && t<impact;
+      shaft.position.set((x+1-7*wind)/22,y/22,.09);
+      strings.forEach((s,i)=>{
+        const pull=8*wind+5;
+        s.position.set((x-5)/22,(y+(i ? 11 : -11))/22,.07);
+        s.rotation.z=Math.atan2(i ? -11 : 11,-pull);
+        s.scale.x=Math.hypot(pull,11)/11;
+      });
+    }
+    if(!enemy.hearts) topple(group,enemy,.8,.39);
+    for(const material of materials) material.color.setScalar(1+enemy.hitFlash*5);
+    finish.enemy(enemy);
+  }};
+}

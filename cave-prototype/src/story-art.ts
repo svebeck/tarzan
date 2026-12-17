@@ -11,6 +11,9 @@ import { upgrades } from './upgrades.ts';
 import { MOUNTAIN_GEAR_LOSS } from './mountain-levels.ts';
 import { dressRaid } from './emberdeep.ts';
 import { KEEP, type WizardDuel } from './wizard-duel.ts';
+import { royalCourt } from './royal-court.ts';
+import { THRONE } from './upper-castle.ts';
+import { deathFinish, topple } from './death-art.ts';
 
 const WIFE_X=COTTAGE_X+3.45;
 const CHILD_X=COTTAGE_X+2.13;
@@ -182,7 +185,35 @@ export function storyArt(texture:T.Texture) {
   const escapePortal=portalEffect(texture,true);root.add(escapePortal.group);
   const trollWarps=[portalWarp(trolls[0].group,wife.group),portalWarp(trolls[1].group,child.group),portalWarp(trolls[2].group,toolBag)];
   const spiderWarp=portalWarp(spider), wizardWarp=portalWarp(wizard);
+  const wizardDeath=deathFinish(wizard);
   const bubble=idleSpeechBubble();root.add(bubble.sprite);
+  let court:ReturnType<typeof royalCourt>|undefined;
+  function showCourt(t:number) {
+    if(!court) {
+      court=royalCourt();
+      root.add(court.group);
+    }
+    if(t<5.55) {
+      const y=court.update(t);
+      actors.visible=court.group.visible=true;
+      toolBag.visible=false;
+      wife.group.visible=child.group.visible=wizard.visible=true;
+      wife.group.scale.setScalar(1.02);child.group.scale.setScalar(.73);
+      walk(wife,10.48,y,1,t,.08);walk(child,11.31,y,1,t,.23);
+      wizard.position.set(12.54,y,1.05);wizard.scale.setScalar(1);
+      wizardUpper.rotation.z=-.18*Math.sin(Math.PI*T.MathUtils.smoothstep(t,0,1.8));
+      wizardHead.rotation.z=t<1.8 ? .13*Math.sin(13*t) : .03;
+      wizardCape.rotation.z=-.13;
+      staff.rotation.z=-.11;staffGlow.visible=true;staffGlow.material.opacity=.6;
+      const speaking=t<1.8;
+      bubble.show(speaking ? 'My king, the prisoners!' : 'To the dungeons!',1-T.MathUtils.smoothstep(t,3.48,3.8));
+      bubble.sprite.position.set(speaking ? 12.54 : 16.6,y+(speaking ? 3.65 : 4.1),1.85);
+    } else {
+      bubble.show('Locked',T.MathUtils.smoothstep(t,7.92,8.18)*(1-T.MathUtils.smoothstep(t,9.1,9.42)));
+      bubble.sprite.position.set(THRONE.gate,31.28,1.85);
+    }
+    bubble.sprite.scale.multiplyScalar(1.4);
+  }
 
   const gate=new T.Group(),plate=new T.Group(),gateDoor=new T.Group();
   root.add(gate);gate.add(plate,gateDoor);
@@ -381,15 +412,22 @@ export function storyArt(texture:T.Texture) {
     actors.visible=magic.visible=true;
     toolBag.visible=false;
     wizard.visible=boss.visible;
-    wizard.position.set(boss.x,boss.y+.07+.053*Math.sin(time*5),1.08);
+    wizard.position.set(boss.x,boss.y+(boss.hearts ? .07+.053*Math.sin(time*5) : 0),1.08);
     wizard.scale.set(boss.facing,1,1);
+    if(!boss.hearts) topple(wizard,boss,1.14,.47);
     wizardUpper.rotation.z=-.13*charge+.23*boss.hitFlash;
     wizardCape.rotation.z=-.08-.09*Math.sin(time*4)-charge*.24;
     wizardHead.rotation.z=.13*charge;
     staff.rotation.z=-.15-1.22*charge;
-    staffGlow.visible=true;
+    staffGlow.visible=boss.hearts>0;
     staffGlow.material.opacity=.46+charge*.54;
-    wizardWarp.update(boss.hearts ? blink*.89 : boss.defeat,boss.x,boss.y+1.15,1);
+    wizardWarp.update(boss.hearts ? blink*.89 : 0,boss.x,boss.y+1.15,1);
+    if(!boss.hearts) {
+      wizardCape.rotation.z=-1.24*boss.collapse;
+      wizardHead.rotation.z=-.22*boss.collapse;
+      staff.rotation.z=0;
+      wizardDeath.enemy(boss);
+    }
     const from=boss.center;
     castLight.position.set(from.x,from.y,1.94);
     castLight.material.opacity=Math.max(charge*.8,boss.hitFlash,blink);
@@ -425,6 +463,11 @@ export function storyArt(texture:T.Texture) {
   }
   return {root,lostGear,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean,duel:WizardDuel|null) {
     root.visible=!!chapter;
+    if(court) court.group.visible=false;
+    if(!duel || duel.boss.hearts) {
+      wizardDeath.reset();
+      wizard.rotation.z=0;
+    }
     magic.visible=false;
     if(!chapter) return;
     lostGear.update(chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
@@ -462,6 +505,7 @@ export function storyArt(texture:T.Texture) {
       }
       wizardWarp.reset();
       for(const warp of trollWarps) warp.reset();
+      if(index===THRONE.id && intro!==null) showCourt(intro);
       portal.group.visible=!!chapter.portal && intro===null;
       if(chapter.portal && portal.group.visible) {
         portal.update(time,ready,playerFlare);

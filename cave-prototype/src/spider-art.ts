@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { BOSS_WEB_WINDUP, MONSTER_CRUMBLE_PROGRESS, PATROL_SPIDER_SCALE, SPIDER_BITE_DURATION,
+import { deathFinish } from './death-art.ts';
+import { BOSS_WEB_WINDUP, PATROL_SPIDER_SCALE, SPIDER_BITE_DURATION,
   SPIDER_BITE_WINDUP, SPIDER_BOSS_SCALE, type PatrolMonster } from './patrol-monster.ts';
 import { gearModel } from './gear-art.ts';
 import type { SpiderWebs } from './spider-web.ts';
@@ -156,8 +157,15 @@ export function patrolSpiderModel(boss=false,icy=false,emberdeep=false) {
   const pivotHeight=.87;
   const group=new T.Group();
   const cargo=new Map<Upgrade,T.Group>();
+  const pivot=new T.Group();
+  // Keep the silk one rendered pixel wide even as the camera moves.
+  const silk=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,1,0)]),
+    new T.LineBasicMaterial({color:0xd9e6fb,transparent:true,opacity:.84,depthWrite:false}));
+  silk.position.z=-.35;
   model.group.position.y=-pivotHeight;
-  group.add(model.group);
+  pivot.add(model.group);
+  group.add(pivot,silk);
+  const finish=deathFinish(group);
 
   const grey=new T.Color(0x55595d);
   const white=new T.Color(0xfff8ec);
@@ -199,16 +207,20 @@ export function patrolSpiderModel(boss=false,icy=false,emberdeep=false) {
     }
     for(const [kind,item] of cargo) item.visible=kind===carried;
     const collapse=T.MathUtils.smoothstep(spider.collapse,.04,1);
-    const crumble=T.MathUtils.smoothstep(spider.defeat,MONSTER_CRUMBLE_PROGRESS,1);
-    const size=(boss ? SPIDER_BOSS_SCALE : PATROL_SPIDER_SCALE)*(1-.92*crumble);
+    const size=boss ? SPIDER_BOSS_SCALE : PATROL_SPIDER_SCALE;
     const lift=.12*Math.sin(collapse*Math.PI);
     group.position.set(spider.x,spider.y+size*(pivotHeight+lift-.08*collapse),1.05);
     group.scale.set(-spider.facing*size,size,size);
     group.rotation.set(Math.PI*collapse,0,spider.facing*(spider.stagger*.65*(1-collapse)+.12*collapse));
+    const ceiling=spider.ceiling;
+    silk.visible=!!ceiling && ceiling.phase!=='fall';
+    if(ceiling && silk.visible) silk.scale.y=(ceiling.home.roof-group.position.y)/size;
+    pivot.rotation.z=Math.PI*(ceiling?.folded ?? 0);
     setDamageFinish(T.MathUtils.smoothstep(spider.collapse,.13,.90),spider.hitFlash);
     const attack=spider.attackTime;
-    const motion=spider.canAttack ? 1 : spider.stagger ? .15*(1-collapse) : 0;
+    const motion=ceiling ? (ceiling.phase==='rest' ? 0 : .54) : spider.canAttack ? 1 : spider.stagger ? .15*(1-collapse) : 0;
     model.pose(time,motion,spider.stride,collapse,attack===null ? null : attack+acc*spider.attackRate,spider.guardPose);
+    finish.enemy(spider);
   }};
 }
 

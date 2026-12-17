@@ -1,0 +1,50 @@
+import RAPIER from '@dimforge/rapier2d-compat';
+import type { Cave } from './cave.ts';
+import type { PatrolMonster } from './patrol-monster.ts';
+
+type Point=RAPIER.Vector;
+const FIXED=RAPIER.QueryFilterFlags.ONLY_FIXED;
+export const MUZZLE_X=1.04, MUZZLE_Y=.78;
+
+// The gun fires along the beach. Once the fuse is lit the barrel can't
+// track a jump or change sides, even if the player vaults the gunner.
+export class Cannon {
+  private readonly ball=new RAPIER.Ball(.19);
+  shot:(Point & {vx:number;vy:number})|null=null;
+  fired=false;
+  impact:Point|null=null;
+
+  clear() {
+    this.shot=this.impact=null;
+    this.fired=false;
+  }
+
+  step(world:RAPIER.World,cave:Cave,gunner:PatrolMonster,player:Point,shape:RAPIER.Shape,dt:number) {
+    this.fired=false;
+    this.impact=null;
+    const dx=player.x-gunner.x,y=gunner.y+MUZZLE_Y;
+    if(gunner.canAttack && !this.shot && Math.abs(dx)<=gunner.rules.trigger && Math.abs(player.y-y)<3.5 &&
+      !cave.isWaterAt(gunner.x,y)) gunner.beginAttack(Math.sign(dx) || gunner.facing);
+    if(gunner.strike()) {
+      this.fired=true;
+      this.shot={x:gunner.x,y,vx:gunner.facing*11,vy:1.75};
+    }
+    const shot=this.shot;
+    if(!shot) return 0;
+    // Include the barrel in the first sweep so a point-blank shot can
+    // neither skip over the miner nor fire through a thin wall.
+    shot.vy-=5*dt;
+    const velocity={x:shot.vx,y:shot.vy};
+    if(this.fired) velocity.x+=Math.sign(shot.vx)*MUZZLE_X/dt;
+    const wall=world.castShape(shot,0,velocity,this.ball,0,dt,true,FIXED);
+    const contact=this.ball.castShape(shot,0,velocity,shape,player,0,{x:0,y:0},0,wall?.time_of_impact ?? dt,true);
+    const elapsed=contact?.time_of_impact ?? wall?.time_of_impact ?? dt;
+    shot.x+=velocity.x*elapsed;
+    shot.y+=velocity.y*elapsed;
+    if(contact || wall || cave.isWaterAt(shot.x,shot.y) || shot.y<0) {
+      this.impact=shot;
+      this.shot=null;
+    }
+    return contact ? Math.sign(shot.vx) : 0;
+  }
+}

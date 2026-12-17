@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import RAPIER from '@dimforge/rapier2d-compat';
+import { environmentLevel } from '../src/environments.ts';
+import { Game } from '../src/game.ts';
+import { Material, WIDTH } from '../src/cave.ts';
+
+await RAPIER.init();
+
+function encounter(t,kind,range,wall=false) {
+  const {level}=environmentLevel('island');
+  const enemy=level.patrols.find(p=>p.kind===kind);
+  if(wall) for(let y=26;y<30;y++) level.layout.solid[59+y*WIDTH]=Material.Stone;
+  const game=new Game(undefined,{...level,patrols:[enemy],spawn:{x:enemy.x-range,y:26.81}});
+  t.after(()=>game.dispose());
+  return game;
+}
+
+for(const [kind,cause,range] of [['crab','pinch',1.45],['pirate','sabre',1.55],['gunner','cannon',7]]) {
+  test(`${kind} telegraphs its attack, hits once and knocks the miner back`,t=>{
+    const game=encounter(t,kind,range);
+    for(let i=0;i<20;i++) game.step(0);
+    assert.ok(game.monster.attackTime>0);
+    assert.equal(game.hearts,3);
+    for(let i=0;i<100 && !game.lastDamage;i++) game.step(0);
+    assert.equal(game.lastDamage,cause);
+    assert.ok(game.player.linvel().x<0);
+    for(let i=0;i<25;i++) game.step(0);
+    assert.equal(game.hearts,2);
+  });
+
+  test(`a pickaxe can interrupt the ${kind} during windup`,t=>{
+    const game=encounter(t,kind,1.3);
+    for(let i=0;i<10;i++) game.step(0);
+    assert.ok(game.monster.attackTime>0);
+    assert.ok(game.strikeMonster({x:1,y:0},'pickaxe'));
+    assert.equal(game.monster.attackTime,null);
+    for(let i=0;i<55;i++) game.step(0);
+    assert.equal(game.hearts,3);
+  });
+}
+
+test('a pirate alternates a heavy cut and a quicker, longer lunging thrust',t=>{
+  const game=encounter(t,'pirate',1.55);
+  const pirate=game.monster;
+  game.step(0);
+  const start=pirate.x,overhead=pirate.sabre;
+  assert.equal(overhead.move,'overhead');
+  for(let i=0;i<60 && game.hearts===3;i++) game.step(0);
+  assert.equal(game.lastDamage,'sabre');
+  const distance=start-pirate.x,lift=game.player.linvel().y;
+  assert.ok(distance>.6);
+  for(let i=0;i<100 && pirate.sabre.move!=='stab';i++) game.step(1);
+  assert.equal(pirate.sabre.move,'stab');
+  assert.ok(pirate.sabre.windup<overhead.windup);
+  const second=pirate.x;
+  for(let i=0;i<50 && game.hearts===2;i++) game.step(1);
+  assert.equal(game.lastDamage,'stab');
+  assert.ok(second-pirate.x>distance);
+  assert.ok(game.player.linvel().y<lift);
+});
+
+test('ducking under the thrust avoids damage but the next overhead cut still connects',t=>{
+  const game=encounter(t,'pirate',1.55);
+  for(let i=0;i<60 && game.hearts===3;i++) game.step(0);
+  assert.equal(game.hearts,2);
+  const duck={vertical:-1};
+  for(let i=0;i<115 && game.monster.sabre.move!=='stab';i++) game.step(1,duck);
+  assert.equal(game.monster.sabre.move,'stab');
+  for(let i=0;i<45;i++) game.step(1,duck);
+  assert.ok(game.crouching);
+  assert.equal(game.hearts,2);
+  for(let i=0;i<100 && game.hearts===2;i++) game.step(1,duck);
+  assert.equal(game.hearts,1);
+  assert.equal(game.lastDamage,'sabre');
+});
+
+test('a rock wall intercepts a cannonball before it can hit the player',t=>{
+  const game=encounter(t,'gunner',7,true);
+  const {cannon}=game.monster;
+  for(let i=0;i<100 && !cannon.impact;i++) game.step(0);
+  assert.ok(cannon.impact?.x>=60);
+  assert.equal(cannon.shot,null);
+  assert.equal(game.hearts,3);
+});
+
+function sharkEncounter(t,distance) {
+  const {level}=environmentLevel('island');
+  const shark=level.patrols.find(p=>p.kind==='shark');
+  const game=new Game(undefined,{...level,patrols:[shark],spawn:{x:shark.x-distance,y:23.7}});
+  t.after(()=>game.dispose());
+  return game;
+}
+
+test('a shark winds up, lunges at swimmers and deals one heart per bite',t=>{
+  for(const distance of [1,2.3]) {
+    const game=sharkEncounter(t,distance),shark=game.monster;
+    for(let i=0;i<15;i++) game.step(0);
+    assert.ok(shark.attackTime>0 && shark.attackTime<shark.rules.windup);
+    assert.equal(game.hearts,3);
+    const start=shark.x;
+    for(let i=0;i<30 && !game.lastDamage;i++) game.step(0);
+    assert.equal(game.lastDamage,'bite');
+    assert.ok(game.player.linvel().x<0);
+    if(distance>2) assert.ok(start-shark.x>1);
+    else assert.ok(start-shark.x<.2);
+    for(let i=0;i<20;i++) game.step(0);
+    assert.equal(game.hearts,2);
+  }
+});
+
+test('the swimmer can evade a committed bite by swimming past the shark',t=>{
+  const game=sharkEncounter(t,1.3);
+  game.step(0);
+  const shark=game.monster;
+  assert.equal(shark.attackTime,0);
+  for(let i=0;i<45;i++) game.step(1);
+  assert.ok(game.player.translation().x>shark.x);
+  assert.equal(game.hearts,3);
+});
+
+test('a pickaxe interrupts a shark, which can be defeated and fades away',t=>{
+  const game=sharkEncounter(t,1.3),shark=game.monster;
+  for(let i=0;i<6;i++) game.step(0);
+  assert.ok(shark.attackTime>0);
+  const right={x:1,y:0};
+  assert.ok(game.strikeMonster(right,'pickaxe',true));
+  assert.equal(shark.hearts,1);
+  assert.equal(shark.attackTime,null);
+  for(let i=0;i<20;i++) game.step(0);
+  assert.ok(game.strikeMonster(right,'pickaxe',true));
+  assert.equal(shark.hearts,0);
+  assert.ok(shark.visible);
+  for(let i=0;i<100;i++) game.step(0);
+  assert.equal(shark.visible,false);
+  assert.equal(game.hearts,3);
+});
+
+test('the first crab can be bypassed underwater without taking damage',t=>{
+  const game=new Game(undefined,environmentLevel('island').level);
+  t.after(()=>game.dispose());
+  for(let i=0;i<300 && game.player.translation().x<33;i++) {
+    const swim=game.player.translation().x>29.3;
+    game.step(1,{swim,stroke:swim});
+  }
+  assert.ok(game.player.translation().x>=33);
+  assert.equal(game.hearts,3);
+});

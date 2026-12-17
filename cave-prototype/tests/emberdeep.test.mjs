@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CAVE_BACK, LIQUID_FRONT, geology, liquidGeometry } from '../src/art.ts';
 import { portalFrame } from '../src/emberdeep.ts';
-import { Lagoon, islandCenterY, WATER_EDGE } from '../src/lagoon.ts';
+import { Lagoon, WATER_EDGE } from '../src/lagoon.ts';
+import { environmentLevel } from '../src/environments.ts';
 import { CAMERA_DISTANCE, CAMERA_LIFT } from '../src/render-scale.ts';
 import { rungLift } from '../src/climber.ts';
 import { fluidPatches } from '../src/fluid-surface.ts';
@@ -13,8 +14,8 @@ test('Beach Island projects the full lagoon to the painted horizon at every came
   const sea=new Lagoon();
   for(const height of [15.8,19,24]) {
     const spans=[23,28.3,31.3].map(cy=>{
-      const center=islandCenterY(cy,-.65,height);
-      sea.update(1,32,center,height*16/9,height);
+      const center=sea.centerY(32,cy,-.65,height);
+      sea.update(1,32,center,height*16/9,height,null);
       const horizon=sea.seaView.value.z;
       const row=(center+height/2-horizon)/height*941;
       assert.ok(Math.abs(row-545)<1e-6);
@@ -24,6 +25,48 @@ test('Beach Island projects the full lagoon to the painted horizon at every came
     assert.ok(dive>(LIQUID_FRONT-CAVE_BACK)*CAMERA_LIFT/CAMERA_DISTANCE);
     assert.ok(dive<standing);
     assert.ok(Math.abs(jump-standing-3)<1/22);
+  }
+});
+
+test('swamp reflections span each pool to the temple waterline, including the raised pools',()=>{
+  const sea=new Lagoon();
+  for(const id of STORY_ORDER) {
+    const chapter=storyChapter(id);
+    if(chapter.environment!=='swamp') continue;
+    const {pools}=chapter.level.jungle;
+    sea.setSwamp(chapter.level.jungle);
+    assert.ok(sea.marsh.value);
+    for(const [i,[left,right,surface]] of pools.entries()) {
+      const cx=(left+right)/2,height=19;
+      const edge=surface-LIQUID_FRONT*CAMERA_LIFT/CAMERA_DISTANCE;
+      assert.equal(sea.banks.value.getComponent(i+2),edge);
+      const [dive,standing,jump]=[-4,4,7].map(offset=>{
+        const center=sea.centerY(cx,surface+offset,-.65,height);
+        sea.update(1,cx,center,height*16/9,height,null);
+        const horizon=sea.seaView.value.z;
+        assert.ok(Math.abs((center+height/2-horizon)/height*941-586)<1e-6);
+        return horizon-edge;
+      });
+      assert.ok(dive>(LIQUID_FRONT-CAVE_BACK)*CAMERA_LIFT/CAMERA_DISTANCE);
+      assert.ok(dive<standing);
+      assert.ok(Math.abs(jump-standing-3)<1/22);
+    }
+  }
+  sea.setSwamp();
+  assert.equal(sea.marsh.value,false);
+  assert.equal(sea.banks.value.w,WATER_EDGE);
+  assert.equal(sea.shoreUV.value,1-545/941);
+});
+
+test('muddy water tints the player green in the jungle and brown in the forest creek',()=>{
+  for(const environment of ['swamp','forest']) {
+    const {water,solid,swamp}=environmentLevel(environment).level.layout;
+    const patches=fluidPatches(water,solid,WIDTH,HEIGHT,0,false,undefined,swamp);
+    assert.ok(patches.some(p=>p.mud===1));
+    const tint=liquidGeometry(patches,false,true,false,environment==='swamp');
+    const color=tint.getAttribute('color');
+    assert.equal(color.getY(0)>color.getX(0),environment==='swamp');
+    tint.dispose();
   }
 });
 

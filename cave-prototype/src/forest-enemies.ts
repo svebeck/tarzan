@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { MONSTER_CRUMBLE_PROGRESS, type PatrolMonster } from './patrol-monster.ts';
+import type { PatrolMonster } from './patrol-monster.ts';
+import { deathFinish, fallPose, topple } from './death-art.ts';
 
 const inks:Record<string,string>={
   k:'#130e22',s:'#2e2542',b:'#524463',m:'#827995',l:'#baacb6',h:'#fbe8ca',w:'#fff8e9',
@@ -127,21 +128,20 @@ export function forestEnemy(kind:'bandit'|'wolf') {
       '...kkcckk','.kkccpck','kaccdcdk','kttddkk','.kkkkck','....kyk','....kkk'
     ],2,15,.07,2,16);
   }
-  const ash=new T.Color(0x44404c);
+  const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
     group.visible=!!enemy?.visible;
     if(!enemy?.visible) return;
-    const fade=T.MathUtils.smoothstep(enemy.defeat,MONSTER_CRUMBLE_PROGRESS,1);
-    const fallen=enemy.collapse,brace=enemy.guardPose;
+    const fallen=fallPose(enemy.collapse),brace=enemy.guardPose;
     const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;
     const hit=enemy.rules.windup;
     const wind=T.MathUtils.smoothstep(t,0,hit-.14),strike=T.MathUtils.smoothstep(t,hit-.14,hit+.02);
     const reset=1-T.MathUtils.smoothstep(t,hit+.09,hit+.48);
     const leap=Math.sin(strike*Math.PI);
     const walk=enemy.canAttack ? Math.sin(enemy.stride*(wolf ? .59 : .43)) : 0;
-    group.position.set(enemy.x,enemy.y+fallen*.18,1.04);
-    group.scale.set(enemy.facing*(1-fade),1-fade,1);
-    group.rotation.z=enemy.facing*(fallen*1.52+enemy.stagger*.58);
+    group.position.set(enemy.x,enemy.y,1.04);
+    group.scale.set(enemy.facing,1,1);
+    group.rotation.z=enemy.facing*enemy.stagger*.58;
     legs.forEach((leg,i)=>leg.rotation.z=(i===0 || i===3 ? -1 : 1)*walk*.49+(i%2 ? 1 : -1)*leap*.56);
     if(wolf) {
       const crouch=wind-strike,bite=T.MathUtils.smoothstep(t,hit-.045,hit+.015);
@@ -157,12 +157,25 @@ export function forestEnemy(kind:'bandit'|'wolf') {
       head.position.x=(7+2*leap)/22;
       head.rotation.z=.05+.035*Math.sin(time*5)+.2*snarl-.16*bite*reset;
       jaw.rotation.z=-.13-.05*Math.sin(time*6)-.48*snarl+.13*bite*reset;
+      if(!enemy.hearts) {
+        body.position.y-=fallen*.29;
+        head.rotation.z=-fallen*.56;
+        tail.rotation.z=fallen*.62;
+        legs.forEach((leg,i)=>leg.rotation.z=(i%2 ? 1 : -1)*fallen*1.39);
+      }
     } else {
       body.position.y=.045*Math.abs(walk)-(wind-strike)*.11+leap*.21-.06*brace;
       body.rotation.z=reset*(wind*.13-strike*.27);
       head.rotation.z=.034*Math.sin(time*4)-brace*.2+leap*.24;
       blade.rotation.z=T.MathUtils.lerp(-.61+walk*.16+(wind*1.56-strike*2.7)*reset,-.19,brace);
+      if(!enemy.hearts) {
+        topple(group,enemy,.75,.36);
+        head.rotation.z=-.22*fallen;
+        blade.rotation.z=-.61+fallen*.78;
+        legs[1].rotation.z=.54*fallen;
+      }
     }
-    for(const mat of materials) mat.color.setHex(0xffffff).lerp(ash,fallen).multiplyScalar(1+enemy.hitFlash*5);
+    for(const mat of materials) mat.color.setScalar(1+enemy.hitFlash*5);
+    finish.enemy(enemy);
   }};
 }

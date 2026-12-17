@@ -3,7 +3,6 @@ import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, DEATH_TICKS, MAX_HEARTS } from '../src/game.ts';
 import { HEIGHT, WIDTH, Material } from '../src/cave.ts';
-import { MONSTER_CRUMBLE_PROGRESS } from '../src/patrol-monster.ts';
 
 await RAPIER.init();
 
@@ -188,7 +187,7 @@ test('a swing can hit the nearest spider legs while the body is out of reach, wi
   } finally { blocked.dispose(); }
 });
 
-test('a defeated spider drops, stays on the ground, and then crumbles away', () => {
+test('a defeated spider drops, stays on the ground, and then fades away', () => {
   const game=new Game(undefined,arena(patrol));
   const spider=game.monster,right={x:1,y:0};
   try {
@@ -211,9 +210,9 @@ test('a defeated spider drops, stays on the ground, and then crumbles away', () 
     ticks(game,10);
     assert.ok(Math.abs(spider.y-patrol.y)<.001);
     assert.equal(spider.visible,true);
-    assert.ok(spider.defeat>0 && spider.defeat<MONSTER_CRUMBLE_PROGRESS);
+    assert.ok(spider.defeat>0 && spider.fade===0);
     ticks(game,10);
-    assert.ok(spider.defeat>=MONSTER_CRUMBLE_PROGRESS && spider.visible);
+    assert.ok(spider.fade>0 && spider.fade<1 && spider.visible);
     ticks(game,14);
     assert.equal(spider.visible,false);
     assert.equal(game.hearts,MAX_HEARTS);
@@ -271,8 +270,13 @@ test('spider bites wind up, take one heart per attack, and kill by poison at zer
       ticks(game,66);
     }
     assert.equal(game.deathCause,'poison');
-    assert.equal(game.player.isEnabled(),false);
-    ticks(game,DEATH_TICKS);
+    const contact=game.player.translation();
+    assert.ok(game.player.isEnabled());
+    ticks(game,22);
+    const fallen=game.player.translation();
+    assert.ok(fallen.y<contact.y-.35 && fallen.y>4.25);
+    assert.ok(fallen.x<contact.x-.3);
+    ticks(game,DEATH_TICKS-22);
     assert.equal(game.respawnReason,'poison');
     assert.equal(game.hearts,MAX_HEARTS);
   } finally { game.dispose(); }
@@ -308,6 +312,24 @@ function poolArena() {
   for(let y=4;y<8;y++) water.fill(1,20+y*WIDTH,25+y*WIDTH);
   return level;
 }
+
+test('a fatal burn after leaving lava lets the body land before fading and respawning',()=>{
+  const game=new Game(undefined,poolArena());
+  try {
+    ticks(game,15);
+    moveTo(game,30,4.81);
+    ticks(game,119);
+    assert.equal(game.hearts,1);
+    moveTo(game,30,12);
+    game.step(0);
+    assert.equal(game.deathCause,'lava');
+    assert.ok(!game.inLava);
+    ticks(game,DEATH_TICKS);
+    assert.ok(game.dead && game.player.translation().y>5);
+    for(let i=0;i<60 && game.dead;i++) game.step(0);
+    assert.equal(game.respawns,1);
+  } finally { game.dispose(); }
+});
 
 test('fire follows the miner onto dry ground and water or fast falling puts it out', () => {
   for(const escape of ['water','fall']) {

@@ -149,13 +149,15 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const anchors:{group:T.Object3D;cell:number}[]=[];
   const jungle=chapter.level.jungle;
   if(chapter.forest) woodlandArt(root,chapter.forest);
-  const markers=trailMarkers(root,texture,chapter.level,anchors,chapter.forest?.arrows ?? jungle?.arrows ?? []);
+  const markers=trailMarkers(root,texture,chapter.level,anchors,chapter.forest?.arrows ?? jungle?.arrows ?? chapter.level.upper?.arrows ?? []);
   const shape=new T.PlaneGeometry(128/22,144/22).translate(0,72/22,0);
+  const palmShape=theme==='island' ? new T.PlaneGeometry(128/22,144/22,10,12).translate(0,72/22,0) : null;
+  const breeze={value:0};
   const lights:T.Sprite[]=[];
   function prop(kind:Prop,x:number,y:number,scale=1,parent=root) {
     if(!materials.has(kind)) materials.set(kind,paint(kind,theme));
     const group=new T.Group();
-    group.add(new T.Mesh(shape,materials.get(kind)));
+    group.add(new T.Mesh(kind==='palm' ? palmShape! : shape,materials.get(kind)));
     const z=-.45-noise(x,y)*.3;
     group.position.set(x,y+z/7-.1,z);
     group.scale.set(scale,Math.abs(scale),1);
@@ -178,7 +180,23 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   }
   const palms=theme==='island' ? palmFronds(root) : undefined;
   if(theme==='island'){
-    plant('palm',[[9,28,-1.2],[11,27,1.14],[13,26,-.77],[33,26,.84],[47,26,-1],[49,26,.7],[56,26,1.15]]);
+    plant('palm',[[9,28,-1.2],[11,27,1.14],[13,26,-.77],[33,26,.84],[47,26,-1],[49,26,.7],[56,26,1.15],
+      [64,26,-.78],[70,26,1.18],[72,26,-.9]]);
+    // Bend from the roots, then let the leaf tips lag behind the crown.
+    // Mirrored trees should still lean in the same gust.
+    materials.get('palm')!.onBeforeCompile=shader=>{
+      shader.uniforms.breezeTime=breeze;
+      shader.vertexShader='uniform float breezeTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        float phase=breezeTime*1.35-modelMatrix[3].x*.24;
+        float wind=.105*sin(phase)+.04*sin(phase*1.74+.8);
+        float heightRatio=clamp(position.y*22./85.,0.,1.);
+        float tip=(position.x-16./22.)*sign(modelMatrix[0].x);
+        float crown=smoothstep(1.65,3.55,position.y);
+        transformed.x+=sign(modelMatrix[0].x)*wind*heightRatio*heightRatio;
+        transformed.y-=tip*crown*(wind*.29+.021*sin(phase*2.15-tip));
+      `);
+    };
     plant('fern',[[10.5,27],[13.7,26,.7],[32.6,26,.75],[48.5,26],[56,26]]);
   }
   if(chapter.forest) {
@@ -200,9 +218,9 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   }
   if(theme==='desert'){
     plant('obelisk',[[10.3,27,1.3],[30,27],[41,26,1.1],[49,26,.8],[56,26,1.25]]);
-    plant('cactus',[[11.5,27,.6],[13,26],[19.5,26,.48],[26,25,-.75],[35,25],[44,24,-.75],[48,26,.56]]);
+    plant('cactus',[[11.5,27,.6],[13,26],[19.5,26,.48],[26,25,-.75],[35,25],[48,26,.56]]);
   }
-  if(theme==='castle') plant('torch',[[11,26],[20,26],[25,27],[28,27],[33,28],[39,27],[46.5,27]]);
+  if(theme==='castle') plant('torch',chapter.level.upper?.lights ?? [[9,27],[18,27],[26,27],[35,27],[42,27],[47,27],[56,27],[68,27],[76,27],[86,27]]);
   // Pier posts stay on the original ends. Don't plant new ones on a cut plank.
   for(const [a,b,top] of chapter.forest ? [] : trails[theme].bridges ?? []) {
     for(const x of [a+.5,b-.5]){
@@ -250,7 +268,8 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     },
     update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean) {
       markers?.update(time,hasKey);
-      palms?.(cx,cy,hw,hh);
+      breeze.value=time;
+      palms?.(cx,cy,hw,hh,time);
       hangers.position.set(cx-snap((cx-17.5)*.62),cy+hh-5/7-snap(Math.tanh((cy-28)*.2)),-5);
       for(const flame of flames) flame.update(Math.floor(time*12));
       lights.forEach((light,i)=>light.material.opacity=.7+.11*Math.sin(time*5+i));

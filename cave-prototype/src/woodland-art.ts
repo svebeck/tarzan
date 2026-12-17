@@ -4,7 +4,7 @@ import { HEIGHT, WIDTH, Material } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
 import type { ForestPlan } from './woodlands.ts';
 
-function panel(root:T.Group,x:number,y:number,z:number,w:number,h:number,scale:number) {
+export function panel(root:T.Group,x:number,y:number,z:number,w:number,h:number,scale:number) {
   const canvas=document.createElement('canvas');
   canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
   const ctx=canvas.getContext('2d')!;

@@ -2,12 +2,60 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game } from '../src/game.ts';
-import { Material, WIDTH } from '../src/cave.ts';
+import { Cave, Material, WIDTH } from '../src/cave.ts';
 import { environmentLevel } from '../src/environments.ts';
 import { jungleLevels } from '../src/jungle-levels.ts';
 import { atStoryPortal, completeStoryMap, LAST_CHAPTER, newStorySave, readStorySave, STORY_ORDER, storyChapter, storyResults } from '../src/story.ts';
 
 await RAPIER.init();
+
+test('isolated swamp shafts fill gradually with muddy water and refill after drilling',()=>{
+  const cave=new Cave(undefined,environmentLevel('swamp').level.layout);
+  const x=16,listener={x:x+.5,y:25};
+  cave.flow();
+  for(let y=25;y>=23;y--) {
+    assert.ok(cave.dig(x,y,x+.5,y+1.5,'shovel'));
+    cave.flow(listener);
+    assert.equal(cave.nearbyFlow.water>0,y<25);
+  }
+  const rising=cave.waterSurfaceAt(x+.5,23.05);
+  assert.ok(rising>23 && rising<25);
+  for(let i=0;i<30;i++) cave.flow(listener);
+  assert.equal(cave.waterSurfaceAt(x+.5,23.5),25);
+  assert.equal(cave.swampAt(x+.5,24.5),1);
+  assert.equal(cave.nearbyFlow.water,0);
+  assert.ok(cave.drillAhead(x+.5,23.5,0,-1));
+  for(let i=0;i<30;i++) cave.flow(listener);
+  assert.equal(cave.waterSurfaceAt(x+.5,22.5),25);
+  assert.equal(cave.swampAt(x+.5,22.5),1);
+  assert.equal(cave.water[x+25*WIDTH],0);
+  assert.equal(cave.nearbyFlow.water,0);
+});
+
+test('each jungle basin replenishes to its own height without flooding dry rooms at spawn',()=>{
+  for(const plan of jungleLevels) {
+    const {layout}=environmentLevel(plan).level;
+    const cave=new Cave(undefined,layout);
+    cave.flow();
+    assert.deepEqual(cave.water,layout.water,plan.name);
+    for(const [x,surface] of [[15,plan.pools[0][2]],[94,plan.pools[1][2]]]) {
+      assert.ok(cave.drillAhead(x+.5,surface+.5,0,-1));
+      for(let i=0;i<30;i++) cave.flow();
+      assert.equal(cave.waterSurfaceAt(x+.5,surface-.5),surface,plan.name);
+      assert.equal(cave.swampAt(x+.5,surface-.5),1);
+    }
+    const revision=cave.waterRevision;
+    cave.flow();
+    assert.equal(cave.waterRevision,revision);
+  }
+});
+
+test('the muddy forest creek remains a finite pool',()=>{
+  const cave=new Cave(undefined,environmentLevel('forest').level.layout);
+  assert.ok(cave.drillAhead(16.5,25.5,0,-1));
+  for(let i=0;i<30;i++) cave.flow();
+  assert.equal(cave.waterSurfaceAt(16.5,24.5),-1);
+});
 
 test('finished campaigns can play the three new jungle maps without repeating the rescue',()=>{
   const missing=jungleLevels.map(map=>map.id);

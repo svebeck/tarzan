@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { toolSwing } from './tool-swing.ts';
 import { Material } from './cave.ts';
 import { SNOW_DEPTH } from './generator.ts';
 import type { Chunk, Vertex } from './contour.ts';
@@ -133,17 +134,19 @@ export const CAVE_BACK=-1.7;
 const WATER_COLORS=[0x358a97,0x91e2d9,0x55aaa9];
 const ICY_WATER_COLORS=[0x478cb1,0xc0e9f4,0x74b7d5];
 const SWAMP_COLORS=[0x5b412c,0xa28b5b,0x795b36];
+const MARSH_COLORS=[0x177747,0x87df84,0x44a463];
 const LAVA_COLORS=[0xf66c2d,0xffdc81,0xffa345];
 const waterToSwamp=Array.from({length:17},(_,i)=>WATER_COLORS.map((color,j)=>
   new T.Color(color).lerp(new T.Color(SWAMP_COLORS[j]),i/16).getHex()));
 
-export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, icy=false) {
+export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, icy=false,marsh=false) {
   const f = new Facets();
   const z=LIQUID_FRONT;
   const waterData:number[]=[];
   for(const {face,surface,lip,mud=0,waterline} of patches) {
     const start=f.positions.length;
-    const [body,edge,top]=hot ? LAVA_COLORS : icy ? ICY_WATER_COLORS : waterToSwamp[Math.min(16,Math.round(mud*16))];
+    const [body,edge,top]=hot ? LAVA_COLORS : icy ? ICY_WATER_COLORS : marsh ? MARSH_COLORS :
+      waterToSwamp[Math.min(16,Math.round(mud*16))];
     f.polygon(face,z,body);
     if(lip) f.polygon(lip,z+.002,edge);
     if(surface && !frontOnly) {
@@ -514,15 +517,21 @@ export function miner(emberdeep=false) {
   trail.visible=false;
   arm.add(trail);
 
-  function posePickaxe(size:number,lead:number,tail:number,opacity:number) {
-    pickaxe.scale.setScalar(size);
-    trail.visible=pickaxe.visible && opacity>.01 && tail-lead>.04;
-    if(!trail.visible) return;
+  function poseToolSwing(swing?:ReturnType<typeof toolSwing>) {
+    // Keep the tool in the far hand. Raise the shoulder as the blade
+    // crosses the helmet and slide the grip out to the end of the handle.
+    arm.position.y=.265+(swing?.lift ?? 0);
+    if(swing) arm.position.x=.19-.15*swing.windup;
+    grip.position.x=.32+.09*(swing?.active ?? 0);
+    grip.scale.setScalar(swing?.size ?? 1);
+    trail.visible=!!swing && swing.opacity>.01 && swing.tail-swing.lead>.04;
+    if(!swing || !trail.visible) return;
+    const {size,lead,tail,opacity}=swing;
     trail.material.opacity=opacity;
     for(let i=0;i<=segments;i++) {
       const t=i/segments,angle=T.MathUtils.lerp(lead,tail,t);
-      const radius=.32+.39*size-.04*t;
-      const width=.115*(1-t)**.65;
+      const radius=grip.position.x+.51*size-.04*t;
+      const width=.145*(1-t)**.65;
       const x=Math.cos(angle),y=Math.sin(angle);
       trailPositions.setXYZ(i*2,x*(radius+width*.5),y*(radius+width*.5),.11);
       trailPositions.setXYZ(i*2+1,x*(radius-width*.5),y*(radius-width*.5),.11);
@@ -597,6 +606,6 @@ export function miner(emberdeep=false) {
     posedBack.forearm.rotation.z=(scratch ? pose.frontElbow : pose.backElbow)*pose.weight;
   }
 
-  return {group,legs,poseLeg,legHipLimit,torso,head,arm,backArm,freeArmRest,posedFront,posedBack,grip,pickaxe,posePickaxe,poseHands,poseArms,
+  return {group,legs,poseLeg,legHipLimit,torso,head,arm,backArm,freeArmRest,posedFront,posedBack,grip,pickaxe,poseToolSwing,poseHands,poseArms,
     setInjury,setGravityBoots,snowPatches,setSnowCover,blockMaterial,clothMaterial};
 }

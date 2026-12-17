@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { CAVE_TROLL_SCALE, MONSTER_CRUMBLE_PROGRESS, TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
+import { CAVE_TROLL_SCALE, TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
+import { deathFinish, topple } from './death-art.ts';
 
 export function trollModel(cave=false) {
   const group=new T.Group();
@@ -9,7 +10,7 @@ export function trollModel(cave=false) {
   const rock=new T.IcosahedronGeometry(.5,0),box=new T.BoxGeometry(1,1,1);
   const tusk=new T.ConeGeometry(.5,1,5),wood=new T.CylinderGeometry(.39,.5,1,6);
   const finishes=new Map<T.MeshStandardMaterial,T.Color>();
-  const ash=new T.Color(0x323640),flash=new T.Color(0xffe6cc);
+  const finish=deathFinish(group),flash=new T.Color(0xffe6cc);
   function part(parent:T.Group,color:number,x:number,y:number,z:number,w:number,h:number,d:number,geometry:T.BufferGeometry=rock) {
     const material=new T.MeshStandardMaterial({color,roughness:.92,flatShading:true});
     const mesh=new T.Mesh(geometry,material);
@@ -62,7 +63,6 @@ export function trollModel(cave=false) {
     if(!troll?.visible) return;
     const collapse=T.MathUtils.smoothstep(troll.collapse,.03,.92);
     const scale=cave ? CAVE_TROLL_SCALE : 1;
-    const size=scale*(1-.92*T.MathUtils.smoothstep(troll.defeat,MONSTER_CRUMBLE_PROGRESS,1));
     const attack=troll.attackTime;
     const swing=attack===null ? 0 : attack+acc*troll.attackRate;
     const brace=troll.guardPose;
@@ -70,11 +70,12 @@ export function trollModel(cave=false) {
     const strike=T.MathUtils.smoothstep(swing,TROLL_BASH_WINDUP-.12,TROLL_BASH_WINDUP+.035);
     const recover=T.MathUtils.smoothstep(swing,TROLL_BASH_WINDUP+.08,1.09);
     const walk=troll.canAttack ? Math.sin(troll.stride*.66) : 0;
-    group.position.set(troll.x-troll.facing*.68*collapse*scale,troll.y+.20*collapse*scale,1.04);
-    group.scale.set(troll.facing*size,size,size);
-    group.rotation.z=troll.facing*(1.55*collapse+.42*troll.stagger);
+    group.position.set(troll.x,troll.y,1.04);
+    group.scale.set(troll.facing*scale,scale,scale);
+    group.rotation.z=troll.facing*.42*troll.stagger;
+    if(!troll.hearts) topple(group,troll,.85*scale,.52*scale);
     const plant=strike*(1-recover);
-    body.position.y=.024*Math.sin(time*3)+.046*Math.abs(walk)-.14*plant-.11*brace;
+    body.position.y=.024*Math.sin(time*3)*(1-collapse)+.046*Math.abs(walk)-.14*plant-.11*brace;
     body.rotation.z=.23*(raise-strike)-.28*plant+.09*brace;
     // Plant the club upright in front of the face and tuck the chin behind it.
     clubArm.rotation.z=T.MathUtils.lerp(.15+.22*walk+(2.65*raise-2.91*strike)*(1-recover),1.04,brace);
@@ -83,6 +84,9 @@ export function trollModel(cave=false) {
     head.rotation.z=-.15*(raise-strike)+.18*plant-.28*brace;
     feet[0].rotation.z=-.47*walk-.24*plant-.18*brace;
     feet[1].rotation.z=.47*walk+.34*plant+.20*brace;
-    for(const [material,color] of finishes) material.color.copy(color).lerp(ash,collapse).lerp(flash,troll.hitFlash*.86);
+    clubArm.rotation.z+=.6*collapse;
+    head.rotation.z-=.32*collapse;
+    for(const [material,color] of finishes) material.color.copy(color).lerp(flash,troll.hitFlash*.86);
+    finish.enemy(troll);
   }};
 }

@@ -6,6 +6,7 @@ import { mountainLevel, MOUNTAIN_NAMES } from './mountain-levels.ts';
 import { environmentLevel, trailGear, trails, type Environment } from './environments.ts';
 import { woods, woodlandLevel, type ForestPlan } from './woodlands.ts';
 import { jungleLevels } from './jungle-levels.ts';
+import { ENTRY, THRONE, upperCastle, upperMaps } from './upper-castle.ts';
 
 export type GameMode = 'sandbox' | 'story';
 export type StorySave = {
@@ -58,7 +59,7 @@ export const CASTLE_CHAPTER=29;
 const TRAIL_CHAPTERS:Readonly<Partial<Record<number,Environment>>>={
   25:'swamp',26:'forest',27:'desert',28:'island',[CASTLE_CHAPTER]:'castle'
 };
-const trailOrder=[25,...jungleLevels.map(map=>map.id),26,...woods.map(map=>map.id),27,28,CASTLE_CHAPTER];
+const trailOrder=[25,...jungleLevels.map(map=>map.id),26,...woods.map(map=>map.id),27,28,...upperMaps.map(m=>m.id),CASTLE_CHAPTER];
 // Chapter numbers are saved IDs. Keep existing checkpoints when inserting a map.
 export const STORY_ORDER:readonly number[]=[
   0,1,2,BURIED_STEPS_CHAPTER,LONG_SEAM_CHAPTER,OLD_QUARRY_CHAPTER,DROWNED_GROTTO_CHAPTER,EMBER_CROSSING_CHAPTER,
@@ -100,6 +101,8 @@ export function newStorySave():StorySave {
 }
 
 export function storyChapterName(chapter:number) {
+  const wing=upperMaps.find(map=>map.id===chapter);
+  if(wing) return wing.name;
   const jungle=jungleLevels.find(map=>map.id===chapter);
   if(jungle) return jungle.name;
   const forest=woods.find(map=>map.id===chapter);
@@ -109,7 +112,7 @@ export function storyChapterName(chapter:number) {
 }
 export function storyLevelNumber(chapter:number) { return TIMED_CHAPTERS.indexOf(chapter)+1; }
 
-export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER || chapter===FIRST_MOUNTAIN_CHAPTER; }
+export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER || chapter===FIRST_MOUNTAIN_CHAPTER || chapter===THRONE.id; }
 
 function savedTime(value:unknown) {
   return typeof value==='number' && value>=0 && Number.isFinite(value) ? value : undefined;
@@ -148,7 +151,9 @@ export function readStorySave(value:string|null):StorySave|null {
     const selected=saved.equippedTool;
     const equippedTool=selected==='hands' || isEquipment(selected) && gear.includes(selected) ? selected : null;
     const resumesAtNewAct=chapter!==saved.chapter;
-    return {chapter,introSeen:!hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,gear,equippedTool,
+    const sealed=chapter===ENTRY.id && resumesAtNewAct;
+    return {chapter,introSeen:!hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,
+      gear:sealed ? [] : gear,equippedTool:sealed ? 'hands' : equippedTool,
       elapsedMs:resumesAtNewAct ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
 }
@@ -178,7 +183,9 @@ export function completeStoryMap(save:StorySave):StorySave|null {
   const next=trailOrder.includes(save.chapter) && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
     trailOrder.find(id=>id!==save.chapter && save.mapTimes[id]===undefined) ?? LAST_CHAPTER : nextStoryChapter(save.chapter);
   if(next===undefined) return null;
-  return {...save,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
+  return {...save,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,
+    gear:next===ENTRY.id ? [] : save.gear,equippedTool:next===ENTRY.id ? 'hands' : save.equippedTool,
+    mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
 }
 
 export function storyResults(save:StorySave) {
@@ -246,11 +253,14 @@ export function emberdeepLevel(scene:EmberScene='cave'):StoryChapter {
   rect(26,26,35,27,Material.Stone);
   rect(29,27,35,28,Material.Stone);
   rect(33,28,35,29,Material.Stone);
+  rect(21,35,32,39,Material.Stone);
+  rect(22,34,30,35,Material.Stone);
+  rect(26,33,29,34,Material.Stone);
   return {
     name:'Emberdeep',objective:'Dig down through the clay to cool the lava',
     portal:{x:31.05,y:28.88},
     level:{layout,spawn:{x:16.5,y:28.81},crates:[],pickups:[],startingGear:['pickaxe','shovel'],
-      spider:{x:27.4,y:27,left:26.6,right:28.45}}
+      roosts:[{kind:'bat',x:23.5,roof:34},{kind:'spider',x:27.5,roof:33}]}
   };
 }
 
@@ -301,6 +311,7 @@ function buriedSteps(startingGear:readonly Upgrade[]):StoryChapter {
     name:storyChapterName(BURIED_STEPS_CHAPTER),objective:'Dig down through the sand and clear the buried passages',preferredTool:'shovel',
     portal:{x:40.5,y:14.88},
     level:{layout,spawn:{x:8.5,y:32.81},crates:[],
+      roosts:[{kind:'spider',x:33.5,roof:18}],
       pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',x:9.5,y:32.83}],startingGear}
   };
 }
@@ -319,6 +330,7 @@ function hangingGallery(startingGear:readonly Upgrade[]):StoryChapter {
     name:storyChapterName(HANGING_GALLERY_CHAPTER),objective:'Aim up and right to hook the overhang. Swing across and jump to release',
     portal:{x:51.5,y:30.88},
     level:{layout,spawn:{x:12.5,y:29.81},crates:[],startingGear,
+      roosts:[{kind:'bat',x:37.5,roof:42},{kind:'spider',x:45.5,roof:38}],
       pickups:startingGear.includes('grapple') ? [] : [{kind:'grapple',x:16.5,y:29.83}]}
   };
 }
@@ -365,6 +377,7 @@ function cinderShaft(startingGear:readonly Upgrade[]):StoryChapter {
     portal:{x:40.5,y:44.88},
     portalEscape:{kind:'pack',afterX:31.5},
     level:{layout,spawn:{x:13.5,y:12.81},crates:[],startingGear,
+      roosts:[{kind:'bat',x:35.5,roof:51}],
       pickups:startingGear.includes('jet') ? [] : [{kind:'jet',x:16.5,y:12.83}]}
   };
 }
@@ -408,7 +421,8 @@ function oldQuarry(startingGear:readonly Upgrade[]):StoryChapter {
   return {
     name:storyChapterName(OLD_QUARRY_CHAPTER),objective:'Dig through the seams and follow the quarry steps down to the portal',
     portal:point(35.5,10.88),
-    level:{layout,spawn:point(-2.5,30.81),crates:[],pickups:[],startingGear,spider}
+    level:{layout,spawn:point(-2.5,30.81),crates:[],pickups:[],startingGear,spider,
+      roosts:[{kind:'bat',x:21.5,roof:46},{kind:'spider',x:32.5,roof:41}]}
   };
 }
 
@@ -455,6 +469,7 @@ function splitBasin(startingGear:readonly Upgrade[]):StoryChapter {
     name:storyChapterName(SPLIT_BASIN_CHAPTER),objective:'Head left over the split basin. Use the dry ridges to refuel',
     portal:point(16.5,48.88),
     level:{layout,spawn:point(53.5,28.81),crates:[],startingGear,
+      roosts:[{kind:'bat',x:52.5,roof:56}],
       pickups:startingGear.includes('jet') ? [] : [{kind:'jet',...point(51.5,28.83)}]}
   };
 }
@@ -508,7 +523,9 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
   }
   return {
     name:storyChapterName(index),objective,portal,
-    level:{layout,spawn,pickups:[],crates:[],startingGear,spider}
+    level:{layout,spawn,pickups:[],crates:[],startingGear,spider,
+      roosts:scene===3 ? [{kind:'bat',x:39.5,roof:36},{kind:'spider',x:74.5,roof:36}] :
+        scene===5 ? [{kind:'bat',x:30.5,roof:35}] : [{kind:'bat',x:33.5,roof:34}]}
   };
 }
 
@@ -553,6 +570,7 @@ function tollworks(startingGear:readonly Upgrade[],introPending:boolean):StoryCh
     portal:{x:89.5,y:36.88},level:{layout,spawn:{x:14.5,y:32.81},startingGear,crates:[crateHome],
       pickups:pickups.filter(pickup=>introPending || !startingGear.includes(pickup.kind)),
       troll:{x:86.25,y:36,left:84.45,right:87.45,caveTroll:true},
+      roosts:[{kind:'bat',x:74.5,roof:49}],
       crateGate:{plate:{x:27.5,y:32},crateHome,tiles:{x:31,y:32,height:7}}}
   };
 }
@@ -590,7 +608,8 @@ function twinSluices(startingGear:readonly Upgrade[]):StoryChapter {
       instruction:'Run right to the green mark, then press Jump while still moving to spin across. Swim left if you fall.',
       after:'Follow the portal to the Wizard’s Lock.'},
     preferredTool:'shovel',portal:{x:93.5,y:28.88},
-    level:{layout,spawn:{x:8.1,y:34.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind))}
+    level:{layout,spawn:{x:8.1,y:34.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
+      roosts:[{kind:'spider',x:36.5,roof:39},{kind:'bat',x:46.5,roof:42}]}
   };
 }
 
@@ -630,6 +649,7 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
       'Cross the lava with the hook. Take the drill from the patrol spider and cut through the seals to reach the giant spider.',
     preferredTool:'grapple',portal:{x:94.5,y:43.88},
     level:{layout,spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
+      roosts:[{kind:'bat',x:49.5,roof:38},{kind:'spider',x:70.5,roof:41}],
       patrols:[{kind:'spider',x:38.7,y:26,left:36.1,right:40.2,
         carriedPickup:{kind:'drill',x:37.5,y:26.83}}],
       webSpider:{x:87.8,y:43,left:86.2,right:90.8,dropSpots:[{x:80.5,y:43.85},{x:83,y:43.85},{x:93,y:43.85}]}}
@@ -637,6 +657,8 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
 }
 
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
+  const wing=upperMaps.find(map=>map.id===index);
+  if(wing) return upperCastle(wing,startingGear);
   if(index===0 || index===LAST_CHAPTER) return outside(index===LAST_CHAPTER,startingGear);
   const jungle=jungleLevels.find(map=>map.id===index);
   if(jungle) return environmentLevel(jungle,startingGear);
@@ -679,12 +701,15 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
     rect(17,26,19,38,Material.Clay);
     rect(5,32,14,34,Material.Stone);
     rect(25,26,29,27,Material.Stone);
+    rect(24,34,30,38,Material.Stone);
+    rect(25,33,28,34,Material.Stone);
     const hasPickaxe=startingGear.includes('pickaxe');
     return {
       name:storyChapterName(1),objective:hasPickaxe ? 'Break the crate and dig through the clay seal' :
         'Recover the pickaxe, break the crate, and dig through the clay seal',portal:{x:35.5,y:26.88},
       portalEscape:{kind:'child',startX:37.5,afterX:19.5},
-      level:{layout,spawn,pickups:hasPickaxe ? [] : [{kind:'pickaxe',x:11.5,y:26.83}],crates:[{x:14.5,y:26.4}],startingGear}
+      level:{layout,spawn,pickups:hasPickaxe ? [] : [{kind:'pickaxe',x:11.5,y:26.83}],crates:[{x:14.5,y:26.4}],startingGear,
+        roosts:[{kind:'bat',x:26.5,roof:33}]}
     };
   }
   if(index===2) {
@@ -698,7 +723,7 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
     return {
       name:storyChapterName(2),objective:'Open the clay sluice to cool the lava',portal:{x:35.5,y:26.88},
       level:{layout,spawn:{x:8.5,y:34.81},pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',x:31.5,y:26.83}],
-        crates:[],startingGear}
+        crates:[],startingGear,roosts:[{kind:'bat',x:31.5,roof:38}]}
     };
   }
   rect(23,26,41,32,Material.Bedrock);
@@ -708,6 +733,7 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
   return {
     name:storyChapterName(3),objective:hasHook ? 'Hook the wooden beam, then hold Up to reel toward the ledge' :
       'Take the hook and aim at the wooden beam overhead',portal:{x:34.5,y:32.88},
-    level:{layout,spawn,pickups:hasHook ? [] : [{kind:'grapple',x:11.5,y:26.83}],crates:[],startingGear}
+    level:{layout,spawn,pickups:hasHook ? [] : [{kind:'grapple',x:11.5,y:26.83}],crates:[],startingGear,
+      roosts:[{kind:'spider',x:29.5,roof:36}]}
   };
 }

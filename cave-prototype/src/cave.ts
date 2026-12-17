@@ -31,7 +31,7 @@ type SandOccupancy = (x:number,y:number)=>boolean;
 const FLOW_SOUND_RADIUS=12;
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
 // Swamp is the muddy portion of the water volume, so it moves and mixes with it.
-export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; seaLevel?:number};
+export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; waterline?:Uint8Array};
 
 export function inPickaxeReach(x:number,y:number,px:number,py:number) {
   return Math.max(Math.abs(x-Math.floor(px)),Math.abs(y-Math.floor(py)))<=PICKAXE_REACH;
@@ -52,7 +52,8 @@ export class Cave {
   readonly nearbyFlow={water:0,lava:0};
   nearbySand=0;
   private settled = false;
-  private readonly seaLevel:number;
+  private readonly waterline?:Uint8Array;
+  private readonly muddyInflow:boolean;
   private sandColumns?:Set<number>;
   private liquidsReacted = false;
   mined = 0;
@@ -61,7 +62,8 @@ export class Cave {
   private odd = false;
 
   constructor(seed = 1479,layout?:CaveLayout) {
-    this.seaLevel=layout?.seaLevel ?? 0;
+    this.waterline=layout?.waterline;
+    this.muddyInflow=!!layout?.swamp;
     this.solid=layout ? layout.solid.slice() : generate(seed);
     if(layout) {
       this.water.set(layout.water);
@@ -258,7 +260,7 @@ export class Cave {
     // Digging, drilling and cooling all invalidate this through change().
     if(!this.settled) {
       this.liquidsReacted=false;
-      const inflow=this.seaLevel>0 && this.floodFromSea(listener);
+      const inflow=this.waterline && this.floodFromBehind(this.waterline,listener);
       const waterMoved=this.sweep('water',1,.48,listener) || inflow;
       const lavaMoved=this.sweep('lava',.18,.08,listener);
       if(waterMoved || this.liquidsReacted || displaced?.water) this.waterRevision++;
@@ -268,14 +270,15 @@ export class Cave {
     this.odd=!this.odd;
   }
 
-  // On the island the sea is open behind the whole cross-section. Even an
-  // isolated excavation fills from the back, then settles by normal gravity.
-  private floodFromSea(listener?:FlowListener) {
+  // Open water lies behind the island and swamp. Even isolated excavations
+  // fill up to the local surface, then settle by normal gravity.
+  private floodFromBehind(waterline:Uint8Array,listener?:FlowListener) {
     let moved=false;
-    for(let i=0;i<this.seaLevel*WIDTH;i++) {
+    for(let x=0;x<WIDTH;x++) for(let i=x;i<waterline[x]*WIDTH;i+=WIDTH) {
       if(this.solid[i] || this.water[i]>=1 || this.lava[i]) continue;
       const amount=Math.min(.09,1-this.water[i]);
       this.water[i]+=amount;
+      if(this.muddyInflow) this.swamp[i]+=amount;
       moved=true;
       if(listener) this.recordFlow('water',i,amount,listener);
     }
@@ -339,10 +342,11 @@ export class Cave {
         // Displace liquid into the space the stack leaves above it.
         water ||= this.water[below]>0;
         lava ||= this.lava[below]>0;
-        // Water displaced above sea level returns to the surrounding ocean.
-        this.water[top]=this.seaLevel && y>=this.seaLevel ? 0 : this.water[below];
+        // Water displaced above the surface returns to the surrounding pool.
+        const overflow=this.waterline && y>=this.waterline[x];
+        this.water[top]=overflow ? 0 : this.water[below];
         this.water[below]=0;
-        this.swamp[top]=this.swamp[below];this.swamp[below]=0;
+        this.swamp[top]=overflow ? 0 : this.swamp[below];this.swamp[below]=0;
         this.lava[top]=this.lava[below];this.lava[below]=0;
         this.solid[below]=Material.Sand;this.solid[top]=Material.Air;
         this.invalidateTerrain(x,y);

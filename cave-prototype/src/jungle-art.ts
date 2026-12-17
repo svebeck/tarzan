@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { pixelRig } from './forest-enemies.ts';
-import { MONSTER_CRUMBLE_PROGRESS, type PatrolMonster } from './patrol-monster.ts';
+import type { PatrolMonster } from './patrol-monster.ts';
+import { deathFinish, fallPose, topple } from './death-art.ts';
 import type { Jungle } from './jungle.ts';
 import type { JunglePlan } from './jungle-levels.ts';
 import { WIDTH } from './cave.ts';
@@ -9,9 +10,9 @@ const nut=[
   '..kkkkk','.kphppck','kpppckdck','kpcpkcdck','kcccddkdk','kccdcdddk','.kdddddk','..kkkkk'
 ];
 
-export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'crocodile') {
+export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile') {
   const {group,body,materials,piece}=pixelRig();
-  let animate:(walk:number,time:number,wind:number,bite:number,recover:number)=>void;
+  let animate:(walk:number,time:number,wind:number,bite:number,recover:number,fall:number)=>void;
   if(kind==='monkey') {
     const tail=piece([
       '..kkkkk','.koppcck','kockkkdck','kck..kcdk','kck.kccdk','kck..kkk','kcck',
@@ -60,12 +61,65 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'crocodile') {
     neck.add(head);
     const tongue=piece(['........R','rRRRRRRR','........R'],9,-2,-.01);
     head.add(tongue);
-    animate=(walk,time,wind,bite,recover)=>{
+    animate=(walk,time,wind,bite,recover,fall)=>{
       const lunge=bite*recover;
       coil.scale.x=1+.1*walk;
-      neck.rotation.z=.12*Math.sin(time*5)+wind*.38*recover-1.42*lunge;
+      neck.rotation.z=.12*Math.sin(time*5)+wind*.38*recover-1.42*lunge-1.35*fall;
       head.rotation.z=-neck.rotation.z-.15+.25*lunge;
-      tongue.visible=Math.sin(time*11)>.18 || wind>0 && bite<1;
+      tongue.visible=!fall && (Math.sin(time*11)>.18 || wind>0 && bite<1);
+    };
+  } else if(kind==='shark') {
+    const tail=piece([
+      'kk','kikk','.kaikk','.ktaikk','..ktaakk','...ktaakk','...ktaaakk',
+      '....kttaaakk','....ktttaaakk','.....kttttaaakk','.....kvtttttaakk',
+      '......kvtttttaakk','......kvttttttakk','......kvtaiiiiikk',
+      '.....kvtaiikkkk','....kvtaiik','...kvtaiik','..kvtaiik','..ktaiik','..kaikk','..kk'
+    ],-14,9,-.04,15,12);
+    // The swept dorsal fin and pale belly stay legible in both water palettes.
+    piece([
+      '..........kk','..........kikk','...........kaiik','...........kaaiik',
+      '...........ktaaiik','...........ktaaaiik','..........kkttaaaiik',
+      '.........kttttaaaaikk','.......kkvttttaaaaaikk','......kkkkkkkkkkkkkkkkk'
+    ],-16,27,-.02);
+    piece([
+      '...............kkkkkkkkkkkkkk',
+      '............kkkiiwwwwwiiiiiiikkkk',
+      '.........kkkiiiiiiiiiiaaaaaaaiiiikkk',
+      '.......kkiiaaaaaaaaaaaaaaaaaaaaaiiiikkk',
+      '.....kkiaaaaaaaaaaaaatataataaaaaaaaaiiikk',
+      '...kkiiaaaaaaaaattaaatvataataaaaaakkkaaiik',
+      '.kkiiaaaaaaaatttttttatvatvatvaaaatkoykkaaiikk',
+      'kaaaaaaaaattatttttttttvatvatvattatakRkkaaaaiik',
+      'ktttttttttttttttttttttvatvatvtttaaaakaaaaaaaaak',
+      'kvttttttttttttttttttttttatvattaaiiiiiiiwwwwwiik',
+      '.kvtttttttttaattttttaattaaaaiiiikkkkkkkkkkkkk',
+      '..kkvaaiiiiiiiiiiaiiiiiiiiiiiiiwkwhkwwkwhkwk',
+      '....kkkiiiwwwwwwwwwwwwwwwwwwwwwkkwk.kw.kw.k',
+      '.......kkkiiwwwwwwwwwwwwwwwwwwwwkk',
+      '..........kkkiiiiiiiiwwwwwwwwwwik',
+      '.............kkkkkiiiiiiiiiiiikk',
+      '..................kkkkkkkkkkkk'
+    ],-20,18,0);
+    const fin=piece([
+      '........kkttkk','.......ktttttk','......ktttaak','.....ktttaak',
+      '....kvtttak','...kvtttak','..kvttaak','.kvtaiik','kvaikk','kkk'
+    ],3,8,.03,11,1);
+    const mouth=piece([
+      'krrrrrrrrrrrk','krrRRRRRrrrk','krrRRRRrrrk','krRRRRrrk','krrRRrrk','krrrrk','krkk'
+    ],10,8,-.01);
+    const jaw=piece([
+      '.....k..k..k..k','....kwkkwkkwkkwk','..kkwhwwhwwhwihk',
+      '.krRRrrrrrrrrrk','kwwwwwwwwwwwik','kiiiiiiiiiikk','.kkkkkkkkkk'
+    ],10,6,.01,2,2);
+    animate=(_walk,time,wind,bite,recover,fall)=>{
+      const open=wind*(1-bite),snap=bite*recover;
+      const beat=Math.sin(time*8+wind*3)*(1-fall);
+      tail.rotation.z=.19*beat-.24*open+.17*snap;
+      tail.scale.x=.92+.13*beat;
+      fin.rotation.z=.09*beat-.36*open+.18*snap;
+      body.rotation.z=.035*beat+.13*open-.09*snap;
+      mouth.scale.y=.35+open;
+      jaw.rotation.z=-.055-.72*open+.04*snap-.19*fall;
     };
   } else if(kind==='piranha') {
     const fin=piece(['kk','kRkk','korkkk','kRorrrk','krRrkk','kRrk','krk','kk'],-6,6,-.01,6,4);
@@ -111,13 +165,13 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'crocodile') {
       '.....kk..k..k...k...k...k','....kwhkkhkkhkkkhkkkhkkwhk','..kkRrrrrrrrrrrrrrRRRrrrk',
       '.kGFLYLLYLLYLLYLLYLLYLLk','kBGGBFFLFFLFFLFFLFFLFFk','.kkkkkkkkkkkkkkkkkkkkk'
     ],11,9,.03,2,2);
-    animate=(walk,time,wind,bite,recover)=>{
-      tail.rotation.z=.09*walk;
-      head.rotation.z=.035+.66*wind*(1-bite)-.1*bite*recover;
+    animate=(walk,time,wind,bite,recover,fall)=>{
+      tail.rotation.z=.09*walk+.13*fall;
+      head.rotation.z=.035+.66*wind*(1-bite)-.1*bite*recover-.23*fall;
       jaw.rotation.z=-.045-.22*wind*(1-bite);
     };
   }
-  const grey=new T.Color(0x44404c);
+  const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
     group.visible=!!enemy?.visible;
     if(!enemy?.visible) return;
@@ -125,12 +179,21 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'crocodile') {
     const hit=enemy.rules.windup;
     const wind=T.MathUtils.smoothstep(t,0,hit-.1),bite=T.MathUtils.smoothstep(t,hit-.1,hit+.01);
     const recover=1-T.MathUtils.smoothstep(t,hit+.08,hit+.37);
-    const size=1-T.MathUtils.smoothstep(enemy.defeat,MONSTER_CRUMBLE_PROGRESS,1);
-    group.position.set(enemy.x,enemy.y+enemy.collapse*.16,1.04);
-    group.scale.set(enemy.facing*size,size,1);
-    group.rotation.z=enemy.facing*(enemy.stagger*.43+enemy.collapse*1.52);
-    animate(Math.sin(enemy.stride*.48),time,wind,bite,recover);
-    for(const mat of materials) mat.color.setHex(0xffffff).lerp(grey,enemy.collapse).multiplyScalar(1+enemy.hitFlash*5);
+    const fall=fallPose(enemy.collapse);
+    group.position.set(enemy.x,enemy.y,1.04);
+    group.scale.set(enemy.facing,1,1);
+    group.rotation.z=enemy.facing*enemy.stagger*.43;
+    if(!enemy.hearts && kind==='monkey') topple(group,enemy,.5,.32);
+    if(enemy.fish && fall) {
+      const angle=Math.PI*fall;
+      const pivot=enemy.rules.centerY;
+      group.rotation.z=enemy.facing*angle;
+      group.position.x+=pivot*enemy.facing*Math.sin(angle);
+      group.position.y+=pivot*(1-Math.cos(angle));
+    }
+    animate(Math.sin(enemy.stride*.48)*(1-fall),enemy.hearts ? time : 0,wind,bite,recover,fall);
+    for(const mat of materials) mat.color.setScalar(1+enemy.hitFlash*5);
+    finish.enemy(enemy);
   }};
 }
 
