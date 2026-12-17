@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, STEP } from '../src/game.ts';
 import { atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave } from '../src/story.ts';
 import { KEEP } from '../src/wizard-duel.ts';
-import { environments } from '../src/environments.ts';
+import { environments, LAGOON_Y } from '../src/environments.ts';
 import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
 import { touchesLava } from '../src/fluid-surface.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
@@ -62,7 +62,8 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
     'Sandfall Cavern','The Troll Den','The Hanging Gallery','The Flooded Mine','The Cinder Shaft','The Split Basin',
     'The Tollworks','The Twin Sluices','The Wizard’s Lock','Whitecap Pass','Gale Ridge','The Frozen Divide',
     'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing',
-    'Jungle Swamp','Lantern Forest','The Hollow Oak','Wolfroot Den','Bandit Lookout','Sunken Desert','Beach Island','The Hollow Keep']) {
+    'Jungle Swamp','Howler Heights','Blackwater Lock','Thorncoil Temple','Lantern Forest','The Hollow Oak',
+    'Wolfroot Den','Bandit Lookout','Sunken Desert','Beach Island','The Hollow Keep']) {
     chapter=nextStoryChapter(chapter);
     assert.equal(storyChapter(chapter).name,name);
   }
@@ -131,7 +132,7 @@ test('Story saves record one split per cleared map and sum them in route order',
     level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'110:00.0');
+  assert.equal(formatMapTime(result.total),'131:15.0');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
@@ -548,7 +549,7 @@ test('completed mountain saves continue through the new environments and stay co
   assert.deepEqual(save.gear,previous.gear);
   assert.equal(save.equippedTool,'pickaxe');
   assert.deepEqual(save.mapTimes,previous.mapTimes);
-  for(const name of ['swamp','forest','forest','forest','forest','desert','island','castle']) {
+  for(const name of ['swamp','swamp','swamp','swamp','forest','forest','forest','forest','desert','island','castle']) {
     const map=storyChapter(save.chapter,save.gear);
     assert.equal(map.environment,name);
     assert.deepEqual(map.level.startingGear,previous.gear);
@@ -559,6 +560,38 @@ test('completed mountain saves continue through the new environments and stay co
   assert.deepEqual(readStorySave(JSON.stringify(save)),save);
 });
 
+test('Beach Island floods isolated holes from behind, settles at sea level and refills after drilling',()=>{
+  const cave=new Cave(undefined,emberdeepLevel('island').level.layout);
+  const x=16,listener={x:x+.5,y:LAGOON_Y};
+  cave.flow();
+  for(let y=LAGOON_Y;y>=LAGOON_Y-2;y--) {
+    assert.ok(cave.dig(x,y,x+.5,y+1.5,'shovel'));
+    cave.flow(listener);
+    if(y===LAGOON_Y) assert.equal(cave.nearbyFlow.water,0);
+    else assert.ok(cave.nearbyFlow.water>0);
+  }
+  const rising=cave.waterSurfaceAt(x+.5,LAGOON_Y-1.9);
+  assert.ok(rising>LAGOON_Y-2 && rising<LAGOON_Y);
+  for(let i=0;i<30;i++) cave.flow(listener);
+  assert.equal(cave.waterSurfaceAt(x+.5,LAGOON_Y-1.9),LAGOON_Y);
+  assert.equal(cave.nearbyFlow.water,0);
+  const revision=cave.waterRevision;
+  cave.flow();
+  assert.equal(cave.waterRevision,revision);
+  assert.ok(cave.drillAhead(x+.5,LAGOON_Y-1.5,0,-1));
+  for(let i=0;i<30;i++) cave.flow(listener);
+  assert.equal(cave.waterSurfaceAt(x+.5,LAGOON_Y-2.5),LAGOON_Y);
+  for(let i=0;i<cave.water.length;i++)
+    assert.equal(cave.water[i],!cave.solid[i] && i<LAGOON_Y*WIDTH ? 1 : 0);
+});
+
+test('a hole at the same depth in the desert stays dry',()=>{
+  const cave=new Cave(undefined,emberdeepLevel('desert').level.layout);
+  assert.ok(cave.dig(16,24,16.5,25.5,'shovel'));
+  for(let i=0;i<20;i++) cave.flow();
+  assert.equal(cave.water.some(Boolean),false);
+});
+
 for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${name} can be crossed with the starting gear`,()=>{
   const chapter=emberdeepLevel(name),save=emberdeepSave(name);
   assert.equal(chapter.environment,name);
@@ -567,10 +600,17 @@ for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${
   const game=new Game(undefined,chapter.level);
   try {
     const jumps={
-      swamp:[19,24,28,33,38,44,47],forest:[19,24.5,28.5,34,38,41],
+      swamp:[19,36,50.4,55,76],forest:[19,24.5,28.5,34,38,41],
       desert:[25,36],island:[17,25,33,41]
     }[name];
-    advanceUntil(game,()=>reachedPortal(game,chapter),950,1,{swim:true,stroke:true},()=>{
+    const controls=game.jungle ? {vertical:1} : {swim:true,stroke:true};
+    advanceUntil(game,()=>reachedPortal(game,chapter),950,1,controls,()=>{
+      if(game.jungle) {
+        const {x}=game.player.translation();
+        if(game.jungle.held && x>game.jungle.held.x+1.95) game.jump();
+        if(game.grounded && game.jungle.plan.walls.some(wall=>x>wall.x-1.5 && x<wall.x))
+          useDigger(game,right,'pickaxe');
+      }
       if(game.grounded && game.player.translation().x>=jumps[0]) {
         game.jump();
         jumps.shift();
@@ -581,7 +621,7 @@ for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${
 });
 
 test('completed saves can play the three forest additions without losing their ending times',()=>{
-  const mapTimes=Object.fromEntries(STORY_ORDER.slice(0,-1).filter(id=>id<30).map(id=>[id,1000]));
+  const mapTimes=Object.fromEntries(STORY_ORDER.slice(0,-1).filter(id=>id<30 || id>32).map(id=>[id,1000]));
   let save=readStorySave(JSON.stringify({...newStorySave(),chapter:LAST_CHAPTER,mapTimes,gear:['jet','pickaxe']}));
   for(const name of ['The Hollow Oak','Wolfroot Den','Bandit Lookout']) {
     assert.equal(storyChapterName(save.chapter),name);
@@ -589,7 +629,7 @@ test('completed saves can play the three forest additions without losing their e
     save=completeStoryMap({...save,elapsedMs:500});
   }
   assert.equal(save.chapter,LAST_CHAPTER);
-  assert.equal(storyResults(save).total,30500);
+  assert.equal(storyResults(save).total,33500);
   assert.equal(storyResults(save).complete,true);
   assert.equal(readStorySave(JSON.stringify(save)).chapter,LAST_CHAPTER);
 });

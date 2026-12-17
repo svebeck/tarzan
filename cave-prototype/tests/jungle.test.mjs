@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import RAPIER from '@dimforge/rapier2d-compat';
+import { Game } from '../src/game.ts';
+import { Material, WIDTH } from '../src/cave.ts';
+import { environmentLevel } from '../src/environments.ts';
+import { jungleLevels } from '../src/jungle-levels.ts';
+import { atStoryPortal, completeStoryMap, LAST_CHAPTER, newStorySave, readStorySave, STORY_ORDER, storyChapter, storyResults } from '../src/story.ts';
+
+await RAPIER.init();
+
+test('finished campaigns can play the three new jungle maps without repeating the rescue',()=>{
+  const missing=jungleLevels.map(map=>map.id);
+  const times=Object.fromEntries(STORY_ORDER.slice(0,-1).filter(id=>!missing.includes(id)).map(id=>[id,1000]));
+  let save=readStorySave(JSON.stringify({...newStorySave(),chapter:LAST_CHAPTER,mapTimes:times,gear:['jet']}));
+  for(const id of missing) {
+    assert.equal(save.chapter,id);
+    assert.deepEqual(save.gear,['jet']);
+    save=completeStoryMap({...save,elapsedMs:800});
+  }
+  assert.equal(save.chapter,LAST_CHAPTER);
+  assert.equal(storyResults(save).total,Object.keys(times).length*1000+2400);
+  assert.equal(storyResults(save).complete,true);
+});
+
+for(const map of jungleLevels) {
+  for(const inherit of [false,true]) test(map.name+(inherit ? ' with carried equipment' : ' from an empty inventory'),t=>{
+    const gear=inherit ? ['jet','spin','roll','shovel','pickaxe','grapple','gravityBoots'] : [];
+    const chapter=storyChapter(map.id,gear);
+    const game=new Game(undefined,chapter.level);
+    t.after(()=>game.dispose());
+    assert.equal(game.needsKey,true);
+    assert.deepEqual([...game.owned],gear);
+    if(inherit) assert.deepEqual(game.pickups,[]);
+    const jumps={heights:[19,47.4,71,79.8],lock:[26.8,43,54.95,81],temple:[33,74]}[map.slug];
+    const caught=new Set();
+    const right={x:1,y:0};
+    const finished=()=>!game.needsKey && atStoryPortal(chapter,game.player.translation());
+    for(let i=0;i<1100 && !finished();i++) {
+      const {x,y}=game.player.translation();
+      const vine=game.jungle.held;
+      if(vine) {
+        caught.add(vine.x);
+        if(x>vine.x+1.95) game.jump();
+      }
+      if(game.grounded && x>=jumps[0]) {
+        game.jump();
+        jumps.shift();
+      }
+      const vertical=map.slug==='lock' || x>37 && x<50 || x>70 && x<71 ? 0 : 1;
+      let axis=x>chapter.portal.x-.12 ? 0 : 1;
+      if(map.slug==='temple') {
+        if(x>=18 && x<46 || x>=56 && x<61.2) game.requestStance('roll');
+        else game.requestStance('stand');
+        if(x>71.8 && x<73 && y<40.87) axis=0;
+      }
+      if(game.grounded && map.walls.some(wall=>x>wall.x-1.6 && x<wall.x)) {
+        const tile=game.digTarget(1,0,'pickaxe',true);
+        if(tile) game.dig(tile.x,tile.y,'pickaxe',right,true);
+      }
+      if(i%15===0) game.strikeMonster(right,'pickaxe',true);
+      game.step(axis,{vertical});
+    }
+    assert.ok(finished(),JSON.stringify(game.player.translation()));
+    assert.equal(game.respawns,0);
+    for(const pickup of map.pickups) assert.ok(game.owned.has(pickup.kind));
+    if(map.slug==='heights') assert.equal(caught.size,4);
+    if(map.slug==='lock') assert.ok(game.cave.isWaterAt(map.key.x,map.key.y));
+  });
+}
+
+function swamp(t,x,y,kind) {
+  const {level}=environmentLevel('swamp');
+  const patrols=level.patrols.filter(enemy=>enemy.kind===kind).slice(0,1);
+  const game=new Game(undefined,{...level,spawn:{x,y},patrols});
+  t.after(()=>game.dispose());
+  return game;
+}
+
+test('swinging preserves the radius and a jump releases without immediately recatching',t=>{
+  const game=swamp(t,24.6,28);
+  const {player,jungle}=game;
+  game.step(1,{vertical:1});
+  const vine=jungle.held;
+  assert.ok(vine);
+  for(let i=0;i<32;i++) game.step(1);
+  const p=player.translation();
+  assert.ok(p.x>26 && p.y>28);
+  assert.ok(Math.abs(Math.hypot(p.x-vine.x,p.y-vine.y)-7)<.015);
+  game.jump();
+  game.step(1,{vertical:1});
+  assert.equal(jungle.held,undefined);
+  assert.ok(game.jumped && player.linvel().x>3);
+  assert.ok(player.linvel().y>8);
+});
+
+test('Down drops the vine and prevents a quick accidental re-grab',t=>{
+  const game=swamp(t,24.6,28);
+  game.step(0,{vertical:1});
+  assert.ok(game.jungle.held);
+  game.step(0,{vertical:-1});
+  game.step(0,{vertical:1});
+  assert.equal(game.jungle.held,undefined);
+  assert.ok(game.player.linvel().y<0);
+});
+
+test('a miner can land, ride, and jump off the back of a swimming crocodile',t=>{
+  const game=swamp(t,27.6,26.8,'crocodile');
+  for(let i=0;i<30;i++) game.step(0);
+  assert.ok(game.grounded && !game.inWater);
+  const offset=game.player.translation().x-game.monster.x;
+  for(let i=0;i<90;i++) game.step(0);
+  assert.ok(Math.abs(game.player.translation().x-game.monster.x-offset)<.01);
+  assert.ok(game.player.translation().x<26);
+  assert.equal(game.hearts,3);
+  game.jump();
+  game.step(1);
+  assert.ok(game.jumped && !game.grounded);
+});
+
+for(const [kind,x,y,cause] of [
+  ['crocodile',26.6,25,'bite'],['piranha',22.4,24,'bite'],['snake',37,26.8,'poison'],
+  ['monkey',38,26.8,'coconut'],['thorns',42.5,26.8,'thorns']
+]) test(`swamp hazard / ${kind} causes ${cause} damage`,t=>{
+  const game=swamp(t,x,y,kind);
+  for(let i=0;i<150 && !game.lastDamage;i++) game.step(0);
+  assert.equal(game.lastDamage,cause);
+  assert.equal(game.hearts,2);
+  if(kind==='monkey') assert.equal(game.jungle.coconuts.length,0);
+});
+
+test('a forward pickaxe swing clears one thorn bush, leaving the ground and next bush intact',t=>{
+  const game=swamp(t,41.25,26.8);
+  const right={x:1,y:0};
+  for(let i=0;i<10;i++) game.step(0);
+  const floor=game.cave.solid.slice();
+  const target=game.thornTarget(right,true);
+  assert.equal(target.x,42.5);
+  assert.equal(game.strikeThorn(right,true).thorn,target.thorn);
+  assert.equal(game.thornTarget(right,true),null);
+  assert.equal(game.jungle.hasThorn(target.thorn,game.cave.solid),false);
+  game.jungle.reset();
+  for(let i=0;i<13;i++) game.step(1);
+  assert.equal(game.hearts,3);
+  assert.deepEqual(game.cave.solid,floor);
+  for(let i=0;i<12;i++) game.step(1);
+  assert.equal(game.lastDamage,'thorns');
+  assert.equal(swamp(t,41.25,26.8).thornTarget(right,true).x,42.5);
+});
+
+test('mouse and keyboard can cut low thorns from the right without aiming through terrain',t=>{
+  for(const keyboard of [false,true]) {
+    const game=swamp(t,44.4,26.8);
+    game.step(0);
+    assert.equal(game.thornTarget({x:1,y:0},keyboard),null);
+    assert.equal(game.thornTarget({x:-1,y:1},keyboard),null);
+    assert.equal(game.thornTarget({x:0,y:-1},keyboard),null);
+    const aim={x:-1,y:-.5};
+    assert.equal(game.strikeThorn(aim,keyboard).x,43.5);
+  }
+  const game=swamp(t,41.5,26.8);
+  game.owned.delete('pickaxe');
+  assert.equal(game.strikeThorn({x:1,y:0}),null);
+  game.owned.add('pickaxe');
+  game.cave.solid[42+25*WIDTH]=Material.Air;
+  assert.equal(game.thornTarget({x:1,y:0}),null);
+});
+
+test('coconuts break on terrain before reaching the player',t=>{
+  const game=swamp(t,34,26.8,'monkey');
+  let impact;
+  for(let i=0;i<160 && !impact;i++) {
+    game.step(0);
+    impact=game.jungle.impacts[0];
+  }
+  assert.ok(impact && impact.y>29);
+  assert.equal(game.hearts,3);
+});
+
+test('each vine curtain stops movement until cut, and a fresh arrival can get the pickaxe',t=>{
+  const {level}=environmentLevel('swamp',[]);
+  assert.ok(level.pickups.some(p=>p.kind==='pickaxe' && p.x<20));
+  for(const wall of level.jungle.walls) {
+    const game=swamp(t,wall.x-1.6,26.8);
+    for(let i=0;i<30;i++) game.step(1);
+    assert.ok(game.player.translation().x<wall.x);
+    // The miner can step over the lowest root on the bevel at the base.
+    const cell=wall.x+(wall.bottom+1)*WIDTH;
+    assert.equal(game.cave.solid[cell],Material.Wood);
+    for(let i=0;i<65;i++) {
+      const tile=game.digTarget(1,0,'pickaxe',true);
+      if(tile && tile.x===wall.x) game.dig(tile.x,tile.y,'pickaxe',{x:1,y:0},true);
+      game.step(1);
+    }
+    assert.equal(game.cave.solid[cell],Material.Air);
+    assert.ok(game.player.translation().x>wall.x+1);
+  }
+});

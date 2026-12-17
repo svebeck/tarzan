@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { glow, noise } from './art.ts';
-import { HEIGHT, WIDTH } from './generator.ts';
+import { HEIGHT, WIDTH, Material } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
 import type { ForestPlan } from './woodlands.ts';
 
@@ -22,8 +22,7 @@ function panel(root:T.Group,x:number,y:number,z:number,w:number,h:number,scale:n
   return {rect,mesh};
 }
 
-export function woodlandArt(root:T.Group,texture:T.Texture,plan:ForestPlan,level:AuthoredLevel,
-  anchors:{group:T.Object3D;cell:number}[]) {
+export function woodlandArt(root:T.Group,plan:ForestPlan) {
   // A single rear plane keeps earth behind excavated tiles. Root strands,
   // timbers and foliage are painted once, independent of terrain rebuilds.
   const s=12;
@@ -88,6 +87,39 @@ export function woodlandArt(root:T.Group,texture:T.Texture,plan:ForestPlan,level
       }
     }
   }
+}
+
+export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
+  anchors:{group:T.Object3D;cell:number}[],arrows:ForestPlan['arrows']) {
+  // The cutaways keep a recessed stone wall even after tunnelling into a ruin.
+  const jungle=level.jungle;
+  if(jungle?.rooms) {
+    let left=0;
+    for(const [right,top,material] of jungle.ground) {
+      if(material===Material.Foundation) {
+        const base=jungle.rooms.find(room=>room[0]===left)?.[2];
+        if(base!==undefined) {
+          const w=(right-left)*16,h=(top-base)*16;
+          const {rect:r}=panel(root,(left+right)/2,base,-.9,right-left,top-base,16);
+          r(0,0,w,h,'#08151e');
+          const stone=['#102429','#132a2c','#183432','#12252d'];
+          for(let y=0;y<h;y+=8) for(let x=y%16 ? -8 : 0;x<w;x+=16) {
+            r(x,y,15,7,stone[Math.floor(noise(x,y)*4)]);
+            r(x+1,y+6,13,1,'#234039');
+            r(x+2,y+2,1,1,'#0e1e28');
+          }
+          for(let x=6;x<w;x+=48) {
+            r(x,0,9,h,'#071922');r(x+1,0,6,h,'#1c3732');
+            r(x+2,0,1,h,'#345044');
+            for(let y=5;y<h;y+=27) {
+              r(x-1,y,11,5,'#0d2024');r(x,y+3,9,1,'#776334');r(x+3,y,3,3,'#9b7a39');
+            }
+          }
+        }
+      }
+      left=right;
+    }
+  }
   for(const {x,bottom,top} of level.ladders ?? []) {
     const height=top-bottom+1;
     const {rect:r}=panel(root,x,bottom,-.24,1.36,height,22);
@@ -102,7 +134,7 @@ export function woodlandArt(root:T.Group,texture:T.Texture,plan:ForestPlan,level
       }
     }
   }
-  for(const {x,y} of plan.arrows) {
+  for(const {x,y} of arrows) {
     const {rect:r,mesh}=panel(root,x,y,-.15,1.4,1.8,22);
     anchors.push({group:mesh,cell:Math.floor(x)+(y-1)*WIDTH});
     r(12,0,6,34,'#301727');r(13,0,3,33,'#965225');

@@ -10,6 +10,8 @@ import { mountainGust, type MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
 import { WizardDuel } from './wizard-duel.ts';
 import type { Ladder } from './woodlands.ts';
+import { Jungle, CROC_BACK, CROC_WIDTH } from './jungle.ts';
+import type { JunglePlan } from './jungle-levels.ts';
 import { FallingIcicle, type IciclePlacement } from './icicles.ts';
 
 export const STEP = 1 / 60;
@@ -57,7 +59,7 @@ const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
-type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade';
+type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number};
 type CrateGate = {
   plate:RAPIER.Vector;
@@ -74,7 +76,8 @@ export type AuthoredLevel = {
   wizard?:boolean;
   spider?:PatrolArea;
   troll?:PatrolArea;
-  patrols?:readonly (PatrolArea & {kind:'spider'|'troll'|'wolf'|'bandit'})[];
+  patrols?:readonly (PatrolArea & {kind:Exclude<PatrolMonster['kind'],'wizard'|'webSpider'>})[];
+  jungle?:JunglePlan;
   ladders?:readonly Ladder[];
   key?:RAPIER.Vector;
   webSpider?:PatrolArea & {dropSpots:readonly RAPIER.Vector[]};
@@ -95,6 +98,8 @@ export class Game {
   readonly grapple:Grapple;
   readonly monsters:readonly PatrolMonster[];
   readonly duel:WizardDuel|null;
+  readonly jungle:Jungle|null;
+  private riding?:PatrolMonster;
   readonly ladders:readonly Ladder[];
   readonly key: RAPIER.Vector|undefined;
   hasKey=false;
@@ -218,6 +223,7 @@ export class Game {
 
   constructor(seed?:number,level?:AuthoredLevel) {
     this.spawn=level?.spawn ?? SPAWN;
+    this.jungle=level?.jungle ? new Jungle(level.jungle) : null;
     this.ladders=level?.ladders ?? [];
     this.key=level?.key;
     this.mountain=level?.mountain;
@@ -348,6 +354,8 @@ export class Game {
   }
 
   footGround(x:number,baseY:number) {
+    if(this.riding && Math.abs(x-this.riding.x)<CROC_WIDTH+.25)
+      return {y:this.riding.y+CROC_BACK,angle:0,material:Material.Air};
     const ray=new RAPIER.Ray({x,y:baseY+.5},{x:0,y:-1});
     const hit=this.physics.castRayAndGetNormal(ray,1.05,true,RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,undefined,this.player);
@@ -407,7 +415,8 @@ export class Game {
   jump() {
     if(this.dead || this.stunned) return;
     this.jumpBuffer=.12;
-    if(this.grapple.attached) {
+    if(this.grapple.attached || this.jungle?.held) {
+      this.jungle?.release();
       this.grapple.release();
       this.grappleJumpPending=true;
     }
@@ -431,6 +440,35 @@ export class Game {
     if(this.dead || this.stunned) return;
     if(next==='roll' && (!this.owned.has('roll') || this.crates.carried)) return;
     this.rollLatched=next==='roll';
+  }
+
+  thornTarget(direction:RAPIER.Vector,keyboard=false) {
+    if(!this.jungle || !this.owned.has('pickaxe') || this.dead || this.stunned || this.rolling || this.crates.carried) return null;
+    const aim=pickaxeAim(direction,keyboard);
+    if(aim.y>0 || (!aim.x && !aim.y)) return null;
+    const p=this.player.translation();
+    let target:{x:number;y:number;thorn:RAPIER.Vector}|null=null,nearest=Infinity;
+    for(const thorn of this.jungle.thorns) {
+      if(!inPickaxeReach(thorn.x,thorn.y,p.x,p.y) || !this.jungle.hasThorn(thorn,this.cave.solid)) continue;
+      const x=thorn.x+.5,y=thorn.y+.35,dx=x-p.x,dy=y-p.y;
+      // The forward arc reaches low brush. A straight down strike only
+      // clears the bush directly underfoot, never one on the next ledge.
+      if(aim.x ? dx*aim.x<0 : thorn.x!==Math.floor(p.x)) continue;
+      if(dy>.3 || (!aim.y && dy<-.85)) continue;
+      const distance=Math.hypot(dx,dy);
+      if(distance>=nearest || this.terrainContact(p,{x:dx,y:dy},distance)) continue;
+      nearest=distance;
+      target={x,y,thorn};
+    }
+    return target;
+  }
+
+  strikeThorn(direction:RAPIER.Vector,keyboard=false) {
+    const hit=this.thornTarget(direction,keyboard);
+    if(!hit || this.digCooldown>0) return null;
+    this.jungle!.thorns.delete(hit.thorn);
+    this.digCooldown=.16;
+    return hit;
   }
 
   monsterTarget(direction:RAPIER.Vector,tool:MonsterWeapon,keyboard=false) {
@@ -639,6 +677,8 @@ export class Game {
   }
 
   private stopPlayer() {
+    this.jungle?.reset();
+    this.riding=undefined;
     this.ladder=undefined;
     this.releasedLadder=0;
     this.grapple.release();
@@ -733,15 +773,27 @@ export class Game {
     }
 
     for(const monster of this.monsters) this.updateMonsterContact(monster,p,v,startX);
+    if(this.jungle && !this.dead) {
+      const impact=this.jungle.step(this.physics,this.cave,p,this.footOffset,STEP);
+      if(impact && !this.attackRecovery) this.knockBack(impact.cause,impact.away);
+    }
   }
 
   private updateMonsterContact(monster:PatrolMonster,p:RAPIER.Vector,v:RAPIER.Vector,startX:number) {
     if(!monster.hearts || this.dead) return;
     const {height,contact,trigger,reach,attackHeight}=monster.rules;
     const distance=Math.abs(p.x-monster.x),foot=p.y-this.footOffset;
+    if(monster.kind==='monkey') {
+      this.jungle?.updateMonkey(monster,p);
+      return;
+    }
+    if(monster.kind==='crocodile' && distance<=CROC_WIDTH) return;
+    if(monster.kind==='piranha' && (!this.cave.isWaterAt(monster.x,monster.y+.1) || !this.inWater)) return;
     if(distance>Math.max(trigger,reach) || foot>=monster.y+height || p.y+this.footOffset<=monster.y) return;
-    const away=Math.sign(startX-monster.x) || -monster.facing;
-    if(distance<=contact) {
+    // A swimming bite can carry the fish's center past the swimmer before
+    // its jaws shut. Keep the attack direction while their bodies overlap.
+    const away=monster.kind==='piranha' && distance<.43 ? monster.facing : Math.sign(startX-monster.x) || -monster.facing;
+    if(contact && distance<=contact) {
       const gap=contact-(p.x-monster.x)*away;
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchProbe : this.stepProbe;
       const obstruction=this.physics.castShape(p,0,{x:away,y:0},shape,0,gap,false,RAPIER.QueryFilterFlags.ONLY_FIXED);
@@ -758,9 +810,17 @@ export class Game {
       return;
     }
     if(distance>reach || foot>=monster.y+attackHeight || monster.facing!==away || !monster.strike()) return;
+    this.knockBack(club ? 'club' : monster.kind==='bandit' ? 'blade' :
+      monster.kind==='snake' || monster.kind==='spider' ? 'poison' : 'bite',away);
+  }
+
+  private knockBack(cause:DamageCause,away:number) {
+    const club=cause==='club';
     this.attackRecovery=ATTACK_RECOVERY_TICKS;
-    this.takeDamage(1,club ? 'club' : monster.kind==='wolf' ? 'bite' : monster.kind==='bandit' ? 'blade' : 'poison');
+    this.takeDamage(1,cause);
     if(!this.dead) {
+      this.jungle?.release();
+      this.riding=undefined;
       this.grapple.release();
       if(club) {
         this.stunTicks=CLUB_STUN_TICKS;
@@ -873,7 +933,7 @@ export class Game {
         }
       }
       this.crates.step(this.player,time);
-      for(const monster of this.monsters) monster.step(this.physics,STEP);
+      for(const monster of this.monsters) monster.step(this.physics,STEP,this.cave);
       this.updateIcicles();
       if(this.deathCause==='lava' && this.deathTicks<=DEATH_TICKS-LAVA_SINK_DELAY_TICKS) {
         const p=this.player.translation();
@@ -920,6 +980,9 @@ export class Game {
     const stroke=waterDrag && !lavaDrag ? this.swimStrokeProgress : null;
     const strokePower=stroke===null ? 0 : Math.sin(Math.PI*stroke);
     const velocity = this.player.linvel();
+    const swingVelocity=this.jungle?.swing(start,velocity,axis,input.vertical ?? 0,
+      !this.grounded && !this.rolling && !this.drilling && !this.jetting && !this.grapple.deployed &&
+      !grappleJump && !inWater && !this.stunned && this.attackRecovery<ATTACK_RECOVERY_TICKS-10,STEP);
     const fast=this.rolling || this.rollFlight;
     const jumping=grappleJump || (this.grace>0 && this.jumpBuffer>0 && !waterDrag && !this.drilling && !this.jetting);
     const swimming=(waterDrag || lavaDrag) && !jumping;
@@ -976,7 +1039,11 @@ export class Game {
       this.airborne = true;
     }
     if(this.grapple.attached) this.spinning=false;
-    if(this.ladder) {
+    if(swingVelocity) {
+      vx=swingVelocity.x;vy=swingVelocity.y;
+      this.spinning=this.rollFlight=false;
+      this.grace=this.jumpBuffer=0;
+    } else if(this.ladder) {
       const {x,top}=this.ladder;
       const vertical=input.vertical ?? 0;
       vx=Math.max(-5,Math.min(5,(x-start.x)/STEP));
@@ -1000,14 +1067,15 @@ export class Game {
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
       this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*1.5);
     }
-    const gravity=this.ladder || this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
+    const gravity=swingVelocity || this.ladder || this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
     this.player.setGravityScale(gravity,true);
     const climb=this.grounded ? -vx*this.normal.x/this.normal.y : 0;
     const incoming=this.grapple.constrain(start,{x:vx,y:vy},STEP);
     this.player.setLinvel(incoming,true);
     this.crates.step(this.player,time);
     this.updateCrateGate();
-    for(const monster of this.monsters) monster.step(this.physics,STEP);
+    const rideX=this.riding?.x;
+    for(const monster of this.monsters) monster.step(this.physics,STEP,this.cave);
     this.updateSnowballs();
     let p=this.player.translation(), v=this.player.linvel();
     const stopped=axis!==0 && v.x*axis<vx*axis*.45;
@@ -1045,6 +1113,26 @@ export class Game {
       this.normal=hit.normal;
       const tile=this.nearbySolidTile(p.x-hit.normal.x*.05,p.y-hit.timeOfImpact-hit.normal.y*.05);
       if(tile) this.groundMaterial=this.cave.solid[tile.x+tile.y*WIDTH];
+    }
+    // A croc's back is a one-way platform. Swimming underneath stays possible.
+    if(this.jungle) {
+      const ride=this.riding;
+      this.riding=undefined;
+      if(!this.grounded && v.y<=0 && !swingVelocity) {
+        for(const croc of this.monsters) {
+          if(croc.kind!=='crocodile' || !croc.hearts) continue;
+          const top=croc.y+CROC_BACK;
+          const x=p.x+(ride===croc ? croc.x-rideX! : 0);
+          if(Math.abs(x-croc.x)>CROC_WIDTH || start.y-this.footOffset<top-.09 || p.y-this.footOffset>top+.03) continue;
+          this.riding=croc;
+          this.grounded=true;
+          this.normal={x:0,y:1};
+          p={x,y:top+this.footOffset};v={x:v.x,y:0};
+          this.player.setTranslation(p,true);
+          this.player.setLinvel(v,true);
+          break;
+        }
+      }
     }
     this.grace = this.grounded ? 0.09 : Math.max(0, this.grace - STEP);
     if(this.key && !this.hasKey && Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) this.hasKey=true;

@@ -31,7 +31,7 @@ type SandOccupancy = (x:number,y:number)=>boolean;
 const FLOW_SOUND_RADIUS=12;
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
 // Swamp is the muddy portion of the water volume, so it moves and mixes with it.
-export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array};
+export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; seaLevel?:number};
 
 export function inPickaxeReach(x:number,y:number,px:number,py:number) {
   return Math.max(Math.abs(x-Math.floor(px)),Math.abs(y-Math.floor(py)))<=PICKAXE_REACH;
@@ -52,6 +52,7 @@ export class Cave {
   readonly nearbyFlow={water:0,lava:0};
   nearbySand=0;
   private settled = false;
+  private readonly seaLevel:number;
   private sandColumns?:Set<number>;
   private liquidsReacted = false;
   mined = 0;
@@ -60,6 +61,7 @@ export class Cave {
   private odd = false;
 
   constructor(seed = 1479,layout?:CaveLayout) {
+    this.seaLevel=layout?.seaLevel ?? 0;
     this.solid=layout ? layout.solid.slice() : generate(seed);
     if(layout) {
       this.water.set(layout.water);
@@ -129,7 +131,7 @@ export class Cave {
     return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
   }
 
-  private waterCellAt(x:number,y:number) {
+  waterSurfaceAt(x:number,y:number) {
     const column=Math.floor(x),row=Math.floor(y);
     if(!this.inside(column,row)) return -1;
     const wet=(r:number)=>!this.solid[column+r*WIDTH] && this.water[column+r*WIDTH]>=VISIBLE_FLUID;
@@ -140,16 +142,19 @@ export class Cave {
     // actual fill height while leaving gaps under ledges and between pools.
     let surface=bottom;
     for(let r=bottom;r<HEIGHT && wet(r);r++) surface+=this.water[column+r*WIDTH];
-    return y<surface ? column+row*WIDTH : -1;
+    return surface;
   }
 
-  isWaterAt(x:number,y:number) { return this.waterCellAt(x,y)>=0; }
+  isWaterAt(x:number,y:number) {
+    const surface=this.waterSurfaceAt(x,y);
+    return surface>=0 && y<surface;
+  }
 
   swampAt(x:number,y:number) {
     const column=Math.floor(x),row=Math.floor(y);
     if(!this.inside(column,row) || !this.swamp[column+row*WIDTH]) return 0;
-    const cell=this.waterCellAt(x,y);
-    return cell<0 ? 0 : Math.min(1,this.swamp[cell]/this.water[cell]);
+    const cell=column+row*WIDTH;
+    return this.isWaterAt(x,y) ? Math.min(1,this.swamp[cell]/this.water[cell]) : 0;
   }
 
   canDig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe') {
@@ -253,13 +258,28 @@ export class Cave {
     // Digging, drilling and cooling all invalidate this through change().
     if(!this.settled) {
       this.liquidsReacted=false;
-      const waterMoved=this.sweep('water',1,.48,listener);
+      const inflow=this.seaLevel>0 && this.floodFromSea(listener);
+      const waterMoved=this.sweep('water',1,.48,listener) || inflow;
       const lavaMoved=this.sweep('lava',.18,.08,listener);
       if(waterMoved || this.liquidsReacted || displaced?.water) this.waterRevision++;
       if(lavaMoved || this.liquidsReacted || displaced?.lava) this.lavaRevision++;
       this.settled=!waterMoved && !lavaMoved;
     }
     this.odd=!this.odd;
+  }
+
+  // On the island the sea is open behind the whole cross-section. Even an
+  // isolated excavation fills from the back, then settles by normal gravity.
+  private floodFromSea(listener?:FlowListener) {
+    let moved=false;
+    for(let i=0;i<this.seaLevel*WIDTH;i++) {
+      if(this.solid[i] || this.water[i]>=1 || this.lava[i]) continue;
+      const amount=Math.min(.09,1-this.water[i]);
+      this.water[i]+=amount;
+      moved=true;
+      if(listener) this.recordFlow('water',i,amount,listener);
+    }
+    return moved;
   }
 
   private isSandAnchor(tile:number) {
@@ -319,7 +339,9 @@ export class Cave {
         // Displace liquid into the space the stack leaves above it.
         water ||= this.water[below]>0;
         lava ||= this.lava[below]>0;
-        this.water[top]=this.water[below];this.water[below]=0;
+        // Water displaced above sea level returns to the surrounding ocean.
+        this.water[top]=this.seaLevel && y>=this.seaLevel ? 0 : this.water[below];
+        this.water[below]=0;
         this.swamp[top]=this.swamp[below];this.swamp[below]=0;
         this.lava[top]=this.lava[below];this.lava[below]=0;
         this.solid[below]=Material.Sand;this.solid[top]=Material.Air;
@@ -392,13 +414,14 @@ export class Cave {
     if(liquid==='water') this.moveSwamp(from,amount,to);
     mass[from]-=amount;
     mass[to]+=amount;
-    if(listener && amount>=VISIBLE_FLUID) {
-      const dx=to%WIDTH+.5-listener.x,dy=Math.floor(to/WIDTH)+.5-listener.y;
-      const proximity=Math.max(0,1-(dx*dx+dy*dy)/(FLOW_SOUND_RADIUS*FLOW_SOUND_RADIUS));
-      const weight=from-to===WIDTH ? 1 : .45;
-      this.nearbyFlow[liquid]+=amount*weight*proximity*proximity;
-    }
+    if(listener && amount>=VISIBLE_FLUID) this.recordFlow(liquid,to,amount*(from-to===WIDTH ? 1 : .45),listener);
     return true;
+  }
+
+  private recordFlow(liquid:Liquid,to:number,amount:number,listener:FlowListener) {
+    const dx=to%WIDTH+.5-listener.x,dy=Math.floor(to/WIDTH)+.5-listener.y;
+    const proximity=Math.max(0,1-(dx*dx+dy*dy)/(FLOW_SOUND_RADIUS*FLOW_SOUND_RADIUS));
+    this.nearbyFlow[liquid]+=amount*proximity*proximity;
   }
 
   private moveSwamp(from:number,amount:number,to?:number) {

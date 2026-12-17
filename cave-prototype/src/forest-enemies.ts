@@ -4,11 +4,13 @@ import { MONSTER_CRUMBLE_PROGRESS, type PatrolMonster } from './patrol-monster.t
 const inks:Record<string,string>={
   k:'#130e22',s:'#2e2542',b:'#524463',m:'#827995',l:'#baacb6',h:'#fbe8ca',w:'#fff8e9',
   r:'#8d1935',R:'#d53a35',o:'#ff7937',y:'#ffde65',p:'#eb9963',d:'#5b2930',c:'#a15337',
-  v:'#142333',t:'#23405a',a:'#377489',i:'#86c8d0'
+  v:'#142333',t:'#23405a',a:'#377489',i:'#86c8d0',
+  n:'#211b33',u:'#37324c',f:'#514d68',g:'#73718d',j:'#a6abba',e:'#ff3920',
+  G:'#153934',B:'#265340',F:'#438449',L:'#86bb3b',Y:'#d5ed65',P:'#ff5987',V:'#992d63'
 };
 
 // Each piece has a pivot in sprite pixels. All frames share the same palette.
-export function forestEnemy(kind:'bandit'|'wolf') {
+export function pixelRig() {
   const group=new T.Group(),body=new T.Group();
   group.add(body);
   const materials:T.MeshBasicMaterial[]=[];
@@ -31,28 +33,78 @@ export function forestEnemy(kind:'bandit'|'wolf') {
     body.add(mesh);
     return mesh;
   }
+  return {group,body,materials,piece};
+}
+
+export function forestEnemy(kind:'bandit'|'wolf') {
+  const {group,body,materials,piece}=pixelRig();
   const wolf=kind==='wolf';
   const legs:T.Mesh[]=[];
-  let tail:T.Mesh,head:T.Mesh,blade:T.Mesh;
+  let tail:T.Mesh,head:T.Mesh,blade:T.Mesh,jaw:T.Mesh;
   if(wolf) {
     tail=piece([
-      '..........kkkk','.....kkkkkmmmbk','...kkmllmmmmmbk','..kmmmmmbbbssk',
-      '.klmmmbsskkk','klmmbsk','kllbsk','khhsk','khsk','kkk'
-    ],-9,11,-.03,13,3);
-    for(const x of [-9,7,-7,8]) legs.push(piece([
-      'kbbbk','kmmbk','kmbsk','kmbsk','.kbsk','.kbsk','.klbk','.khhlk','.kkkkk'
-    ],x,8,legs.length<2 ? -.06 : .04,2,0));
+      '...........kkk','.......kkkkfgfk','....kkkfgffuunk','..kkgjgfuunnnk',
+      '...kgffunuukk','..kfuuunnnk','kkfunnknnk','kggunk.kk','.kjgk','khjk','kk'
+    ],-9,13,-.03,13,2);
+    // Broad haunches taper to bent hocks. The far pair stays in shadow.
+    const hind=[
+      '..kggffuk','..kfffuunk','..kfuunnnk','..kfuunnk','..kuunnk',
+      '.kgfunk','kgfunk','.kfnk','..kukkk','..kgjjhk','..kkkkkk'
+    ];
+    const fore=[
+      'kffgguk','kufffunk','.kuffnk','.knufnk','..kufnk',
+      '..kugnk','..kufnk','..kufnk','..kffnkk','..kgjhjhk','..kkkkkkk'
+    ];
+    for(const far of [true,false]) {
+      for(const front of [false,true]) {
+        const rows=front ? fore : hind;
+        const fur=far ? rows.map(row=>row.replace(/f/g,'u').replace(/[gjh]/g,'f')) : rows;
+        legs.push(piece(fur,(front ? 6 : -8)+(far ? -1 : 1),10,far ? -.06 : .03,front ? 3 : 6));
+      }
+    }
     piece([
-      '...................kkk','..............kkkkkmmbkk','....kkkkkkkkkkmmmmllmmbk',
-      '..kkllmmmmmmmmllmmmbbsk','.kmmmmbbbmmmmbbmmbbssklk','kmmmbbbbbbbbbbssbbsklllk',
-      'kmbbbssbbbbsssssksklllhk','kmbbsksbsbsssbssskllhhk','kbbskskssssbblbssblhhk',
-      '.ksk...kkksklllbblhhk','..k.......kkkkklblhk','...............kkk'
-    ],-12,16,0);
+      '...........kk.....kk',
+      '..........kkgkk..kgfkk',
+      '.......kkkffgggkkfgffukk',
+      '........kfgjggffggffufguk',
+      '.....kkkgffffuufffuuuufunk',
+      '...kkggffuuuufuuuunnufunnk',
+      '..kgjgfuuufgfuufnnnugfnnnk',
+      '.kgffuuuffuufuunknuffunnk',
+      'kgffuffuufuuunnknuggunkjk',
+      'kffuufufuunnnnnufgfunkjgk',
+      'kfuufuuunnnkkknuffnnkjhhk',
+      'kuuffunnnkknnnnunnnkjhjk',
+      '.kfununk..kknnnnnnkjgjk',
+      '.kuunnk.....kknnnkjgjk',
+      '..knnk........kkkngjk',
+      '...kk............kkk'
+    ],-13,21,0);
+    // Swept ears, a torn cheek ruff and a bright eye below the brow.
     head=piece([
-      '.kk......kk','.kmkk...kmk','.kmlbkkkmmbk','.kmrblmmmllmk','kkbbmmmmmmlmbk',
-      '.kmmmblbbbbbmk','kmbbbskkoykblk','kmbbslhkkklhlkkk','kkbblhhhhhhhlhkkk',
-      '.kblhlhsbbbkkkksk','klhhlhkkrkhhkkk','.klhlklbhkkk','..klk.kkkk','..kk'
-    ],8,13,.08,4,8);
+      '..kk....kk',
+      '..kgkk..kfk',
+      '...kgfkkkffk',
+      '.kkkgdrfgffkk',
+      '..kgfudufggggk',
+      '...kfnuufgggjgk',
+      '.kkffnnfufgufggk',
+      'kgfunnuffknnkufk',
+      '.kfunnufgnkeoykfk',
+      '..knnufjgunkrekgjkkkk',
+      '.kknufjjggfukkfgjhmkk',
+      'kffufjhjjggggjjhhkkk',
+      '.knfgjjkknndddkkkkk',
+      'kufgjjk..kkhkhkwwk',
+      '.kkjgk....k..k.khk',
+      '..kgk..........kk',
+      '..kk'
+    ],7,12,.08,6,9);
+    // Hinge at the cheek so the fangs stay fixed to the upper muzzle.
+    jaw=piece([
+      '.kkkkk.....kk','kdrRRrkkkkkhk','kfjggrrrrrhhk','.kfjhhhhhjjk','..kkgggkkkk','....kkk'
+    ],1,-2,-.015,0,1);
+    head.add(jaw);
   } else {
     for(const x of [-4,3]) legs.push(piece([
       'kttttk','kaattk','kttvvk','ktvvvk','kssssk','kcccdk','kcdddk','kdddckk','kdcddcdk','kkkkkkkk'
@@ -90,12 +142,27 @@ export function forestEnemy(kind:'bandit'|'wolf') {
     group.position.set(enemy.x,enemy.y+fallen*.18,1.04);
     group.scale.set(enemy.facing*(1-fade),1-fade,1);
     group.rotation.z=enemy.facing*(fallen*1.52+enemy.stagger*.58);
-    body.position.y=.045*Math.abs(walk)-(wind-strike)*.11+leap*.21-.06*brace;
-    body.rotation.z=reset*(wind*.13-strike*.27);
-    head.rotation.z=.034*Math.sin(time*4)-brace*.2+leap*.24;
     legs.forEach((leg,i)=>leg.rotation.z=(i===0 || i===3 ? -1 : 1)*walk*.49+(i%2 ? 1 : -1)*leap*.56);
-    if(wolf) tail.rotation.z=.18*Math.sin(time*6)-leap*.48;
-    else blade.rotation.z=T.MathUtils.lerp(-.61+walk*.16+(wind*1.56-strike*2.7)*reset,-.19,brace);
+    if(wolf) {
+      const crouch=wind-strike,bite=T.MathUtils.smoothstep(t,hit-.045,hit+.015);
+      const snarl=wind*(1-bite);
+      // Lower the shoulders and bare the teeth before the actual damage frame.
+      body.rotation.z=-.075-.12*crouch+.12*leap;
+      body.position.y=(1.5+Math.abs(walk)*.5)/22-.065*crouch+.16*leap-.03*brace;
+      // Keep the paws planted as the shoulders dip into the snarl.
+      for(const leg of legs) {
+        leg.position.y=10/22-leg.position.x*body.rotation.z+.065*crouch;
+      }
+      tail.rotation.z=.12+.08*Math.sin(time*5)+.22*crouch-.43*leap;
+      head.position.x=(7+2*leap)/22;
+      head.rotation.z=.05+.035*Math.sin(time*5)+.2*snarl-.16*bite*reset;
+      jaw.rotation.z=-.13-.05*Math.sin(time*6)-.48*snarl+.13*bite*reset;
+    } else {
+      body.position.y=.045*Math.abs(walk)-(wind-strike)*.11+leap*.21-.06*brace;
+      body.rotation.z=reset*(wind*.13-strike*.27);
+      head.rotation.z=.034*Math.sin(time*4)-brace*.2+leap*.24;
+      blade.rotation.z=T.MathUtils.lerp(-.61+walk*.16+(wind*1.56-strike*2.7)*reset,-.19,brace);
+    }
     for(const mat of materials) mat.color.setHex(0xffffff).lerp(ash,fallen).multiplyScalar(1+enemy.hitFlash*5);
   }};
 }

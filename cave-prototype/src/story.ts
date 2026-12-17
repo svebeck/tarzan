@@ -5,6 +5,7 @@ import { isEquipment, upgrades, type Equipment, type Pickup, type Tool, type Upg
 import { mountainLevel, MOUNTAIN_NAMES } from './mountain-levels.ts';
 import { environmentLevel, trailGear, trails, type Environment } from './environments.ts';
 import { woods, woodlandLevel, type ForestPlan } from './woodlands.ts';
+import { jungleLevels } from './jungle-levels.ts';
 
 export type GameMode = 'sandbox' | 'story';
 export type StorySave = {
@@ -57,7 +58,7 @@ export const CASTLE_CHAPTER=29;
 const TRAIL_CHAPTERS:Readonly<Partial<Record<number,Environment>>>={
   25:'swamp',26:'forest',27:'desert',28:'island',[CASTLE_CHAPTER]:'castle'
 };
-const trailOrder=[25,26,...woods.map(map=>map.id),27,28,CASTLE_CHAPTER];
+const trailOrder=[25,...jungleLevels.map(map=>map.id),26,...woods.map(map=>map.id),27,28,CASTLE_CHAPTER];
 // Chapter numbers are saved IDs. Keep existing checkpoints when inserting a map.
 export const STORY_ORDER:readonly number[]=[
   0,1,2,BURIED_STEPS_CHAPTER,LONG_SEAM_CHAPTER,OLD_QUARRY_CHAPTER,DROWNED_GROTTO_CHAPTER,EMBER_CROSSING_CHAPTER,
@@ -99,6 +100,8 @@ export function newStorySave():StorySave {
 }
 
 export function storyChapterName(chapter:number) {
+  const jungle=jungleLevels.find(map=>map.id===chapter);
+  if(jungle) return jungle.name;
   const forest=woods.find(map=>map.id===chapter);
   if(forest) return forest.name;
   const trail=TRAIL_CHAPTERS[chapter];
@@ -171,10 +174,9 @@ export function atStoryPortal(chapter:StoryChapter,player:{x:number;y:number}) {
 }
 
 export function completeStoryMap(save:StorySave):StorySave|null {
-  // A finished save can return for the added forest maps without losing its
-  // original desert, island and castle times or repeating the family rescue.
-  const next=save.chapter===woods[woods.length-1].id && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
-    LAST_CHAPTER : nextStoryChapter(save.chapter);
+  // Completed saves play only the missing trails, preserving the original rescue and times.
+  const next=trailOrder.includes(save.chapter) && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
+    trailOrder.find(id=>id!==save.chapter && save.mapTimes[id]===undefined) ?? LAST_CHAPTER : nextStoryChapter(save.chapter);
   if(next===undefined) return null;
   return {...save,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
 }
@@ -636,6 +638,8 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
 
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
   if(index===0 || index===LAST_CHAPTER) return outside(index===LAST_CHAPTER,startingGear);
+  const jungle=jungleLevels.find(map=>map.id===index);
+  if(jungle) return environmentLevel(jungle,startingGear);
   const forest=woods.find(map=>map.id===index);
   if(forest) return woodlandLevel(forest,startingGear);
   const trail=TRAIL_CHAPTERS[index];

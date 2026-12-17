@@ -1,11 +1,14 @@
 import { Vector4 } from 'three';
 import { CAVE_BACK, LIQUID_FRONT, facetMaterial } from './art.ts';
+import { Lagoon, lagoonShader } from './lagoon.ts';
 
 const COUNT=4;
 const DURATION=.72;
 
 export class WaterRipples {
   readonly material=facetMaterial.clone();
+  readonly island={value:false};
+  readonly lagoon=new Lagoon();
   private readonly impacts=Array.from({length:COUNT},()=>new Vector4(0,0,0,-10));
   private readonly clock={value:0};
   private next=0;
@@ -14,6 +17,8 @@ export class WaterRipples {
     this.material.onBeforeCompile=shader=>{
       shader.uniforms.waterImpacts={value:this.impacts};
       shader.uniforms.waterTime=this.clock;
+      shader.uniforms.island=this.island;
+      Object.assign(shader.uniforms,this.lagoon);
       shader.vertexShader='attribute vec3 waterData; varying vec3 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\n vWaterPoint = position; water = waterData;'
@@ -23,6 +28,8 @@ export class WaterRipples {
         varying vec3 water;
         uniform vec4 waterImpacts[${COUNT}];
         uniform float waterTime;
+        uniform bool island;
+        ${lagoonShader}
       `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 p = vWaterPoint.xy + vec2(0.,vWaterPoint.z*.23);
@@ -40,6 +47,20 @@ export class WaterRipples {
           diffuseColor.rgb = glint>.62 ? vec3(.78,1.,1.) : glint>-.7 ? vec3(.01,.81,.94) : vec3(.005,.4,.52);
         vec3 silt = vColor.rgb*(.58+.42*depth+.18*light);
         diffuseColor.rgb = mix(diffuseColor.rgb,silt,water.y);
+        if (island) {
+          if (vWaterPoint.z < ${LIQUID_FRONT-.0005} || vColor.g>.5) {
+            diffuseColor.rgb=lagoonSurface(projectSea(vWaterPoint));
+            if (vWaterPoint.z > ${LIQUID_FRONT}) diffuseColor.rgb+=vec3(.2,.48,.41);
+          } else {
+            float clarity=floor(16.*(1.-smoothstep(0.,3.7,water.x)))/16.;
+            vec3 tint=mix(vec3(.002,.047,.135),vec3(.001,.46,.54),clarity);
+            float ripple=sin(floor(p.x*22.)*.28+t*2.)+.6*sin(row+p.x*4.-t);
+            tint+=vec3(.035,.22,.21)*step(water.x,.095+.046*ripple);
+            tint+=vec3(.03,.11,.08)*step(1.05,ripple)*smoothstep(.85,1.,clarity);
+            diffuseColor.rgb=tint+vec3(.002,.07,.07)*light*(.3+depth)
+              +step(1.94,glint)*vec3(.06,.3,.28);
+          }
+        }
         // Shade the existing top faces so ripples follow slopes and stop at rock.
         if (vWaterPoint.z < ${LIQUID_FRONT-.0005}) {
           float crest = 0.0;

@@ -2,9 +2,10 @@ import * as T from 'three';
 import { glow, noise } from './art.ts';
 import { Material, WIDTH } from './generator.ts';
 import { snapPixel as snap } from './render-scale.ts';
-import { trails, type Environment } from './environments.ts';
+import { LAGOON_Y, trails, type Environment } from './environments.ts';
 import type { StoryChapter } from './story.ts';
-import { woodlandArt } from './woodland-art.ts';
+import { trailMarkers, woodlandArt } from './woodland-art.ts';
+import { palmFronds, submergedPile } from './lagoon.ts';
 
 type Prop='palm'|'reeds'|'fern'|'cactus'|'obelisk'|'lantern'|'mushrooms'|'torch'|'post'|'vine'|'chain'|'basket';
 type Brazier=(texture:T.Texture,x:number,seed:number)=>{fire:T.Object3D;light:T.Object3D;update:(tick:number)=>void};
@@ -146,7 +147,9 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const flames:ReturnType<typeof brazier>[]=[];
   const materials=new Map<Prop,T.MeshBasicMaterial>();
   const anchors:{group:T.Object3D;cell:number}[]=[];
-  const forest=chapter.forest && woodlandArt(root,texture,chapter.forest,chapter.level,anchors);
+  const jungle=chapter.level.jungle;
+  if(chapter.forest) woodlandArt(root,chapter.forest);
+  const markers=trailMarkers(root,texture,chapter.level,anchors,chapter.forest?.arrows ?? jungle?.arrows ?? []);
   const shape=new T.PlaneGeometry(128/22,144/22).translate(0,72/22,0);
   const lights:T.Sprite[]=[];
   function prop(kind:Prop,x:number,y:number,scale=1,parent=root) {
@@ -173,6 +176,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   function plant(kind:Prop,points:number[][]) {
     for(const [x,y,size] of points) prop(kind,x,y,size);
   }
+  const palms=theme==='island' ? palmFronds(root) : undefined;
   if(theme==='island'){
     plant('palm',[[9,28,-1.2],[11,27,1.14],[13,26,-.77],[33,26,.84],[47,26,-1],[49,26,.7],[56,26,1.15]]);
     plant('fern',[[10.5,27],[13.7,26,.7],[32.6,26,.75],[48.5,26],[56,26]]);
@@ -184,15 +188,15 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
       if(y===chapter.forest.surface[x+1] && chapter.level.layout.solid[x+(y-1)*WIDTH]===Material.Grass &&
         !chapter.level.layout.solid[x+y*WIDTH]) prop(noise(x,3)>.47 ? 'fern' : 'mushrooms',x+.5,y,.55+noise(x,4)*.52);
     }
-  } else if(theme==='swamp' || theme==='forest') {
-    plant('fern',[[9,theme==='swamp'?27:28],[13,26,1.2],[18.8,26,.75],[48.6,28],[56,28]]);
-    if(theme==='swamp'){
-      plant('reeds',[[11,27,1.45],[19.4,26],[30.5,26,1.3],[33,26],[42,26,1.5],[46,27]]);
-      plant('obelisk',[[12.5,26,.75],[43,26,.52]]);
-    } else {
-      plant('lantern',[[12,26],[23.6,28],[35.8,28,-1],[44,30],[48.5,28]]);
-      plant('mushrooms',[[14,26],[21,27,.75],[25,28],[38,28],[46,29],[55,28]]);
-    }
+  } else if(jungle) {
+    plant('fern',jungle.props.fern);
+    plant('reeds',jungle.props.reeds);
+    plant('obelisk',jungle.props.obelisk);
+    if(jungle.slug==='temple') plant('torch',[[61.7,30],[69.5,30],[73.8,40]]);
+  } else if(theme==='forest') {
+    plant('fern',[[9,28],[13,26,1.2],[18.8,26,.75],[48.6,28],[56,28]]);
+    plant('lantern',[[12,26],[23.6,28],[35.8,28,-1],[44,30],[48.5,28]]);
+    plant('mushrooms',[[14,26],[21,27,.75],[25,28],[38,28],[46,29],[55,28]]);
   }
   if(theme==='desert'){
     plant('obelisk',[[10.3,27,1.3],[30,27],[41,26,1.1],[49,26,.8],[56,26,1.25]]);
@@ -203,6 +207,13 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   for(const [a,b,top] of chapter.forest ? [] : trails[theme].bridges ?? []) {
     for(const x of [a+.5,b-.5]){
       const group=prop('post',x,top);
+      if(theme==='island') {
+        const pile=submergedPile();
+        pile.position.set(x,LAGOON_Y-3,pile.position.z);
+        root.add(pile);
+        anchors.push({group:pile,cell:Math.floor(x)+(top-1)*WIDTH});
+        continue;
+      }
       const pile=new T.Mesh(new T.PlaneGeometry(.24,6),new T.MeshBasicMaterial({color:0x492231}));
       pile.position.set(0,-2.9,-.08);
       group.add(pile);
@@ -226,18 +237,20 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     swamp:[0xfffc6a,0xffcb25],forest:[0xffcf48,0xe85216],desert:[0xffe6a3,0xffb358],
     island:[0xfffaff,0xb7ffff],castle:[0xffc530,0xff582a]
   }[theme];
-  const flecks=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial(),56);
+  // The island shader places its glints directly on the projected surface.
+  const flecks=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial(),theme==='island' ? 0 : 56);
   flecks.frustumCulled=false;
   root.add(flecks);
   const matrix=new T.Matrix4();
   for(let i=0;i<flecks.count;i++) flecks.setColorAt(i,new T.Color(colors[i%2]));
-  const leaf=theme==='forest',sand=theme==='desert',sea=theme==='island';
+  const leaf=theme==='forest',sand=theme==='desert';
   return {
     terrainChanged(solid:Uint8Array){
       for(const {group,cell} of anchors) group.visible=!!solid[cell];
     },
     update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean) {
-      forest?.update(time,hasKey);
+      markers?.update(time,hasKey);
+      palms?.(cx,cy,hw,hh);
       hangers.position.set(cx-snap((cx-17.5)*.62),cy+hh-5/7-snap(Math.tanh((cy-28)*.2)),-5);
       for(const flame of flames) flame.update(Math.floor(time*12));
       lights.forEach((light,i)=>light.material.opacity=.7+.11*Math.sin(time*5+i));
@@ -247,10 +260,10 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
         const drift=sand ? 5*t : leaf ? t : Math.sin(t)*.5;
         const lift=theme==='castle' ? t : leaf ? -t : Math.sin(t*1.6)*.23;
         const x=(100+noise(i,84)*span+drift-cx*.73)%span;
-        const y=sea ? 24+noise(i,48)*2.15 : sand ? 25+noise(i,48)*3+lift :
+        const y=sand ? 25+noise(i,48)*3+lift :
           21+((noise(i,48)*15+lift)%15+15)%15;
         const size=Math.sin(t*3)>.15 ? (leaf ? 2 : 1) : 0;
-        matrix.makeScale((sea || sand ? 4 : leaf ? 1.6 : 1)*size/22,size/22,1);
+        matrix.makeScale((sand ? 4 : leaf ? 1.6 : 1)*size/22,size/22,1);
         matrix.setPosition(cx+snap(x-span/2),snap(y),-.23);
         flecks.setMatrixAt(i,matrix);
       }

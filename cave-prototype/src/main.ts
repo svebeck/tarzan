@@ -39,6 +39,8 @@ import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
 import { woods } from './woodlands.ts';
 import { forestEnemy } from './forest-enemies.ts';
+import { jungleArt, jungleEnemy } from './jungle-art.ts';
+import { jungleLevels } from './jungle-levels.ts';
 import { KEEP } from './wizard-duel.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
@@ -47,7 +49,8 @@ const demo=previewParams.get('emberdeep');
 // The original sample URLs are isolated puzzles. The normal game uses campaign saves.
 const standalone=demo!==null;
 const environment=environments.find(name=>name===demo);
-const forestPreview=environment==='forest' ? woods.find(map=>previewParams.get('map')===map.slug) : undefined;
+const previewMaps=environment==='forest' ? woods : environment==='swamp' ? jungleLevels : [];
+const trailPreview=previewMaps.find(map=>previewParams.get('map')===map.slug);
 const sceneName=environment ?? (demo==='start' || demo==='snow' ? demo : 'cave');
 stage.toggleAttribute('data-demo',standalone);
 if(standalone) {
@@ -98,7 +101,7 @@ const AMBUSH_WARP_TIMES=[...AMBUSH_WARP_START.trolls,AMBUSH_WARP_START.wizard];
 const GLIMPSE_WARP_TIMES=[PORTAL_GLIMPSE_SECONDS*PORTAL_GLIMPSE_WARP_FRACTION];
 const PACK_WARP_TIMES=[...PORTAL_PACK_WARP.trolls,PORTAL_PACK_WARP.wizard];
 const FLOW_VOLUME_BLEND=1-Math.exp(-STEP*7);
-type ToolTarget = {x:number;y:number;crate?:Crate;monster?:PatrolMonster};
+type ToolTarget = {x:number;y:number;crate?:Crate;monster?:PatrolMonster;thorn?:{x:number;y:number}};
 type CrateVisual = {mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;fire?:ReturnType<typeof lavaBurnEffect>};
 type Aim = ToolAim;
 
@@ -230,12 +233,15 @@ async function start() {
   scene.add(weather.root);
   const markers=new Map((Object.keys(upgrades) as Upgrade[]).map(kind=>[kind,pickupMarker(kind,texture)]));
   const storyVisuals=storyArt(texture);
-  const scenery=emberdeepScenery(texture,standalone && sceneName==='cave');
+  const scenery=emberdeepScenery(texture,standalone && sceneName==='cave',ripples.lagoon);
   scene.add(scenery.root);
   type MonsterView=ReturnType<typeof patrolSpiderModel>;
   const monsterViews:Record<Exclude<PatrolMonster['kind'],'wizard'>|'iceSpider'|'iceWebSpider'|'caveTroll',MonsterView[]>={
-    spider:[],webSpider:[],troll:[],iceSpider:[],iceWebSpider:[],caveTroll:[],wolf:[],bandit:[]
+    spider:[],webSpider:[],troll:[],iceSpider:[],iceWebSpider:[],caveTroll:[],wolf:[],bandit:[],
+    snake:[],monkey:[],piranha:[],crocodile:[]
   };
+  let jungleView:ReturnType<typeof jungleArt>|undefined;
+  const jungleViews=new Map<number,ReturnType<typeof jungleArt>>();
   let activeMonsterViews:{monster:PatrolMonster;view:MonsterView}[]=[];
   const guards:ReturnType<typeof guardMarker>[]=[];
   const fallingIce=icicleArt();
@@ -382,6 +388,7 @@ async function start() {
   const swampSplashColor=new T.Color(0xb69769);
   const coldDripColor=new T.Color(0xbbe6ff);
   const woodColor=new T.Color(0xbf8048);
+  const thornColors=[0xf5352b,0xffd683,0x569236,0x82223e].map(c=>new T.Color(c));
   const ashColor=new T.Color(0x62686c);
   const sparkColors=[new T.Color(0xfff1b3),new T.Color(0xffa343)];
   const warmSparks=[0xfffcf2,0xffdc83,0xff9a3e],sparkWhite=new T.Color(0xfff5dc);
@@ -399,11 +406,13 @@ async function start() {
     [material,[.8,1.3,1.75].map(light=>new T.Color(color).multiplyScalar(light))]));
   const bursts:{x:number;y:number;z:number;vx:number;vy:number;life:number;angle:number;
     color:T.Color;gravity:number;stretch:number;size?:number;spin?:number;glow?:number}[]=[];
-  function burst(x:number,y:number,kind:'earth'|'steam'|'wood') {
+  function burst(x:number,y:number,kind:'earth'|'steam'|'wood'|'thorn') {
+    const splinters=kind==='wood' || kind==='thorn';
     const color=kind==='steam' ? steamColor : kind==='wood' ? woodColor : debrisColor;
-    for(let i=0;i<(kind==='wood' ? 16 : 8) && bursts.length<fragments.instanceMatrix.count;i++) {
-      bursts.push({x,y,z:kind==='wood' ? 1.2 : 1,color,gravity:kind==='steam' ? 1.3 : 9,stretch:kind==='wood' ? 2 : 1,
-        angle:Math.random()*Math.PI,vx:(Math.random()-.5)*(kind==='wood' ? 6 : 3),
+    for(let i=0;i<(splinters ? 16 : 8) && bursts.length<fragments.instanceMatrix.count;i++) {
+      bursts.push({x,y,z:splinters ? 1.2 : 1,color:kind==='thorn' ? thornColors[i%thornColors.length] : color,
+        gravity:kind==='steam' ? 1.3 : 9,stretch:splinters ? 2 : 1,
+        angle:Math.random()*Math.PI,vx:(Math.random()-.5)*(splinters ? 6 : 3),
         vy:1.6+Math.random()*2.5,life:.45+Math.random()*.2});
     }
   }
@@ -744,6 +753,7 @@ async function start() {
     portalTravel=null;playerWarp.reset();arrivalBlink.mesh.visible=false;hitStop=0;
     scenery.reset(nextChapter,storyVisuals.portal);
     rockSurface.setChapter(nextChapter);
+    ripples.island.value=nextChapter?.environment==='island';
     audio.clearEffects();
     equippedTools.set(game,tool);
     game=next;chapter=nextChapter;lastSolid=game.cave.solid.slice();
@@ -754,7 +764,19 @@ async function start() {
       guards.push(guard);
       scene.add(guard.group);
     }
-    const used={spider:0,webSpider:0,troll:0,iceSpider:0,iceWebSpider:0,caveTroll:0,wolf:0,bandit:0};
+    if(jungleView) jungleView.group.visible=false;
+    if(game.jungle) {
+      const {plan}=game.jungle;
+      jungleView=jungleViews.get(plan.id);
+      if(!jungleView) {
+        jungleView=jungleArt(plan);
+        jungleViews.set(plan.id,jungleView);
+        scene.add(jungleView.group);
+      }
+      jungleView.group.visible=true;
+    }
+    const used={spider:0,webSpider:0,troll:0,iceSpider:0,iceWebSpider:0,caveTroll:0,wolf:0,bandit:0,
+      monkey:0,snake:0,piranha:0,crocodile:0};
     activeMonsterViews=[];
     for(const monster of game.monsters) {
       // The finale reuses the wizard and family from the opening sequence.
@@ -764,6 +786,7 @@ async function start() {
       const pool=monsterViews[skin],index=used[skin]++;
       if(!pool[index]) {
         const view=kind==='bandit' || kind==='wolf' ? forestEnemy(kind) :
+          kind==='snake' || kind==='monkey' || kind==='piranha' || kind==='crocodile' ? jungleEnemy(kind) :
           kind==='troll' ? trollModel(monster.caveTroll) : patrolSpiderModel(kind==='webSpider',icy,true);
         pool.push(view);
         scene.add(view.group);
@@ -848,12 +871,12 @@ async function start() {
   }
   function enterStory(save:StorySave) {
     clearIntroCaption();
-    if(forestPreview) save={...newStorySave(),chapter:forestPreview.id,introSeen:true};
+    if(trailPreview) save={...newStorySave(),chapter:trailPreview.id,introSeen:true};
     storySave=save;
     introTime=hasStoryIntro(save.chapter) && !save.introSeen ? 0 : null;
     portalGlimpseTime=null;
     const previous=storyGame;
-    storyMap=standalone && !forestPreview ? emberdeepLevel(sceneName) : storyChapter(save.chapter,save.gear,introTime!==null);
+    storyMap=standalone && !trailPreview ? emberdeepLevel(sceneName) : storyChapter(save.chapter,save.gear,introTime!==null);
     if(standalone && storyMap.level.wizard && location.hash==='#duel')
       storyMap.level.spawn={x:KEEP.west-2,y:KEEP.floor+.81};
     storyGame=new Game(undefined,storyMap.level);
@@ -1131,7 +1154,8 @@ async function start() {
       const crate=game.crates.target(game.player,direction,tool);
       if(crate) return {...crate.body.translation(),crate};
     }
-    return game.digTarget(direction.x,direction.y,terrainTool(),keyboard);
+    const bush=tool==='pickaxe' && game.thornTarget(direction,keyboard);
+    return bush || game.digTarget(direction.x,direction.y,terrainTool(),keyboard);
   }
   function retargetSwing(aim:Aim) {
     if(swing && aim.keyboard && (!swing.aim.keyboard || !sameDirection(swing.aim.direction,aim.direction)))
@@ -1145,7 +1169,7 @@ async function start() {
   function startSwing(aim:Aim) {
     if(game.stunned || tool==='drill' || tool==='grapple' || swing || game.rolling || game.crates.carried || game.digCooldown>0) return false;
     const t=toolTarget(aim);
-    const objectTarget=t?.crate || t?.monster;
+    const objectTarget=t?.crate || t?.monster || t?.thorn;
     const corner=aimsAtPickaxeCorner(aim) && !objectTarget;
     let strike=aim.direction;
     let facing=Math.abs(strike.x)>.12 ? Math.sign(strike.x) : game.facing;
@@ -1262,6 +1286,15 @@ async function start() {
       }
       if(t?.crate && tool==='pickaxe') {
         if(game.crates.strike(t.crate,game.player)) playWorldEffect('pickaxeHard',t);
+      }
+      else if(t?.thorn && tool==='pickaxe') {
+        const cut=game.strikeThorn(swing.aim.direction,swing.aim.keyboard);
+        if(cut) {
+          burst(cut.x,cut.y,'thorn');
+          flashImpact(cut.x,cut.y,.63);
+          playTerrainHit('pickaxe',Material.Grass,cut);
+          hitStop=2;
+        }
       }
       else if(!t?.crate && !t?.monster) digSwing(swing.aim,t);
     }
@@ -1406,10 +1439,13 @@ async function start() {
         duel.rescue ? 'Your family is escaping!' : !duel.boss.hearts ? 'Go to your family to lead them home.' :
         duel.engaged ? 'Dodge the spells. Strike when the shield drops.' : null);
       const lesson=chapter.movementLesson;
-      const x=lesson ? game.player.translation().x : 0;
+      const x=lesson || game.jungle ? game.player.translation().x : 0;
+      const jungle=game.jungle?.plan;
+      const hintIndex=jungle?.hints.reduce((last,[from],i)=>x>=from ? i : last,-1) ?? -1;
+      const jungleHint=game.hasKey ? jungle?.afterKey : jungle?.hints[hintIndex]?.[1];
       const practicing=lesson && game.owned.has(lesson.ability) && x>=lesson.startX;
       const crossed=practicing && x>=lesson.endX;
-      const phase=duel && finale ? (ready ? 9 : duel.rescue ? 8 : !duel.boss.hearts ? 7 : 6) :
+      const phase=jungleHint ? (game.hasKey ? 10 : 11+hintIndex) : duel && finale ? (ready ? 9 : duel.rescue ? 8 : !duel.boss.hearts ? 7 : 6) :
         playing ? 0 : crossed ? 5 : practicing ? 4 : game.crateGateOpen ? 3 : ready ? 2 : 1;
       if(phase===lastPhase) return;
       lastPhase=phase;
@@ -1417,7 +1453,7 @@ async function start() {
       label.textContent=(level && !standalone ? `Level ${level} · ${chapter.name}` : chapter.name).toUpperCase();
       const goal=chapter.forest && game.hasKey ? chapter.forest.afterKey : practicing ? (crossed ? lesson.after : lesson.instruction) :
         game.crateGateOpen ? chapter.objectiveAfterGate ?? chapter.objective : chapter.objective;
-      objective.textContent=finale || (playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' :
+      objective.textContent=jungleHint || finale || (playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' :
         standalone && sceneName==='cave' && aimMode==='keyboard' ? 'Hold ↓ + E to break the clay dam' : goal);
       const progress=STORY_ORDER.indexOf(storySave.chapter);
       progressBars.forEach((el,i)=>el.classList.toggle('on',i<progress));
@@ -1536,6 +1572,10 @@ async function start() {
         swim:jumpHeld || !onRope && (held.has('KeyW') || held.has('ArrowUp')),stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
+      if(game.jungle) for(const {x,y} of game.jungle.impacts) {
+        burst(x,y,'wood');
+        playWorldEffect('landSoft',{x,y},.68);
+      }
       if(!hadKey && game.hasKey) {
         playWorldEffect('portalBlink',game.key);
         status.textContent='Brass key found. The portal is open!';
@@ -1593,8 +1633,14 @@ async function start() {
         if(monster.justCrumbled) crumbleMonster(monster.x,monster.y);
         if(monster.kind==='wizard') continue;
         const attack=monster.attackTime;
+        if(monster.kind==='monkey') {
+          if(attack!==null && attack>=monster.rules.windup && attack-STEP*monster.attackRate<monster.rules.windup)
+            playWorldEffect('pickaxeSwing',monster.center,.7);
+          continue;
+        }
         if(attack===0 || monster.countering && attack!==null && attack<=STEP*monster.attackRate)
-          playWorldEffect(monster.kind==='bandit' ? 'pickaxeSwing' : monster.kind==='wolf' ? 'enemySlap' :
+          playWorldEffect(monster.kind==='bandit' ? 'pickaxeSwing' :
+            monster.kind==='wolf' || monster.kind==='crocodile' || monster.kind==='piranha' ? 'enemySlap' :
             monster.kind==='troll' ? 'trollGrunt' : 'spiderHiss',monster.center);
         if(monster.kind!=='troll') continue;
         if(attack!==null && attack>=TROLL_BASH_WINDUP && attack-STEP*monster.attackRate<TROLL_BASH_WINDUP) {
@@ -1724,7 +1770,8 @@ async function start() {
         oxygen:'You ran out of oxygen.',lava:'You burned up.',poison:'You succumbed to the poison.',
         fall:'The fall was fatal.',club:'The troll knocked you out.',web:'You were caught in the spider’s web.',
         icicle:'The falling ice knocked you out.',magic:'The wizard’s spell struck you down.',
-        bite:'A wolf caught you.',blade:'The bandit struck you down.',
+        bite:game.jungle ? 'You were bitten in the swamp.' : 'A wolf caught you.',blade:'The bandit struck you down.',
+        thorns:'You fell into the thorns.',coconut:'A coconut knocked you out.',
         hazard:chapter?.mountain!==undefined ? 'You fell from the mountain.' : 'Back at the start.'
       }[game.respawnReason];
       messageUntil=time+1.4;
@@ -1962,6 +2009,7 @@ async function start() {
       guards[i].update(monster);
     });
     if(game.duel) guards[activeMonsterViews.length].update(game.duel.boss);
+    if(game.jungle) jungleView?.update(game.jungle,game.cave.solid,renderX,renderY,time);
     fallingIce.update(game.icicles,time,alpha);
     spiderWebs.update(game.webs,{x:renderX,y:renderY},game.webbed && !dead,game.stolenPickup,time);
     const drillRunning=tool==='drill' && time<drillSpinUntil;
@@ -2004,7 +2052,9 @@ async function start() {
     // on contact so the planted pose and grapple can take over on the same tick.
     const curling=game.spinning && !game.rolling && !dead;
     spinTuck=curling ? T.MathUtils.lerp(spinTuck,1,poseEase) : 0;
-    const posePitch=game.spinning ? 0 : pitch*(1-idleWeight);
+    const swinging=game.jungle?.held && !swing && !toolHeld && !dead ? game.jungle.held : undefined;
+    const vineAngle=swinging ? Math.atan2(renderX-swinging.x,swinging.y-renderY) : 0;
+    const posePitch=game.spinning || swinging ? 0 : pitch*(1-idleWeight);
     crouchBlend=T.MathUtils.lerp(crouchBlend,game.crouching ? 1 : 0,poseEase);
     const aimDip=Math.max(0,-posePitch)/(Math.PI/2);
     const stretch=Math.max(0,posePitch)/(Math.PI/2);
@@ -2062,12 +2112,12 @@ async function start() {
     hipY=T.MathUtils.lerp(hipY+hipAdjustment+walkCycle.torsoBob*(1-slideBlend),-.13,spinTuck);
     const strideRock=.075*walkCycle.strideSwing*(1-slideBlend)*(1-.5*crouchBlend);
     const collapseDip=game.deathCause==='oxygen' ? .10 : .52;
-    avatar.group.position.set(renderX-facing*collapse*.34,baseY+.80-soot*.11-collapse*collapseDip,1);
+    avatar.group.position.set(renderX-facing*(swinging ? .29 : collapse*.34),baseY+.80-soot*.11-collapse*collapseDip,1);
     avatar.group.visible=!game.rolling;
     avatar.group.scale.set(facing,1-soot*.15,1);
     avatar.group.rotation.z=burn!==null ? facing*(Math.sin(burn*29)*.16*(1-soot)-soot*.35) :
       dead ? facing*collapse*1.52 : game.spinning ? avatar.group.rotation.z-game.facing*dt*14 :
-      game.stunned ? facing*(.17+.12*Math.sin(time*28)) : 0;
+      game.stunned ? facing*(.17+.12*Math.sin(time*28)) : vineAngle*.72;
     stunStars.visible=game.stunned && !dead && !portalTravel;
     if(stunStars.visible) {
       stunStars.position.set(renderX,baseY+1.79,1.34);
@@ -2240,7 +2290,11 @@ async function start() {
     avatar.posePickaxe(pickaxeSize,trailLead,trailTail,trailOpacity);
     avatar.poseHands(tool==='hands' && (!!swing || holdingSnowball),reach,closed,avatar.arm.rotation.z,backSwing);
     const armsFree=!carrying && !holdingSnowball && !toolHeld && !swing && !queuedAim && !drillRunning && !game.grapple.deployed;
-    if(curling && armsFree) {
+    if(swinging) {
+      avatar.pickaxe.visible=shovel.visible=bit.visible=false;
+      const tilt=facing*vineAngle*.28;
+      avatar.poseArms(undefined,{weight:1,frontArm:1.04+tilt,frontElbow:.52,backArm:.22+tilt,backElbow:.87});
+    } else if(curling && armsFree) {
       avatar.poseArms(undefined,{weight:spinTuck,frontArm:-.76,frontElbow:-1.35,backArm:-.72,backElbow:1.04});
     } else if(stroke!==null && strokeWeight>.01 && armsFree) {
       const pull=T.MathUtils.smoothstep(stroke,.22,.59),backPull=T.MathUtils.smoothstep(stroke,.28,.66);
@@ -2260,7 +2314,7 @@ async function start() {
       speechBubble.sprite.position.y+=.86+Math.sin(idle.time*4)*.045;
       speechBubble.sprite.position.z=1.8;
     }
-    launcher.visible=!idle && tool==='grapple' && !dead && !game.rolling;
+    launcher.visible=!idle && tool==='grapple' && !dead && !game.rolling && !swinging;
     rope.visible=hook.visible=launcher.visible && ropePoints.length>0;
     if(rope.visible) {
       launcher.localToWorld(ropeGrip.set(.4,0,0));
@@ -2319,19 +2373,20 @@ async function start() {
     const aimHidden=!!portalTravel || tool==='drill' && game.drillCoolingDown;
     const t=aimHidden || (showAimTiles && tool==='drill') ? null :
       (tool==='hands' || tool==='shovel' ? null : pending?.target) ?? toolTarget(previewAim);
-    const objectTarget=t?.crate || t?.monster;
+    const objectTarget=t?.crate || t?.monster || t?.thorn;
     const activeCrate=t?.crate && game.crates.active.has(t.crate.collider.handle) ? t.crate : null;
     const activeMonster=t?.monster?.hearts ? t.monster : null;
+    const activeThorn=t?.thorn && game.jungle?.hasThorn(t.thorn,game.cave.solid) ? t : null;
     const diagonalHits=t && !objectTarget && aimsAtPickaxeCorner(previewAim)
       ? game.diagonalDigHits(t.x,t.y,previewAim.direction,p) : undefined;
     const targetTiles=diagonalHits?.map(hit=>hit.tile) ?? (t && !objectTarget
       ? game.cave.digTiles(t.x,t.y,p.x,p.y,terrainTool(),previewAim.direction,previewAim.keyboard) : []);
     const primaryTile=targetTiles[0];
-    reticle.visible=t!==null && (objectTarget ? !!(activeCrate || activeMonster) :
+    reticle.visible=t!==null && (objectTarget ? !!(activeCrate || activeMonster || activeThorn) :
       !showAimTiles && primaryTile!==undefined);
-    reticle.scale.setScalar(objectTarget ? .86 : 1);
-    if(activeCrate || activeMonster) {
-      const point=activeCrate ? activeCrate.body.translation() : activeMonster!.center;
+    reticle.scale.set(activeThorn ? 1.12 : objectTarget ? .86 : 1,objectTarget ? .86 : 1,1);
+    if(activeCrate || activeMonster || activeThorn) {
+      const point=activeThorn ?? (activeCrate ? activeCrate.body.translation() : activeMonster!.center);
       reticle.position.set(point.x,point.y,1.30);
     } else if(primaryTile!==undefined) reticle.position.set(primaryTile%WIDTH+.5,Math.floor(primaryTile/WIDTH)+.5,.71);
     tileGizmos.visible=false;

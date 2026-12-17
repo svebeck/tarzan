@@ -7,6 +7,7 @@ import type { PatrolMonster } from './patrol-monster.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { trails, type Environment } from './environments.ts';
 import { trailScenery } from './trail-art.ts';
+import { islandCenterY, type Lagoon } from './lagoon.ts';
 import { climbingMiner } from './climber.ts';
 
 const art:Record<string,T.Texture>={};
@@ -168,11 +169,13 @@ export function emberdeepRock(damDemo:boolean) {
   const material=new T.MeshBasicMaterial({map:art.basalt,side:T.DoubleSide});
   const tint={value:new T.Vector3(1,1,1)},castle={value:false},woodland={value:false};
   const winter={value:false},portal={value:new T.Vector2(-100,-100)};
+  const jungle={value:false};
   material.onBeforeCompile=shader=>{
     shader.uniforms.winter=winter;
     shader.uniforms.trailTint=tint;
     shader.uniforms.castle=castle;
     shader.uniforms.woodland=woodland;
+    shader.uniforms.jungle=jungle;
     shader.uniforms.earth={value:art.earth};
     shader.uniforms.portal=portal;
     const varyings='varying vec4 ore,soilMask,climate; varying vec3 rock;\n';
@@ -187,6 +190,7 @@ export function emberdeepRock(damDemo:boolean) {
       uniform bool winter;
       uniform bool castle;
       uniform bool woodland;
+      uniform bool jungle;
       uniform vec3 trailTint;
       uniform sampler2D earth;
       uniform vec2 portal;
@@ -252,7 +256,20 @@ export function emberdeepRock(damDemo:boolean) {
         if(grain(floor(p/vec2(4.,3.)))>.76) grass*=.48;
         stone+=grass*cover.x;
       }
-      if(cover.z>0.) stone+=cover.z*foundation(p,lum,grit);
+      if(cover.z>0.) {
+        vec3 masonry=foundation(p,lum,grit);
+        if(jungle) {
+          // Oxidised green stone, inlaid gold diamonds and tufts of moss.
+          masonry=masonry.r*vec3(.62,.85,.67);
+          vec2 repeatCell=mod(p,vec2(22.,44.));
+          float diamond=abs(repeatCell.x-11.)+abs(repeatCell.y-12.);
+          if(diamond<=6.) masonry=diamond<4. ? vec3(.02,.068,.07) : vec3(.89,.39,.066)*(.6+grit*.4);
+          if(repeatCell.y==4. || repeatCell.y==20.) masonry=vec3(.68,.27,.034)*(.57+grit*.43);
+          if(edge>1.5 || fracture(p.x/8.,floor(p.y/13.))>.84 && grit>.42)
+            masonry=vec3(.28,.42,.032)*(.48+grit*.65);
+        }
+        stone+=cover.z*masonry;
+      }
       if(surface.x>0.){
         float snow=surface.x+.12*grain(vec2(floor(p.x/3.),4.));
         vec3 frost=snow<.62 ? vec3(.063,.13,.43) : snow<.84 ? vec3(.19,.42,.81) : vec3(.56,.79,.99);
@@ -320,6 +337,7 @@ export function emberdeepRock(damDemo:boolean) {
     const theme=chapter?.environment;
     castle.value=theme==='castle';
     woodland.value=!!chapter?.forest;
+    jungle.value=!!chapter?.level.jungle;
     if(theme==='swamp') tint.value.set(.42,.85,.82);
     else if(theme==='island') tint.value.set(1.13,1.45,2.4);
     else if(theme==='desert') tint.value.set(1.14,.91,.98);
@@ -970,8 +988,9 @@ function brazier(texture:T.Texture,x:number,seed=x) {
   }};
 }
 
-function panorama(root:T.Group,scene:EmberScene) {
+function panorama(root:T.Group,scene:EmberScene,sea?:Lagoon) {
   const sky=plane(art[scene],1,1,0,0,-12);
+  sea?.bind(sky.material);
   root.add(sky);
   const cave=scene==='cave',winter=scene==='snow';
   const trail=!cave && !winter && scene!=='start';
@@ -981,15 +1000,17 @@ function panorama(root:T.Group,scene:EmberScene) {
   // Leave room to pan even in landscape. Keep the eclipse and moon near
   // the top when cropping a wider slice of the illustration.
   const margin=trail ? 1.95 : cave ? 1.65 : 3.25;
-  return (cx:number,cy:number,halfWidth:number,halfHeight:number)=>{
+  return (cx:number,cy:number,halfWidth:number,halfHeight:number,time:number)=>{
     const rise=trail ? .16 : cave ? .18 : .52;
     const height=2*Math.max(halfHeight+rise+.12,(halfWidth+margin)*9/16);
     const travel=height*8/9-halfWidth-.08;
     const x=travel*Math.tanh((cx-originX)*speed/travel);
     const y=rise*Math.tanh((cy-originY)*.18);
-    const top=halfHeight+.09+rise-y;
+    const offset=halfHeight+.09+rise-y-height*.5;
+    const centerY=sea ? islandCenterY(cy,offset,height) : cy+snap(offset);
     sky.scale.set(height*16/9,height,1);
-    sky.position.set(cx-snap(x),cy+snap(top-height*.5)-12/7,-12);
+    sky.position.set(cx-snap(x),centerY-12/7,-12);
+    sea?.update(time,sky.position.x,centerY,sky.scale.x,height);
   };
 }
 
@@ -1212,7 +1233,7 @@ export function portalFrame(chapter:StoryChapter) {
   return {x,base,scale,center:base+1.6*scale};
 }
 
-export function emberdeepScenery(texture:T.Texture,damDemo:boolean) {
+export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon) {
   const root=new T.Group();
   const layers={start:new T.Group(),cave:new T.Group(),snow:new T.Group()};
   root.add(layers.start,layers.cave,layers.snow);
@@ -1221,7 +1242,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean) {
     const group=new T.Group();
     root.add(group);
     art[theme] ??= pixelMap(new T.TextureLoader().load(trailUrl(theme).href));
-    return {group,sky:panorama(group,theme),...trailScenery(group,theme,texture,brazier,chapter)};
+    return {group,sky:panorama(group,theme,theme==='island' ? lagoon : undefined),...trailScenery(group,theme,texture,brazier,chapter)};
   }
   const trailViews=new Map<string|number,ReturnType<typeof makeTrail>>();
   let trail:ReturnType<typeof makeTrail>|undefined;
@@ -1294,7 +1315,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean) {
     trail=undefined;
     if(chapter?.environment) {
       const theme=chapter.environment;
-      const id=chapter.forest?.id ?? theme;
+      const id=chapter.forest?.id ?? chapter.level.jungle?.id ?? theme;
       trail=trailViews.get(id) ?? makeTrail(theme,chapter);
       trailViews.set(id,trail);
       trail.group.visible=true;
@@ -1315,10 +1336,10 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean) {
     gateway.visible=!!current?.portal && showPortal;
     lock.visible=!!current?.level.key && !hasKey;
     if(scene==='cave' || scene==='snow' || scene==='start') {
-      views[scene].sky(cx,cy,halfWidth,halfHeight);
+      views[scene].sky(cx,cy,halfWidth,halfHeight,time);
       views[scene].middle(time,cx,cy);
     } else {
-      trail?.sky(cx,cy,halfWidth,halfHeight);
+      trail?.sky(cx,cy,halfWidth,halfHeight,time);
       trail?.update(time,cx,cy,halfWidth,halfHeight,hasKey);
     }
     const tick=Math.floor(time*15);

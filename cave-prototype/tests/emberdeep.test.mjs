@@ -1,11 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { geology, liquidGeometry } from '../src/art.ts';
+import { CAVE_BACK, LIQUID_FRONT, geology, liquidGeometry } from '../src/art.ts';
 import { portalFrame } from '../src/emberdeep.ts';
+import { Lagoon, islandCenterY, WATER_EDGE } from '../src/lagoon.ts';
+import { CAMERA_DISTANCE, CAMERA_LIFT } from '../src/render-scale.ts';
 import { rungLift } from '../src/climber.ts';
 import { fluidPatches } from '../src/fluid-surface.ts';
 import { Material, WIDTH, HEIGHT } from '../src/generator.ts';
 import { AMBUSH_CHAPTER, LAST_CHAPTER, MOUNTAIN_CHAPTERS, STORY_ORDER, emberSceneFor, storyChapter } from '../src/story.ts';
+
+test('Beach Island projects the full lagoon to the painted horizon at every camera height',()=>{
+  const sea=new Lagoon();
+  for(const height of [15.8,19,24]) {
+    const spans=[23,28.3,31.3].map(cy=>{
+      const center=islandCenterY(cy,-.65,height);
+      sea.update(1,32,center,height*16/9,height);
+      const horizon=sea.seaView.value.z;
+      const row=(center+height/2-horizon)/height*941;
+      assert.ok(Math.abs(row-545)<1e-6);
+      return horizon-WATER_EDGE;
+    });
+    const [dive,standing,jump]=spans;
+    assert.ok(dive>(LIQUID_FRONT-CAVE_BACK)*CAMERA_LIFT/CAMERA_DISTANCE);
+    assert.ok(dive<standing);
+    assert.ok(Math.abs(jump-standing-3)<1/22);
+  }
+});
 
 test('opposite hands and boots stay planted on a rung while the other pair reaches',()=>{
   for(let y=0;y<22;y++) {

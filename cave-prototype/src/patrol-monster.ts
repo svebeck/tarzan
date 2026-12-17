@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import type { Pickup } from './upgrades.ts';
+import type { Cave } from './cave.ts';
 
 export type PatrolArea = {x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean};
 const STAGGER_SECONDS=.32;
@@ -20,6 +21,14 @@ export const SPIDER_BOSS_SCALE=1.40;
 export const BOSS_WEB_WINDUP=.48;
 export const BOSS_WEB_DURATION=1.65;
 const monsters={
+  monkey:{hearts:2,speed:1.12,height:1.08,contact:.58,trigger:10,reach:0,attackHeight:0,
+    windup:.85,duration:2.55,halfWidth:.51,halfHeight:.58,strikeY:.57,centerY:.57},
+  snake:{hearts:2,speed:1.24,height:.76,contact:.57,trigger:1.72,reach:1.45,attackHeight:.85,
+    windup:.38,duration:1.36,halfWidth:.58,halfHeight:.42,strikeY:.43,centerY:.43},
+  piranha:{hearts:1,speed:2.18,height:.54,contact:0,trigger:1.35,reach:.87,attackHeight:.54,
+    windup:.23,duration:1.03,halfWidth:.45,halfHeight:.28,strikeY:.27,centerY:.27},
+  crocodile:{hearts:3,speed:1.24,height:1.18,contact:0,trigger:2.44,reach:2.03,attackHeight:1.08,
+    windup:.44,duration:1.68,halfWidth:1.44,halfHeight:.39,strikeY:.42,centerY:.42},
   wolf:{hearts:2,speed:2.55,height:.82,contact:.83,trigger:2.45,reach:1.04,attackHeight:.78,
     windup:.33,duration:1.14,halfWidth:.82,halfHeight:.47,strikeY:.52,centerY:.49},
   bandit:{hearts:3,speed:1.55,height:1.34,contact:.68,trigger:1.87,reach:1.66,attackHeight:1.22,
@@ -173,12 +182,19 @@ export class PatrolMonster {
     return true;
   }
 
-  step(world:RAPIER.World,dt:number) {
+  step(world:RAPIER.World,dt:number,cave?:Cave) {
     this.justCrumbled=false;
     if(!this.visible) return;
     const terrain=RAPIER.QueryFilterFlags.ONLY_FIXED;
     const floorAt=(x:number,y:number,distance:number)=>
       world.castRayAndGetNormal(new RAPIER.Ray({x,y},{x:0,y:-1}),distance,true,terrain);
+    const swimmer=this.kind==='piranha' || this.kind==='crocodile';
+    const surface=swimmer && cave ? cave.waterSurfaceAt(this.x,this.y+.1) : -1;
+    const supported=(x:number)=>{
+      if(surface>=0) return cave!.isWaterAt(x,this.y+.1);
+      const ground=floorAt(x,this.y+.48,1);
+      return ground && ground.normal.y>.65;
+    };
     this.stagger=Math.max(0,this.stagger-dt);
     this.guardTimer=Math.max(0,this.guardTimer-dt);
     this.blockedTime=Math.max(0,this.blockedTime-dt);
@@ -186,30 +202,29 @@ export class PatrolMonster {
       this.attackElapsed+=dt*this.attackRate;
       if(this.attackElapsed>=this.rules.duration) this.attackElapsed=null;
     }
-    if(this.kind==='wizard' && this.ready) {
-      // The wizard casts in place and moves between casts by blinking.
+    if((this.kind==='wizard' || this.kind==='monkey' && this.attackElapsed!==null ||
+        this.kind==='piranha' && surface<0) && this.ready) {
+      // Plant ranged attackers while casting or throwing. Stranded fish stop swimming.
       this.vx=0;
     } else if(this.attackElapsed!==null) {
       // Accelerate into the impact and stop on the planted front foot.
       // The web boss only needs a small step to launch its shot.
       const duration=this.kind==='spider' ? .14 : .19;
       const phase=1+(this.attackElapsed-this.rules.windup-.035)/duration;
-      const travel=this.kind==='webSpider' ? .16 : this.kind==='wolf' ? 1.58 :
+      const travel=this.kind==='webSpider' ? .16 : this.kind==='wolf' ? 1.58 : this.kind==='piranha' ? .68 :
         this.countering ? (this.kind==='spider' ? 1.06 : .68) : .37;
       this.vx=phase>0 && phase<1 ? this.facing*travel*this.attackRate*Math.sin(phase*Math.PI)*Math.PI/(2*duration) : 0;
       if(this.vx) {
         const ahead=this.x+this.vx*dt;
-        const ground=floorAt(ahead,this.y+.48,1);
-        if(!ground || ground.normal.y<=.65 || (ahead<this.area.left && this.vx<0) ||
+        if(!supported(ahead) || (ahead<this.area.left && this.vx<0) ||
           (ahead>this.area.right && this.vx>0)) this.vx=0;
       }
     } else if(this.guardTimer>0 && this.ready) {
       this.vx=0;
     } else if(this.ready) {
       const ahead=this.x+this.facing*.36;
-      const ground=floorAt(ahead,this.y+.48,1);
       if((ahead<this.area.left && this.facing<0) || (ahead>this.area.right && this.facing>0) ||
-        !ground || ground.normal.y<=.65)
+        !supported(ahead))
         this.facing*=-1;
       this.vx=this.facing*this.rules.speed;
     } else {
@@ -221,6 +236,12 @@ export class PatrolMonster {
       this.x+=this.vx*dt;
       this.stride+=distance*12;
     } else if(this.canAttack) this.facing*=-1;
+    if(this.hearts && surface>=0) {
+      const depth=this.kind==='crocodile' ? .5 : 1.2+.22*Math.sin(this.stride*.19);
+      this.y+=(surface-depth-this.y)*Math.min(1,dt*9);
+      this.vy=0;
+      return;
+    }
     this.vy-=22*dt;
     const floor=floorAt(this.x,this.y+.48,.53+Math.max(0,-this.vy*dt));
     const landed=this.vy<=0 && floor && floor.normal.y>.65;
