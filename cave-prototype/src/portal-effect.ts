@@ -59,17 +59,25 @@ const fragmentShader=/* glsl */`
     openColor += mint * (threads * 0.30 * throat + halo * 0.17 + ripples * uFlare * 0.50 * body);
     openColor = mix(openColor, vec3(0.69, 1.0, 0.91), rim * (0.50 + 0.31 * marks + 0.15 * uFlare));
     vec3 sealedColor = vec3(0.022, 0.052, 0.072) + vec3(0.11, 0.20, 0.24) * (rim + 0.20 * ribbons);
+    #ifdef EMBERDEEP
+      float silk = valueNoise(spiral * 3.2 + t * .6);
+      float strands = pow(max(0.,cos(phase + mist * 4. + silk * 2.)), 9.);
+      openColor = vec3(.067,.002,.22) + vec3(.45,.024,1.)*ribbons*mist
+        + vec3(.09,.63,1.8)*threads*throat + vec3(.67,.26,1.)*(strands+rim+ripples*uFlare);
+      openColor += vec3(.0,.68,1.)*pow(1.-radius*.77,4.)*(.25+strands+ribbons);
+      sealedColor = openColor * vec3(.78,.68,.96);
+    #endif
     float opacity = max(body * mix(0.65, 0.94, uOpen), max(rim * 0.85, halo * (0.20 + 0.20 * uFlare)));
     gl_FragColor = vec4(mix(sealedColor, openColor, uOpen), opacity);
     #include <colorspace_fragment>
   }
 `;
 
-export function portalEffect(texture:T.Texture) {
+export function portalEffect(texture:T.Texture,emberdeep=false) {
   const group=new T.Group();
   const uniforms={uTime:{value:0},uOpen:{value:0},uFlare:{value:0}};
   const surface=new T.Mesh(new T.PlaneGeometry(2.5,2.5),new T.ShaderMaterial({
-    uniforms,vertexShader,fragmentShader,transparent:true,depthWrite:false
+    uniforms,vertexShader,fragmentShader,defines:emberdeep ? {EMBERDEEP:1} : {},transparent:true,depthWrite:false
   }));
   surface.scale.set(.67,1.06,1);
   const aura=glow(texture,0x63efd0,3.6,4.2,0,0,-.07,.55);

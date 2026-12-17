@@ -173,6 +173,29 @@ function tiles(fill:number=Material.Bedrock) {
   return {layout:{solid,water,lava},rect};
 }
 
+// One self-contained room for comparing art directions on the same Sluice puzzle.
+export function emberdeepLevel():StoryChapter {
+  const {layout,rect}=tiles(Material.Stone);
+  rect(6,25,35,39,Material.Air);
+  rect(7,25,16,28,1,layout.water);
+  rect(6,25,7,30,Material.Stone);
+  rect(16,25,17,28,Material.Clay);
+  rect(15,25,16,27,Material.Clay);
+  rect(15,25,16,27,0,layout.water);
+  rect(17,22,25,25,Material.Air);
+  rect(17,22,25,25,1,layout.lava);
+  rect(25,25,35,26,Material.Stone);
+  rect(26,26,35,27,Material.Stone);
+  rect(29,27,35,28,Material.Stone);
+  rect(33,28,35,29,Material.Stone);
+  return {
+    name:'Emberdeep',objective:'Dig down through the clay to cool the lava',
+    portal:{x:31.05,y:28.88},
+    level:{layout,spawn:{x:16.5,y:28.81},crates:[],pickups:[],startingGear:['pickaxe','shovel'],
+      spider:{x:27.4,y:27,left:26.6,right:28.45}}
+  };
+}
+
 function outside(reunion:boolean,startingGear:readonly Upgrade[]):StoryChapter {
   const {layout,rect}=tiles(Material.Stone);
   rect(0,SURFACE_Y,WIDTH,HEIGHT,Material.Air);

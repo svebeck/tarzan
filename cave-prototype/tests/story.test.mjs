@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, STEP } from '../src/game.ts';
+import { emberdeepLevel } from '../src/story.ts';
 import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
 import { touchesLava } from '../src/fluid-surface.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
@@ -532,6 +533,21 @@ test('the cottage has diggable layers, a foundation, and access to the left edge
     const sand=game.digTarget(0,-1,'hands',true);
     assert.ok(sand && game.dig(sand.x,sand.y,'hands',{x:0,y:-1},true));
     assert.equal(game.cave.solid[sand.x+sand.y*WIDTH],Material.Sand);
+  } finally { game.dispose(); }
+});
+
+test('Emberdeep lets the miner open the dam underfoot and cross to the portal', () => {
+  const chapter=emberdeepLevel(),game=new Game(undefined,chapter.level);
+  try {
+    for(let i=0;i<120;i++) game.step(0);
+    assert.equal(game.cave.cooled,0);
+    assert.ok(game.owned.has('pickaxe'));
+    advanceUntil(game,()=>game.cave.cooled>0,100,0,{},()=>useDigger(game,{x:0,y:-1},'pickaxe'));
+    advanceUntil(game,()=>reachedPortal(game,chapter),300,1,{swim:true},()=>{
+      const {x}=game.player.translation();
+      if(game.grounded && x>23 && x<28) game.jump();
+    });
+    assert.equal(game.respawns,0);
   } finally { game.dispose(); }
 });
 

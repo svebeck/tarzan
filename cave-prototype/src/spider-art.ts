@@ -123,7 +123,7 @@ export function spiderModel(part:SpiderPart,sphere:T.BufferGeometry,cone:T.Buffe
   return {group:spider,body,pose};
 }
 
-export function patrolSpiderModel(boss=false,icy=false) {
+export function patrolSpiderModel(boss=false,icy=false,emberdeep=false) {
   const materials=new Map<number,T.MeshStandardMaterial>();
   const model=spiderModel((parent,color,x,y,z,w,h,d,geometry)=>{
     let material=materials.get(color);
@@ -136,7 +136,16 @@ export function patrolSpiderModel(boss=false,icy=false) {
     mesh.scale.set(w,h,d);
     parent.add(mesh);
     return mesh;
-  },new T.IcosahedronGeometry(1,1),new T.ConeGeometry(1,1,5),true,boss);
+  },new T.IcosahedronGeometry(1,emberdeep ? 3 : 1),new T.ConeGeometry(1,1,5),true,boss);
+  if(emberdeep) {
+    model.group.traverse(node=>{
+      if(node instanceof T.Mesh && node.material.emissiveIntensity>1) {
+        node.material.color.setHex(0xff3522);
+        node.material.emissive.setHex(0xff1a09);
+        node.scale.multiplyScalar(1.45);
+      }
+    });
+  }
   const pivotHeight=.87;
   const group=new T.Group();
   const cargo=new Map<Upgrade,T.Group>();

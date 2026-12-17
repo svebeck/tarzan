@@ -25,7 +25,7 @@ import {
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
   PORTAL_PACK_SECONDS, PORTAL_PACK_WARP,
   STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
-  storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
+  emberdeepLevel, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
 import { patrolSpiderModel, spiderWebArt } from './spider-art.ts';
@@ -34,9 +34,14 @@ import { trollModel } from './troll-art.ts';
 import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { GameAudio } from './audio.ts';
+import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner } from './emberdeep.ts';
+import './emberdeep.css';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
+const emberdeep=new URLSearchParams(location.search).has('emberdeep');
+stage.toggleAttribute('data-emberdeep',emberdeep);
+if(emberdeep) document.title='Emberdeep · Basalt Hollow';
 const loading=document.querySelector<HTMLElement>('#loading')!;
 const canvas=document.querySelector<HTMLCanvasElement>('#cave')!;
 const status=document.querySelector<HTMLElement>('#status')!;
@@ -111,8 +116,8 @@ function finishLoading() {
 }
 
 async function start() {
-  await RAPIER.init();
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
+  await Promise.all([RAPIER.init(),emberdeep ? loadEmberArt() : undefined]);
+  const renderer=new T.WebGLRenderer({canvas,antialias:!emberdeep,alpha:true});
   renderer.setClearColor(0,0);
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-16,16,10,-10,.1,110);
   const headlamp=caveLight();
@@ -124,6 +129,7 @@ async function start() {
   keyLight.position.set(-5,12,8);scene.add(keyLight);
   let seed=1479;
   let sandboxGame=new Game(seed);
+  let emberdeepCleared=false;
   let game=sandboxGame;
   let storyGame:Game|undefined,storyMap:StoryChapter|undefined;
   let cottagePreview:{game:Game;chapter:StoryChapter}|undefined;
@@ -158,14 +164,14 @@ async function start() {
   const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
   const equippedTools=new WeakMap<Game,Tool>();
   let priorPosition=game.player.translation(),priorFoot=game.footOffset;
-  const terrain=new T.Group(), rockSurface=terrainMaterial();
-  const decorations=new Decorations();
+  const terrain=new T.Group(), rockSurface=emberdeep ? emberdeepRock() : terrainMaterial();
+  const decorations=new Decorations(emberdeep ? 1.75 : 1);
   scene.add(decorations.root);
   const sections=new Map<number,T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>>();
-  const ripples=new WaterRipples();
+  const ripples=new WaterRipples(emberdeep);
   const water=new T.Mesh(new T.BufferGeometry(),ripples.material);
   const waterTint=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({
-    vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.57,depthWrite:false
+    vertexColors:true,side:T.DoubleSide,transparent:true,opacity:emberdeep ? .34 : .57,depthWrite:false
   }));
   // Move the water's front face toward the camera along its sightline.
   // It can tint the miner in front of it while keeping the same waterline.
@@ -173,7 +179,7 @@ async function start() {
   waterTint.renderOrder=4;
   const bubbles=new WaterBubbles(),mouth=new T.Vector3();
   bubbles.mesh.position.copy(waterTint.position);
-  const moltenSurface=lavaAnimation();
+  const moltenSurface=lavaAnimation(emberdeep);
   const lava=new T.Mesh(new T.BufferGeometry(),moltenSurface.material);
   const lavaTint=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({
     vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.76,depthWrite:false
@@ -186,7 +192,8 @@ async function start() {
   let lavaInView=false;
   lava.onAfterRender=()=>{lavaInView=true;};
   let waterRevision=-1,lavaRevision=-1;
-  const avatar=miner();
+  const avatar=miner(emberdeep);
+  const pixelHero=emberdeep ? emberdeepMiner(avatar) : null;
   const walkCycle=new WalkCycle();
   const idleAnimation=new IdleAnimation(),speechBubble=idleSpeechBubble();
   scene.add(speechBubble.sprite);
@@ -211,7 +218,9 @@ async function start() {
   const weather=mountainWeather();
   scene.add(weather.root);
   const markers=new Map((Object.keys(upgrades) as Upgrade[]).map(kind=>[kind,pickupMarker(kind,texture)]));
-  const storyVisuals=storyArt(texture,rockSurface);
+  const storyVisuals=storyArt(texture,rockSurface,emberdeep);
+  const scenery=emberdeep ? emberdeepScenery(texture) : null;
+  if(scenery) scene.add(scenery.root);
   type MonsterView=ReturnType<typeof patrolSpiderModel>;
   const monsterViews:Record<PatrolMonster['kind']|'iceSpider'|'iceWebSpider'|'caveTroll',MonsterView[]>={
     spider:[],webSpider:[],troll:[],iceSpider:[],iceWebSpider:[],caveTroll:[]
@@ -289,9 +298,14 @@ async function start() {
   const pickupHint=(kind:Upgrade)=>touch ? touchHints[kind] :
     kind==='jet' && aimMode==='mouse' ? mouseJetHint : upgrades[kind].hint;
   const moltenGlow=lavaGlow(texture,WIDTH,HEIGHT);
+  if(emberdeep) moltenGlow.mesh.material.opacity=.085;
   const lamp=glow(texture,0xffdb91,1.3,1.3,0,0,0,.68);
   avatar.head.add(lamp);
   lamp.position.set(.24,.34,.38);
+  if(emberdeep) {
+    lamp.position.set(.435,.395,.42);
+    lamp.scale.setScalar(.65);
+  }
   const sandboxLights=new T.Group();
   sandboxLights.add(
     glow(texture,0x90d5bb,17,14,9,SHELF+6,-9,.22),
@@ -559,11 +573,12 @@ async function start() {
   function resize() {
     const w=canvas.clientWidth,h=canvas.clientHeight,aspect=w/h;
     if(!w || !h) return;
-    const halfHeight=Math.max(6.7,Math.min(11.5,17.4/aspect));
+    const halfHeight=emberdeep ? T.MathUtils.clamp(12.1/aspect,5.75,7.6) : Math.max(6.7,Math.min(11.5,17.4/aspect));
     halfWidth=halfHeight*aspect;
     Object.assign(camera,{left:-halfWidth,right:halfWidth,top:halfHeight,bottom:-halfHeight});
     camera.updateProjectionMatrix();placeCamera();
-    const ratio=resolution.pixelRatio(w,h,window.devicePixelRatio);
+    // Keep sprites and moving surfaces on the same pixel grid at any screen density.
+    const ratio=emberdeep ? 2*halfHeight*22/h : resolution.pixelRatio(w,h,window.devicePixelRatio);
     if(canvas.width!==Math.floor(w*ratio) || canvas.height!==Math.floor(h*ratio))
       renderer.setDrawingBufferSize(w,h,ratio);
   }
@@ -626,6 +641,7 @@ async function start() {
     fuel.title=mouse ? mouseJetHint : upgrades.jet.hint;
   }
   aimModeButton.onclick=()=>{
+    if(emberdeep) lastPhase=-1;
     aimMode=aimMode==='keyboard' ? 'mouse' : 'keyboard';
     try { localStorage.setItem(AIM_MODE_STORAGE,aimMode); } catch { /* Storage is optional. */ }
     swing=queuedAim=undefined;
@@ -719,6 +735,7 @@ async function start() {
   },{passive:false});
   function activateGame(next:Game,nextChapter:StoryChapter|null) {
     portalTravel=null;playerWarp.reset();arrivalBlink.mesh.visible=false;
+    scenery?.reset();
     audio.clearEffects();
     equippedTools.set(game,tool);
     game=next;chapter=nextChapter;lastSolid=game.cave.solid.slice();
@@ -729,7 +746,7 @@ async function start() {
       const skin=monster.caveTroll ? 'caveTroll' : icy ? kind==='webSpider' ? 'iceWebSpider' : 'iceSpider' : kind;
       const pool=monsterViews[skin],index=used[skin]++;
       if(!pool[index]) {
-        const view=kind==='troll' ? trollModel(monster.caveTroll) : patrolSpiderModel(kind==='webSpider',icy);
+        const view=kind==='troll' ? trollModel(monster.caveTroll) : patrolSpiderModel(kind==='webSpider',icy,emberdeep);
         pool.push(view);
         scene.add(view.group);
       }
@@ -762,7 +779,7 @@ async function start() {
     walkCycle.reset();
     idleAnimation.cancel();
     if(chapter) {
-      backdrop.visible=!chapter.outdoors;
+      backdrop.visible=!chapter.outdoors && !emberdeep;
       stage.toggleAttribute('data-outdoors',!!chapter.outdoors);
       storyVisuals.root.visible=true;
     } else {
@@ -800,7 +817,7 @@ async function start() {
     storySave.equippedTool=tool;
   }
   function saveStory() {
-    if(!storySave) return;
+    if(!storySave || emberdeep) return;
     captureStoryGear();
     lastSavedElapsedMs=storySave.elapsedMs;
     try { localStorage.setItem(STORY_STORAGE,JSON.stringify(storySave)); } catch { /* Storage is optional. */ }
@@ -811,7 +828,10 @@ async function start() {
     introTime=hasStoryIntro(save.chapter) && !save.introSeen ? 0 : null;
     portalGlimpseTime=null;
     const previous=storyGame;
-    storyMap=storyChapter(save.chapter,save.gear,introTime!==null);storyGame=new Game(undefined,storyMap.level);
+    storyMap=emberdeep ? emberdeepLevel() : storyChapter(save.chapter,save.gear,introTime!==null);
+    storyGame=new Game(undefined,storyMap.level);
+    emberdeepCleared=false;
+    if(emberdeep) storyGame.facing=1;
     if(save.equippedTool) equippedTools.set(storyGame,save.equippedTool);
     activateGame(storyGame,storyMap);
     saveStory();
@@ -842,6 +862,18 @@ async function start() {
     if(game!==cottagePreview.game) activateGame(cottagePreview.game,cottagePreview.chapter);
   }
   function updateMenu() {
+    if(emberdeep) {
+      document.querySelector('#menu-title')!.textContent='Emberdeep';
+      modeSummary.textContent=emberdeepCleared ? 'Emberdeep cleared in '+formatMapTime(storySave!.elapsedMs) :
+        'Break the clay dam, cross the cooled lava and reach the portal.';
+      playButton.textContent=emberdeepCleared ? 'Play Again' : 'Continue';
+      restartGameButton.hidden=emberdeepCleared;
+      restartGameButton.title='Restart Emberdeep';
+      const link=document.querySelector<HTMLAnchorElement>('#emberdeep-link')!;
+      link.href=location.pathname;
+      link.textContent='Back to Basalt Hollow';
+      return;
+    }
     for(const button of modeButtons) button.setAttribute('aria-pressed',String(button.dataset.mode===selectedMode));
     restartGameButton.textContent=confirmingStoryRestart ? 'Restart Story' : 'Restart';
     if(selectedMode==='sandbox') {
@@ -874,6 +906,7 @@ async function start() {
     updateAudioPause();
   }
   function closeMenu(cue:'confirm'|'select'='confirm') {
+    if(emberdeepCleared) return;
     audio.playMenu(cue);
     confirmingStoryRestart=false;
     cottagePreview?.game.dispose();cottagePreview=undefined;
@@ -892,6 +925,11 @@ async function start() {
     updateMenu();
   };
   playButton.onclick=()=>{
+    if(emberdeep) {
+      if(emberdeepCleared) reset();
+      closeMenu();
+      return;
+    }
     hasStarted=true;
     if(selectedMode==='sandbox') {
       sandboxStarted=true;
@@ -902,6 +940,7 @@ async function start() {
     closeMenu();
   };
   restartGameButton.onclick=()=>{
+    if(emberdeep) {reset();closeMenu();return;}
     if(selectedMode==='story' && storySave && storySave.chapter>0 && !confirmingStoryRestart) {
       audio.playMenu('select');
       confirmingStoryRestart=true;updateMenu();playButton.focus();
@@ -987,6 +1026,12 @@ async function start() {
     if(portalTravel) {
       portalTravel.elapsed+=dt;
       if(portalTravel.phase==='depart' && portalTravel.elapsed>=PORTAL_DEPARTURE_SECONDS) {
+        if(emberdeep) {
+          portalTravel=null;
+          emberdeepCleared=true;
+          openMenu();
+          return;
+        }
         captureStoryGear(false);
         const next=completeStoryMap(storySave);
         if(!next) {portalTravel=null;return;}
@@ -1321,10 +1366,11 @@ async function start() {
       if(phase===lastPhase) return;
       lastPhase=phase;
       const level=storyLevelNumber(storySave.chapter);
-      label.textContent=(level ? `Level ${level} · ${chapter.name}` : chapter.name).toUpperCase();
+      label.textContent=(level && !emberdeep ? `Level ${level} · ${chapter.name}` : chapter.name).toUpperCase();
       const goal=practicing ? (crossed ? lesson.after : lesson.instruction) :
         game.crateGateOpen ? chapter.objectiveAfterGate ?? chapter.objective : chapter.objective;
-      objective.textContent=playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' : goal;
+      objective.textContent=playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' :
+        emberdeep && aimMode==='keyboard' ? 'Hold ↓ + E to break the clay dam' : goal;
       const progress=STORY_ORDER.indexOf(storySave.chapter)-1;
       progressBars.forEach((el,i)=>el.classList.toggle('on',i<progress));
       return;
@@ -1340,7 +1386,7 @@ async function start() {
     if(!hasStarted || document.hidden || controlsLocked()) return;
     if(game===storyGame && storySave && storySave.chapter!==LAST_CHAPTER) {
       storySave.elapsedMs+=elapsed;
-      if(storySave.elapsedMs-lastSavedElapsedMs>=1000) saveStory();
+      if(!emberdeep && storySave.elapsedMs-lastSavedElapsedMs>=1000) saveStory();
     } else if(game===sandboxGame && !game.completed) {
       sandboxElapsedMs+=elapsed;
     }
@@ -1384,7 +1430,7 @@ async function start() {
 
   function frame(now:number) {
     const elapsed=last ? now-last : 0;
-    if(resolution.sample(document.hidden || menu.open ? 0 : elapsed)) resize();
+    if(!emberdeep && resolution.sample(document.hidden || menu.open ? 0 : elapsed)) resize();
     const dt=menu.open ? 0 : Math.min(elapsed/1000,.1);last=now;time+=dt;
     updateMapClock(elapsed);
     followPortal(dt);
@@ -1654,7 +1700,7 @@ async function start() {
       for(const [id,chunk] of game.cave.chunks) {
         let mesh=sections.get(id);
         if(mesh && mesh.userData.version===chunk.version) continue;
-        const geometry=geology(chunk);
+        const geometry=geology(chunk,emberdeep);
         if(mesh){mesh.geometry.dispose();mesh.geometry=geometry;}
         else {mesh=new T.Mesh(geometry,rockSurface);sections.set(id,mesh);terrain.add(mesh);}
         mesh.userData.version=chunk.version;
@@ -1663,6 +1709,7 @@ async function start() {
       for(let i=0;i<WIDTH*HEIGHT;i++) if(game.cave.solid[i]===Material.Obsidian && !lastSolid[i]) {
         const x=i%WIDTH+.5,y=Math.floor(i/WIDTH)+1;
         burst(x,y,'steam');
+        scenery?.steam(x,y,time);
         if(time>=nextSteamHiss) {
           const strength=1-Math.hypot(x-p.x,y-p.y)/12;
           if(strength>hissStrength) {
@@ -1809,6 +1856,17 @@ async function start() {
     const followY=(packExit?.y ?? renderY)+1.5;
     if(followY>=cameraFloor) focus+=(follow-focus)*ease;
     focusY+=(Math.max(followY,cameraFloor)-focusY)*ease;
+    if(emberdeep) {
+      // Frame the entire puzzle in landscape, tracking the miner on narrow displays.
+      const travel=Math.max(0,12.1-halfWidth);
+      const framed=T.MathUtils.clamp(renderX+1,21-travel,21+travel);
+      const margin=Math.max(0,halfWidth-1.6);
+      focus=T.MathUtils.clamp(framed,renderX-margin,renderX+margin);
+      const verticalMargin=camera.top-2.4;
+      focusY=T.MathUtils.clamp(29.35+(renderY-28.8)*.16,renderY-verticalMargin,renderY+verticalMargin);
+      focus=Math.round(focus*22)/22;
+      focusY=Math.round(focusY*22)/22;
+    }
     placeCamera();
 
     const axis=horizontalMovement(),vertical=verticalMovement();
@@ -2045,6 +2103,7 @@ async function start() {
     // Keep the tool angled forward at the wrist so its tip clears the ground.
     const carriedToolAngle=T.MathUtils.lerp(-.42+.32*swingRange*armSwing,-.06+.16*swingRange*armSwing,crouchBlend);
     avatar.grip.rotation.z=tool==='hands' ? 0 : armWalkBlend*(carriedToolAngle-armAngle);
+    if(emberdeep && tool==='pickaxe' && !isAiming && !swing) avatar.grip.rotation.z+=1.17*(1-armWalkBlend);
     avatar.posePickaxe(pickaxeSize,trailLead,trailTail,trailOpacity);
     avatar.poseHands(tool==='hands' && (!!swing || holdingSnowball),reach,closed,avatar.arm.rotation.z,backSwing);
     const strokeArms=stroke!==null && strokeWeight>.01 && !carrying && !holdingSnowball && !toolHeld && !swing && !queuedAim && !drillRunning && !game.grapple.deployed;
@@ -2195,17 +2254,36 @@ async function start() {
     // Portals restart local map coordinates, so offset the entry depth by story progress.
     const surface=outdoorSurface ?? (chapter ? game.spawn.y+11+STORY_ORDER.indexOf(storyIndex)*1.65 : HEIGHT-2);
     const depth=(surface-renderY)*(interior ? mountainInteriorShade(interior,renderX) : 1);
-    headlamp.update(camera,renderX,renderY+(game.rolling ? .2 : .58),1,depth,outdoorSurface);
+    if(scenery && pixelHero) {
+      headlamp.mesh.visible=false;
+      scenery.update(time,focus,focusY,halfWidth,camera.top,game.cave.cooled>0);
+      pixelHero.update(time,v.x,lamp.visible);
+    } else headlamp.update(camera,renderX,renderY+(game.rolling ? .2 : .58),1,depth,outdoorSurface);
     if(dt || changed) decorations.animate(time,camera.position.x,halfWidth,focusY,camera.top,game.cave);
     weather.update(time,dt,game.wind,camera,focusY);
     ripples.update(time);
     moltenSurface.update(time);
     lavaInView=false;
     renderer.render(scene,camera);
-    if(!loading.hidden) {finishLoading();openMenu();}
+    if(!loading.hidden) {
+      finishLoading();
+      if(emberdeep) canvas.focus({preventScroll:true});
+      else openMenu();
+    }
     requestAnimationFrame(frame);
   }
-  showStartScene();
+  if(emberdeep) {
+    hasStarted=true;
+    enterStory({...newStorySave(),chapter:2,introSeen:true,gear:['pickaxe','shovel'],equippedTool:'pickaxe'});
+    const enableAudio=()=>{
+      audio.unlock();
+      audio.preloadEffects();
+      window.removeEventListener('keydown',enableAudio);
+      window.removeEventListener('pointerdown',enableAudio);
+    };
+    window.addEventListener('keydown',enableAudio);
+    window.addEventListener('pointerdown',enableAudio);
+  } else showStartScene();
   requestAnimationFrame(frame);
 }
 start().catch(err=>{

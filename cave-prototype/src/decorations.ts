@@ -98,7 +98,9 @@ export class Decorations {
   private readonly lanes:SwimLane[]=[];
   private surface:number|undefined;
 
-  constructor() {
+  private readonly fishSize:number;
+  constructor(fishSize=1) {
+    this.fishSize=fishSize;
     this.root.add(this.grass,this.bushes,this.leaves,this.stalactites,this.mushrooms,this.drops,this.rings,this.fish);
   }
 
@@ -242,7 +244,7 @@ export class Decorations {
       const x=T.MathUtils.lerp(lane.left,lane.right,.5+.48*Math.sin(cycle));
       const y=lane.y+Math.sin(cycle*1.9)*.105;
       if(!inView(x,y) || !cave.isWaterAt(x,y+.09) || cave.swampAt(x,y)>.4) continue;
-      const scale=.70+lane.phase*.032;
+      const scale=(.70+lane.phase*.032)*this.fishSize;
       this.place(fish,x,y,LIQUID_FRONT+.026,scale,scale,1,Math.sin(time*8+lane.phase)*.10,
         Math.cos(cycle)<0 ? Math.PI : 0,fishColors[Math.floor(lane.phase)%fishColors.length]);
     }

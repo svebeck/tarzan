@@ -21,7 +21,7 @@ export function clearingHeight(x:number,z:number) {
   return SURFACE_Y+Math.min(1,depth/4)*(.026*depth+.47*Math.sin(x*.27+z*.12)+.23*Math.sin(z*.52+x*.17));
 }
 
-export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
+export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,emberdeep=false) {
   const root=new T.Group(),outside=new T.Group(),actors=new T.Group();
   const lostGear=lostGearEffect();
   root.add(outside,actors,lostGear.group);
@@ -276,7 +276,8 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
   const staffGlow=glow(texture,0xca58ed,1.32,1.35,.02,1.52,-.08,.56);
   staff.add(staffGlow);
 
-  const portal=portalEffect(texture);root.add(portal.group);
+  const portal=portalEffect(texture,emberdeep);root.add(portal.group);
+  if(emberdeep) portal.group.scale.set(1.89,1.68,1);
   const escapePortal=portalEffect(texture);root.add(escapePortal.group);
   const trollWarps=[portalWarp(trolls[0].group,wife.group),portalWarp(trolls[1].group,child.group),portalWarp(trolls[2].group,toolBag)];
   const spiderWarp=portalWarp(spider), wizardWarp=portalWarp(wizard);
@@ -510,7 +511,7 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     actors.visible=intro!==null || index===LAST_CHAPTER || !!escape;
     portal.group.visible=chapter.portal!==null && (attack===null || attack>5.9);
     if(chapter.portal && portal.group.visible) {
-      portal.group.position.set(chapter.portal.x,chapter.portal.y+.17,.86);
+      portal.group.position.set(chapter.portal.x,chapter.portal.y+(emberdeep ? .72 : .17),emberdeep ? -.14 : .86);
       const {x,y}=chapter.portal;
       trollWarps.forEach((warp,i)=>warp.update(trollProgress[i],x,y+.17,.82));
       spiderWarp.update(spiderProgress,x,y+.17,.82);

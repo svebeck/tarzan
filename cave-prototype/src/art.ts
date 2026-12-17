@@ -98,17 +98,21 @@ export function terrainMaterial() {
   return material;
 }
 
-export function geology(chunk:Chunk) {
+export function geology(chunk:Chunk,emberdeep=false) {
   const f=new Facets(), z=.65;
   const finishes:number[]=[];
-  function finish(material:number,count:number) {
+  function finish(material:number,count:number,edge=0) {
+    if(emberdeep) {
+      for(let i=0;i<count;i++) finishes.push(Number(material===Material.Clay),Number(material===Material.Obsidian),edge,0);
+      return;
+    }
     for(let i=0;i<count;i++) finishes.push(Number(material===Material.Snow),Number(material===Material.Ice),
       Number(material===Material.Wood),Number(material===Material.Gravel));
   }
   function colorAt(v:Vertex) {
     // Layering in world coordinates continues across both material and chunk seams.
     const band=Math.sin(v.y*2.7+.6*Math.sin(v.x*.55)+v.x*.2);
-    return new T.Color(strata[v.material]).multiplyScalar(.76+.10*band+.07*noise(v.x,v.y));
+    return new T.Color(emberdeep ? 0xffffff : strata[v.material]).multiplyScalar(.76+.10*band+.07*noise(v.x,v.y));
   }
   for(const polygon of chunk.faces) {
     const colors=polygon.map(colorAt);
@@ -121,12 +125,13 @@ export function geology(chunk:Chunk) {
   }
   for(const [a,b] of chunk.edges) {
     const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
-    const color=strata[a.material];
+    const color=emberdeep ? 0xffffff : strata[a.material];
     f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,-1.7],[a.x,a.y,-1.7],color,1.05+.42*dx/len);
     const ix=dy/len*.075,iy=-dx/len*.075;
     f.quad([a.x,a.y,z+.002],[b.x,b.y,z+.002],[b.x+ix,b.y+iy,z+.002],[a.x+ix,a.y+iy,z+.002],
       color,1.4+.22*dx/len);
-    finish(a.material,12);
+    finish(a.material,6,dx/len);
+    finish(a.material,6,dx>=0 ? 2 : -1);
     if(dx>0 && (a.material===Material.Snow || b.material===Material.Snow)) {
       // Extend the front of the drift into the packed snow so it masks the boots at the seam.
       const front=1.48, lift=.12, overlap=.22;
@@ -230,7 +235,7 @@ export function glow(texture:T.Texture,color:number,w:number,h:number,x:number,y
   sprite.scale.set(w,h,1);sprite.position.set(x,y,z);return sprite;
 }
 
-export function lavaAnimation() {
+export function lavaAnimation(emberdeep=false) {
   const material=facetMaterial.clone(),moltenTime={value:0};
   material.onBeforeCompile=shader=>{
     shader.uniforms.moltenTime=moltenTime;
@@ -264,6 +269,16 @@ export function lavaAnimation() {
       float detail = lavaNoise(mat2(0.8, 0.6, -0.6, 0.8) * drift * 0.91 + vec2(4.2, 19.7));
       float heat = smoothstep(0.39, 0.79, 0.72 * broad + 0.28 * detail);
       diffuseColor.rgb = diffuseColor.rgb * (0.82 + 0.28 * broad) + vec3(0.22, 0.17, 0.028) * heat;
+      ${emberdeep ? `
+      vec2 vein = drift * vec2(1.57,3.8) + vec2(detail,warp)*3.0;
+      vein.y+=.36*sin(drift.x*3.4+moltenTime)+.14*cos(drift.x*7.3);
+      float crust = lavaNoise(vein + lavaNoise(vein*1.7 + moltenTime*.35)*.6);
+      float flecks = lavaNoise(vein*5. + crust*4.);
+      float h = abs(crust-.51)+.15*(flecks-.5);
+      vec3 magma = h<.021 ? vec3(1.,.86,.13) : h<.065 ? vec3(1.,.33,.012) :
+        h<.13 ? vec3(1.,.055,.002) : h<.23 ? vec3(.68,.009,.006) : vec3(.3,.002,.018);
+      diffuseColor.rgb = vColor.g>.28 ? mix(vec3(1.,.27,.005),vec3(1.,.94,.29),step(.46,flecks)) : magma;
+      ` : ''}
     `);
   };
   return {material,update(time:number) {moltenTime.value=time;}};
@@ -373,7 +388,7 @@ export function crateGeometry(half:number) {
   return f.geometry();
 }
 
-export function miner() {
+export function miner(emberdeep=false) {
   const group=new T.Group();
   const box=new T.BoxGeometry();
   const finish={flatShading:true,roughness:.88};
@@ -390,7 +405,7 @@ export function miner() {
   }
   const torso=new T.Group();
   torso.position.y=-.23;
-  torso.add(blocks([
+  if(!emberdeep) torso.add(blocks([
     [.48,.52,.36,0,.11,0,0xbc8949],
     [.53,.10,.39,0,-.06,.02,0x463d34],
     [.2,.41,.42,-.31,.19,-.03,0x56625b],
@@ -399,7 +414,7 @@ export function miner() {
   group.add(torso);
   const head=new T.Group();
   head.position.y=.43;
-  head.add(blocks([
+  if(!emberdeep) head.add(blocks([
     [.35,.34,.32,.035,.11,0,0xd8ad86],
     [.53,.22,.44,0,.36,0,0xf2bc62],
     [.66,.09,.49,.04,.25,0,0xffcf75],
@@ -408,7 +423,7 @@ export function miner() {
   const closedEye=blocks([[.10,.023,.02,.128,.145,.165,0x64503d,-.06]]);
   const whistleMouth=blocks([[.036,.054,.024,.185,.049,.166,0x74523e]]);
   closedEye.visible=whistleMouth.visible=false;
-  head.add(closedEye,whistleMouth);
+  if(!emberdeep) head.add(closedEye,whistleMouth);
   torso.add(head);
   const snowMaterial=new T.MeshStandardMaterial({color:0xe9f5ff,emissive:0x91b3c9,emissiveIntensity:.13,...finish});
   const snowShape=new T.IcosahedronGeometry(1,1);
@@ -446,7 +461,8 @@ export function miner() {
   const legs=new T.InstancedMesh(box,clothMaterial,6);
   legs.instanceMatrix.setUsage(T.DynamicDrawUsage);
   legs.boundingSphere=new T.Sphere(new T.Vector3(0,-.5,0),.85);
-  const legColors=[0x495754,0x384849,0x344447,0x59655e,0x495956,0x405253];
+  const legColors=emberdeep ? [0x205065,0x214158,0x70381c,0x2d6871,0x224957,0x914825] :
+    [0x495754,0x384849,0x344447,0x59655e,0x495956,0x405253];
   legColors.forEach((color,i)=>legs.setColorAt(i,new T.Color(color)));
   let wearingBoots=false;
   function setGravityBoots(worn:boolean) {
@@ -517,9 +533,9 @@ export function miner() {
   }
   const arm=new T.Group();
   arm.position.set(.19,.265,.23);
-  const sleeve=blocks([[.32,.16,.17,.13,0,0,0x56625b]],clothMaterial);
+  const sleeve=blocks([[.32,.16,.17,.13,0,0,emberdeep ? 0x327889 : 0x56625b]],clothMaterial);
   const fist=blocks([[.15,.14,.15,.32,0,.01,0xd8ad86]]);
-  arm.add(sleeve,fist);
+  if(!emberdeep) arm.add(sleeve,fist);
   const grip=new T.Group();
   grip.position.set(.32,0,.01);
   arm.add(grip);
@@ -529,7 +545,7 @@ export function miner() {
     [.081,.18,.09,.345,.195,.015,0xc0cfcb,.34],
     [.073,.16,.08,.335,-.19,.015,0xb3c3bd,-.48]
   ]);
-  grip.add(pickaxe);
+  if(!emberdeep) grip.add(pickaxe);
 
   const segments=12,trailGeometry=new T.BufferGeometry();
   const trailPositions=new T.BufferAttribute(new Float32Array((segments+1)*6),3).setUsage(T.DynamicDrawUsage);
@@ -627,5 +643,5 @@ export function miner() {
   }
 
   return {group,legs,poseLeg,legHipLimit,torso,head,arm,grip,pickaxe,posePickaxe,poseHands,poseArms,
-    setInjury,setGravityBoots,snowPatches,setSnowCover};
+    setInjury,setGravityBoots,snowPatches,setSnowCover,blockMaterial,clothMaterial};
 }

@@ -1,0 +1,78 @@
+#emberdeep-link {
+  display:block;
+  text-align:center;
+  margin-top:14px;
+  color:#ffc05d;
+  font-weight:600;
+  font-size:14px;
+  text-underline-offset:4px;
+}
+
+#stage[data-emberdeep] {
+  --frame:#190e20;
+  --edge:inset 2px 2px #966854,inset -2px -2px #482731,0 0 0 2px #100a16,0 4px #0e0613b0;
+  background:#19091d;
+  font-family:Consolas,monospace;
+}
+[data-emberdeep] canvas { image-rendering:pixelated }
+[data-emberdeep] :is(#game-mode,footer,.progress,#aim-mode span),
+#stage[data-emberdeep] #tool-select button::after { display:none }
+[data-emberdeep] header { padding:clamp(9px,1vw,18px);background:none }
+[data-emberdeep] .player-hud {
+  display:flex;
+  align-items:center;
+  gap:clamp(6px,1vw,16px);
+}
+[data-emberdeep] #health {
+  order:-1;
+  gap:2px;
+  filter:drop-shadow(0 2px #220716);
+}
+[data-emberdeep] #health canvas { display:block;width:clamp(20px,2.1vw,34px);height:auto }
+[data-emberdeep] #health span.empty { filter:grayscale(1) brightness(.42) }
+[data-emberdeep] #health[data-hazard="poison"] span:not(.empty) { filter:hue-rotate(95deg) }
+[data-emberdeep] #health[data-hazard="lava"] span:not(.empty) { filter:hue-rotate(25deg) }
+[data-emberdeep] #tool-select { --tool-width:clamp(34px,3.3vw,54px);--tool-height:var(--tool-width);gap:5px }
+[data-emberdeep] #tool-select button,[data-emberdeep] .tools button {
+  background:var(--frame);
+  border:1px solid #d59d70;
+  border-radius:0;
+  box-shadow:var(--edge);
+  color:#ffdda0;
+}
+[data-emberdeep] .tools button { width:var(--unit,38px);height:var(--unit,38px) }
+[data-emberdeep] #tool-select button:disabled { opacity:.9 }
+[data-emberdeep] #tool-select button:disabled canvas { opacity:.6;filter:grayscale(.4) }
+[data-emberdeep] #tool-select button canvas { width:74%;height:auto;max-height:78%;pointer-events:none }
+[data-emberdeep] #tool-select button[aria-pressed=true] {
+  --tool-size-boost:2px;
+  border:2px solid #ffdb4f;
+  background:#301627;
+  box-shadow:inset 0 0 0 2px #b64919,0 0 0 2px #ee6116,0 0 10px 1px #ff8619;
+}
+[data-emberdeep] header button:enabled:hover { filter:brightness(1.37) }
+[data-emberdeep] .mission {
+  top:auto;bottom:15px;left:50%;transform:translateX(-50%);
+  max-width:94%;width:max-content;
+  border:1px solid #d2915e;
+  box-shadow:var(--edge);
+  border-radius:0;
+  background:#190c1df0;
+  color:#fff1cf;
+  padding:8px 15px;
+}
+[data-emberdeep] .mission-label { color:#ffb144;font:700 12px/1.1 Consolas,monospace;letter-spacing:2px }
+[data-emberdeep] .mission p { margin:4px 0 0;font:700 13px/1.2 Consolas,monospace }
+[data-emberdeep] #game-menu { background:var(--frame);border:2px solid #e8ab77;border-radius:0;box-shadow:var(--edge) }
+[data-emberdeep] #game-menu button {border-radius:0}
+[data-emberdeep] #menu-title { font:900 30px/1 Consolas,monospace; text-transform:uppercase; color:#ffce72;text-shadow:0 3px #a03828 }
+@media (pointer:coarse) {
+  [data-emberdeep] .mission { top:70px;bottom:auto }
+}
+@media (max-width:510px) {
+  [data-emberdeep] #health { position:absolute;top:56px;left:9px }
+  [data-emberdeep] #tool-select { --tool-width:30px }
+  [data-emberdeep] .tools { gap:5px }
+  [data-emberdeep] .tools :is(button,#aim-mode) { width:30px;height:30px;padding:4px }
+  [data-emberdeep] .mission { top:auto;bottom:105px }
+}
