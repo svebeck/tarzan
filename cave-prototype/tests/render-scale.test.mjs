@@ -1,6 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RenderScale } from '../src/render-scale.ts';
+import { OrthographicCamera, Vector3 } from 'three';
+import { RenderScale, positionPixelCamera, resizePixelCamera } from '../src/render-scale.ts';
+
+test('tilted camera pans preserve the art pixel grid across viewport sizes',()=>{
+  const camera=new OrthographicCamera(-16,16,10,-10,.1,110);
+  for(const aspect of [1280/720,669/557,390/844,2560/1080]) {
+    const {width,height}=resizePixelCamera(camera,aspect);
+    const screen=(x,y,z)=>{
+      const p=new Vector3(x,y,z).project(camera);
+      return [(p.x+1)*width/2,(p.y+1)*height/2];
+    };
+    const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+    positionPixelCamera(camera,38,33);
+    const [x,y]=screen(38,33,0);
+    assert.ok(width%2===0 && height%2===0);
+    close(x,width/2);
+    close(y,height/2);
+    const [right,up]=screen(39,34,0);
+    close(right-x,22);
+    close(up-y,22);
+    for(const z of [-12,-1.7,.65,1]) {
+      positionPixelCamera(camera,38,33);
+      const [a,b]=screen(37,34,z);
+      positionPixelCamera(camera,38+42.41/22,33-31.42/22);
+      const [c,d]=screen(37,34,z);
+      close(a-c,42);
+      close(d-b,31);
+    }
+  }
+});
 
 test('native detail survives startup stalls, resume and brief slowdowns',()=>{
   const render=new RenderScale();

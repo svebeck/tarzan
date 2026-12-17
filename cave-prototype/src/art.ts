@@ -141,7 +141,7 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
   const f = new Facets();
   const z=LIQUID_FRONT;
   const waterData:number[]=[];
-  for(const {face,surface,lip,mud=0,waterline=0} of patches) {
+  for(const {face,surface,lip,mud=0,waterline} of patches) {
     const start=f.positions.length;
     const [body,edge,top]=hot ? LAVA_COLORS : icy ? ICY_WATER_COLORS : waterToSwamp[Math.min(16,Math.round(mud*16))];
     f.polygon(face,z,body);
@@ -153,7 +153,9 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
         top);
     }
     if(!hot && !frontOnly) for(let i=start;i<f.positions.length;i+=3) {
-      waterData.push(waterline-f.positions[i+1],mud,Number(icy));
+      const level=waterline ? waterline.y+(f.positions[i]-waterline.x)*waterline.slope : 0;
+      const depth=level-f.positions[i+1];
+      waterData.push(depth>1e-8 ? depth : 0,mud,Number(icy));
     }
   }
   const geometry=f.geometry();

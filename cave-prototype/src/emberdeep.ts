@@ -1,9 +1,12 @@
 import * as T from 'three';
+import { snapPixel as snap } from './render-scale.ts';
 import { glow, noise, type miner } from './art.ts';
 import { COTTAGE_X, SURFACE_Y, emberSceneFor, type EmberScene, type StoryChapter } from './story.ts';
 import type { FluidPatch } from './fluid-surface.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
+import { trails, type Environment } from './environments.ts';
+import { trailScenery } from './trail-art.ts';
 
 const art:Record<string,T.Texture>={};
 
@@ -14,9 +17,13 @@ function pixelMap(map:T.Texture) {
   return map;
 }
 
-export async function loadEmberArt() {
+function trailUrl(environment:Environment) {
+  return new URL(`./assets/emberdeep/${environment}.png`,import.meta.url);
+}
+
+export async function loadEmberArt(environment?:Environment) {
   const loader=new T.TextureLoader();
-  const urls={
+  const urls:Record<string,URL>={
     basalt:new URL('./assets/emberdeep/basalt.png',import.meta.url),
     start:new URL('./assets/emberdeep/valley.png',import.meta.url),
     cottage:new URL('./assets/emberdeep/cottage.png',import.meta.url),
@@ -25,6 +32,7 @@ export async function loadEmberArt() {
     cave:new URL('./assets/emberdeep/fortress.png',import.meta.url),
     gate:new URL('./assets/emberdeep/gate.png',import.meta.url)
   };
+  if(environment) urls[environment]=trailUrl(environment);
   await Promise.all(Object.entries(urls).map(async ([name,url])=>{
     art[name]=pixelMap(await loader.loadAsync(url.href));
   }));
@@ -157,9 +165,12 @@ const terrainFunctions=/* glsl */`
 // clusters in world space so opening the dam never moves the surrounding stone.
 export function emberdeepRock(damDemo:boolean) {
   const material=new T.MeshBasicMaterial({map:art.basalt,side:T.DoubleSide});
+  const tint={value:new T.Vector3(1,1,1)},castle={value:false};
   const winter={value:false},portal={value:new T.Vector2(-100,-100)};
   material.onBeforeCompile=shader=>{
     shader.uniforms.winter=winter;
+    shader.uniforms.trailTint=tint;
+    shader.uniforms.castle=castle;
     shader.uniforms.earth={value:art.earth};
     shader.uniforms.portal=portal;
     const varyings='varying vec4 ore,soilMask,climate; varying vec3 rock;\n';
@@ -172,6 +183,8 @@ export function emberdeepRock(damDemo:boolean) {
     `);
     shader.fragmentShader=varyings+`
       uniform bool winter;
+      uniform bool castle;
+      uniform vec3 trailTint;
       uniform sampler2D earth;
       uniform vec2 portal;
       float grain(vec2 p) { return fract(sin(dot(p,vec2(57.13,71.67)))*1782.6); }
@@ -271,12 +284,30 @@ export function emberdeepRock(damDemo:boolean) {
         stone*=mix(.32,1.,smoothstep(0.,4.,lip));
         if(lip<1. && grit>.52) stone+=winter ? vec3(.027,.071,.11) : vec3(.07,.013,.007);
       }
+      stone*=trailTint;
+      if(castle){
+        // A worn gilt course along the walkway, with reflected lava underneath.
+        if(minerals.w>.0) stone=mix(stone,foundation(p,lum,grit),minerals.w);
+        stone*=vec3(.36,.14,.33)*(.82+lum*1.3);
+        float band=mod(p.y,44.);
+        if(cover.z+minerals.w>.8 && band<3.) stone=mix(stone,vec3(.69,.19,.018),.22+.33*grit);
+        ${trails.castle.pools!.map(([left,right,top])=>`
+          stone+=vec3(.61,.052,.003)*(.32+grit*.52)*
+            exp(-abs(rock.x-clamp(rock.x,${left}.,${right}.))-abs(rock.y-${top}.)*.63);
+        `).join('')}
+      }
       float magic=exp(-distance(rock.xy,portal)*.95);
       diffuseColor.rgb=stone+vec3(.28,.023,.55)*magic*(lum*3.+.15);
     `);
   };
   return {material,setChapter(chapter:StoryChapter|null) {
     winter.value=emberSceneFor(chapter)==='snow';
+    const theme=chapter?.environment;
+    castle.value=theme==='castle';
+    if(theme==='swamp') tint.value.set(.42,.85,.82);
+    else if(theme==='island') tint.value.set(1.13,1.45,2.4);
+    else if(theme==='desert') tint.value.set(1.14,.91,.98);
+    else tint.value.set(1,1,1);
     portal.value.set(chapter?.portal?.x ?? -100,chapter?.portal?.y ?? -100);
   }};
 }
@@ -384,7 +415,7 @@ export function guardMarker() {
     if(!group.visible) return;
     halfHeart.visible=enemy.blockFlash>0;
     shield.visible=!halfHeart.visible;
-    const height=enemy.kind==='webSpider' ? 3.2 : enemy.kind==='troll' ? (enemy.caveTroll ? 1.86 : 2.45) : 1.32;
+    const height=enemy.kind==='wizard' ? 3.55 : enemy.kind==='webSpider' ? 3.2 : enemy.kind==='troll' ? (enemy.caveTroll ? 1.86 : 2.45) : 1.32;
     group.position.set(enemy.x,enemy.y+height+(halfHeart.visible ? .42*(1-enemy.blockFlash) : 0),2.1);
     group.scale.setScalar(halfHeart.visible ? 1.25 : .6+.4*enemy.guardPose);
   }};
@@ -737,7 +768,7 @@ function scarfTail(long:boolean) {
   mesh.position.set(-.16,long ? .43 : .39,long ? .015 : -.025);
   const angles=new Float32Array(steps+1);
   let first=true,ripple=0;
-  return {mesh,update(time:number,dt:number,vx:number,vy:number,facing:number,water:boolean) {
+  return {mesh,update(time:number,dt:number,vx:number,vy:number,facing:number,water:boolean,tuck:number) {
     const speed=T.MathUtils.smoothstep(Math.abs(vx),.12,5);
     const flow=water ? .72 : speed;
     const lift=T.MathUtils.clamp(-vy*.064,-.58,.85);
@@ -755,7 +786,10 @@ function scarfTail(long:boolean) {
       // Propagate the wave along the cloth independently of the turn lag.
       const wave=Math.sin(phase-t*7.5)*(.06+.65*ripple)*(.45+.55*t);
       const bend=angles[i]+Math.sin(angles[i])*wave;
-      const dx=-facing*Math.sin(bend),dy=-Math.cos(bend);
+      // Wrap the cloth around the tucked back without shortening either tail.
+      const arc=1.72-t*(long ? 3.22 : 2.8)+.12*wave;
+      const local=T.MathUtils.lerp(facing*bend,arc,tuck);
+      const dx=-Math.sin(local),dy=-Math.cos(local);
       if(i) { x+=dx*length;y+=dy*length; }
       const w=(long ? .125 : .105)*(1-.22*t);
       positions.setXYZ(i,x+w*dy,y-w*dx,0);
@@ -832,12 +866,12 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     outfit.legs.forEach((color,index)=>avatar.legs.setColorAt(index,new T.Color(color)));
     avatar.legs.instanceColor!.needsUpdate=true;
   }
-  return {equip,update(time:number,dt:number,vx:number,vy:number,water:boolean,lit:boolean) {
+  return {equip,update(time:number,dt:number,vx:number,vy:number,water:boolean,lit:boolean,tuck:number) {
     tool.visible=avatar.pickaxe.visible;
     tool.scale.copy(avatar.pickaxe.scale);
     beam.visible=lit;
     if(lantern.visible) for(const tail of tails) {
-      tail.update(time,dt,vx,vy,avatar.group.scale.x,water);
+      tail.update(time,dt,vx,vy,avatar.group.scale.x,water,tuck);
       tail.mesh.material.color.copy(clothMaterial.color);
     }
     lantern.rotation.z=Math.sin(time*11)*Math.min(.24,Math.abs(vx)*.04);
@@ -908,28 +942,24 @@ function brazier(texture:T.Texture,x:number,seed=x) {
   }};
 }
 
-// Round offsets in screen space, after accounting for the camera's 1:7 tilt.
-// Rounding world positions makes nearest-filtered detail shimmer during a pan.
-const snap=(v:number)=>Math.round(v*22)/22;
-
 function panorama(root:T.Group,scene:EmberScene) {
   const sky=plane(art[scene],1,1,0,0,-12);
   root.add(sky);
   const cave=scene==='cave',winter=scene==='snow';
-  const originX=winter ? WIDTH/2 : 21;
-  const originY=winter ? 42 : cave ? 29.35 : SURFACE_Y+2.3;
-  const speed=winter ? .095 : cave ? .23 : .21;
+  const trail=!cave && !winter && scene!=='start';
+  const originX=trail ? 26 : winter ? WIDTH/2 : 21;
+  const originY=trail ? 28.3 : winter ? 42 : cave ? 29.35 : SURFACE_Y+2.3;
+  const speed=trail ? .12 : winter ? .095 : cave ? .23 : .21;
   // Leave room to pan even in landscape. Keep the eclipse and moon near
   // the top when cropping a wider slice of the illustration.
-  const margin=cave ? 1.65 : 3.25;
+  const margin=trail ? 1.95 : cave ? 1.65 : 3.25;
   return (cx:number,cy:number,halfWidth:number,halfHeight:number)=>{
-    const viewHeight=halfHeight*Math.sqrt(1+1/49);
-    const rise=cave ? .18 : .52;
-    const height=2*Math.max(viewHeight+rise+.12,(halfWidth+margin)*9/16);
+    const rise=trail ? .16 : cave ? .18 : .52;
+    const height=2*Math.max(halfHeight+rise+.12,(halfWidth+margin)*9/16);
     const travel=height*8/9-halfWidth-.08;
     const x=travel*Math.tanh((cx-originX)*speed/travel);
     const y=rise*Math.tanh((cy-originY)*.18);
-    const top=viewHeight+.09+rise-y;
+    const top=halfHeight+.09+rise-y;
     sky.scale.set(height*16/9,height,1);
     sky.position.set(cx-snap(x),cy+snap(top-height*.5)-12/7,-12);
   };
@@ -1159,6 +1189,14 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean) {
   const layers={start:new T.Group(),cave:new T.Group(),snow:new T.Group()};
   root.add(layers.start,layers.cave,layers.snow);
   const winter=winterForest(layers.snow,texture);
+  function makeTrail(theme:Environment) {
+    const group=new T.Group();
+    root.add(group);
+    art[theme] ??= pixelMap(new T.TextureLoader().load(trailUrl(theme).href));
+    return {group,sky:panorama(group,theme),...trailScenery(group,theme,texture,brazier)};
+  }
+  const trailViews=new Map<Environment,ReturnType<typeof makeTrail>>();
+  let trail:ReturnType<typeof makeTrail>|undefined;
   const views={
     start:{sky:panorama(layers.start,'start'),middle:homestead(layers.start,texture)},
     snow:{sky:panorama(layers.snow,'snow'),middle:winter.update},
@@ -1211,11 +1249,20 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean) {
     }
   }
   function terrainChanged(solid:Uint8Array) {
+    trail?.terrainChanged(solid);
     if(current && scene==='snow') winter.reset(current,solid);
   }
   function reset(chapter:StoryChapter|null,portal:T.Group) {
     current=chapter;
     scene=emberSceneFor(chapter);
+    if(trail) trail.group.visible=false;
+    trail=undefined;
+    if(chapter?.environment) {
+      const theme=chapter.environment;
+      trail=trailViews.get(theme) ?? makeTrail(theme);
+      trailViews.set(theme,trail);
+      trail.group.visible=true;
+    }
     for(const [name,group] of Object.entries(layers)) group.visible=name===scene;
     embers.length=0;
     const frame=chapter && portalFrame(chapter);
@@ -1230,8 +1277,13 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean) {
   }
   return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean) {
     gateway.visible=!!current?.portal && showPortal;
-    views[scene].sky(cx,cy,halfWidth,halfHeight);
-    views[scene].middle(time,cx,cy);
+    if(scene==='cave' || scene==='snow' || scene==='start') {
+      views[scene].sky(cx,cy,halfWidth,halfHeight);
+      views[scene].middle(time,cx,cy);
+    } else {
+      trail?.sky(cx,cy,halfWidth,halfHeight);
+      trail?.update(time,cx,cy,halfWidth,halfHeight);
+    }
     const tick=Math.floor(time*15);
     if(tick===lastTick) return;
     lastTick=tick;

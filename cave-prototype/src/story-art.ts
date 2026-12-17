@@ -10,6 +10,7 @@ import {
 import { upgrades } from './upgrades.ts';
 import { MOUNTAIN_GEAR_LOSS } from './mountain-levels.ts';
 import { dressRaid } from './emberdeep.ts';
+import { KEEP, type WizardDuel } from './wizard-duel.ts';
 
 const WIFE_X=COTTAGE_X+3.45;
 const CHILD_X=COTTAGE_X+2.13;
@@ -341,8 +342,90 @@ export function storyArt(texture:T.Texture) {
   }
 
   dressRaid(wife,child,trolls,wizardHead);
-  return {root,lostGear,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
+  const magic=new T.Group(),cage=new T.Group();
+  root.add(magic);magic.add(cage);
+  cage.position.set(KEEP.cage,KEEP.floor,1.52);
+  const violet=new T.MeshBasicMaterial({color:0xc074ff});
+  const core=new T.MeshBasicMaterial({color:0xffe6ff});
+  for(const x of [-1.34,1.34]){
+    part(cage,0x331633,x,1.17,0,.2,2.4,.2);
+    for(const y of [.13,2.28]) {
+      part(cage,0xb5662e,x,y,.08,.28,.18,.2);
+      const gem=new T.Mesh(crystal,violet);
+      gem.position.set(x,y+.12,.2);gem.scale.set(.12,.22,.1);cage.add(gem);
+    }
+  }
+  for(const y of [.045,2.32]) part(cage,0x572043,0,y,0,2.7,.12,.17);
+  for(let i=-3;i<=3;i++) {
+    const bar=new T.Mesh(box,violet);
+    bar.position.set(i*.34,1.19,.08);bar.scale.set(.05,2.24,.05);cage.add(bar);
+  }
+  cage.add(glow(texture,0xbb39ff,4.4,3.8,0,1.1,.14,.42));
+  const castLight=glow(texture,0xe587ff,3.5,3.5,0,0,2,.7);
+  const warning=Array.from({length:10},()=>new T.Mesh(box,violet));
+  magic.add(castLight,...warning);
+  const shots=Array.from({length:3},()=>{
+    const group=new T.Group();
+    group.add(glow(texture,0xc025ff,2,2,0,0,0,.97));
+    for(let i=0;i<5;i++){
+      const spark=new T.Mesh(box,i===0 ? core : violet);
+      const size=.24-i*.04;
+      spark.scale.set(size,size,.04);spark.position.set(-i*.19,0,.12);
+      spark.rotation.z=Math.PI/4;group.add(spark);
+    }
+    magic.add(group);
+    return group;
+  });
+  function showDuel(duel:WizardDuel,time:number,flare:number){
+    const {boss,aim,charge,bolts,rescue,blink}=duel;
+    actors.visible=magic.visible=true;
+    toolBag.visible=false;
+    wizard.visible=boss.visible;
+    wizard.position.set(boss.x,boss.y+.07+.053*Math.sin(time*5),1.08);
+    wizard.scale.set(boss.facing,1,1);
+    wizardUpper.rotation.z=-.13*charge+.23*boss.hitFlash;
+    wizardCape.rotation.z=-.08-.09*Math.sin(time*4)-charge*.24;
+    wizardHead.rotation.z=.13*charge;
+    staff.rotation.z=-.15-1.22*charge;
+    staffGlow.visible=true;
+    staffGlow.material.opacity=.46+charge*.54;
+    wizardWarp.update(boss.hearts ? blink*.89 : boss.defeat,boss.x,boss.y+1.15,1);
+    const from=boss.center;
+    castLight.position.set(from.x,from.y,1.94);
+    castLight.material.opacity=Math.max(charge*.8,boss.hitFlash,blink);
+    warning.forEach((dot,i)=>{
+      dot.visible=!!aim;
+      if(!aim) return;
+      const distance=.68+i*.37;
+      dot.position.set(from.x+aim.x*distance,from.y+aim.y*distance,1.86);
+      dot.scale.setScalar(.038+charge*.046);
+      dot.rotation.z=Math.PI*.25;
+    });
+    shots.forEach((shot,i)=>{
+      const bolt=bolts[i];
+      shot.visible=!!bolt;
+      if(!bolt) return;
+      shot.position.set(bolt.position.x,bolt.position.y,1.93);
+      shot.rotation.z=Math.atan2(bolt.direction.y,bolt.direction.x);
+    });
+    cage.visible=boss.visible;
+    cage.scale.y=1-boss.defeat;
+    violet.color.setHex(Math.sin(time*7)>0 ? 0xcd78ff : 0xb352ff);
+    portal.group.visible=true;
+    portal.update(time,!boss.visible,Math.max(flare,Math.sin(rescue*Math.PI)));
+    for(const [i,actor] of [wife,child].entries()){
+      const run=T.MathUtils.clamp((rescue-i*.18)/.82,0,1);
+      const warp=T.MathUtils.smoothstep(run,.67,1);
+      actor.group.visible=run<1;
+      actor.group.scale.setScalar(i ? .73 : 1.02);
+      walk(actor,T.MathUtils.lerp(KEEP.cage+(i ? -.55 : .53),KEEP.portal,run),KEEP.floor,run ? 1 : -1,time,run ? 1 : .16);
+      if(!boss.hearts && !run) actor.arms[0].rotation.z=2+.35*Math.sin(time*12);
+      trollWarps[i].update(warp,KEEP.portal,portal.group.position.y,.8);
+    }
+  }
+  return {root,lostGear,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean,duel:WizardDuel|null) {
     root.visible=!!chapter;
+    magic.visible=false;
     if(!chapter) return;
     lostGear.update(chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
     const lesson=chapter.movementLesson;
@@ -366,14 +449,19 @@ export function storyArt(texture:T.Texture) {
       gateStraps.forEach((strap,i)=>{strap.position.y=(i-1)*Math.max(0,remaining-1)/2;});
     }
     escapePortal.group.visible=spell.visible=strikeLight.visible=false;
-    if(chapter.mountain!==undefined) {
+    if(chapter.mountain!==undefined || chapter.environment) {
       outside.visible=false;
       actors.visible=false;
       wife.group.visible=child.group.visible=spider.visible=wizard.visible=false;
       for(const troll of trolls) troll.group.visible=false;
-      spiderWarp.reset();wizardWarp.reset();
-      for(const warp of trollWarps) warp.reset();
+      spiderWarp.reset();
       bubble.show(undefined);
+      if(duel) {
+        showDuel(duel,time,playerFlare);
+        return;
+      }
+      wizardWarp.reset();
+      for(const warp of trollWarps) warp.reset();
       portal.group.visible=!!chapter.portal && intro===null;
       if(chapter.portal && portal.group.visible) {
         portal.update(time,ready,playerFlare);

@@ -1,3 +1,35 @@
+import type { OrthographicCamera } from 'three';
+
+export const CAMERA_LIFT=5;
+export const CAMERA_DISTANCE=35;
+const CAMERA_COS=CAMERA_DISTANCE/Math.hypot(CAMERA_DISTANCE,CAMERA_LIFT);
+const ART_PIXELS=22;
+
+export function snapPixel(value:number) {
+  return Math.round(value*ART_PIXELS)/ART_PIXELS;
+}
+
+export function positionPixelCamera(camera:OrthographicCamera,center:number,focusY:number) {
+  // Keep the fractional follow position for the next frame.
+  const x=snapPixel(center),y=snapPixel(focusY);
+  camera.position.set(x,y+CAMERA_LIFT,CAMERA_DISTANCE);
+  camera.lookAt(x,y,0);
+  camera.updateMatrixWorld();
+}
+
+export function resizePixelCamera(camera:OrthographicCamera,aspect:number) {
+  const height=Math.max(5.75,Math.min(7.6,12.1/aspect));
+  // Even buffer dimensions put the view center on a pixel boundary. Derive
+  // the frustum from that exact buffer, compensating for the tilted Y axis.
+  const columns=Math.max(1,Math.round(height*aspect*ART_PIXELS));
+  const rows=Math.round(height*ART_PIXELS);
+  const halfWidth=columns/ART_PIXELS,halfHeight=rows/ART_PIXELS;
+  const top=halfHeight*CAMERA_COS;
+  Object.assign(camera,{left:-halfWidth,right:halfWidth,top,bottom:-top});
+  camera.updateProjectionMatrix();
+  return {width:2*columns,height:2*rows,halfWidth,halfHeight};
+}
+
 // Only the WebGL buffer changes size. The HUD, camera and pointer use CSS pixels.
 export class RenderScale {
   private scale = 1;

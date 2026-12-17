@@ -45,6 +45,7 @@
     <section class="mission">
       <div class="mission-label"><i></i><span id="objective-label" aria-live="polite">OBJECTIVE</span><time id="map-timer" role="timer" aria-label="Map time" aria-live="off">0:00.0</time></div>
       <p id="objective" aria-live="polite">Explore the cave and cut a tunnel</p>
+      <label id="wizard-health" hidden>Wizard <progress max="6" value="6"></progress></label>
       <div class="progress" aria-hidden="true"><b></b><b></b><b></b></div>
       <p id="map-result" role="status" hidden></p>
       <div id="story-results" hidden>
@@ -82,6 +83,11 @@
         <a href="?emberdeep=start" data-scene="start">Cottage</a>
         <a href="?emberdeep" data-scene="cave">Cavern</a>
         <a href="?emberdeep=snow" data-scene="snow">Snow</a>
+        <a href="?emberdeep=swamp" data-scene="swamp">Swamp</a>
+        <a href="?emberdeep=forest" data-scene="forest">Forest</a>
+        <a href="?emberdeep=desert" data-scene="desert">Desert</a>
+        <a href="?emberdeep=island" data-scene="island">Island</a>
+        <a href="?emberdeep=castle" data-scene="castle">Castle</a>
       </nav>
       <a id="emberdeep-link" hidden href="./">Back to Basalt Hollow</a>
       <details id="controls-help">

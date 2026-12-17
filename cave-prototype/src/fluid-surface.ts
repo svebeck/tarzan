@@ -3,8 +3,8 @@ import { VISIBLE_FLUID } from './cave.ts';
 
 // A band is a continuous vertical run in one simulation column. Keep air gaps
 // (e.g. behind a waterfall or under an overhang) separate from the water above.
-type Band = { bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number; streamWidth:number; mud:number };
-export type Section = { x:number; bottom:number; top:number; cap:number };
+type Band = { x:number; bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number; streamWidth:number; mud:number; waterline?:number };
+export type Section = { x:number; bottom:number; top:number; cap:number; waterline:number };
 export type Ribbon = { left:Section; right:Section; mud?:number };
 const MIN_HAZARDOUS_LAVA_DEPTH=.12;
 const FOOT_CONTACT_TOLERANCE=.035;
@@ -53,21 +53,41 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
       const draining=lava && wetTop-poolTop>.12;
       const streamWidth=draining ? .09+.26*depth/(y-bottom+1) : 0;
       bands(x).push({
-        bottom,top:draining ? wetTop : poolTop+wave,topRow:y,floor,
+        x,bottom,top:draining ? wetTop : poolTop+wave,topRow:y,floor,
         open:open && !draining,calm,streamWidth,mud:mud/depth
       });
     }
   }
 
+  // A flooded tunnel ends at rock, not at a second light source. Trace only
+  // roofed bands, stopping at air gaps and the first exposed water on each side.
+  if(!lava && sampleX===undefined) {
+    for(const column of columns) for(const startBand of column) {
+      if(startBand.open || startBand.waterline!==undefined) continue;
+      const tunnel=[startBand];
+      let level=startBand.top;
+      startBand.waterline=level;
+      for(const band of tunnel) {
+        for(const x of [band.x-1,band.x+1]) for(const next of bands(x)) {
+          if(Math.min(band.top,next.top)<=Math.max(band.bottom,next.bottom)) continue;
+          level=Math.max(level,next.top);
+          if(next.open || next.waterline!==undefined) continue;
+          next.waterline=level;
+          tunnel.push(next);
+        }
+      }
+      for(const band of tunnel) band.waterline=level;
+    }
+  }
   const result:Ribbon[]=[];
   function connected(a:Band,b:Band) {
     if(Math.min(a.top,b.top)>Math.max(a.bottom,b.bottom)) return true;
     // Film on consecutive steps follows the same diagonal as marching squares.
     return a.floor && b.floor && Math.abs(a.bottom-b.bottom)===1;
   }
-  function section(x:number,bottom:number,top:number,open:boolean,calm=0):Section {
+  function section(x:number,bottom:number,top:number,open:boolean,calm=0,waterline=top):Section {
     const film=Math.max(0,Math.min(1,(top-bottom)*1.25));
-    return {x,bottom,top,cap:open ? film+(1-film)*calm : 0};
+    return {x,bottom,top,cap:open ? film+(1-film)*calm : 0,waterline};
   }
   function split(band:Band, lower:Band, upper:Band) {
     return Math.max(band.bottom,Math.min(band.top,(lower.top+upper.bottom)*.5));
@@ -96,7 +116,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         result.push(ribbon);
       }
       if(!neighbors.length){
-        const face=section(center,band.bottom,band.top,band.open,band.calm);
+        const face=section(center,band.bottom,band.top,band.open,band.calm,band.waterline);
         if(band.streamWidth) {
           // A free edge narrows into a stream. Any side touching the pool
           // still meets it at the shared boundary below.
@@ -111,7 +131,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         }
         const endX=center+direction*(bank ? 1 : .5);
         const tip=band.floor ? band.bottom : (band.bottom+band.top)*.5;
-        emit(face,bank ? section(endX,band.bottom,band.top,band.open,band.calm) : section(endX,tip,tip,false));
+        emit(face,bank ? section(endX,band.bottom,band.top,band.open,band.calm,band.waterline) : section(endX,tip,tip,false));
         continue;
       }
       // When a single column feeds two passages, split it at the intervening
@@ -127,7 +147,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         const otherTop=index===opposite.length-1 ? other.top : split(other,band,opposite[index+1]);
         const open=last && band.open;
         const otherOpen=index===opposite.length-1 && other.open;
-        const side=section(center,bottom,top,open,band.calm);
+        const side=section(center,bottom,top,open,band.calm,band.waterline ?? band.top);
         // A steep submerged cliff has two different floor heights at the
         // shared face. Each side meets its own bevel on the rock contour.
         const step=otherBottom-bottom;
@@ -147,8 +167,9 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         const againstRoof=last && index===opposite.length-1 &&
           (solidRoof(x,band,otherTop) || solidRoof(x+direction,other,top));
         const midTop=dividerTop ?? (againstRoof ? Math.max(top,otherTop) : (top+otherTop)*.5);
+        const midLevel=(side.waterline+(other.waterline ?? other.top))*.5;
         const mid=section(center+direction*.5,midBottom,midTop,
-          open && otherOpen || againstRoof && (open || otherOpen),(band.calm+other.calm)*.5);
+          open && otherOpen || againstRoof && (open || otherOpen),(band.calm+other.calm)*.5,midLevel);
         emit(side,mid);
         bottom=top;
       }
@@ -160,7 +181,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
 type Point = { x:number; y:number };
 type SurfacePoint = Point & { cap:number };
 export type FluidSurface = [SurfacePoint,SurfacePoint];
-export type FluidPatch = { face:Point[]; surface?:FluidSurface; lip?:Point[]; mud?:number; waterline?:number };
+export type FluidPatch = { face:Point[]; surface?:FluidSurface; lip?:Point[]; mud?:number; waterline?:Point & { slope:number } };
 
 // Find the first exposed surface crossed by a moving point. Using the clipped
 // edges keeps splashes off banks and lets them work in separate stacked pools.
@@ -222,6 +243,8 @@ export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
     const interpolate=(u:number,a:number,b:number)=>a+(b-a)*(u-left.x)/(right.x-left.x);
     const level=(p:Point)=>interpolate(p.x,left.top,right.top)-p.y;
     const cap=(u:number)=>interpolate(u,left.cap,right.cap);
+    // Share one linear depth reference across all clipped faces in the ribbon.
+    const waterline=lava ? undefined : {x:left.x,y:left.waterline,slope:(right.waterline-left.waterline)/(right.x-left.x)};
     for(let y=firstY;y<=lastY;y++) {
       const i=x+y*width;
       const mask=Number(!!solid[i])+2*Number(!!solid[i+1])+4*Number(!!solid[i+width+1])+8*Number(!!solid[i+width]);
@@ -236,7 +259,7 @@ export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
         if(mud!==undefined) patch.mud=mud;
         patches.push(patch);
         if(sampleX!==undefined) continue; // Contact only needs the front face.
-        if(!lava) patch.waterline=(left.top+right.top)*.5;
+        if(waterline) patch.waterline=waterline;
         if(!left.cap && !right.cap) continue;
         // Only a left-to-right upper edge on the actual waterline has a top
         // face. Its endpoints are the exact intersections with the rock.

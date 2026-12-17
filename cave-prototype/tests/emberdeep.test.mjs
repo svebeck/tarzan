@@ -3,15 +3,15 @@ import test from 'node:test';
 import { geology, liquidGeometry } from '../src/art.ts';
 import { portalFrame } from '../src/emberdeep.ts';
 import { fluidPatches } from '../src/fluid-surface.ts';
-import { Material, WIDTH } from '../src/generator.ts';
-import { LAST_CHAPTER, MOUNTAIN_CHAPTERS, STORY_ORDER, emberSceneFor, storyChapter } from '../src/story.ts';
+import { Material, WIDTH, HEIGHT } from '../src/generator.ts';
+import { AMBUSH_CHAPTER, LAST_CHAPTER, MOUNTAIN_CHAPTERS, STORY_ORDER, emberSceneFor, storyChapter } from '../src/story.ts';
 
 test('every story map has a backdrop and its portal fits the passage',()=>{
   assert.equal(emberSceneFor(null),'cave');
   for(const id of STORY_ORDER) {
     const chapter=storyChapter(id);
     const home=id===0 || id===LAST_CHAPTER;
-    assert.equal(emberSceneFor(chapter),home ? 'start' : MOUNTAIN_CHAPTERS.includes(id) ? 'snow' : 'cave',chapter.name);
+    assert.equal(emberSceneFor(chapter),chapter.environment ?? (home ? 'start' : MOUNTAIN_CHAPTERS.includes(id) ? 'snow' : 'cave'),chapter.name);
     const frame=portalFrame(chapter);
     if(id===LAST_CHAPTER) {
       assert.equal(frame,null);
@@ -94,6 +94,21 @@ test('bedrock chips extend into the passage on either wall and stay shallow unde
   const near=Math.max(...front.map(p=>p.y)),far=Math.max(...rear.map(p=>p.y));
   assert.ok(near>left.y && near<left.y+.15);
   assert.ok(far>near && far<left.y+.3);
+});
+
+test('The Tollworks uses the pool surface for lighting beneath the submerged launch ramp',()=>{
+  const {water,solid}=storyChapter(AMBUSH_CHAPTER).level.layout;
+  const patches=fluidPatches(water,solid,WIDTH,HEIGHT,0);
+  const geometry=liquidGeometry(patches);
+  const position=geometry.getAttribute('position'),depth=geometry.getAttribute('waterData');
+  let underRamp=0;
+  for(let i=0;i<position.count;i++) {
+    if(position.getX(i)<50 || position.getX(i)>60 || position.getY(i)>30) continue;
+    if(position.getX(i)<55) underRamp++;
+    assert.equal(position.getY(i)+depth.getX(i),34);
+  }
+  assert.ok(underRamp>0);
+  geometry.dispose();
 });
 
 test('water shading uses local depth and fluid type regardless of elevation',()=>{

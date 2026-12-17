@@ -20,6 +20,8 @@ export const SPIDER_BOSS_SCALE=1.40;
 export const BOSS_WEB_WINDUP=.48;
 export const BOSS_WEB_DURATION=1.65;
 const monsters={
+  wizard:{hearts:6,speed:0,height:2.18,contact:.8,trigger:10,reach:0,attackHeight:0,
+    windup:.72,duration:1.88,halfWidth:.64,halfHeight:1.18,strikeY:1.18,centerY:1.18},
   spider:{hearts:2,speed:1.6,height:.61,contact:.70,trigger:.70,reach:.77,attackHeight:.61,
     windup:SPIDER_BITE_WINDUP,duration:SPIDER_BITE_DURATION,halfWidth:.70,halfHeight:.35,strikeY:.43,centerY:.32},
   troll:{hearts:3,speed:1.15,height:1.22,contact:.79,trigger:2.05,reach:1.85,attackHeight:1.13,
@@ -146,7 +148,7 @@ export class PatrolMonster {
       this.guardTimer=GUARD_DELAY+GUARD_SECONDS;
     }
     this.stagger=STAGGER_SECONDS;
-    const weight=this.kind==='webSpider' ? .34 : this.kind==='troll' ? .68 : 1;
+    const weight=this.kind==='webSpider' || this.kind==='wizard' ? .34 : this.kind==='troll' ? .68 : 1;
     this.vx=direction*speed*weight*1.22;
     this.vy=lift*weight;
     return true;
@@ -180,7 +182,10 @@ export class PatrolMonster {
       this.attackElapsed+=dt*this.attackRate;
       if(this.attackElapsed>=this.rules.duration) this.attackElapsed=null;
     }
-    if(this.attackElapsed!==null) {
+    if(this.kind==='wizard' && this.ready) {
+      // The wizard casts in place and moves between casts by blinking.
+      this.vx=0;
+    } else if(this.attackElapsed!==null) {
       // Accelerate into the impact and stop on the planted front foot.
       // The web boss only needs a small step to launch its shot.
       const duration=this.kind==='spider' ? .14 : .19;

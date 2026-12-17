@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, STEP } from '../src/game.ts';
-import { emberdeepLevel, emberdeepSave } from '../src/story.ts';
+import { atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave } from '../src/story.ts';
+import { KEEP } from '../src/wizard-duel.ts';
+import { environments } from '../src/environments.ts';
 import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
 import { touchesLava } from '../src/fluid-surface.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
@@ -18,8 +20,7 @@ function chapterNamed(name,gear) {
   return storyChapter(index,gear);
 }
 function reachedPortal(game,chapter) {
-  const {x,y}=game.player.translation();
-  return Math.hypot(x-chapter.portal.x,y-chapter.portal.y)<.91;
+  return atStoryPortal(chapter,game.player.translation());
 }
 function advanceUntil(game,ready,limit,axis=0,input={},beforeStep) {
   for(let i=0;i<limit && !ready();i++) {
@@ -60,7 +61,8 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
   for(const name of ['The Long Seam','The Old Quarry','The Drowned Grotto','The Ember Crossing',
     'Sandfall Cavern','The Troll Den','The Hanging Gallery','The Flooded Mine','The Cinder Shaft','The Split Basin',
     'The Tollworks','The Twin Sluices','The Wizard’s Lock','Whitecap Pass','Gale Ridge','The Frozen Divide',
-    'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing']) {
+    'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing',
+    'Jungle Swamp','Lantern Forest','Sunken Desert','Beach Island','The Hollow Keep']) {
     chapter=nextStoryChapter(chapter);
     assert.equal(storyChapter(chapter).name,name);
   }
@@ -129,7 +131,7 @@ test('Story saves record one split per cleared map and sum them in route order',
     level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'62:30.0');
+  assert.equal(formatMapTime(result.total),'90:37.5');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
@@ -538,6 +540,92 @@ test('the cottage has diggable layers, a foundation, and access to the left edge
   } finally { game.dispose(); }
 });
 
+test('completed mountain saves continue through the new environments and stay complete after the rescue',()=>{
+  const previous={...newStorySave(),chapter:LAST_CHAPTER,gear:['jet','roll','pickaxe'],equippedTool:'pickaxe',
+    elapsedMs:9000,mapTimes:{20:1200,21:2400,22:1500,23:890,24:5000}};
+  let save=readStorySave(JSON.stringify(previous));
+  assert.equal(save.elapsedMs,0);
+  assert.deepEqual(save.gear,previous.gear);
+  assert.equal(save.equippedTool,'pickaxe');
+  assert.deepEqual(save.mapTimes,previous.mapTimes);
+  for(const name of environments) {
+    const map=storyChapter(save.chapter,save.gear);
+    assert.equal(map.environment,name);
+    assert.deepEqual(map.level.startingGear,previous.gear);
+    assert.equal(map.level.pickups.some(p=>previous.gear.includes(p.kind)),false);
+    save=completeStoryMap({...save,elapsedMs:1800});
+  }
+  assert.equal(save.chapter,LAST_CHAPTER);
+  assert.deepEqual(readStorySave(JSON.stringify(save)),save);
+});
+
+for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${name} can be crossed with the starting gear`,()=>{
+  const chapter=emberdeepLevel(name),save=emberdeepSave(name);
+  assert.equal(chapter.environment,name);
+  assert.deepEqual(chapter.level.startingGear,save.gear);
+  assert.ok(storyPortalReady(save.chapter,save.introSeen,0));
+  const game=new Game(undefined,chapter.level);
+  try {
+    const jumps={
+      swamp:[19,24,28,33,38,44,47],forest:[19,24.5,28.5,34,38,41],
+      desert:[25,36],island:[17,25,33,41]
+    }[name];
+    advanceUntil(game,()=>reachedPortal(game,chapter),950,1,{swim:true,stroke:true},()=>{
+      if(game.grounded && game.player.translation().x>=jumps[0]) {
+        game.jump();
+        jumps.shift();
+      }
+    });
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('the wizard aims before firing and cannot be bypassed by flying to the gate',()=>{
+  const chapter=storyChapter(CASTLE_CHAPTER,['jet']),game=new Game(undefined,chapter.level);
+  try {
+    const duel=game.duel;
+    assert.ok(game.pickups.some(p=>p.kind==='pickaxe'));
+    game.player.setTranslation({x:chapter.portal.x,y:chapter.portal.y},true);
+    advanceUntil(game,()=>duel.charge>.5,40);
+    assert.equal(duel.bolts.length,0);
+    advanceUntil(game,()=>duel.fired,35);
+    assert.equal(duel.bolts.length,1);
+    advanceUntil(game,()=>game.hearts===2,70);
+    assert.equal(game.lastDamage,'magic');
+    assert.equal(storyPortalReady(CASTLE_CHAPTER,true,0,duel.familySafe),false);
+    duel.boss.hearts=3;
+    game.player.setTranslation({x:KEEP.east,y:KEEP.floor+.81},true);
+    advanceUntil(game,()=>duel.bolts.length===3,150);
+  } finally { game.dispose(); }
+});
+
+test('the castle can be cleared from an empty inventory by fighting, freeing the family and following them home',()=>{
+  const chapter=storyChapter(CASTLE_CHAPTER),game=new Game(undefined,chapter.level);
+  try {
+    const {duel}=game,{boss}=duel,jumps=[18,26,34];
+    let blinks=0,swings=0;
+    for(let i=0;i<1100 && boss.hearts;i++) {
+      const {x}=game.player.translation(),dx=boss.x-x;
+      if(game.grounded && x>=jumps[0]) { game.jump();jumps.shift(); }
+      if(Math.abs(dx)<1.6 && !boss.guarding && boss.ready && game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true)) swings++;
+      game.step(Math.abs(dx)<1.15 ? 0 : Math.sign(dx));
+      if(duel.blink===1) blinks++;
+    }
+    assert.equal(boss.hearts,0);
+    assert.equal(blinks,2);
+    assert.equal(swings,6);
+    assert.equal(duel.bolts.length,0);
+    assert.equal(storyPortalReady(CASTLE_CHAPTER,true,0,duel.familySafe),false);
+    advanceUntil(game,()=>Math.abs(game.player.translation().x-KEEP.cage)<.5,120,1);
+    advanceUntil(game,()=>duel.familySafe,120,1);
+    assert.ok(storyPortalReady(CASTLE_CHAPTER,true,0,duel.familySafe));
+    assert.ok(game.player.translation().x>KEEP.wall-1);
+    assert.ok(reachedPortal(game,chapter),'running right should stop at the portal until the family is safe');
+    assert.equal(game.respawns,0);
+    assert.equal(nextStoryChapter(CASTLE_CHAPTER),LAST_CHAPTER);
+  } finally { game.dispose(); }
+});
+
 test('Emberdeep starts the raid with a fresh save and an open path to the portal', () => {
   const save=emberdeepSave('start');
   assert.deepEqual(save,newStorySave());
@@ -609,9 +697,12 @@ test('the Buried Steps can be cleared by opening the sand and dirt shafts with t
     assert.ok(position().y<y);
   };
   try {
-    assert.equal(game.cave.solid[14+26*WIDTH],Material.Air);
+    assert.equal(game.cave.solid[12+26*WIDTH],Material.Air);
     for(let i=0;i<24;i++) game.step(0);
-    for(let y=26;y<30;y++) assert.equal(game.cave.solid[14+y*WIDTH],Material.Sand);
+    for(let x=10;x<=15;x++) {
+      for(let y=x===15 ? 29 : 26;y<32;y++)
+        assert.equal(game.cave.solid[x+y*WIDTH],Material.Sand,`gap in the settled shaft at ${x},${y}`);
+    }
     for(let i=0;i<80 && position().x<12.5;i++) game.step(1);
     assert.ok(game.owned.has('shovel'));
     digDownTo(26.9);

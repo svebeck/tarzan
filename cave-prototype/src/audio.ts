@@ -10,7 +10,7 @@ const sounds={
   dad:{url:new URL('./assets/audio/dad.mp3',import.meta.url),gain:.42},
   mum:{url:new URL('./assets/audio/mum.mp3',import.meta.url),gain:.53},
 };
-type SceneSound='woodland'|'cave'|'raid';
+type SceneSound='woodland'|'cave'|'raid'|'duel';
 type RaidVoice='trolls'|'help'|'dad'|'mum'|'wizard';
 type Sound=keyof typeof sounds;
 type PlayingSound={source:AudioBufferSourceNode;gain:GainNode};
@@ -138,7 +138,8 @@ export class GameAudio {
     if(scene==='woodland') {
       this.play('woodlandBirds',true);
       this.play('woodland',true);
-    } else this.play(scene,scene==='cave');
+    } else if(scene==='duel') this.play('raid',true);
+    else this.play(scene,scene==='cave');
   }
 
   updateCaveAmbience(dt:number) {

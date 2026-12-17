@@ -3,6 +3,7 @@ import type { AuthoredLevel } from './game.ts';
 import { stampUnityMap, type UnityScene } from './story-unity-maps.ts';
 import { isEquipment, upgrades, type Equipment, type Pickup, type Tool, type Upgrade } from './upgrades.ts';
 import { mountainLevel, MOUNTAIN_NAMES } from './mountain-levels.ts';
+import { environmentLevel, trailGear, trails, type Environment } from './environments.ts';
 
 export type GameMode = 'sandbox' | 'story';
 export type StorySave = {
@@ -15,6 +16,7 @@ export type StoryChapter = {
   portal:{x:number;y:number}|null;
   level:AuthoredLevel;
   outdoors?:boolean;
+  environment?:Environment;
   mountain?:number;
   preferredTool?:Equipment;
   portalEscape?:{kind:'child';startX:number;afterX:number}|{kind:'pack';afterX:number};
@@ -49,11 +51,16 @@ export const AMBUSH_LAUGH_SECONDS=2.16;
 export const AMBUSH_SECONDS=4.4;
 export const MOUNTAIN_CHAPTERS=[18,19,20,21,22,23,24] as const;
 export const FIRST_MOUNTAIN_CHAPTER=MOUNTAIN_CHAPTERS[0];
+export const CASTLE_CHAPTER=29;
+const TRAIL_CHAPTERS:Readonly<Partial<Record<number,Environment>>>={
+  25:'swamp',26:'forest',27:'desert',28:'island',[CASTLE_CHAPTER]:'castle'
+};
+const trailOrder=Object.keys(TRAIL_CHAPTERS).map(Number);
 // Chapter numbers are saved IDs. Keep existing checkpoints when inserting a map.
 export const STORY_ORDER:readonly number[]=[
   0,1,2,BURIED_STEPS_CHAPTER,LONG_SEAM_CHAPTER,OLD_QUARRY_CHAPTER,DROWNED_GROTTO_CHAPTER,EMBER_CROSSING_CHAPTER,
   SANDFALL_CAVERN_CHAPTER,3,HANGING_GALLERY_CHAPTER,FLOODED_MINE_CHAPTER,CINDER_SHAFT_CHAPTER,SPLIT_BASIN_CHAPTER,
-  AMBUSH_CHAPTER,TWIN_SLUICES_CHAPTER,WIZARDS_LOCK_CHAPTER,...MOUNTAIN_CHAPTERS,LAST_CHAPTER
+  AMBUSH_CHAPTER,TWIN_SLUICES_CHAPTER,WIZARDS_LOCK_CHAPTER,...MOUNTAIN_CHAPTERS,...trailOrder,LAST_CHAPTER
 ];
 const TIMED_CHAPTERS=STORY_ORDER.slice(0,-1);
 const CHAPTER_NAMES:Readonly<Record<number,string>>={
@@ -89,7 +96,10 @@ export function newStorySave():StorySave {
   return {chapter:0,introSeen:false,gear:[],equippedTool:'hands',elapsedMs:0,mapTimes:{}};
 }
 
-export function storyChapterName(chapter:number) { return CHAPTER_NAMES[chapter]; }
+export function storyChapterName(chapter:number) {
+  const trail=TRAIL_CHAPTERS[chapter];
+  return trail ? trails[trail].name : CHAPTER_NAMES[chapter];
+}
 export function storyLevelNumber(chapter:number) { return TIMED_CHAPTERS.indexOf(chapter)+1; }
 
 export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER || chapter===FIRST_MOUNTAIN_CHAPTER; }
@@ -121,14 +131,16 @@ export function readStorySave(value:string|null):StorySave|null {
       mapTimes[MOUNTAIN_CHAPTERS[2]]===undefined;
     const nextMountain=saved.chapter===LAST_CHAPTER && mapTimes[MOUNTAIN_CHAPTERS[2]]!==undefined ?
       MOUNTAIN_CHAPTERS.slice(3).find(id=>mapTimes[id]===undefined) : undefined;
-    const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : resumesAtMountain ? FIRST_MOUNTAIN_CHAPTER : nextMountain ?? saved.chapter;
+    const nextTrail=saved.chapter===LAST_CHAPTER && mapTimes[MOUNTAIN_CHAPTERS[6]]!==undefined &&
+      mapTimes[CASTLE_CHAPTER]===undefined ? trailOrder.find(id=>mapTimes[id]===undefined) : undefined;
+    const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : resumesAtMountain ? FIRST_MOUNTAIN_CHAPTER : nextMountain ?? nextTrail ?? saved.chapter;
     const savedGear:unknown[]|null=Array.isArray(saved.gear) ? saved.gear : null;
     const gear=savedGear ? Array.from(new Set(savedGear.filter(
       (kind:unknown):kind is Upgrade=>typeof kind==='string' && Object.hasOwn(upgrades,kind)
     ))) : legacyGear(saved.chapter,saved.shovelUnlocked===true);
     const selected=saved.equippedTool;
     const equippedTool=selected==='hands' || isEquipment(selected) && gear.includes(selected) ? selected : null;
-    const resumesAtNewAct=resumesAtAmbush || resumesAtMountain || nextMountain!==undefined;
+    const resumesAtNewAct=chapter!==saved.chapter;
     return {chapter,introSeen:!hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,gear,equippedTool,
       elapsedMs:resumesAtNewAct ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
@@ -139,8 +151,19 @@ export function nextStoryChapter(chapter:number):number|undefined {
   return index<0 ? undefined : STORY_ORDER[index+1];
 }
 
-export function storyPortalReady(chapter:number,introSeen:boolean,cooled:number) {
-  return nextStoryChapter(chapter)!==undefined && (!hasStoryIntro(chapter) || introSeen) && (chapter!==2 || cooled>0);
+export function storyPortalReady(chapter:number,introSeen:boolean,cooled:number,familySafe=false) {
+  return nextStoryChapter(chapter)!==undefined && (!hasStoryIntro(chapter) || introSeen) && (chapter!==2 || cooled>0)
+    && (chapter!==CASTLE_CHAPTER || familySafe);
+}
+
+export function atStoryPortal(chapter:StoryChapter,player:{x:number;y:number}) {
+  const {portal}=chapter;
+  if(!portal) return false;
+  // The family enters first. Count the space under the far side of the arch
+  // so a player who reached the back wall while waiting can follow them.
+  const dx=player.x-portal.x,dy=player.y-portal.y;
+  if(chapter.environment==='castle' && dx>=0 && dx<=2.05) return dy>=-.88 && dy<1.6;
+  return Math.hypot(dx,dy)<.91;
 }
 
 export function completeStoryMap(save:StorySave):StorySave|null {
@@ -173,9 +196,10 @@ function tiles(fill:number=Material.Bedrock) {
   return {layout:{solid,water,lava},rect};
 }
 
-export type EmberScene='start'|'cave'|'snow';
+export type EmberScene='start'|'cave'|'snow'|Environment;
 
 export function emberSceneFor(chapter:StoryChapter|null):EmberScene {
+  if(chapter?.environment) return chapter.environment;
   if(chapter?.mountain!==undefined) return 'snow';
   return chapter?.outdoors ? 'start' : 'cave';
 }
@@ -185,6 +209,7 @@ export function emberdeepSave(scene:EmberScene):StorySave {
   const save=newStorySave();
   if(scene==='start') return save;
   if(scene==='snow') return {...save,chapter:MOUNTAIN_CHAPTERS[2],introSeen:true};
+  if(scene!=='cave') return {...save,chapter:trailOrder.find(id=>TRAIL_CHAPTERS[id]===scene)!,introSeen:true,gear:[...trailGear],equippedTool:'pickaxe'};
   return {...save,chapter:2,introSeen:true,gear:['pickaxe','shovel'],equippedTool:'pickaxe'};
 }
 
@@ -198,6 +223,7 @@ export function emberdeepLevel(scene:EmberScene='cave'):StoryChapter {
     route.objective='Cross the icy pools. Find the shovel and get past the summit troll.';
     return route;
   }
+  if(scene!=='cave') return environmentLevel(scene);
   const {layout,rect}=tiles(Material.Stone);
   rect(6,25,35,39,Material.Air);
   rect(7,25,16,28,1,layout.water);
@@ -246,11 +272,12 @@ function buriedSteps(startingGear:readonly Upgrade[]):StoryChapter {
   rect(5,32,15,39,Material.Air);
   rect(5,36,8,39,Material.Stone);
   rect(11,26,26,30,Material.Air);
-  // Give the pile room to fall clear of the walls and block the first passage.
-  rect(10,26,11,32,Material.Air);
-  rect(15,30,16,35,Material.Air);
-  rect(11,30,15,34,Material.Sand);
-  rect(12,34,15,35,Material.Sand);
+  // Seal both sides of the shaft. Only the middle is beyond the walls'
+  // two-tile support, so this part drops into the cavity on entry.
+  rect(10,26,15,32,Material.Sand);
+  rect(15,29,16,32,Material.Sand);
+  rect(12,26,14,28,Material.Air);
+  rect(12,32,14,34,Material.Sand);
   rect(16,29,21,31,Material.Dirt);
   rect(17,20,29,24,Material.Air);
   rect(23,25,26,26,Material.Dirt);
@@ -602,6 +629,8 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
 
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
   if(index===0 || index===LAST_CHAPTER) return outside(index===LAST_CHAPTER,startingGear);
+  const trail=TRAIL_CHAPTERS[index];
+  if(trail) return environmentLevel(trail,startingGear);
   const mountain=MOUNTAIN_CHAPTERS.findIndex(id=>id===index);
   if(mountain>=0) {
     const route=mountainLevel(mountain);

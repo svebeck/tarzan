@@ -1,0 +1,249 @@
+import * as T from 'three';
+import { glow, noise } from './art.ts';
+import { WIDTH } from './generator.ts';
+import { snapPixel as snap } from './render-scale.ts';
+import { trails, type Environment } from './environments.ts';
+
+type Prop='palm'|'reeds'|'fern'|'cactus'|'obelisk'|'lantern'|'mushrooms'|'torch'|'post'|'vine'|'chain'|'basket';
+type Brazier=(texture:T.Texture,x:number,seed:number)=>{fire:T.Object3D;light:T.Object3D;update:(tick:number)=>void};
+
+// Pixel silhouettes drawn once at the same scale as the miner. Coordinates
+// are in whole pixels relative to the foot of the prop, positive Y up.
+function paint(kind:Prop,theme:Environment) {
+  const canvas=document.createElement('canvas');
+  canvas.width=128;canvas.height=144;
+  const ctx=canvas.getContext('2d')!;
+  function rect(x:number,y:number,w:number,h:number,c:string) {
+    ctx.fillStyle=c;
+    ctx.fillRect(64+Math.round(x),144-Math.round(y)-Math.round(h),Math.round(w),Math.round(h));
+  }
+  function line(x:number,y:number,u:number,v:number,c:string,size=1) {
+    const n=Math.max(Math.abs(x-u),Math.abs(y-v),1);
+    for(let i=0;i<=n;i++) rect(x+(u-x)*i/n,y+(v-y)*i/n,size,size,c);
+  }
+  const dark='#210f24',bark='#55232a',wood='#a4512a',gold='#ec9839',sun='#fff491';
+  const green=['#08232c','#0a4739','#11714b','#64ad31','#c5dc42'];
+  if(kind==='palm') {
+    for(let y=0;y<85;y++) {
+      const x=-9+23*(y/85)**1.6,w=12-Math.floor(y/15);
+      rect(x,y,w,1,dark);
+      rect(x+1,y,w-2,1,y%8===0 ? bark : wood);
+      rect(x+1,y,2,1,bark);
+      if(y%8<3) rect(x+3,y,w-3,1,gold);
+    }
+    for(const side of [-1,1]) for(let f=0;f<5;f++){
+      const len=[26,43,59,48,30][f],rise=[39,31,20,7,-1][f];
+      for(let j=0;j<len;j++){
+        const t=j/len,x=16+t*side*len*.79,y=85+rise*t*(2-t)-[10,20,31,37,43][f]*t*t;
+        const h=(3+10*Math.sin(t*Math.PI))*(j%8===2 ? .42 : 1);
+        line(x,y,x+side*4,y-h,green[0],2);
+        line(x,y+1,x+side*4,y-h+3,green[f%2+1],2);
+        rect(x,y,2,2,green[f%2+3]);
+      }
+    }
+    for(const x of [9,16,22]) {
+      const y=x===16 ? 74 : 78;
+      rect(x,y,7,8,dark);rect(x+1,y+2,5,5,bark);rect(x+3,y+5,3,2,gold);
+    }
+  } else if(kind==='fern' || kind==='reeds') {
+    for(let i=0;i<23;i++){
+      const x=noise(i,1)*18-9,dx=(noise(i,5)-.5)*41,h=7+noise(i,3)*17;
+      for(let j=0;j<h;j++){
+        const t=j/h,w=kind==='fern' ? Math.ceil(5*Math.sin(t*Math.PI)) : 2;
+        const u=x+dx*t*t;
+        rect(u,j,w+1,1,green[0]);rect(u+1,j,w,1,green[t>.75 ? 4 : 1+i%3]);
+      }
+      if(kind==='reeds' && i%5===1) {
+        rect(x,h-1,1,11,green[3]);rect(x-1,h+7,3,7,bark);rect(x,h+10,1,4,gold);
+      }
+    }
+  } else if(kind==='cactus') {
+    function arm(x:number,y:number,w:number,h:number) {
+      rect(x,y,w,h-2,dark);rect(x+2,y+2,w-4,h,dark);
+      rect(x+1,y+1,w-2,h-4,green[1]);rect(x+3,y+1,w-6,h-1,green[2]);
+      rect(x+w-4,y+2,2,h-5,green[3]);rect(x+w-3,y+6,1,h-11,green[4]);
+      for(let i=4;i<h-4;i+=7) {
+        rect(x+3,y+i,1,2,green[0]);rect(x+w-2,y+i+1,3,1,sun);
+      }
+    }
+    arm(-21,16,19,10);arm(-21,18,10,26);
+    arm(3,27,17,10);arm(12,30,10,22);arm(-7,0,14,63);
+    for(const x of [-16,0,15]){
+      const y=x===0 ? 62 : x<0 ? 43 : 51;
+      rect(x-4,y,8,4,'#a7214c');rect(x-2,y+1,5,5,'#ff5961');rect(x,y+4,2,2,sun);
+    }
+  } else if(kind==='obelisk') {
+    for(let y=0;y<82;y++){
+      const w=y>68 ? Math.round((82-y)*.57) : 11-Math.floor(y/19);
+      rect(-w,y,2*w+1,1,bark);rect(-w+1,y,w,1,wood);rect(0,y,w,1,gold);
+      if(y>68 || y%19===3) rect(0,y,w+1,1,sun);
+    }
+    rect(-4,12,8,48,bark);rect(-3,13,6,46,'#184656');
+    for(let y=18;y<57;y+=10) for(const side of [-1,1]) {
+      line(0,y-4,3*side,y,gold);line(3*side,y,0,y+4,sun);
+    }
+    rect(-15,0,30,7,bark);rect(-14,4,28,4,wood);rect(-14,7,28,1,gold);
+  } else if(kind==='mushrooms') {
+    for(const x of [-9,6,14]){
+      const h=x===6 ? 14 : 8;
+      rect(x-2,0,5,h,dark);rect(x,0,2,h,'#ffdb98');
+      for(let j=0;j<h*.66;j++){
+        const w=Math.round(h*.86*Math.sqrt(1-(j/(h*.66))**2));
+        rect(x-w,j+h-2,w*2,1,j===0 ? dark : j<4 ? '#b62130' : '#f64a25');
+      }
+      rect(x+2,h+2,3,2,sun);rect(x-4,h+1,2,2,sun);
+    }
+  } else if(kind==='basket') {
+    for(const side of [-1,1]) {
+      line(0,39,side*10,22,dark,2);
+      line(0,39,side*10,22,wood);
+    }
+    for(let i=0;i<8;i++){
+      rect(-4-i,14+i,9+2*i,1,dark);
+      if(i>0) rect(-2-i,14+i,5+2*i,1,i%3 ? bark : wood);
+    }
+    rect(-11,21,23,1,gold);
+    for(let x=-7;x<=7;x+=3) rect(x,18,1,2,gold);
+    rect(-1,11,3,3,wood);
+  } else if(kind==='vine' || kind==='chain') {
+    const vine=theme==='forest' ? [bark,wood,'#cc4420'] : green;
+    for(let y=0;y<144;y+=6){
+      const x=kind==='vine' ? Math.round(4*Math.sin(y*.08)) : 0;
+      rect(x-2,y,5,8,dark);rect(x-1,y+1,3,5,kind==='vine' ? vine[1] : bark);
+      rect(x,y+2,1,4,dark);
+      if(kind==='vine'){
+        const s=y%12 ? 1 : -1;
+        line(x,y+4,x+7*s,y,vine[0],4);line(x,y+6,x+6*s,y+3,vine[2],2);
+      } else rect(x+2,y+3,1,3,wood);
+    }
+  } else {
+    const h=kind==='post' ? 16 : kind==='torch' ? 23 : 55;
+    rect(-4,0,8,h,dark);rect(-3,0,6,h-1,bark);rect(1,0,2,h-1,wood);
+    for(const y of [h-10,h-6,h-3]) {
+      rect(-5,y,10,3,dark);rect(-4,y+1,8,1,gold);
+    }
+    if(kind==='lantern'){
+      line(1,h-19,15,h-5,bark,3);
+      rect(-6,h-6,32,5,dark);rect(-5,h-3,30,2,wood);
+      rect(20,41,2,10,dark);rect(14,26,14,16,dark);
+      rect(16,28,10,12,gold);rect(18,30,6,9,sun);
+      rect(13,40,16,3,dark);rect(15,43,12,1,gold);
+    }
+    if(kind==='torch') for(let i=0;i<6;i++) {
+      rect(-4-i,18+i,9+2*i,1,i%3 ? bark : gold);
+    }
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  map.minFilter=map.magFilter=T.NearestFilter;
+  map.generateMipmaps=false;
+  return new T.MeshBasicMaterial({map,alphaTest:.5,side:T.DoubleSide});
+}
+
+export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,brazier:Brazier) {
+  const flames:ReturnType<typeof brazier>[]=[];
+  const materials=new Map<Prop,T.MeshBasicMaterial>();
+  const anchors:{group:T.Group;cell:number}[]=[];
+  const shape=new T.PlaneGeometry(128/22,144/22).translate(0,72/22,0);
+  const lights:T.Sprite[]=[];
+  function prop(kind:Prop,x:number,y:number,scale=1,parent=root) {
+    if(!materials.has(kind)) materials.set(kind,paint(kind,theme));
+    const group=new T.Group();
+    group.add(new T.Mesh(shape,materials.get(kind)));
+    const z=-.45-noise(x,y)*.3;
+    group.position.set(x,y+z/7-.1,z);
+    group.scale.set(scale,Math.abs(scale),1);
+    parent.add(group);
+    if(parent===root) anchors.push({group,cell:Math.floor(x)+(y-1)*WIDTH});
+    if(kind==='lantern') {
+      const light=glow(texture,0xff9632,3,3,21/22,34/22,.15,.74);
+      group.add(light);lights.push(light);
+    }
+    if(kind==='torch' || kind==='basket') {
+      const flame=brazier(texture,0,x+parent.position.x);
+      flame.fire.position.z=flame.light.position.z=.2;
+      group.add(flame.fire,flame.light);
+      flames.push(flame);
+    }
+    return group;
+  }
+  function plant(kind:Prop,points:number[][]) {
+    for(const [x,y,size] of points) prop(kind,x,y,size);
+  }
+  if(theme==='island'){
+    plant('palm',[[9,28,-1.2],[11,27,1.14],[13,26,-.77],[33,26,.84],[47,26,-1],[49,26,.7],[56,26,1.15]]);
+    plant('fern',[[10.5,27],[13.7,26,.7],[32.6,26,.75],[48.5,26],[56,26]]);
+  }
+  if(theme==='swamp' || theme==='forest') {
+    plant('fern',[[9,theme==='swamp'?27:28],[13,26,1.2],[18.8,26,.75],[48.6,28],[56,28]]);
+    if(theme==='swamp'){
+      plant('reeds',[[11,27,1.45],[19.4,26],[30.5,26,1.3],[33,26],[42,26,1.5],[46,27]]);
+      plant('obelisk',[[12.5,26,.75],[43,26,.52]]);
+    } else {
+      plant('lantern',[[12,26],[23.6,28],[35.8,28,-1],[44,30],[48.5,28]]);
+      plant('mushrooms',[[14,26],[21,27,.75],[25,28],[38,28],[46,29],[55,28]]);
+    }
+  }
+  if(theme==='desert'){
+    plant('obelisk',[[10.3,27,1.3],[30,27],[41,26,1.1],[49,26,.8],[56,26,1.25]]);
+    plant('cactus',[[11.5,27,.6],[13,26],[19.5,26,.48],[26,25,-.75],[35,25],[44,24,-.75],[48,26,.56]]);
+  }
+  if(theme==='castle') plant('torch',[[11,26],[20,26],[25,27],[28,27],[33,28],[39,27],[46.5,27]]);
+  // Pier posts stay on the original ends. Don't plant new ones on a cut plank.
+  for(const [a,b,top] of trails[theme].bridges ?? []) {
+    for(const x of [a+.5,b-.5]){
+      const group=prop('post',x,top);
+      const pile=new T.Mesh(new T.PlaneGeometry(.24,6),new T.MeshBasicMaterial({color:0x492231}));
+      pile.position.set(0,-2.9,-.08);
+      group.add(pile);
+    }
+  }
+  const hangers=new T.Group();
+  root.add(hangers);
+  if(theme==='swamp' || theme==='forest' || theme==='castle') {
+    const iron=theme==='castle';
+    for(let i=0;i<18;i++) {
+      const x=-24+i*4.4+noise(i,5)*2;
+      if(iron && i%2) continue;
+      const link=prop(iron ? 'chain' : 'vine',x,-.4-noise(i,7)*(iron ? 1.65 : 2.8),i%2 ? -.96 : .96,hangers);
+      if(iron) {
+        const bowl=prop('basket',0,0,1.1,link);
+        bowl.position.set(0,-1.92,.12);
+      }
+    }
+  }
+  const colors={
+    swamp:[0xfffc6a,0xffcb25],forest:[0xffcf48,0xe85216],desert:[0xffe6a3,0xffb358],
+    island:[0xfffaff,0xb7ffff],castle:[0xffc530,0xff582a]
+  }[theme];
+  const flecks=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial(),56);
+  flecks.frustumCulled=false;
+  root.add(flecks);
+  const matrix=new T.Matrix4();
+  for(let i=0;i<flecks.count;i++) flecks.setColorAt(i,new T.Color(colors[i%2]));
+  const leaf=theme==='forest',sand=theme==='desert',sea=theme==='island';
+  return {
+    terrainChanged(solid:Uint8Array){
+      for(const {group,cell} of anchors) group.visible=!!solid[cell];
+    },
+    update(time:number,cx:number,cy:number,hw:number,hh:number) {
+      hangers.position.set(cx-snap((cx-17.5)*.62),cy+hh-5/7-snap(Math.tanh((cy-28)*.2)),-5);
+      for(const flame of flames) flame.update(Math.floor(time*12));
+      lights.forEach((light,i)=>light.material.opacity=.7+.11*Math.sin(time*5+i));
+      const tick=Math.floor(time*15)/15,span=2*hw+2;
+      for(let i=0;i<flecks.count;i++){
+        const phase=noise(i,72),t=tick*(.48+phase)+i*4.7;
+        const drift=sand ? 5*t : leaf ? t : Math.sin(t)*.5;
+        const lift=theme==='castle' ? t : leaf ? -t : Math.sin(t*1.6)*.23;
+        const x=(100+noise(i,84)*span+drift-cx*.73)%span;
+        const y=sea ? 24+noise(i,48)*2.15 : sand ? 25+noise(i,48)*3+lift :
+          21+((noise(i,48)*15+lift)%15+15)%15;
+        const size=Math.sin(t*3)>.15 ? (leaf ? 2 : 1) : 0;
+        matrix.makeScale((sea || sand ? 4 : leaf ? 1.6 : 1)*size/22,size/22,1);
+        matrix.setPosition(cx+snap(x-span/2),snap(y),-.23);
+        flecks.setMatrixAt(i,matrix);
+      }
+      flecks.instanceMatrix.needsUpdate=true;
+    }
+  };
+}

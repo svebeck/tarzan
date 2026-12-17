@@ -87,33 +87,86 @@ export function shovelModel() {
   return group;
 }
 
-export function rollingMinerModel() {
-  const group=gearModel('roll');
-  const materials=new Set<T.MeshBasicMaterial|T.MeshStandardMaterial>();
-  for(const child of group.children) {
-    if(!(child instanceof T.Mesh)) continue;
-    const material=child.material;
-    if(material instanceof T.MeshBasicMaterial || material instanceof T.MeshStandardMaterial) materials.add(material);
-  }
-  const finishes=Array.from(materials,material=>({material,color:material.color.clone(),
-    emissive:material instanceof T.MeshStandardMaterial ? material.emissive.clone() : null,
-    glow:material instanceof T.MeshStandardMaterial ? material.emissiveIntensity : 0}));
-  let flash=0,chill=0,mud=0;
-  return {group,setFinish(strength:number,cold:number,dirty:number) {
-    if(strength===flash && cold===chill && dirty===mud) return;
-    flash=strength;chill=cold;mud=dirty;
-    for(const {material,color,emissive,glow} of finishes) {
-      material.color.lerpColors(color,CHILLED_COLOR,chill*.74).lerp(MUD_STAIN_COLOR,mud*.78).lerp(HIT_FLASH_COLOR,flash);
-      if(material instanceof T.MeshStandardMaterial && emissive) {
-        material.emissive.lerpColors(emissive,HIT_FLASH_COLOR,flash);
-        material.emissiveIntensity=glow*(1-flash)+flash*.85;
+// Rotate the brass plates under a fixed light. Baking the poses on the same
+// pixel grid keeps the outline perfectly still even at low rolling speeds.
+const BALL_SIZE=21, BALL_FRAMES=48;
+let ballAtlas:T.DataTexture|undefined;
+
+function ballTexture() {
+  const brass=[0x46152a,0x842e1a,0xc35719,0xf58d16,0xffcb37,0xffef91,0xfffce0];
+  const steel=[0x100b1b,0x241733,0x413150,0x796079,0xcfada5];
+  const width=BALL_SIZE*(BALL_FRAMES+1),data=new Uint8Array(width*BALL_SIZE*4);
+  const mid=(BALL_SIZE-1)/2;
+  for(let y=-mid;y<=mid;y++) for(let x=-mid;x<=mid;x++) {
+    const r=Math.hypot(x,y);
+    if(r>10.35) continue;
+    const light=(y-x*.72)/12;
+    const shine=Math.hypot(x+5,y-6)<1.9;
+    for(let frame=0;frame<=BALL_FRAMES;frame++) {
+      const angle=Math.atan2(y,x)+frame*2*Math.PI/BALL_FRAMES;
+      // Three swept seams, each with a recessed steel lip and a rivet.
+      const turn=angle*3/(2*Math.PI)+(r-5)*.064;
+      const t=turn-Math.floor(turn);
+      let color=steel[0];
+      if(frame===BALL_FRAMES) color=0xffffff; // damage flash silhouette
+      else if(r<3.5) {
+        const facet=Math.abs(x)+Math.abs(y);
+        color=facet>3 ? 0x064161 : facet===3 ? 0x0096b8 :
+          facet<2 || x===-1 && y===1 ? 0xfafff4 : 0x55ffef;
+      } else if(r<4.6) color=light<0 ? brass[3] : brass[1];
+      else if(r>=5.6 && r<9.5) {
+        let shade=Math.round(3+2*light);
+        if(r>8.6 || t>.88) shade-=2;
+        if(r<6.4 || t<.24) shade++;
+        color=brass[T.MathUtils.clamp(shade,0,6)];
+        if(t<.15) color=steel[light>0 ? 2 : 1];
+        if(t<.065) color=steel[0];
+        const rivet=Math.hypot((t-.36)*15,r-7.5);
+        if(rivet<1.38) color=steel[light>0 ? 1 : 0];
+        // A single lit stud makes a full revolution easy to follow.
+        if(rivet<.87) color=Math.cos(angle)>.5 ? 0x55ffef : steel[light>0 ? 4 : 3];
+        if(shine && t>.15) color=brass[6];
       }
+      const i=((y+mid)*width+frame*BALL_SIZE+x+mid)*4;
+      data[i]=color>>16;data[i+1]=color>>8;data[i+2]=color;data[i+3]=255;
     }
+  }
+  const map=new T.DataTexture(data,width,BALL_SIZE);
+  map.colorSpace=T.SRGBColorSpace;
+  map.repeat.x=1/(BALL_FRAMES+1);
+  map.needsUpdate=true;
+  return map;
+}
+
+function ballShell() {
+  const group=new T.Group();
+  // Share the sheet, but keep the pickup independent of the player's frame.
+  const map=(ballAtlas??=ballTexture()).clone();
+  const material=new T.MeshBasicMaterial({map,alphaTest:.5,side:T.DoubleSide});
+  const shell=new T.Mesh(new T.PlaneGeometry(.89,.89),material);
+  group.add(shell);
+  return {group,material,map};
+}
+
+export function rollingMinerModel(texture:T.Texture) {
+  const {group,material,map}=ballShell();
+  const flare=glow(texture,0x32ffed,.64,.64,0,0,.03,.35);
+  group.add(flare);
+  let turns=0;
+  return {group,update(radians:number,speed:number,flash:number,chill:number,mud:number) {
+    turns=T.MathUtils.euclideanModulo(turns+radians/(2*Math.PI),1);
+    const frame=flash>.5 ? BALL_FRAMES : Math.round(turns*BALL_FRAMES)%BALL_FRAMES;
+    map.offset.x=frame*map.repeat.x;
+    material.color.setHex(0xffffff).lerp(CHILLED_COLOR,chill*.74).lerp(MUD_STAIN_COLOR,mud*.78).lerp(HIT_FLASH_COLOR,flash);
+    const boost=T.MathUtils.smoothstep(Math.abs(speed),6,16);
+    flare.scale.setScalar(.64+.95*boost);
+    flare.material.opacity=.32+.5*boost;
   }};
 }
 
 // Each collectible has the silhouette of the equipment it unlocks.
 export function gearModel(kind: Upgrade) {
+  if(kind==='roll') return ballShell().group;
   if(kind==='drill') return drillModel().group;
   if(kind==='shovel') {
     const group=shovelModel();
@@ -147,10 +200,6 @@ export function gearModel(kind: Upgrade) {
     part(new T.BoxGeometry(.084,.17,.08),edge,.21,.19).rotation.z=.45;
     part(new T.BoxGeometry(.07,.17,.075),enamel,.20,-.19).rotation.z=-.49;
     group.rotation.z=.82;
-  } else if(kind==='roll') {
-    part(new T.IcosahedronGeometry(.42,1),dark);
-    part(new T.TorusGeometry(.36,.065,6,24),enamel,0,0,.2);
-    part(new T.BoxGeometry(.53,.095,.075),edge,0,0,.39).rotation.z=.62;
   } else if(kind==='spin') {
     for(let i=0;i<3;i++) {
       const a=i*Math.PI*2/3;

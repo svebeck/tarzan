@@ -114,12 +114,12 @@ export class Decorations {
     mesh.setMatrixAt(mesh.count++,this.part.matrix);
   }
 
-  rebuildTerrain(cave:Cave,surface?:number,mountain?:MountainSettings) {
+  rebuildTerrain(cave:Cave,surface?:number,mountain?:MountainSettings,customScenery=false) {
     this.surface=surface;
     this.bushes.count=this.mushrooms.count=this.stalactites.count=0;
     this.tufts.length=this.drips.length=0;
     const interior=mountain?.interior;
-    if(mountain && !interior) return;
+    if(customScenery || mountain && !interior) return;
     const supports:Edge[][]=Array.from({length:WIDTH},()=>[]);
     const wantsDrips:{x:number;y:number;phase:number}[]=[];
     for(const chunk of cave.chunks.values()) for(const edge of chunk.edges) {

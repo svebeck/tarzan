@@ -16,7 +16,7 @@
 }
 [data-emberdeep] canvas { image-rendering:pixelated }
 #emberdeep-scenes:not([hidden]) {
-  display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:18px 0 8px;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:18px 0 8px;
 }
 #emberdeep-scenes a {
   color:#ffe2ab;text-decoration:none;text-align:center;padding:10px 0;
@@ -139,6 +139,13 @@
 }
 [data-emberdeep] .mission-label { color:#ffb144;font:700 12px/1.1 Consolas,monospace;letter-spacing:2px }
 [data-emberdeep] .mission p { margin:4px 0 0;font:700 13px/1.2 Consolas,monospace }
+#wizard-health:not([hidden]) {
+  display:flex;align-items:center;gap:10px;margin-top:6px;color:#edb3ff;
+  font:bold 12px Consolas,monospace;text-transform:uppercase;letter-spacing:1px;
+}
+#wizard-health progress {flex:1;height:10px;border:1px solid #925a80;background:#35132d;accent-color:#e267ff}
+#wizard-health progress::-webkit-progress-bar {background:#35132d}
+#wizard-health progress::-webkit-progress-value {background:linear-gradient(#ffabff 33%,#c64fee 34%)}
 [data-emberdeep]:has(#game-menu[open]) > :is(header,.mission,#gear,.touch,#skip-intro,#status) {visibility:hidden}
 [data-emberdeep] #game-menu {
   width:min(556px,calc(100% - 24px));max-height:calc(100% - 24px);

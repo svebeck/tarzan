@@ -26,6 +26,29 @@ test('mouse mode faces the direction of movement before the first pointer aim on
   } finally { game.dispose(); }
 });
 
+test('Alt and mouse backpedaling slow ground travel equally in either direction', () => {
+  for(const axis of [-1,1]) {
+    const game=new Game();
+    try {
+      // Start at opposite ends so both runs stay on the flat shelf.
+      game.player.setTranslation({x:axis<0 ? 21 : 17.5,y:SHELF+.8},true);
+      for(let i=0;i<20;i++) game.step(0);
+      function walk(facing) {
+        for(let i=0;i<10;i++) game.step(axis,{facing});
+        assert.ok(game.grounded);
+        return axis*game.player.linvel().x;
+      }
+      const forward=walk(axis);
+      assert.ok(forward>6);
+      for(const mode of ['keyboard','mouse']) {
+        const aim=toolAim(mode,axis,0,axis,mode==='keyboard',{x:-axis,y:0});
+        assert.ok(Math.abs(walk(aim.direction.x)-forward*.88)<.01);
+      }
+      assert.equal(walk(axis),forward);
+    } finally { game.dispose(); }
+  }
+});
+
 test('keyboard mode ignores the pointer and Alt reverses aim without reversing movement', () => {
   const game=new Game();
   try {

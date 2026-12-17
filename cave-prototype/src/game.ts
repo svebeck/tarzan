@@ -8,6 +8,7 @@ import { drillAim, pickaxeAim } from './tool-aim.ts';
 import { PatrolMonster, type PatrolArea, type MonsterAttack, type MonsterWeapon } from './patrol-monster.ts';
 import { mountainGust, type MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
+import { WizardDuel } from './wizard-duel.ts';
 import { FallingIcicle, type IciclePlacement } from './icicles.ts';
 
 export const STEP = 1 / 60;
@@ -23,6 +24,7 @@ const TICKS_PER_SECOND=1/STEP;
 const WATER_EFFECT_TICKS=2*TICKS_PER_SECOND;
 const DAMP_TICKS=3*TICKS_PER_SECOND;
 const CHILLED_SPEED=.72;
+const BACKPEDAL_SPEED=.88;
 const LAVA_DAMAGE_RATE=4;
 const FIRE_EXTINGUISH_SPEED=13;
 const FIRE_EXTINGUISH_TICKS=12;
@@ -54,7 +56,7 @@ const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
-type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle';
+type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number};
 type CrateGate = {
   plate:RAPIER.Vector;
@@ -68,6 +70,7 @@ export type AuthoredLevel = {
   crates:readonly RAPIER.Vector[];
   startingGear:readonly Upgrade[];
   leftBoundary?:number;
+  wizard?:boolean;
   spider?:PatrolArea;
   troll?:PatrolArea;
   patrols?:readonly (PatrolArea & {kind:'spider'|'troll'})[];
@@ -88,6 +91,7 @@ export class Game {
   crateGateOpen=false;
   readonly grapple:Grapple;
   readonly monsters:readonly PatrolMonster[];
+  readonly duel:WizardDuel|null;
   onMonsterHit?:(monster:PatrolMonster,weapon:MonsterAttack)=>void;
   readonly icicles:readonly FallingIcicle[];
   get monster() { return this.monsters[0] ?? null; }
@@ -209,6 +213,8 @@ export class Game {
     const patrols=level?.patrols ? level.patrols.map(area=>new PatrolMonster(area.kind,area)) :
       level?.troll ? [new PatrolMonster('troll',level.troll)] :
       level?.spider ? [new PatrolMonster('spider',level.spider)] : [];
+    this.duel=level?.wizard ? new WizardDuel() : null;
+    if(this.duel) patrols.push(this.duel.boss);
     this.monsters=level?.webSpider ? [new PatrolMonster('webSpider',level.webSpider),...patrols] : patrols;
     this.webs=level?.webSpider ? new SpiderWebs() : null;
     this.webDropSpots=level?.webSpider?.dropSpots ?? [];
@@ -655,6 +661,7 @@ export class Game {
     this.chilledUntil=this.muddyUntil=this.dampUntil=0;
     this.inLava=false;
     this.webs?.clear();
+    this.duel?.clearMagic();
     for(const icicle of this.icicles) icicle.reset(this.icicleSupported(icicle));
     if(this.stolenPickup) this.owned.add(this.stolenPickup.kind);
     this.stolenPickup=null;
@@ -728,7 +735,7 @@ export class Game {
       if(v.x*away<0) this.player.setLinvel({x:0,y:v.y},true);
     }
 
-    if(!monster.ready || this.attackRecovery || monster.kind==='webSpider') return;
+    if(!monster.ready || this.attackRecovery || monster.kind==='webSpider' || monster.kind==='wizard') return;
     const club=monster.kind==='troll';
     if(this.physics.castRay(new RAPIER.Ray({x:monster.x,y:monster.y+height*.55},{x:away,y:0}),
       distance,true,RAPIER.QueryFilterFlags.ONLY_FIXED)) return;
@@ -891,7 +898,8 @@ export class Game {
     const gust=this.wind;
     const wind=gust && !inWater && this.isSkyExposed(start) ? gust : 0;
     const chillSpeed=this.chilled ? CHILLED_SPEED : 1;
-    let target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * (lavaDrag ? .52 : waterDrag ? .65+.13*strokePower : 1) *
+    const stride=followingGround && axis*this.facing<0 ? BACKPEDAL_SPEED : 1;
+    let target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * stride * (lavaDrag ? .52 : waterDrag ? .65+.13*strokePower : 1) *
       (inSnow ? .58 : 1) * (1-.46*mud) * chillSpeed * (this.webbed ? .63 : 1) +
       wind*(wasGrounded ? onIce ? .17 : axis ? .04 : 0 : .18);
     // Drive the step through the normal ground controller so walls, slopes and
@@ -1031,6 +1039,20 @@ export class Game {
     }
     if(!this.dead) this.updateHazards(p,v,headUnderwater,lavaDepth,start.x);
     if(!this.dead) this.updateSpiderWebs(p);
+    if(!this.dead && this.duel) {
+      const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
+      const away=this.duel.step(this.physics,p,shape,STEP);
+      if(away && !this.attackRecovery) {
+        this.attackRecovery=ATTACK_RECOVERY_TICKS;
+        this.takeDamage(1,'magic');
+        if(!this.dead) {
+          this.grapple.release();
+          this.player.setLinvel({x:away*5,y:3.2},true);
+          this.grounded=false;
+          this.grace=0;
+        }
+      }
+    }
     this.updateIcicles(p);
     if(this.grounded) {
       const below=Math.floor(p.x)+Math.floor(p.y-(hit?.timeOfImpact ?? this.footOffset+.06)-.08)*WIDTH;
