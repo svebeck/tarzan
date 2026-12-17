@@ -10,6 +10,7 @@ import {
 } from './story.ts';
 import { upgrades } from './upgrades.ts';
 import { MOUNTAIN_GEAR_LOSS } from './mountain-levels.ts';
+import { dressRaid } from './emberdeep.ts';
 
 const WIFE_X=COTTAGE_X+3.45;
 const CHILD_X=COTTAGE_X+2.13;
@@ -441,7 +442,12 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
     bubble.sprite.position.set(wizard.position.x,wizard.position.y+3.38,1.85);
   }
 
-  return {root,lostGear,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
+  if(emberdeep) {
+    dressRaid(wife,child,trolls,wizardHead);
+    // Keep the animated washing line and toys in front of the illustrated cottage.
+    for(const child of outside.children) child.visible=child===yard;
+  }
+  return {root,lostGear,portalVisible:()=>portal.group.visible,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean) {
     root.visible=!!chapter;
     if(!chapter) return;
     lostGear.update(chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
@@ -476,7 +482,7 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial,em
       bubble.show(undefined);
       portal.group.visible=!!chapter.portal && intro===null;
       if(chapter.portal && portal.group.visible) {
-        portal.group.position.set(chapter.portal.x,chapter.portal.y+.17,.86);
+        portal.group.position.set(chapter.portal.x,chapter.portal.y+(emberdeep ? .72 : .17),emberdeep ? -.14 : .86);
         portal.update(time,ready,playerFlare);
       }
       return;

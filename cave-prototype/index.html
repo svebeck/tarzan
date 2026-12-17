@@ -63,6 +63,7 @@
     <div id="status" role="status"></div>
     <div id="story-speech" class="sr-only" aria-live="assertive"></div>
     <button type="button" id="skip-intro" hidden>Skip intro</button>
+    <button type="button" id="begin-intro" hidden>Begin story</button>
     <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Stand, aim up, or swim up">▴</button><button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked.">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Use hands</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
     <footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span><span><kbd>Ctrl</kbd> / <kbd>E</kbd> / Left click to use tool</span><span class="tool-cycle-hint">Scroll to switch tools</span></div></footer>
     <dialog id="game-menu" aria-labelledby="menu-title" aria-describedby="mode-summary">
@@ -78,6 +79,11 @@
         <button type="button" data-mode="story" aria-pressed="true">Story</button>
         <button type="button" data-mode="sandbox" aria-pressed="false">Sandbox</button>
       </div>
+      <nav id="emberdeep-scenes" aria-label="Emberdeep demos" hidden>
+        <a href="?emberdeep=start" data-scene="start">Cottage</a>
+        <a href="?emberdeep" data-scene="cave">Cavern</a>
+        <a href="?emberdeep=snow" data-scene="snow">Snow</a>
+      </nav>
       <a id="emberdeep-link" href="?emberdeep">Play Emberdeep</a>
       <label id="sound-choice"><input type="checkbox" id="game-sound" checked> Game audio</label>
     </dialog>

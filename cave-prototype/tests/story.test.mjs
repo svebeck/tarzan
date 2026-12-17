@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, STEP } from '../src/game.ts';
-import { emberdeepLevel } from '../src/story.ts';
+import { emberdeepLevel, emberdeepSave } from '../src/story.ts';
 import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
 import { touchesLava } from '../src/fluid-surface.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
@@ -533,6 +533,35 @@ test('the cottage has diggable layers, a foundation, and access to the left edge
     const sand=game.digTarget(0,-1,'hands',true);
     assert.ok(sand && game.dig(sand.x,sand.y,'hands',{x:0,y:-1},true));
     assert.equal(game.cave.solid[sand.x+sand.y*WIDTH],Material.Sand);
+  } finally { game.dispose(); }
+});
+
+test('Emberdeep starts the raid with a fresh save and an open path to the portal', () => {
+  const save=emberdeepSave('start');
+  assert.deepEqual(save,newStorySave());
+  const chapter=emberdeepLevel('start'),game=new Game(undefined,chapter.level);
+  try {
+    assert.equal(game.owned.size,0);
+    advanceUntil(game,()=>reachedPortal(game,chapter),300,1);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('Emberdeep snow starts without cave gear and can be crossed with the shovel', () => {
+  const save=emberdeepSave('snow');
+  assert.equal(save.chapter,MOUNTAIN_CHAPTERS[2]);
+  assert.deepEqual(save.gear,[]);
+  const chapter=emberdeepLevel('snow'),game=new Game(undefined,chapter.level);
+  try {
+    const jumps=[65.7,83.62,88.45];
+    advanceUntil(game,()=>reachedPortal(game,chapter),1600,1,{swim:true,stroke:true},()=>{
+      if(game.grounded && game.player.translation().x>=jumps[0]) {
+        game.jump();
+        jumps.shift();
+      }
+    });
+    assert.ok(game.owned.has('shovel'));
+    assert.equal(game.respawns,0);
   } finally { game.dispose(); }
 });
 

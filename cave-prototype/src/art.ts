@@ -103,7 +103,11 @@ export function geology(chunk:Chunk,emberdeep=false) {
   const finishes:number[]=[];
   function finish(material:number,count:number,edge=0) {
     if(emberdeep) {
-      for(let i=0;i<count;i++) finishes.push(Number(material===Material.Clay),Number(material===Material.Obsidian),edge,0);
+      // Reuse the mask channels for the surface materials in each demo.
+      const top=material===Material.Clay || material===Material.Grass || material===Material.Snow;
+      const layer=material===Material.Obsidian || material===Material.Dirt || material===Material.Ice;
+      const base=material===Material.Foundation || material===Material.Wood ? 1 : material===Material.Sand ? -1 : 0;
+      for(let i=0;i<count;i++) finishes.push(Number(top),Number(layer),edge,base);
       return;
     }
     for(let i=0;i<count;i++) finishes.push(Number(material===Material.Snow),Number(material===Material.Ice),
@@ -131,7 +135,7 @@ export function geology(chunk:Chunk,emberdeep=false) {
     f.quad([a.x,a.y,z+.002],[b.x,b.y,z+.002],[b.x+ix,b.y+iy,z+.002],[a.x+ix,a.y+iy,z+.002],
       color,1.4+.22*dx/len);
     finish(a.material,6,dx/len);
-    finish(a.material,6,dx>=0 ? 2 : -1);
+    finish(a.material,6,dx>0 ? 2 : -1);
     if(dx>0 && (a.material===Material.Snow || b.material===Material.Snow)) {
       // Extend the front of the drift into the packed snow so it masks the boots at the seam.
       const front=1.48, lift=.12, overlap=.22;

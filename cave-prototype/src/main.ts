@@ -25,7 +25,7 @@ import {
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
   PORTAL_PACK_SECONDS, PORTAL_PACK_WARP,
   STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
-  emberdeepLevel, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
+  emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
 import { patrolSpiderModel, spiderWebArt } from './spider-art.ts';
@@ -39,9 +39,16 @@ import './emberdeep.css';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
-const emberdeep=new URLSearchParams(location.search).has('emberdeep');
+const demo=new URLSearchParams(location.search).get('emberdeep');
+const emberdeep=demo!==null;
+const sceneName=demo==='start' || demo==='snow' ? demo : 'cave';
+const beginIntro=document.querySelector<HTMLButtonElement>('#begin-intro')!;
 stage.toggleAttribute('data-emberdeep',emberdeep);
-if(emberdeep) document.title='Emberdeep · Basalt Hollow';
+if(emberdeep) {
+  document.title='Emberdeep · Basalt Hollow';
+  document.querySelector<HTMLElement>('#emberdeep-scenes')!.hidden=false;
+  document.querySelector(`#emberdeep-scenes [data-scene="${sceneName}"]`)!.setAttribute('aria-current','page');
+}
 const loading=document.querySelector<HTMLElement>('#loading')!;
 const canvas=document.querySelector<HTMLCanvasElement>('#cave')!;
 const status=document.querySelector<HTMLElement>('#status')!;
@@ -116,7 +123,7 @@ function finishLoading() {
 }
 
 async function start() {
-  await Promise.all([RAPIER.init(),emberdeep ? loadEmberArt() : undefined]);
+  await Promise.all([RAPIER.init(),emberdeep ? loadEmberArt(sceneName) : undefined]);
   const renderer=new T.WebGLRenderer({canvas,antialias:!emberdeep,alpha:true});
   renderer.setClearColor(0,0);
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-16,16,10,-10,.1,110);
@@ -164,7 +171,7 @@ async function start() {
   const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
   const equippedTools=new WeakMap<Game,Tool>();
   let priorPosition=game.player.translation(),priorFoot=game.footOffset;
-  const terrain=new T.Group(), rockSurface=emberdeep ? emberdeepRock() : terrainMaterial();
+  const terrain=new T.Group(), rockSurface=emberdeep ? emberdeepRock(sceneName) : terrainMaterial();
   const decorations=new Decorations(emberdeep ? 1.75 : 1);
   scene.add(decorations.root);
   const sections=new Map<number,T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>>();
@@ -215,11 +222,11 @@ async function start() {
   carryGrips.frustumCulled=false;
   scene.add(carryGrips);
   const texture=glowTexture();
-  const weather=mountainWeather();
+  const weather=mountainWeather(emberdeep);
   scene.add(weather.root);
   const markers=new Map((Object.keys(upgrades) as Upgrade[]).map(kind=>[kind,pickupMarker(kind,texture)]));
   const storyVisuals=storyArt(texture,rockSurface,emberdeep);
-  const scenery=emberdeep ? emberdeepScenery(texture) : null;
+  const scenery=emberdeep ? emberdeepScenery(texture,sceneName) : null;
   if(scenery) scene.add(scenery.root);
   type MonsterView=ReturnType<typeof patrolSpiderModel>;
   const monsterViews:Record<PatrolMonster['kind']|'iceSpider'|'iceWebSpider'|'caveTroll',MonsterView[]>={
@@ -735,7 +742,7 @@ async function start() {
   },{passive:false});
   function activateGame(next:Game,nextChapter:StoryChapter|null) {
     portalTravel=null;playerWarp.reset();arrivalBlink.mesh.visible=false;
-    scenery?.reset();
+    scenery?.reset(nextChapter);
     audio.clearEffects();
     equippedTools.set(game,tool);
     game=next;chapter=nextChapter;lastSolid=game.cave.solid.slice();
@@ -828,7 +835,7 @@ async function start() {
     introTime=hasStoryIntro(save.chapter) && !save.introSeen ? 0 : null;
     portalGlimpseTime=null;
     const previous=storyGame;
-    storyMap=emberdeep ? emberdeepLevel() : storyChapter(save.chapter,save.gear,introTime!==null);
+    storyMap=emberdeep ? emberdeepLevel(sceneName) : storyChapter(save.chapter,save.gear,introTime!==null);
     storyGame=new Game(undefined,storyMap.level);
     emberdeepCleared=false;
     if(emberdeep) storyGame.facing=1;
@@ -843,6 +850,7 @@ async function start() {
     sandboxGame=new Game(seed);activateGame(sandboxGame,null);previous.dispose();
   }
   function reset() {
+    if(emberdeep) { enterStory(emberdeepSave(sceneName)); return; }
     if(game===storyGame && storySave) {
       captureStoryGear();
       enterStory({...storySave,elapsedMs:0});
@@ -864,8 +872,8 @@ async function start() {
   function updateMenu() {
     if(emberdeep) {
       document.querySelector('#menu-title')!.textContent='Emberdeep';
-      modeSummary.textContent=emberdeepCleared ? 'Emberdeep cleared in '+formatMapTime(storySave!.elapsedMs) :
-        'Break the clay dam, cross the cooled lava and reach the portal.';
+      modeSummary.textContent=emberdeepCleared ? chapter!.name+' cleared in '+formatMapTime(storySave!.elapsedMs) :
+        chapter!.objective;
       playButton.textContent=emberdeepCleared ? 'Play Again' : 'Continue';
       restartGameButton.hidden=emberdeepCleared;
       restartGameButton.title='Restart Emberdeep';
@@ -955,7 +963,7 @@ async function start() {
   menu.addEventListener('cancel',e=>{e.preventDefault();if(hasStarted) closeMenu('select');});
   function updateIntroUi() {
     const playing=!!chapter && introTime!==null;
-    stage.toggleAttribute('data-intro',playing);skipIntroButton.hidden=!playing;
+    stage.toggleAttribute('data-intro',playing);skipIntroButton.hidden=!playing || !beginIntro.hidden;
   }
   function clearIntroCaption() {
     currentIntroLine=undefined;storySpeech.textContent='';
@@ -973,11 +981,16 @@ async function start() {
     updateSceneAudio();
   }
   skipIntroButton.onclick=finishIntro;
+  beginIntro.onclick=()=>{
+    beginIntro.hidden=true;
+    updateIntroUi();
+    canvas.focus({preventScroll:true});
+  };
   function playCutsceneWarps(previous:number,current:number,starts:readonly number[],strength:number) {
     for(const start of starts) if(previous<start && current>=start) audio.playEffect('portalWarp',strength);
   }
   function updateIntro(dt:number) {
-    if(!chapter || introTime===null || menu.open || document.hidden || portalTravel) return;
+    if(!chapter || introTime===null || !beginIntro.hidden || menu.open || document.hidden || portalTravel) return;
     const previous=introTime;
     introTime+=dt;
     if(storySave?.chapter===FIRST_MOUNTAIN_CHAPTER) {
@@ -1370,7 +1383,7 @@ async function start() {
       const goal=practicing ? (crossed ? lesson.after : lesson.instruction) :
         game.crateGateOpen ? chapter.objectiveAfterGate ?? chapter.objective : chapter.objective;
       objective.textContent=playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' :
-        emberdeep && aimMode==='keyboard' ? 'Hold ↓ + E to break the clay dam' : goal;
+        emberdeep && sceneName==='cave' && aimMode==='keyboard' ? 'Hold ↓ + E to break the clay dam' : goal;
       const progress=STORY_ORDER.indexOf(storySave.chapter)-1;
       progressBars.forEach((el,i)=>el.classList.toggle('on',i<progress));
       return;
@@ -1856,7 +1869,7 @@ async function start() {
     const followY=(packExit?.y ?? renderY)+1.5;
     if(followY>=cameraFloor) focus+=(follow-focus)*ease;
     focusY+=(Math.max(followY,cameraFloor)-focusY)*ease;
-    if(emberdeep) {
+    if(emberdeep && sceneName==='cave') {
       // Frame the entire puzzle in landscape, tracking the miner on narrow displays.
       const travel=Math.max(0,12.1-halfWidth);
       const framed=T.MathUtils.clamp(renderX+1,21-travel,21+travel);
@@ -2256,8 +2269,8 @@ async function start() {
     const depth=(surface-renderY)*(interior ? mountainInteriorShade(interior,renderX) : 1);
     if(scenery && pixelHero) {
       headlamp.mesh.visible=false;
-      scenery.update(time,focus,focusY,halfWidth,camera.top,game.cave.cooled>0);
-      pixelHero.update(time,v.x,lamp.visible);
+      scenery.update(time,camera.position.x,focusY,halfWidth,camera.top,game.cave.cooled>0,storyVisuals.portalVisible());
+      pixelHero.update(time,v.x,lamp.visible && sceneName!=='start');
     } else headlamp.update(camera,renderX,renderY+(game.rolling ? .2 : .58),1,depth,outdoorSurface);
     if(dt || changed) decorations.animate(time,camera.position.x,halfWidth,focusY,camera.top,game.cave);
     weather.update(time,dt,game.wind,camera,focusY);
@@ -2267,14 +2280,16 @@ async function start() {
     renderer.render(scene,camera);
     if(!loading.hidden) {
       finishLoading();
-      if(emberdeep) canvas.focus({preventScroll:true});
+      if(!beginIntro.hidden) beginIntro.focus({preventScroll:true});
+      else if(emberdeep) canvas.focus({preventScroll:true});
       else openMenu();
     }
     requestAnimationFrame(frame);
   }
   if(emberdeep) {
     hasStarted=true;
-    enterStory({...newStorySave(),chapter:2,introSeen:true,gear:['pickaxe','shovel'],equippedTool:'pickaxe'});
+    beginIntro.hidden=sceneName!=='start';
+    enterStory(emberdeepSave(sceneName));
     const enableAudio=()=>{
       audio.unlock();
       audio.preloadEffects();

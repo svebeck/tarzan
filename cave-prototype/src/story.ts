@@ -173,8 +173,26 @@ function tiles(fill:number=Material.Bedrock) {
   return {layout:{solid,water,lava},rect};
 }
 
-// One self-contained room for comparing art directions on the same Sluice puzzle.
-export function emberdeepLevel():StoryChapter {
+export type EmberScene='start'|'cave'|'snow';
+
+// Each demo starts with its own inventory and never reads a campaign checkpoint.
+export function emberdeepSave(scene:EmberScene):StorySave {
+  const save=newStorySave();
+  if(scene==='start') return save;
+  if(scene==='snow') return {...save,chapter:MOUNTAIN_CHAPTERS[2],introSeen:true};
+  return {...save,chapter:2,introSeen:true,gear:['pickaxe','shovel'],equippedTool:'pickaxe'};
+}
+
+export function emberdeepLevel(scene:EmberScene='cave'):StoryChapter {
+  if(scene==='start') return storyChapter(0);
+  if(scene==='snow') {
+    const route=storyChapter(MOUNTAIN_CHAPTERS[2]);
+    // Continue the snow bank behind the left edge of the opening shot.
+    const {solid}=route.level.layout;
+    for(let i=0;i<solid.length;i+=WIDTH) solid.fill(solid[i+3],i,i+3);
+    route.objective='Cross the icy pools. Find the shovel and get past the summit troll.';
+    return route;
+  }
   const {layout,rect}=tiles(Material.Stone);
   rect(6,25,35,39,Material.Air);
   rect(7,25,16,28,1,layout.water);

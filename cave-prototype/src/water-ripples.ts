@@ -31,9 +31,11 @@ export class WaterRipples {
         float light = step(.6,sin(ray*5.+sin(ray*2.7+t)));
         float row = floor(p.y*22.);
         float glint = sin(p.x*6.+row*13.+t*3.+sin(p.x*5.-t*1.7))+cos(row*2.+t+p.x*2.7);
-        float depth = floor(6.*smoothstep(25.,28.,p.y))/6.;
+        bool icy = p.y>30.;
+        float depth = floor(6.*(icy ? smoothstep(34.,36.65,p.y) : smoothstep(25.,28.,p.y)))/6.;
         diffuseColor.rgb = mix(vec3(.001,.024,.044),vec3(.001,.195,.21),depth)
           + vec3(.001,.05,.06)*light*(.3+depth) + step(1.96,glint)*vec3(.016,.14,.16);
+        if (icy) diffuseColor.rgb += vec3(.006,.003,.08+.27*depth+.07*light);
         if (vWaterPoint.z < ${LIQUID_FRONT-.0005} || vColor.g>.5)
           diffuseColor.rgb = glint>.62 ? vec3(.78,1.,1.) : glint>-.7 ? vec3(.01,.81,.94) : vec3(.005,.4,.52);
         ` : ''}

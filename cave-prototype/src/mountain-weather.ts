@@ -61,8 +61,9 @@ function mountainRockGeometry(originalRock:Uint8Array) {
   return geometry;
 }
 
-export function mountainWeather() {
+export function mountainWeather(pixelSky=false) {
   const root=new T.Group(),ridges=new T.Group(),clouds=new T.Group(),dropClouds=new T.Group();
+  ridges.visible=clouds.visible=!pixelSky;
   const backingMaterial=new T.MeshBasicMaterial({vertexColors:true});
   const rockBacking=new T.Mesh(new T.BufferGeometry(),backingMaterial);
   const tunnel=new T.Mesh(new T.BufferGeometry(),backingMaterial),supports=new T.Group();
