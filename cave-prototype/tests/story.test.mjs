@@ -313,9 +313,12 @@ test('Cloudspire Crossing needs the jet pack and each landing offers room to ref
   const chapter=chapterNamed('Cloudspire Crossing'),game=new Game(undefined,chapter.level);
   const landings=[
     [12.3,25.5,45,Material.Snow],[28.3,43.5,49,Material.Ice],[47.3,60.9,44,Material.Snow],
-    [63.3,78.3,51,Material.Ice],[81.3,94.1,47,Material.Snow],
+    [63.3,78.3,51,Material.Ice],[79.2,94.1,47,Material.Snow],
   ];
   try {
+    assert.equal(game.monsters.length,1);
+    const spider=game.monster;
+    assert.ok(spider?.kind==='spider' && spider.x>=74 && spider.x<82);
     for(let i=0;i<landings.length;i++) {
       const [launchX,landingX,top,material]=landings[i];
       const position=()=>game.player.translation();
@@ -326,6 +329,10 @@ test('Cloudspire Crossing needs the jet pack and each landing offers room to ref
         advanceUntil(game,()=>game.respawns===1,150,1);
         assert.equal(game.respawnReason,'hazard');
         advanceUntil(game,()=>position().x>=launchX && game.grounded,190,1);
+      }
+      if(i===landings.length-1) {
+        game.jump();
+        game.step(1);
       }
       let jetUsed=false,landed=false;
       for(let step=0;step<260 && !landed;step++) {
@@ -344,6 +351,8 @@ test('Cloudspire Crossing needs the jet pack and each landing offers room to ref
     advanceUntil(game,()=>reachedPortal(game,chapter),90,1);
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,1);
+    assert.equal(spider.hearts,2);
+    assert.ok(spider.x>=74 && spider.x<82);
   } finally { game.dispose(); }
 });
 
@@ -775,7 +784,7 @@ test('the Split Basin keeps both fluids and can be crossed from east to west wit
   } finally { game.dispose(); }
 });
 
-test('the Tollworks makes the miner use the crate and launch in ball form before recovering the shovel', () => {
+test('the Tollworks crate and ball launch lead to the shovel and the small troll behind the dirt seal', () => {
   const chapter=storyChapter(AMBUSH_CHAPTER);
   const game=new Game(undefined,chapter.level);
   const p=()=>game.player.translation(),left={x:-1,y:0};
@@ -812,10 +821,16 @@ test('the Tollworks makes the miner use the crate and launch in ball form before
     advanceUntil(game,()=>game.owned.has('shovel'),160,1);
     assert.ok(!game.rolling);
     assert.deepEqual([...game.owned],['roll','shovel']);
-    advanceUntil(game,()=>reachedPortal(game,chapter),250,1,{},()=>{
+    const troll=game.monster;
+    assert.ok(troll?.caveTroll && troll.x>83 && troll.x<chapter.portal.x);
+    assert.equal(troll.hearts,2);
+    assert.equal(game.cave.solid[82+36*WIDTH],Material.Dirt);
+    advanceUntil(game,()=>reachedPortal(game,chapter),300,1,{},()=>{
+      game.strikeMonster(right,'shovel',true);
       useDigger(game,right,'shovel');
       useDigger(game,{x:1,y:1},'shovel');
     });
+    assert.equal(troll.hearts,0);
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,0);
   } finally { game.dispose(); }
@@ -828,6 +843,29 @@ test('a miner who misses the ball launch can swim back to the Tollworks runway',
     game.player.setTranslation({x:58,y:36},true);
     advanceUntil(game,()=>game.inWater,75);
     advanceUntil(game,()=>p().x<49 && p().y>=35,260,-1,{swim:true});
+    assert.equal(game.hearts,3);
+  } finally { game.dispose(); }
+});
+
+test('the Tollworks cave troll can be jumped on the way to the portal', () => {
+  const chapter=storyChapter(AMBUSH_CHAPTER,['shovel']),game=new Game(undefined,chapter.level);
+  const troll=game.monster;
+  try {
+    game.player.setTranslation({x:81.25,y:36.81},true);
+    advanceUntil(game,()=>!game.cave.solid[82+36*WIDTH] && !game.cave.solid[82+37*WIDTH],80,0,{},()=>{
+      useDigger(game,right,'shovel');
+      useDigger(game,{x:1,y:1},'shovel');
+    });
+    let jumped=false;
+    advanceUntil(game,()=>reachedPortal(game,chapter),160,1,{},()=>{
+      const {x}=game.player.translation();
+      if(!jumped && game.grounded && x>=83.25 && troll.x-x<1.6) {
+        game.jump();
+        jumped=true;
+      }
+    });
+    assert.ok(jumped);
+    assert.equal(troll.hearts,2);
     assert.equal(game.hearts,3);
   } finally { game.dispose(); }
 });

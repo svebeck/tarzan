@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { MONSTER_CRUMBLE_PROGRESS, TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
+import { CAVE_TROLL_SCALE, MONSTER_CRUMBLE_PROGRESS, TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
 
-export function snowTrollModel() {
+export function trollModel(cave=false) {
   const group=new T.Group();
   const body=new T.Group(),head=new T.Group(),clubArm=new T.Group(),offArm=new T.Group();
   group.add(body);
@@ -20,7 +20,7 @@ export function snowTrollModel() {
     return mesh;
   }
 
-  const fur=0xc6d8dd,shade=0x9eafb8,skin=0x54747f;
+  const fur=cave ? 0x757358 : 0xc6d8dd,shade=cave ? 0x575146 : 0x9eafb8,skin=cave ? 0x687541 : 0x54747f;
   part(body,shade,-.07,.91,0,1.35,1.24,.92);
   part(body,fur,-.09,1.17,.03,1.45,.81,1.01);
   part(body,0x354651,-.06,.65,.16,.95,.18,.74,box);
@@ -34,7 +34,7 @@ export function snowTrollModel() {
   part(head,0x354851,.25,.19,.47,.30,.095,.07,box).rotation.z=-.29;
   part(head,skin,.44,.03,.31,.30,.24,.31);
   for(const [x,y,z] of [[-.36,1.36,.40],[-.47,1.17,.37],[-.21,1.35,.48]]) {
-    part(body,0xe3edf0,x,y,z,.27,.25,.18,tusk).rotation.z=Math.PI+.30;
+    part(body,cave ? 0x90946c : 0xe3edf0,x,y,z,.27,.25,.18,tusk).rotation.z=Math.PI+.30;
   }
 
   clubArm.position.set(.26,1.18,.43);
@@ -48,7 +48,7 @@ export function snowTrollModel() {
   club.scale.y=1.22;
   part(club,0x614936,0,.43,0,.15,1.05,.17,wood);
   part(club,0x725947,0,.90,0,.39,.57,.35,wood);
-  for(const y of [.70,1.03]) part(club,0xa1b4bb,0,y,0,.40,.095,.38,wood);
+  for(const y of [.70,1.03]) part(club,cave ? 0x615347 : 0xa1b4bb,0,y,0,.40,.095,.38,wood);
 
   const feet=[-.27,.24].map((x,i)=>{
     const leg=new T.Group();leg.position.set(x,.59,i ? .22 : -.12);body.add(leg);
@@ -61,14 +61,15 @@ export function snowTrollModel() {
     group.visible=!!troll?.visible;
     if(!troll?.visible) return;
     const collapse=T.MathUtils.smoothstep(troll.collapse,.03,.92);
-    const size=1-.92*T.MathUtils.smoothstep(troll.defeat,MONSTER_CRUMBLE_PROGRESS,1);
+    const scale=cave ? CAVE_TROLL_SCALE : 1;
+    const size=scale*(1-.92*T.MathUtils.smoothstep(troll.defeat,MONSTER_CRUMBLE_PROGRESS,1));
     const attack=troll.attackTime;
     const swing=attack===null ? 0 : attack+acc;
     const raise=T.MathUtils.smoothstep(swing,0,TROLL_BASH_WINDUP-.12);
     const strike=T.MathUtils.smoothstep(swing,TROLL_BASH_WINDUP-.12,TROLL_BASH_WINDUP+.035);
     const recover=T.MathUtils.smoothstep(swing,TROLL_BASH_WINDUP+.08,1.09);
     const walk=troll.ready && attack===null ? Math.sin(troll.stride*.66) : 0;
-    group.position.set(troll.x-troll.facing*.68*collapse,troll.y+.20*collapse,1.04);
+    group.position.set(troll.x-troll.facing*.68*collapse*scale,troll.y+.20*collapse*scale,1.04);
     group.scale.set(troll.facing*size,size,size);
     group.rotation.z=troll.facing*(1.55*collapse+.42*troll.stagger);
     body.position.y=.024*Math.sin(time*3)+.046*Math.abs(walk)-.14*strike*(1-recover);

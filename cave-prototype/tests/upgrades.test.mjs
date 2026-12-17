@@ -94,6 +94,39 @@ test('ball form requires the upgrade and stays active until standing is requeste
   } finally { game.dispose(); }
 });
 
+test('a midair double-tap roll latches without shifting the jump trajectory', () => {
+  const game=new Game(),ordinary=new Game();
+  try {
+    for(const run of [game,ordinary]) {
+      run.owned.add('roll');
+      moveTo(run,17.5,SHELF+1);
+      ticks(run,30);
+      run.jump();
+      ticks(run,7,1);
+      assert.equal(run.grounded,false);
+    }
+    game.step(1,{vertical:-1,roll:true});
+    ordinary.step(1);
+    assert.ok(!game.crouching && !game.rolling);
+
+    game.requestStance('roll');
+    game.step(1,{vertical:-1});
+    ordinary.step(1);
+    assert.ok(game.rolling && !game.grounded);
+    assert.ok(Math.abs(game.player.translation().y-ordinary.player.translation().y)<.02);
+    assert.ok(Math.abs(game.player.linvel().y-ordinary.player.linvel().y)<.02);
+    ticks(game,3,1);
+    ticks(ordinary,3,1);
+    assert.ok(game.rolling);
+
+    game.requestStance('stand');
+    game.step(1,{vertical:1});
+    ordinary.step(1);
+    assert.ok(!game.rolling && !game.crouching && !game.grounded);
+    assert.ok(Math.abs(game.player.translation().y-ordinary.player.translation().y)<.02);
+  } finally { game.dispose(); ordinary.dispose(); }
+});
+
 test('rolling accelerates across obsidian and launches off the ramp without jumping', () => {
   const game=new Game();
   try {

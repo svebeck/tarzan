@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import type { Pickup } from './upgrades.ts';
 
-export type PatrolArea = {x:number;y:number;left:number;right:number;carriedPickup?:Pickup};
+export type PatrolArea = {x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean};
 const STAGGER_SECONDS=.32;
 const HIT_FLASH_SECONDS=.13;
 const DEFEAT_SECONDS=.44;
@@ -12,6 +12,7 @@ const STRIKE_WINDOW=.09;
 export const SPIDER_BITE_DURATION=.57;
 export const TROLL_BASH_WINDUP=.50;
 export const TROLL_BASH_DURATION=1.22;
+export const CAVE_TROLL_SCALE=.73;
 export const SPIDER_BOSS_SCALE=1.40;
 export const BOSS_WEB_WINDUP=.48;
 export const BOSS_WEB_DURATION=1.65;
@@ -23,6 +24,8 @@ const monsters={
   webSpider:{hearts:6,speed:1.4,height:1.16,contact:1.02,trigger:8.2,reach:0,attackHeight:0,
     windup:BOSS_WEB_WINDUP,duration:BOSS_WEB_DURATION,halfWidth:1.28,halfHeight:1.03,strikeY:1.17,centerY:1.15},
 };
+const caveTrollRules={...monsters.troll,hearts:2,speed:1.28,height:.89,contact:.58,trigger:1.50,reach:1.35,
+  attackHeight:.83,halfWidth:.40,halfHeight:.57,strikeY:.61,centerY:.61};
 const TOOL_REACH=1.3;
 const TOOL_SWING_ANGLE=Math.acos(.67);
 const KNOCKBACK={
@@ -53,11 +56,13 @@ export class PatrolMonster {
   private readonly area:PatrolArea;
   readonly kind:keyof typeof monsters;
   readonly rules:(typeof monsters)[keyof typeof monsters];
+  readonly caveTroll:boolean;
 
   constructor(kind:keyof typeof monsters,area:PatrolArea) {
     this.kind=kind;
     this.area=area;
-    this.rules=monsters[kind];
+    this.caveTroll=kind==='troll' && area.caveTroll===true;
+    this.rules=this.caveTroll ? caveTrollRules : monsters[kind];
     this.hurtbox=new RAPIER.Cuboid(this.rules.halfWidth,this.rules.halfHeight);
     this.hearts=this.rules.hearts;
     this.carriedPickup=area.carriedPickup;

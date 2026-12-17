@@ -503,12 +503,14 @@ export class Game {
   }
 
   private updateStance(wanted:Stance) {
-    if(wanted===this.stance || (wanted!=='stand' && !this.grounded)) return;
+    if(wanted===this.stance || wanted==='crouch' && !this.grounded) return;
     const p=this.player.translation();
     const height=wanted==='roll' ? BALL_RADIUS : wanted==='crouch' ? CROUCH_HALF_HEIGHT : STAND_HALF_HEIGHT;
     const shape=wanted==='roll' ? this.ball : wanted==='crouch' ? this.crouchCapsule : this.capsule;
     const needsClearance=wanted==='roll' || height>this.footOffset;
-    const center={x:p.x,y:p.y+height-this.footOffset+(needsClearance ? .01 : 0)};
+    // Keep the feet planted on the ground and the center on its path during an aerial tuck.
+    const aerialTuck=!this.grounded && (wanted==='roll' || this.rolling);
+    const center=aerialTuck ? p : {x:p.x,y:p.y+height-this.footOffset+(needsClearance ? .01 : 0)};
     if(needsClearance && this.physics.intersectionWithShape(center,0,shape,
         undefined,undefined,undefined,this.player)) return;
     this.player.setTranslation(center,true);
@@ -718,7 +720,7 @@ export class Game {
 
     if(!monster.ready || this.attackRecovery || monster.kind==='webSpider') return;
     const club=monster.kind==='troll';
-    if(club && this.physics.castRay(new RAPIER.Ray({x:monster.x,y:monster.y+.67},{x:away,y:0}),
+    if(club && this.physics.castRay(new RAPIER.Ray({x:monster.x,y:monster.y+height*.55},{x:away,y:0}),
       distance,true,RAPIER.QueryFilterFlags.ONLY_FIXED)) return;
     if(monster.attackTime===null) {
       if(distance<=trigger) monster.beginAttack(away);
@@ -841,7 +843,8 @@ export class Game {
     const wantsThrust=!!input.jet && this.owned.has('jet') && this.fuel>0 && !this.drilling && !grappleJump;
     const canRoll=this.owned.has('roll') && (!wantsThrust || this.isBodyInWater()) &&
       !this.drilling && !this.crates.carried && !this.grapple.deployed;
-    const wanted=canRoll && (input.roll || this.rollLatched) ? 'roll' :
+    const temporaryRoll=input.roll && (this.grounded || this.rolling);
+    const wanted=canRoll && (temporaryRoll || this.rollLatched) ? 'roll' :
       (input.vertical ?? 0)<0 ? 'crouch' : 'stand';
     this.updateStance(wanted);
     const start=this.player.translation();

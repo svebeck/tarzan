@@ -29,7 +29,7 @@ import {
 import { storyArt } from './story-art.ts';
 import { patrolSpiderModel, spiderWebArt } from './spider-art.ts';
 import { TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
-import { snowTrollModel } from './snow-troll-art.ts';
+import { trollModel } from './troll-art.ts';
 import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { GameAudio } from './audio.ts';
@@ -210,8 +210,8 @@ async function start() {
   const markers=new Map((Object.keys(upgrades) as Upgrade[]).map(kind=>[kind,pickupMarker(kind,texture)]));
   const storyVisuals=storyArt(texture,rockSurface);
   type MonsterView=ReturnType<typeof patrolSpiderModel>;
-  const monsterViews:Record<PatrolMonster['kind']|'iceSpider'|'iceWebSpider',MonsterView[]>={
-    spider:[],webSpider:[],troll:[],iceSpider:[],iceWebSpider:[]
+  const monsterViews:Record<PatrolMonster['kind']|'iceSpider'|'iceWebSpider'|'caveTroll',MonsterView[]>={
+    spider:[],webSpider:[],troll:[],iceSpider:[],iceWebSpider:[],caveTroll:[]
   };
   let activeMonsterViews:{monster:PatrolMonster;view:MonsterView}[]=[];
   const fallingIce=icicleArt();
@@ -276,7 +276,7 @@ async function start() {
   const nearest=document.querySelector<HTMLElement>('#nearest')!;
   const touchGear=document.querySelectorAll<HTMLButtonElement>('[data-gear]');
   const touch=window.matchMedia('(pointer:coarse)').matches;
-  const touchHints={roll:'Double-tap Down to roll. Tap Up to stand.',spin:'Move as you tap Jump to spin.',
+  const touchHints={roll:'Double-tap Down to roll, even in the air. Tap Up to stand.',spin:'Move as you tap Jump to spin.',
     jet:'Hold Fly above water. Land and release to refuel.',pickaxe:'Aim with the direction buttons and tap Dig.',
     shovel:'Aim at soft ground with the direction buttons and tap Dig.',
     drill:'Aim with the direction buttons and hold Drill.',
@@ -720,13 +720,13 @@ async function start() {
     equippedTools.set(game,tool);
     game=next;chapter=nextChapter;lastSolid=game.cave.solid.slice();
     for(const {view} of activeMonsterViews) view.group.visible=false;
-    const used={spider:0,webSpider:0,troll:0,iceSpider:0,iceWebSpider:0};
+    const used={spider:0,webSpider:0,troll:0,iceSpider:0,iceWebSpider:0,caveTroll:0};
     activeMonsterViews=game.monsters.map(monster=>{
       const {kind}=monster,icy=chapter?.mountain!==undefined && kind!=='troll';
-      const skin=icy ? kind==='webSpider' ? 'iceWebSpider' : 'iceSpider' : kind;
+      const skin=monster.caveTroll ? 'caveTroll' : icy ? kind==='webSpider' ? 'iceWebSpider' : 'iceSpider' : kind;
       const pool=monsterViews[skin],index=used[skin]++;
       if(!pool[index]) {
-        const view=kind==='troll' ? snowTrollModel() : patrolSpiderModel(kind==='webSpider',icy);
+        const view=kind==='troll' ? trollModel(monster.caveTroll) : patrolSpiderModel(kind==='webSpider',icy);
         pool.push(view);
         scene.add(view.group);
       }
@@ -1459,9 +1459,10 @@ async function start() {
         const attack=monster.attackTime;
         if(attack===0) playWorldEffect('trollGrunt',monster.center);
         if(attack!==null && attack>=TROLL_BASH_WINDUP && attack-STEP<TROLL_BASH_WINDUP) {
-          const x=monster.x+monster.facing*1.35;
+          const x=monster.x+monster.facing*monster.rules.reach*.73;
           playWorldEffect('landHard',{x,y:monster.y+.12},.72);
-          snowPowder(x,monster.y,monster.facing*5);
+          if(monster.caveTroll) burst(x,monster.y+.05,'earth');
+          else snowPowder(x,monster.y,monster.facing*5);
         }
       }
       if(!wasStunned && game.stunned) {
@@ -1579,7 +1580,7 @@ async function start() {
       }
       status.textContent={
         oxygen:'You ran out of oxygen.',lava:'You burned up.',poison:'You succumbed to the poison.',
-        fall:'The fall was fatal.',club:'The snow troll knocked you out.',web:'You were caught in the spider’s web.',
+        fall:'The fall was fatal.',club:'The troll knocked you out.',web:'You were caught in the spider’s web.',
         icicle:'The falling ice knocked you out.',
         hazard:chapter?.mountain!==undefined ? 'You fell from the mountain.' : 'Back at the start.'
       }[game.respawnReason];

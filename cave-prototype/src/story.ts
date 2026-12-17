@@ -448,9 +448,10 @@ function tollworks(startingGear:readonly Upgrade[],introPending:boolean):StoryCh
     objectiveAfterGate:'Follow the runway to the Ball Roll pickup',
     movementLesson:{ability:'roll',startX:34,endX:65,cue:{x:43.9,y:32},
       instruction:'Stop on the runway. Double-tap Down, then hold Right up the ramp. If you fall, press Up and swim left.',
-      after:'Press Up to stand. Take the shovel and dig through the dirt seal.'},
+      after:'Press Up to stand. Take the shovel, dig through the dirt seal, and fight or jump past the troll.'},
     portal:{x:89.5,y:36.88},level:{layout,spawn:{x:14.5,y:32.81},startingGear,crates:[crateHome],
       pickups:pickups.filter(pickup=>introPending || !startingGear.includes(pickup.kind)),
+      troll:{x:86.25,y:36,left:84.45,right:87.45,caveTroll:true},
       crateGate:{plate:{x:27.5,y:32},crateHome,tiles:{x:31,y:32,height:7}}}
   };
 }

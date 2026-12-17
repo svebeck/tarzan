@@ -67,7 +67,7 @@ Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling h
 
 | Pickup | How to use it |
 | --- | --- |
-| Ball roll | Double-tap S / Down, then steer to gather speed. W / Up returns you to standing. Hold Shift for a temporary roll. A fast roll can launch off a crest. |
+| Ball roll | Double-tap S / Down on the ground or in the air. W / Up returns you to standing. Hold Shift for a temporary roll. A fast roll can launch off a crest. |
 | Spin jump | Hold left or right as you press Space. The miner spins and falls more slowly until landing. |
 | Jet pack | Hold F to thrust above water and steer left or right. The tank holds three seconds of thrust. Land and release F to recharge. |
 | Pickaxe | Strike reachable clay, stone, or obsidian. |
