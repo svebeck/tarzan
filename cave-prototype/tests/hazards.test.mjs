@@ -112,6 +112,48 @@ test('the giant spider retaliates with a web after blocking',()=>{
   } finally { game.dispose(); }
 });
 
+test('a flying hook hurts only the nearest enemy once and returns without pulling the player',()=>{
+  const game=new Game(undefined,{...arena(),startingGear:['grapple'],patrols:[
+    {kind:'spider',x:17,y:4,left:16,right:19},{kind:'spider',...patrol},
+  ]});
+  try {
+    const [far,near]=game.monsters;
+    const hits=[];
+    game.onMonsterHit=(monster,weapon)=>hits.push([monster,weapon]);
+    game.step(0);
+    game.useGrapple({x:1,y:0});
+    game.step(0);
+    assert.equal(near.hearts,2);
+    for(let i=0;i<20 && !game.grappleImpact;i++) game.step(0);
+    assert.equal(game.grappleImpact?.kind,'enemy');
+    assert.ok(near.hitFlash>0 && near.stagger>0);
+    const x=near.x;
+    assert.ok(game.grapple.deployed && !game.grapple.attached);
+    ticks(game,12);
+    assert.ok(near.x>x);
+    assert.equal(game.grapple.deployed,false);
+    assert.equal(near.hearts,1.5);
+    assert.equal(far.hearts,2);
+    assert.deepEqual(hits,[[near,'grapple']]);
+    assert.ok(Math.abs(game.player.translation().x-10)<.01);
+  } finally { game.dispose(); }
+});
+
+test('a hook attaches to a wall before it can hit an enemy behind it',()=>{
+  const level=arena(patrol);
+  level.startingGear=['grapple'];
+  for(let y=4;y<8;y++) level.layout.solid[12+y*WIDTH]=Material.Stone;
+  const game=new Game(undefined,level);
+  try {
+    game.step(0);
+    game.useGrapple({x:1,y:0});
+    for(let i=0;i<20 && !game.grappleImpact;i++) game.step(0);
+    assert.equal(game.grappleImpact?.kind,'attach');
+    assert.ok(game.grapple.attached);
+    assert.equal(game.monster.hearts,2);
+  } finally { game.dispose(); }
+});
+
 test('Hands can gather snowballs and thrown snow hits a monster only on a clear flight path', () => {
   for(const blocked of [false,true]) {
     const level=arena({...patrol,carriedPickup:{kind:'drill',x:14,y:4.82}});

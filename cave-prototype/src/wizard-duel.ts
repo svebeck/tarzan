@@ -20,7 +20,15 @@ export class WizardDuel {
     return this.aim ? Math.min(1,(this.boss.attackTime ?? 0)/this.boss.rules.windup) : 0;
   }
 
-  clearMagic() {
+  reset() {
+    this.clearMagic();
+    this.boss.resetBoss();
+    this.engaged=false;
+    this.blink=0;
+    this.nextBlink=4;
+  }
+
+  private clearMagic() {
     this.bolts.length=0;
     this.aim=null;
     this.fired=false;

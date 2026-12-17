@@ -9,6 +9,7 @@ import { PatrolMonster, type PatrolArea, type MonsterAttack, type MonsterWeapon 
 import { mountainGust, type MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
 import { WizardDuel } from './wizard-duel.ts';
+import { YetiFight, type Summit } from './yeti.ts';
 import { CastleHall } from './castle.ts';
 import { LIFT, THRONE, type UpperPlan } from './upper-castle.ts';
 import type { Ladder } from './woodlands.ts';
@@ -54,6 +55,10 @@ const STAND_HALF_HEIGHT = .80;
 const CROUCH_HALF_HEIGHT = .48;
 const BALL_RADIUS = .43;
 const FOOT_RADIUS = .29;
+// The shell sits below the crab's eyes. Leave both outer claws exposed.
+const CRAB_SHELL={height:.85,halfWidth:.5};
+const CROC_PLATFORM={height:CROC_BACK,halfWidth:CROC_WIDTH};
+type MovingPlatform={monster:PatrolMonster;height:number;halfWidth:number};
 const WATER_SINK_SPEED = 1.15;
 const DROWNED_RISE_SPEED = 1.2;
 const SWIM_STROKE_TICKS=26;
@@ -64,7 +69,7 @@ type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
 type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
-  | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'cactus' | 'mummy'
+  | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'cactus' | 'mummy' | 'snowball'
   | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'skeleton' | 'vampire';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number};
 type CrateGate = {
@@ -80,15 +85,16 @@ export type AuthoredLevel = {
   startingGear:readonly Upgrade[];
   leftBoundary?:number;
   wizard?:boolean;
+  yeti?:Summit;
   upper?:UpperPlan;
   spider?:PatrolArea;
   roosts?:readonly Roost[];
   troll?:PatrolArea;
-  patrols?:readonly (PatrolArea & {kind:Exclude<PatrolMonster['kind'],'wizard'|'webSpider'>})[];
+  patrols?:readonly (PatrolArea & {kind:Exclude<PatrolMonster['kind'],'wizard'|'webSpider'|'yeti'>})[];
   jungle?:JunglePlan;
   ladders?:readonly Ladder[];
   key?:RAPIER.Vector;
-  webSpider?:PatrolArea & {dropSpots:readonly RAPIER.Vector[]};
+  webSpider?:PatrolArea & {arenaLeft:number;dropSpots:readonly RAPIER.Vector[]};
   crateGate?:CrateGate;
   mountain?:MountainSettings;
   icicles?:readonly IciclePlacement[];
@@ -107,8 +113,10 @@ export class Game {
   readonly grapple:Grapple;
   readonly monsters:readonly PatrolMonster[];
   readonly duel:WizardDuel|null;
+  readonly yeti:YetiFight|null;
   readonly jungle:Jungle|null;
-  private riding?:PatrolMonster;
+  private readonly platforms:MovingPlatform[]=[];
+  private riding?:MovingPlatform;
   readonly ladders:readonly Ladder[];
   readonly key: RAPIER.Vector|undefined;
   hasKey=false;
@@ -119,7 +127,15 @@ export class Game {
   onMonsterHit?:(monster:PatrolMonster,weapon:MonsterAttack)=>void;
   readonly icicles:readonly FallingIcicle[];
   get monster() { return this.monsters[0] ?? null; }
+  get activeBoss() {
+    if(this.yeti?.boss.hearts && this.yeti.inArena(this.player.translation())) return this.yeti.boss;
+    if(this.duel?.engaged && this.duel.boss.hearts>0) return this.duel.boss;
+    if(this.monster?.kind==='webSpider' && this.monster.hearts>0 && this.player.translation().x>=this.spiderArenaLeft)
+      return this.monster;
+    return null;
+  }
   readonly webs:SpiderWebs|null;
+  private readonly spiderArenaLeft:number;
   private readonly webDropSpots:readonly RAPIER.Vector[];
   stolenPickup:Pickup|null=null;
   readonly pickedUp:Upgrade[]=[];
@@ -133,6 +149,7 @@ export class Game {
   private readonly headProbe = new RAPIER.Ball(PLAYER_RADIUS);
   private readonly ball = new RAPIER.Ball(BALL_RADIUS);
   private readonly snowballShape=new RAPIER.Ball(SNOWBALL_RADIUS);
+  private readonly hookShape=new RAPIER.Ball(.13);
   private readonly fallingSandShape=new RAPIER.Cuboid(.5,.5);
   holdingSnowball=false;
   readonly snowballs:Snowball[]=[];
@@ -225,7 +242,7 @@ export class Game {
   private drowningTicks=0;
   private attackRecovery=0;
   private stunTicks=0;
-  get stunned() { return this.stunTicks>0; }
+  get stunned() { return this.stunTicks>0 || !!(this.yeti?.grabbing || this.yeti?.thrown); }
   private webSlowTicks=0;
   get webbed() { return this.webSlowTicks>0; }
   private lavaSinkFloor = 0;
@@ -243,13 +260,25 @@ export class Game {
       level?.spider ? [new PatrolMonster('spider',level.spider)] : [];
     this.duel=level?.wizard ? new WizardDuel() : null;
     if(this.duel) patrols.push(this.duel.boss);
+    this.yeti=level?.yeti ? new YetiFight(level.yeti) : null;
+    if(this.yeti) patrols.push(this.yeti.boss);
     this.cave=new Cave(seed,level?.layout);
     const roosts=level ? level.roosts : sandboxRoosts(this.cave);
     if(roosts) patrols.push(...roosts.map(PatrolMonster.fromRoof));
     this.monsters=level?.webSpider ? [new PatrolMonster('webSpider',level.webSpider),...patrols] : patrols;
+    for(const monster of this.monsters) {
+      if(monster.kind==='crab') this.platforms.push({monster,...CRAB_SHELL});
+      if(monster.kind==='crocodile') this.platforms.push({monster,...CROC_PLATFORM});
+    }
     this.webs=level?.webSpider ? new SpiderWebs() : null;
+    this.spiderArenaLeft=level?.webSpider?.arenaLeft ?? Infinity;
     this.webDropSpots=level?.webSpider?.dropSpots ?? [];
-    this.grapple=new Grapple(this.cave);
+    this.grapple=new Grapple(this.cave,(origin,direction,limit)=>{
+      const hit=this.projectileTarget(this.hookShape,origin,direction,limit);
+      if(!hit) return;
+      this.damageMonster(hit.monster,Math.sign(direction.x) || Math.sign(hit.monster.x-origin.x) || this.facing,'grapple');
+      return hit.elapsed;
+    });
     this.pickups=level ? [...level.pickups] : placePickups(this.cave);
     for(const upgrade of level?.startingGear ?? []) this.owned.add(upgrade);
     this.physics.timestep = STEP;
@@ -367,8 +396,8 @@ export class Game {
   }
 
   footGround(x:number,baseY:number) {
-    if(this.riding && Math.abs(x-this.riding.x)<CROC_WIDTH+.25)
-      return {y:this.riding.y+CROC_BACK,angle:0,material:Material.Air};
+    if(this.riding && Math.abs(x-this.riding.monster.x)<this.riding.halfWidth+.25)
+      return {y:this.riding.monster.y+this.riding.height,angle:0,material:Material.Air};
     const ray=new RAPIER.Ray({x,y:baseY+.5},{x:0,y:-1});
     const hit=this.physics.castRayAndGetNormal(ray,1.05,true,RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,undefined,this.player);
@@ -546,18 +575,28 @@ export class Game {
     return true;
   }
 
+  private projectileTarget(shape:RAPIER.Shape,origin:RAPIER.Vector,velocity:RAPIER.Vector,limit:number) {
+    let target:{monster:PatrolMonster;elapsed:number}|undefined;
+    for(const monster of this.monsters) {
+      if(!monster.hearts) continue;
+      const elapsed=monster.projectileHit(shape,origin,velocity,limit);
+      if(elapsed!==undefined && elapsed<limit) {
+        target={monster,elapsed};
+        limit=elapsed;
+      }
+    }
+    return target;
+  }
+
   private updateSnowballs() {
     for(let i=this.snowballs.length-1;i>=0;i--) {
       const snowball=this.snowballs[i],{position,velocity}=snowball;
       velocity.y-=SNOWBALL_GRAVITY*STEP;
       const obstruction=this.physics.castShape(position,0,velocity,this.snowballShape,0,STEP,true,
         RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,this.player);
-      let elapsed=obstruction?.time_of_impact ?? STEP, target:PatrolMonster|undefined;
-      for(const monster of this.monsters) {
-        if(!monster.hearts) continue;
-        const hit=monster.projectileHit(this.snowballShape,position,velocity,elapsed);
-        if(hit!==undefined && hit<elapsed) { elapsed=hit;target=monster; }
-      }
+      const limit=obstruction?.time_of_impact ?? STEP;
+      const hit=this.projectileTarget(this.snowballShape,position,velocity,limit);
+      const elapsed=hit?.elapsed ?? limit,target=hit?.monster;
       snowball.previous=position;
       snowball.position={x:position.x+velocity.x*elapsed,y:position.y+velocity.y*elapsed};
       snowball.remaining-=STEP;
@@ -730,7 +769,10 @@ export class Game {
     this.chilledUntil=this.muddyUntil=this.dampUntil=0;
     this.inLava=false;
     this.webs?.clear();
-    this.duel?.clearMagic();
+    if(this.monster?.kind==='webSpider') this.monster.resetBoss();
+    this.yeti?.clear();
+    this.yeti?.boss.resetBoss();
+    this.duel?.reset();
     for(const icicle of this.icicles) icicle.reset(this.icicleSupported(icicle));
     if(this.stolenPickup) this.owned.add(this.stolenPickup.kind);
     this.stolenPickup=null;
@@ -803,6 +845,7 @@ export class Game {
   }
 
   private updateMonsterContact(monster:PatrolMonster,p:RAPIER.Vector,v:RAPIER.Vector,startX:number) {
+    if(monster.kind==='yeti') return;
     if(monster.cannon && !this.dead) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       const away=monster.cannon.step(this.physics,this.cave,monster,p,shape,STEP);
@@ -826,6 +869,7 @@ export class Game {
       return;
     }
     if(monster.kind==='crocodile' && distance<=CROC_WIDTH) return;
+    if(monster.kind==='crab' && distance<=CRAB_SHELL.halfWidth && foot>=monster.y+CRAB_SHELL.height-.09) return;
     if(monster.fish && (!this.cave.isWaterAt(monster.x,monster.y+.1) || !this.inWater)) return;
     if(distance>Math.max(trigger,reach) || foot>=monster.y+height || p.y+this.footOffset<=monster.y) return;
     // A swimming bite can carry the fish's center past the swimmer before
@@ -878,7 +922,7 @@ export class Game {
         this.jumpBuffer=this.swimStrokeTicks=0;
         this.spinning=this.jetting=this.drilling=this.rollFlight=this.rollLatched=false;
       }
-      const push=cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
+      const push=cause==='snowball' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
       const lift=cause==='sabre' ? 4.6 : cause==='stab' ? 1.65 : club ? 3.8 : 3.4;
       this.player.setLinvel({x:away*push,y:lift},true);
       this.grounded=false;
@@ -970,7 +1014,7 @@ export class Game {
     this.attackRecovery=Math.max(0,this.attackRecovery-1);
     this.webSlowTicks=Math.max(0,this.webSlowTicks-1);
     if(this.stunned) {
-      this.stunTicks--;
+      if(this.stunTicks>0) this.stunTicks--;
       axis=0;input={};
     }
     this.digCooldown = Math.max(0, this.digCooldown - STEP);
@@ -1072,7 +1116,7 @@ export class Game {
       target+=x*drive*(swing.tool==='pickaxe' ? 3.6 : 2.8)*(this.crouching ? .45 : 1);
     }
     const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
-    const change=grappleJump || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
+    const change=grappleJump || this.yeti?.thrown || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
       ? 0 : acceleration*STEP*traction*(waterDrag ? .72 : 1);
     let vx=velocity.x + Math.max(-change,Math.min(change,target-velocity.x));
     if(onIce && followingGround && !axis && Math.abs(this.normal.x)>.1) vx+=this.normal.x*9*STEP;
@@ -1134,7 +1178,7 @@ export class Game {
     this.player.setLinvel(incoming,true);
     this.crates.step(this.player,time);
     this.updateCrateGate();
-    const rideX=this.riding?.x;
+    const rideX=this.riding?.monster.x;
     for(const monster of this.monsters) monster.step(this.physics,STEP,this.cave,start);
     this.updateSnowballs();
     let p=this.player.translation(), v=this.player.linvel();
@@ -1174,17 +1218,18 @@ export class Game {
       const tile=this.nearbySolidTile(p.x-hit.normal.x*.05,p.y-hit.timeOfImpact-hit.normal.y*.05);
       if(tile) this.groundMaterial=this.cave.solid[tile.x+tile.y*WIDTH];
     }
-    // A croc's back is a one-way platform. Swimming underneath stays possible.
-    if(this.jungle) {
+    // Land only from above and carry the rider along as the creature patrols.
+    if(this.platforms.length) {
       const ride=this.riding;
       this.riding=undefined;
       if(!this.grounded && v.y<=0 && !swingVelocity) {
-        for(const croc of this.monsters) {
-          if(croc.kind!=='crocodile' || !croc.hearts) continue;
-          const top=croc.y+CROC_BACK;
-          const x=p.x+(ride===croc ? croc.x-rideX! : 0);
-          if(Math.abs(x-croc.x)>CROC_WIDTH || start.y-this.footOffset<top-.09 || p.y-this.footOffset>top+.03) continue;
-          this.riding=croc;
+        for(const platform of this.platforms) {
+          const {monster,height,halfWidth}=platform;
+          if(!monster.hearts) continue;
+          const top=monster.y+height;
+          const x=p.x+(ride===platform ? monster.x-rideX! : 0);
+          if(Math.abs(x-monster.x)>halfWidth || start.y-this.footOffset<top-.09 || p.y-this.footOffset>top+.03) continue;
+          this.riding=platform;
           this.grounded=true;
           this.normal={x:0,y:1};
           p={x,y:top+this.footOffset};v={x:v.x,y:0};
@@ -1227,7 +1272,11 @@ export class Game {
       this.takeDamage(MAX_HEARTS,'fall');
       return;
     }
-    if(!wasGrounded && this.grounded && hit && !this.inWater && lavaDepth===null) {
+    if(this.yeti?.thrown && this.grounded) {
+      this.yeti.thrown=false;
+      this.player.setLinvel({x:0,y:0},true);
+      this.landingSpeed=12;
+    } else if(!wasGrounded && this.grounded && hit && !this.inWater && lavaDepth===null) {
       const speed=(-incoming.x*hit.normal.x+(25*gravity*STEP-incoming.y)*hit.normal.y)*
         (this.groundMaterial===Material.Snow ? .62 : 1);
       if(!jumping && incoming.y<-2) this.landingSpeed=Math.max(0,speed);
@@ -1237,6 +1286,19 @@ export class Game {
     }
     if(!this.dead) this.updateHazards(p,v,headUnderwater,lavaDepth,start.x);
     if(!this.dead) this.updateSpiderWebs(p);
+    if(!this.dead && this.yeti) {
+      const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
+      this.yeti.step(this.physics,this.player,shape,STEP);
+      if(this.yeti.event==='grab') {
+        this.grapple.release();
+        this.grappleJumpPending=this.jetting=this.drilling=this.spinning=this.rollLatched=false;
+        this.holdingSnowball=false;
+        this.jumpBuffer=this.grace=0;
+        this.updateStance('stand');
+      }
+      if(this.yeti.grabbing || this.yeti.thrown) this.grounded=false;
+      if(this.yeti.event==='hit' && !this.attackRecovery) this.knockBack('snowball',-1);
+    }
     if(!this.dead && this.duel) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       const away=this.duel.step(this.physics,p,shape,STEP);

@@ -15,7 +15,7 @@ Open the local URL printed by Vite in a browser with WebGL 2 support.
 
 ## Play
 
-Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through puzzle caves and seven mountain stages. Portals carry your tools, power-ups, and selected tool between chapters. Continue restores your chapter and gear from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
+Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through puzzle caves and eight mountain stages. Portals carry your tools, power-ups, and selected tool between chapters. Continue restores your chapter and gear from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
 
 The Long Seam, the Drowned Grotto, and the Ember Crossing are adapted from Unity Levels 3, 5, and 6. Their terrain comes from the original scene seeds. The web route adds diggable seams, a submerged arch with air on both sides, and rock ledges spaced for the miner's regular jump.
 
@@ -26,6 +26,10 @@ Beyond the Troll Den, swing across the Hanging Gallery, recover the drill to bor
 After the Split Basin, the wizard takes your gear in the Tollworks. Dig a way to the crate, leave it on the brass plate, and build speed in ball form to launch from the ramp and reach the shovel. The Twin Sluices asks you to cool two lava basins before practicing a spin jump over water. Both movement lessons let you swim back for another try. The grappling hook and drill return in the Wizard’s Lock, where a mid-shaft landing and two obsidian seals stand between you and the final portal.
 
 Beyond the Wizard’s Lock, a slip at Whitecap Pass sends your gear down the mountainside. Use snowy ledges to brake and jump, time gusts in Gale Ridge, and cross the icy pools and summit gaps of the Frozen Divide. Digging through some snow patches exposes slippery ice underneath.
+
+Frostbite Summit ends the mountain climb. Dig and roll through the tunnel, spin jump to the ice, hook the overhang, then fly up and drill through the obsidian. When the yeti raises a snowball, jump to the other pillar. Fire the hook from either pillar or use Hands twice on snow to scoop and throw. Get too close and he’ll toss you back down the mountain. He keeps the damage you’ve dealt. Defeat him to open the portal.
+
+When you respawn, surviving bosses return to full health. Defeated bosses stay down.
 
 The map timer counts active play and pauses in menus and during cutscenes and portal travel. Story shows each map’s time at its exit and adds up those times when you get home. The current map time and completed splits are saved with Story progress. In Sandbox, landing on obsidian stops the timer.
 
@@ -46,14 +50,15 @@ Head right past the ball roll pickup to reach knee-deep snow, ice, gravel, and a
 | Jump | Space |
 | Fly with the jet pack | Hold F, hold the right mouse button in Mouse aim, or hold Fly on touch. Land and release to refuel. |
 | Swim up | Hold Space, W, or Up while in water. With Gravity Boots, press Space to jump off the bottom. |
-| Choose an unlocked tool | Scroll or click a badge. Press 1 for Hands, 2 for Pickaxe, 3 for Drill, 4 for Grappling hook, or 5 for Shovel. |
+| Choose an unlocked tool | Scroll or click a badge. Press 1 for Hands, 2 for Shovel, 3 for Pickaxe, 4 for Grappling hook, or 5 for Drill. |
 | Choose aim controls | The toolbar button switches between Keyboard aim and Mouse aim. WASD still controls movement in both modes. |
+| Show or hide level hints | Press H, use the arrow beside the timer, or change **Level hints** in the menu. Your browser remembers the setting. |
 | Use the selected tool | Press Ctrl or E, or left-click. Mouse aim follows the cursor. In Keyboard aim, use W / S or Up / Down to aim vertically and add Left / Right for a diagonal. |
 | Backpedal | In Keyboard aim, hold Alt with A / D or Left / Right to move backward while facing the other way. |
 | Show targeted tiles | G or the crosshair button. Gold marks the first tile, and cyan marks additional tiles. |
 | Carry or drop a crate | Equip Hands and aim at a nearby crate. Use Hands once to pick it up, then again to drop it. |
 | Throw a snowball | Use Hands while standing on snow to scoop one up. Aim and use Hands again to throw. |
-| Grapple | Fire the hook at stone or wood. It bounces off foundation, obsidian, and bedrock. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or use the hook again to release. |
+| Grapple | Fire the hook at stone or wood. It bounces off foundation, obsidian, and bedrock. Hitting an enemy deals half a heart of damage and retracts the hook. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or use the hook again to release. |
 | Restart the same layout | Ctrl+R or the circular arrow |
 | Generate another layout | New cave |
 

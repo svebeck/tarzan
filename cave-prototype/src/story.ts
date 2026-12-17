@@ -23,7 +23,7 @@ export type StoryChapter = {
   forest?:ForestPlan;
   mountain?:number;
   preferredTool?:Equipment;
-  portalEscape?:{kind:'child';startX:number;afterX:number}|{kind:'pack';afterX:number};
+  portalEscape?:{kind:'child';startX:number;afterX:number}|{kind:'pack'};
   objectiveAfterGate?:string;
   movementLesson?:{ability:'roll'|'spin';startX:number;endX:number;cue:{x:number;y:number};instruction:string;after:string};
 };
@@ -34,6 +34,15 @@ export const PORTAL_GLIMPSE_SECONDS=.58;
 export const PORTAL_GLIMPSE_WARP_FRACTION=.5;
 export const PORTAL_PACK_WARP={trolls:[.76,1.05,1.34],wizard:1.76,duration:.44} as const;
 export const PORTAL_PACK_SECONDS=PORTAL_PACK_WARP.wizard+PORTAL_PACK_WARP.duration;
+export const PORTAL_PACK_OFFSETS={wizard:-6.46,leadTroll:-2.4,floor:-.88} as const;
+
+// The wizard's staff enters from the side, or the group's feet appear at the top of the shaft.
+export function portalPackInView(portal:{x:number;y:number},x:number,y:number,halfWidth:number,halfHeight:number) {
+  const floor=portal.y+PORTAL_PACK_OFFSETS.floor;
+  return x+halfWidth>=portal.x+PORTAL_PACK_OFFSETS.wizard-1 &&
+    x-halfWidth<=portal.x+PORTAL_PACK_OFFSETS.leadTroll+.85 &&
+    y+halfHeight>=floor && y-halfHeight<=floor+2.8;
+}
 export const COTTAGE_WARP_START={spider:5.92,trolls:[6.05,6.22,6.43],wizard:6.92} as const;
 export const AMBUSH_WARP_START={trolls:[3.03,3.23,3.46],wizard:3.87} as const;
 export const LAST_CHAPTER=4;
@@ -53,7 +62,8 @@ const WIZARDS_LOCK_CHAPTER=17;
 export const AMBUSH_SPELL_SECONDS=1.65;
 export const AMBUSH_LAUGH_SECONDS=2.16;
 export const AMBUSH_SECONDS=4.4;
-export const MOUNTAIN_CHAPTERS=[18,19,20,21,22,23,24] as const;
+export const SUMMIT_CHAPTER=39;
+export const MOUNTAIN_CHAPTERS=[18,19,20,21,22,23,24,SUMMIT_CHAPTER] as const;
 export const FIRST_MOUNTAIN_CHAPTER=MOUNTAIN_CHAPTERS[0];
 export const CASTLE_CHAPTER=29;
 const TRAIL_CHAPTERS:Readonly<Partial<Record<number,Environment>>>={
@@ -77,6 +87,7 @@ const CHAPTER_NAMES:Readonly<Record<number,string>>={
   [MOUNTAIN_CHAPTERS[0]]:MOUNTAIN_NAMES[0],[MOUNTAIN_CHAPTERS[1]]:MOUNTAIN_NAMES[1],[MOUNTAIN_CHAPTERS[2]]:MOUNTAIN_NAMES[2],
   [MOUNTAIN_CHAPTERS[3]]:MOUNTAIN_NAMES[3],[MOUNTAIN_CHAPTERS[4]]:MOUNTAIN_NAMES[4],
   [MOUNTAIN_CHAPTERS[5]]:MOUNTAIN_NAMES[5],[MOUNTAIN_CHAPTERS[6]]:MOUNTAIN_NAMES[6],
+  [SUMMIT_CHAPTER]:MOUNTAIN_NAMES[7],
 };
 export const SURFACE_Y=37;
 export const COTTAGE_X=19;
@@ -163,9 +174,9 @@ export function nextStoryChapter(chapter:number):number|undefined {
   return index<0 ? undefined : STORY_ORDER[index+1];
 }
 
-export function storyPortalReady(chapter:number,introSeen:boolean,cooled:number,familySafe=false) {
+export function storyPortalReady(chapter:number,introSeen:boolean,cooled:number,familySafe=false,yetiDefeated=false) {
   return nextStoryChapter(chapter)!==undefined && (!hasStoryIntro(chapter) || introSeen) && (chapter!==2 || cooled>0)
-    && (chapter!==CASTLE_CHAPTER || familySafe);
+    && (chapter!==CASTLE_CHAPTER || familySafe) && (chapter!==SUMMIT_CHAPTER || yetiDefeated);
 }
 
 export function atStoryPortal(chapter:StoryChapter,player:{x:number;y:number}) {
@@ -180,7 +191,7 @@ export function atStoryPortal(chapter:StoryChapter,player:{x:number;y:number}) {
 
 export function completeStoryMap(save:StorySave):StorySave|null {
   // Completed saves play only the missing trails, preserving the original rescue and times.
-  const next=trailOrder.includes(save.chapter) && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
+  const next=(trailOrder.includes(save.chapter) || save.chapter===SUMMIT_CHAPTER) && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
     trailOrder.find(id=>id!==save.chapter && save.mapTimes[id]===undefined) ?? LAST_CHAPTER : nextStoryChapter(save.chapter);
   if(next===undefined) return null;
   return {...save,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,
@@ -375,7 +386,7 @@ function cinderShaft(startingGear:readonly Upgrade[]):StoryChapter {
   return {
     name:storyChapterName(CINDER_SHAFT_CHAPTER),objective:'Use the jet pack to climb. Land and release Fly to refill your fuel',
     portal:{x:40.5,y:44.88},
-    portalEscape:{kind:'pack',afterX:31.5},
+    portalEscape:{kind:'pack'},
     level:{layout,spawn:{x:13.5,y:12.81},crates:[],startingGear,
       roosts:[{kind:'bat',x:35.5,roof:51}],
       pickups:startingGear.includes('jet') ? [] : [{kind:'jet',x:16.5,y:12.83}]}
@@ -634,10 +645,11 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
   rect(64,46,69,49,Material.Stone);
   rect(67,41,73,43,Material.Bedrock);
   rect(73,43,97,51,Material.Air);
-  rect(73,43,77,48,Material.Obsidian);
-  rect(73,48,77,51,Material.Bedrock);
+  const arenaLeft=77;
+  rect(73,43,arenaLeft,48,Material.Obsidian);
+  rect(73,48,arenaLeft,51,Material.Bedrock);
   rect(84,48,92,51,Material.Stone);
-  rect(77,41,97,43,Material.Bedrock);
+  rect(arenaLeft,41,97,43,Material.Bedrock);
   const hasDrill=startingGear.includes('drill');
   const pickups:Pickup[]=[{kind:'grapple',x:16.5,y:22.83}];
   if(!hasDrill && !startingGear.includes('shovel') && !startingGear.includes('pickaxe')) {
@@ -652,7 +664,7 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
       roosts:[{kind:'bat',x:49.5,roof:38},{kind:'spider',x:70.5,roof:41}],
       patrols:[{kind:'spider',x:38.7,y:26,left:36.1,right:40.2,
         carriedPickup:{kind:'drill',x:37.5,y:26.83}}],
-      webSpider:{x:87.8,y:43,left:86.2,right:90.8,dropSpots:[{x:80.5,y:43.85},{x:83,y:43.85},{x:93,y:43.85}]}}
+      webSpider:{arenaLeft,x:87.8,y:43,left:86.2,right:90.8,dropSpots:[{x:80.5,y:43.85},{x:83,y:43.85},{x:93,y:43.85}]}}
   };
 }
 

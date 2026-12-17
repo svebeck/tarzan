@@ -1,11 +1,11 @@
 import * as T from 'three';
-import { glow, idleSpeechBubble } from './art.ts';
+import { glow } from './art.ts';
 import { gearModel, lostGearEffect, shovelModel } from './gear-art.ts';
 import { portalEffect, portalWarp } from './portal-effect.ts';
 import { spiderModel } from './spider-art.ts';
 import {
   AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, INTRO_QUIET_SECONDS,
-  LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION, PORTAL_PACK_WARP, SURFACE_Y, introLineAt, type StoryChapter,
+  LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION, PORTAL_PACK_OFFSETS, PORTAL_PACK_WARP, SURFACE_Y, introLineAt, type StoryChapter,
 } from './story.ts';
 import { upgrades } from './upgrades.ts';
 import { MOUNTAIN_GEAR_LOSS } from './mountain-levels.ts';
@@ -186,7 +186,15 @@ export function storyArt(texture:T.Texture) {
   const trollWarps=[portalWarp(trolls[0].group,wife.group),portalWarp(trolls[1].group,child.group),portalWarp(trolls[2].group,toolBag)];
   const spiderWarp=portalWarp(spider), wizardWarp=portalWarp(wizard);
   const wizardDeath=deathFinish(wizard);
-  const bubble=idleSpeechBubble();root.add(bubble.sprite);
+  const speech={text:'',x:0,y:0};
+  function say(text:string,x:number,y:number) {
+    speech.text=text;
+    speech.x=x;
+    speech.y=y;
+  }
+  function wizardSays(text:string) {
+    say(text,wizard.position.x,wizard.position.y+2.94);
+  }
   let court:ReturnType<typeof royalCourt>|undefined;
   function showCourt(t:number) {
     if(!court) {
@@ -206,13 +214,11 @@ export function storyArt(texture:T.Texture) {
       wizardCape.rotation.z=-.13;
       staff.rotation.z=-.11;staffGlow.visible=true;staffGlow.material.opacity=.6;
       const speaking=t<1.8;
-      bubble.show(speaking ? 'My king, the prisoners!' : 'To the dungeons!',1-T.MathUtils.smoothstep(t,3.48,3.8));
-      bubble.sprite.position.set(speaking ? 12.54 : 16.6,y+(speaking ? 3.65 : 4.1),1.85);
-    } else {
-      bubble.show('Locked',T.MathUtils.smoothstep(t,7.92,8.18)*(1-T.MathUtils.smoothstep(t,9.1,9.42)));
-      bubble.sprite.position.set(THRONE.gate,31.28,1.85);
+      if(speaking) wizardSays('My king, the prisoners!');
+      else if(t<3.8) say('To the dungeons!',16.6,y+3.46);
+    } else if(t>=7.92 && t<9.42) {
+      say('Locked',THRONE.gate,30.75);
     }
-    bubble.sprite.scale.multiplyScalar(1.4);
   }
 
   const gate=new T.Group(),plate=new T.Group(),gateDoor=new T.Group();
@@ -251,12 +257,11 @@ export function storyArt(texture:T.Texture) {
   }
 
   function showPackEscape({x,y}:{x:number;y:number},elapsed:number,time:number,ready:boolean,playerFlare:number) {
-    const floor=y-.88,center=portal.group.position.y;
+    const floor=y+PORTAL_PACK_OFFSETS.floor,center=portal.group.position.y;
     outside.visible=false;
     actors.visible=true;
     wife.group.visible=child.group.visible=toolBag.visible=spider.visible=false;
     spiderWarp.reset();
-    bubble.show(undefined);
     let flare=playerFlare;
     trolls.forEach((troll,i)=>{
       const start=PORTAL_PACK_WARP.trolls[i];
@@ -264,7 +269,7 @@ export function storyArt(texture:T.Texture) {
       const warp=T.MathUtils.clamp((elapsed-start)/PORTAL_PACK_WARP.duration,0,1);
       const stride=Math.min(1,1.8*Math.sin(travel*Math.PI));
       troll.group.visible=warp<1;
-      walk(troll,T.MathUtils.lerp(x-2.4-i*1.35,x-.06,travel),floor,1,elapsed+i*.21,stride);
+      walk(troll,T.MathUtils.lerp(x+PORTAL_PACK_OFFSETS.leadTroll-i*1.35,x-.06,travel),floor,1,elapsed+i*.21,stride);
       troll.group.scale.setScalar(1.76-i*.12);
       troll.group.rotation.z=-.13*stride;
       if(i===2) troll.arms[0].rotation.z=-.58+.16*Math.sin(elapsed*11)*stride;
@@ -275,11 +280,14 @@ export function storyArt(texture:T.Texture) {
     const wizardWarpProgress=T.MathUtils.clamp((elapsed-PORTAL_PACK_WARP.wizard)/PORTAL_PACK_WARP.duration,0,1);
     const glide=Math.sin(wizardTravel*Math.PI);
     wizard.visible=wizardWarpProgress<1;
-    wizard.position.set(T.MathUtils.lerp(x-6.46,x,wizardTravel),floor+.14*glide,1.12);
+    const laugh=T.MathUtils.smoothstep(elapsed,0,.1)*(1-T.MathUtils.smoothstep(elapsed,1.08,1.4));
+    const beat=.5+.5*Math.sin(elapsed*22);
+    wizard.position.set(T.MathUtils.lerp(x+PORTAL_PACK_OFFSETS.wizard,x,wizardTravel),floor+.14*glide,1.12);
     wizard.scale.set(elapsed<.30 ? -1 : 1,1,1);
-    wizardUpper.rotation.z=-.15*glide;
-    wizardHead.rotation.z=.13*(1-wizardTravel);
-    wizardMouth.scale.y=.035;
+    wizardUpper.rotation.z=-.15*glide+.12*laugh*beat;
+    wizardHead.rotation.z=.13*(1-wizardTravel)+.17*laugh;
+    wizardMouth.scale.y=.035+laugh*(.065+.032*beat);
+    if(laugh>.05) wizardSays('Mohahahaha!');
     wizardCape.rotation.z=-.12-.18*glide;
     staff.rotation.z=-.16+.13*Math.sin(elapsed*13)*glide;
     staffGlow.visible=true;staffGlow.material.opacity=.60;
@@ -368,8 +376,7 @@ export function storyArt(texture:T.Texture) {
       toolBag.scale.setScalar(1-.8*stolen);
     }
     const line=time<1.62 ? 'Your gear is mine.' : time>=AMBUSH_LAUGH_SECONDS && time<3.78 ? 'Mohahahaha!' : undefined;
-    bubble.show(line,line ? Math.min(1,time*9+.15) : 0);
-    bubble.sprite.position.set(wizard.position.x,wizard.position.y+3.38,1.85);
+    if(line) wizardSays(line);
   }
 
   dressRaid(wife,child,trolls,wizardHead);
@@ -461,7 +468,8 @@ export function storyArt(texture:T.Texture) {
       trollWarps[i].update(warp,KEEP.portal,portal.group.position.y,.8);
     }
   }
-  return {root,lostGear,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean,duel:WizardDuel|null) {
+  return {root,lostGear,speech,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean,duel:WizardDuel|null) {
+    speech.text='';
     root.visible=!!chapter;
     if(court) court.group.visible=false;
     if(!duel || duel.boss.hearts) {
@@ -498,7 +506,6 @@ export function storyArt(texture:T.Texture) {
       wife.group.visible=child.group.visible=spider.visible=wizard.visible=false;
       for(const troll of trolls) troll.group.visible=false;
       spiderWarp.reset();
-      bubble.show(undefined);
       if(duel) {
         showDuel(duel,time,playerFlare);
         return;
@@ -562,7 +569,6 @@ export function storyArt(texture:T.Texture) {
     const playing=attack===null ? 0 : 1-T.MathUtils.smoothstep(attack,.26,1.33);
     toy.position.set(2.74+Math.sin((intro ?? 0)*5.6)*.17*playing,0,0);
     if(intro===null) {
-      bubble.show(undefined);
       if(index===LAST_CHAPTER) {
         wife.group.scale.setScalar(1.02);child.group.scale.setScalar(.73);
         walk(wife,19.5,SURFACE_Y,-1,time,0);
@@ -662,15 +668,10 @@ export function storyArt(texture:T.Texture) {
         actor.head.rotation.z=-.28*seated+.21*alarm;
       }
     }
-    bubble.show(line?.text,line ? Math.min(1,(threatTime-line.start)*10,(line.end-threatTime)*9) : 0);
-    if(line && bubble.sprite.visible) {
-      if(line.speaker==='wizard') {
-        bubble.sprite.position.set(wizard.position.x+.28,wizard.position.y+3.40,1.85);
-      } else {
-        const actor=line.speaker==='wife' ? wife : child;
-        bubble.sprite.position.set(actor.group.position.x-.39,actor.group.position.y+(actor===wife ? 1.84 : 1.42),1.85);
-      }
-      bubble.sprite.scale.multiplyScalar(1.46);
+    if(line?.speaker==='wizard') wizardSays(line.text);
+    else if(line) {
+      const actor=line.speaker==='wife' ? wife : child;
+      say(line.text,actor.group.position.x,actor.group.position.y+(actor===wife ? 1.59 : 1.22));
     }
   }};
 }

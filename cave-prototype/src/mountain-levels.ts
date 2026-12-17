@@ -1,7 +1,7 @@
 import { HEIGHT, Material, WIDTH } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
 
-export const MOUNTAIN_NAMES=['Whitecap Pass','Gale Ridge','The Frozen Divide','Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing'] as const;
+export const MOUNTAIN_NAMES=['Whitecap Pass','Gale Ridge','The Frozen Divide','Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing','Frostbite Summit'] as const;
 export const MOUNTAIN_SLIP_START=.18;
 export const MOUNTAIN_GEAR_LOSS=.62;
 export const MOUNTAIN_INTRO_SECONDS=2.15;
@@ -94,6 +94,15 @@ const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?
     drops:[{left:0,right:Infinity,bottom:34,kind:'cloud'}],
     objective:'Hold F or Fly to cross the gaps. Land on each pillar and release to refuel.',
   },
+  {
+    land:[[3,26,18,18,ice],[26,33,18,22,snow],[33,35,19,19,snow],[35,42,24,24,ice],
+      [42,46,22,22,snow],[46,51,31,31,snow],[51,55,29,29,ice],[55,60,37,37,ice],
+      [60,63,37,35,snow],[63,70,35,35,snow],[70,74,39,39,ice],[74,76,36,36,snow],
+      [76,79,46,46,snow],[79,81,39,39,snow],[81,84,49,49,ice],[84,85,42,42,snow],
+      [85,88,48,48,snow],[88,90,43,43,ice],[90,98,48,48,snow]],
+    pools:[],wind:9,drops:[{left:98,right:Infinity,bottom:37,kind:'cloud'}],
+    objective:'Shovel the drift, mine the rock and roll under the ice. Climb to the summit.',
+  },
 ];
 
 function slopeHeight(x:number,left:number,right:number,first:number,last:number) {
@@ -172,6 +181,24 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
       for(let y=bottom;y<top;y++) solid[x+y*WIDTH]=y>=top-capDepth ? cap : Material.Stone;
     }
   }
+  if(pass===7) {
+    const fill=(left:number,right:number,bottom:number,top:number,material:number)=>{
+      for(let y=bottom;y<top;y++) solid.fill(material,left+y*WIDTH,right+y*WIDTH);
+    };
+    // A buried trail opens onto a spin jump, a hookable overhang and a jet ascent.
+    fill(3,25,22,25,Material.Bedrock);
+    fill(3,25,25,26,snow);
+    fill(10,12,18,22,snow);
+    fill(15,17,18,22,Material.Stone);
+    fill(20,25,19,22,Material.Bedrock);
+    fill(20,25,19,20,ice);
+    fill(39,47,35,37,Material.Stone);
+    fill(40,47,37,38,snow);
+    fill(58,60,37,42,Material.Obsidian);
+    // Keep the summit and the soft landing bank intact under the diggable caps.
+    fill(63,70,0,34,Material.Bedrock);
+    fill(90,98,0,48,Material.Bedrock);
+  }
   return {
     level:{layout:{solid,water,lava},spawn:{x:pass===0 ? 8.5 : 6.5,y:land[0][2]+.81},leftBoundary:3.1,
       startingGear:[],crates:[],
@@ -179,7 +206,11 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
         pass===3 ? [{kind:'pickaxe',x:11.5,y:40.85}] :
         pass===4 ? [{kind:'roll',x:9.5,y:51.85}] :
         pass===5 ? [{kind:'pickaxe',x:8.5,y:39.85}] :
-        pass===6 ? [{kind:'jet',x:8.5,y:40.85}] : [],
+        pass===6 ? [{kind:'jet',x:8.5,y:40.85}] :
+        pass===7 ? [{kind:'shovel',x:8,y:18.85},{kind:'pickaxe',x:13.5,y:18.85},
+          {kind:'roll',x:18.5,y:18.85},{kind:'spin',x:28,y:19.85},
+          {kind:'grapple',x:31.5,y:22.85},{kind:'jet',x:48,y:31.85},{kind:'drill',x:56.5,y:37.85}] : [],
+      yeti:pass===7 ? {x:92,y:48,landing:{x:66.5,y:35}} : undefined,
       troll:pass===2 ? {x:90.6,y:46,left:89,right:91.85} : undefined,
       patrols:pass===3 ? [
         {kind:'spider',x:29.8,y:25,left:28.2,right:31.4},
@@ -203,8 +234,10 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
         pass===5 ? {left:12,right:91,floor:26,ceiling:41,
           leftMouth:{ceiling:43,edge:[[26,.5],[35,.8],[37,1.7],[38.1,1.05],[39.1,2.2],[40,1.7],[41.4,2.8],[43.2,3.8]]},
           rightMouth:{ceiling:44,edge:[[26,0],[36,.35],[37.5,.9],[38.9,1.8],[40,1.25],[41.4,2.6],[42.7,2.15],[44.25,3.65]]},
-          supports:[21.4,31.5,47.5,62.2,77.4]} : undefined}},
-    portal:{x:pass===4 || pass===6 ? 95.5 : 92.5,y:land.at(-1)![3]+.88},objective,
+          supports:[21.4,31.5,47.5,62.2,77.4]} :
+        pass===7 ? {left:3,right:25.5,floor:17,ceiling:23,supports:[8.5,17.8],
+          rightMouth:{ceiling:23,edge:[[17,.15],[18,.25],[18.6,.8],[19.3,.55],[20,1.3],[21.5,1.7],[23,2.4]]}} : undefined}},
+    portal:{x:pass===4 || pass===6 || pass===7 ? 95.5 : 92.5,y:land.at(-1)![3]+.88},objective,
   };
 }
 

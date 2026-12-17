@@ -21,13 +21,13 @@
       <div class="player-hud">
         <div id="tool-select" role="group" aria-label="Active tool">
           <button type="button" data-tool="hands" aria-label="Hands" aria-pressed="true" aria-keyshortcuts="1" title="Hands (1) · Carry crates, scoop snowballs, or dig soft ground"><span class="tool-icon" aria-hidden="true"></span></button>
-          <button type="button" data-tool="pickaxe" aria-label="Pickaxe" aria-pressed="false" aria-keyshortcuts="2" title="Find the pickaxe pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
+          <button type="button" data-tool="shovel" aria-label="Shovel" aria-pressed="false" aria-keyshortcuts="2" title="Find the shovel pickup to unlock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 6-7 7M16.5 6.5 14 4l2-2 5 5-2 2-2.5-2.5ZM10 12l3 3-2 5c-1.5 2-4.5 2-7.5 1l-.5-.5c-1-3-1-6 1-7.5l5-2 1 1Z"/></svg></button>
+          <button type="button" data-tool="pickaxe" aria-label="Pickaxe" aria-pressed="false" aria-keyshortcuts="3" title="Find the pickaxe pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
+          <button type="button" data-tool="grapple" aria-label="Grappling hook" aria-pressed="false" aria-keyshortcuts="4" title="Find the grappling hook pickup to unlock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15.7 8.3M12.5 5.2 16.3 2l4.8 4.7-3.2 3.9m-6.2-1.6 3.5 3.5"/></svg></button>
           <div class="drill-badge">
-            <button type="button" data-tool="drill" aria-label="Drill" aria-pressed="false" aria-keyshortcuts="3" title="Find the Drill pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
+            <button type="button" data-tool="drill" aria-label="Drill" aria-pressed="false" aria-keyshortcuts="5" title="Find the Drill pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
             <span id="drill-heat" role="meter" aria-label="Drill heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></span>
           </div>
-          <button type="button" data-tool="grapple" aria-label="Grappling hook" aria-pressed="false" aria-keyshortcuts="4" title="Find the grappling hook pickup to unlock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15.7 8.3M12.5 5.2 16.3 2l4.8 4.7-3.2 3.9m-6.2-1.6 3.5 3.5"/></svg></button>
-          <button type="button" data-tool="shovel" aria-label="Shovel" aria-pressed="false" aria-keyshortcuts="5" title="Find the shovel pickup to unlock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 6-7 7M16.5 6.5 14 4l2-2 5 5-2 2-2.5-2.5ZM10 12l3 3-2 5c-1.5 2-4.5 2-7.5 1l-.5-.5c-1-3-1-6 1-7.5l5-2 1 1Z"/></svg></button>
         </div>
         <div id="health" role="img" aria-label="3 of 3 hearts"><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span></div>
       </div>
@@ -43,9 +43,19 @@
       </div>
     </header>
     <section class="mission">
-      <div class="mission-label"><i></i><span id="objective-label" aria-live="polite">OBJECTIVE</span><time id="map-timer" role="timer" aria-label="Map time" aria-live="off">0:00.0</time></div>
+      <div class="mission-label">
+        <i></i><span id="objective-label" aria-live="polite">OBJECTIVE</span>
+        <time id="map-timer" role="timer" aria-label="Map time" aria-live="off">0:00.0</time>
+        <button id="toggle-hints" type="button" aria-controls="objective" aria-expanded="true" aria-keyshortcuts="H" aria-label="Hide level hints">
+          <svg aria-hidden="true" viewBox="0 0 14 8"><path fill="currentColor" d="M0 0h4v2h2v2h2V2h2V0h4v2h-2v2h-2v2H8v2H6V6H4V4H2V2H0z"/></svg>
+        </button>
+      </div>
       <p id="objective" aria-live="polite">Explore the cave and cut a tunnel</p>
-      <label id="wizard-health" hidden>Wizard <progress max="6" value="6"></progress></label>
+      <label id="boss-health" hidden>
+        <span class="boss-name"></span>
+        <span class="boss-track"><progress></progress></span>
+        <span class="boss-count" aria-hidden="true"></span>
+      </label>
       <div class="progress" aria-hidden="true"><b></b><b></b><b></b></div>
       <p id="map-result" role="status" hidden></p>
       <div id="story-results" hidden>
@@ -65,6 +75,8 @@
     </aside>
     <div id="status" role="status"></div>
     <div id="story-speech" class="sr-only" aria-live="assertive"></div>
+    <div id="hero-speech" class="sr-only" role="status" aria-atomic="true"></div>
+    <div id="speech-bubble" aria-hidden="true"></div>
     <button type="button" id="skip-intro" hidden>Skip intro</button>
     <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Stand, aim up, or swim up">▴</button><button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked.">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Use hands</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
     <dialog id="game-menu" aria-labelledby="menu-title" aria-describedby="mode-summary">
@@ -79,6 +91,14 @@
         <button type="button" id="play-game" autofocus>Start</button>
         <button type="button" id="restart-game" hidden>Restart</button>
       </div>
+      <section id="map-picker" aria-label="Start from a map" hidden>
+        <div class="map-filters">
+          <input type="search" aria-label="Search maps" placeholder="Map name or number" autocomplete="off">
+          <select aria-label="Filter by world"><option value="">All worlds</option></select>
+        </div>
+        <div id="map-list"></div>
+      </section>
+      <a id="debug-link" href="?debug" hidden>Debug maps</a>
       <nav id="emberdeep-scenes" aria-label="Emberdeep demos" hidden>
         <a href="?emberdeep=start" data-scene="start">Cottage</a>
         <a href="?emberdeep" data-scene="cave">Cavern</a>
@@ -96,9 +116,13 @@
           <span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span>
           <span><kbd>Ctrl</kbd> / <kbd>E</kbd> / Left click to use tool</span>
           <span>Scroll or press 1–5 to switch tools</span>
+          <span><kbd>H</kbd> Toggle level hints</span>
         </div>
       </details>
-      <label id="sound-choice"><input type="checkbox" id="game-sound" checked> Game audio</label>
+      <div class="game-options">
+        <label><input type="checkbox" id="game-hints" checked> Level hints</label>
+        <label><input type="checkbox" id="game-sound" checked> Game audio</label>
+      </div>
     </dialog>
   </main>
   <script type="module" src="/src/main.ts"></script>

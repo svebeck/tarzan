@@ -11,7 +11,7 @@ const inks:Record<string,string>={
 };
 
 // Each piece has a pivot in sprite pixels. All frames share the same palette.
-export function pixelRig() {
+export function pixelRig(palette=inks) {
   const group=new T.Group(),body=new T.Group();
   group.add(body);
   const materials:T.MeshBasicMaterial[]=[];
@@ -21,7 +21,7 @@ export function pixelRig() {
     const ctx=canvas.getContext('2d')!;
     rows.forEach((row,j)=>[...row].forEach((ch,i)=>{
       if(ch==='.') return;
-      ctx.fillStyle=inks[ch];ctx.fillRect(i,j,1,1);
+      ctx.fillStyle=palette[ch];ctx.fillRect(i,j,1,1);
     }));
     const tex=new T.CanvasTexture(canvas);
     tex.magFilter=tex.minFilter=T.NearestFilter;tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=false;

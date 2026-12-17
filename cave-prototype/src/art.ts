@@ -268,46 +268,6 @@ export function lavaGlow(texture:T.Texture,width:number,height:number) {
   }};
 }
 
-export function idleSpeechBubble() {
-  const textures=new Map<string,T.CanvasTexture>();
-  const material=new T.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
-  const sprite=new T.Sprite(material);
-  sprite.renderOrder=12;
-  sprite.visible=false;
-  return {sprite,show(speech:string|undefined,weight=0) {
-    sprite.visible=!!speech && weight>.05;
-    if(!speech || !sprite.visible) return;
-    let texture=textures.get(speech);
-    if(!texture) {
-      const canvas=document.createElement('canvas');
-      const ctx=canvas.getContext('2d')!;
-      const font=`700 ${speech==='♪' ? 63 : 50}px system-ui, sans-serif`;
-      ctx.font=font;
-      canvas.width=Math.max(176,Math.ceil(ctx.measureText(speech).width)+54);canvas.height=112;
-      const center=canvas.width/2;
-      ctx.fillStyle='#fff';
-      ctx.shadowColor='#17232b99';ctx.shadowBlur=6;
-      ctx.beginPath();ctx.roundRect(11,7,canvas.width-22,79,31);ctx.fill();
-      ctx.shadowBlur=0;
-      ctx.beginPath();ctx.moveTo(center-23,80);ctx.lineTo(center-5,103);ctx.lineTo(center+16,80);ctx.fill();
-      ctx.fillStyle='#263743';
-      ctx.font=font;
-      ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillText(speech,center,speech==='...' ? 43 : 47);
-      texture=new T.CanvasTexture(canvas);
-      texture.colorSpace=T.SRGBColorSpace;
-      textures.set(speech,texture);
-    }
-    if(material.map!==texture) {
-      material.map=texture;
-      material.needsUpdate=true;
-    }
-    material.opacity=weight;
-    const size=.92+.13*weight;
-    sprite.scale.set(size*texture.image.width/176,size*112/176,1);
-  }};
-}
-
 export function crateGeometry(half:number) {
   const f=new Facets(), h=half, z=.27;
   const a:Point=[-h,-h,z], b:Point=[h,-h,z], c:Point=[h,h,z], d:Point=[-h,h,z];

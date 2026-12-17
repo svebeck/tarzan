@@ -710,7 +710,7 @@ const characters=[
     boot:['.kimNk..','.kNygk..','.kNNMMk.','kNNMhhMk','kNNNmmNk','kkkkkkkk']
   }
 ] as const;
-type Character=typeof characters[number]['id'];
+export type Character=typeof characters[number]['id'];
 
 const lanternPixels=[
   '..kgk..','.kBBbk.','kgggggk','kbywybk','kgywygk','kbyyybk','kBBBBBk','.kkkkk.'

@@ -30,6 +30,8 @@ const stab={
   ...overhead,move:'stab',reach:2.24,attackHeight:1.22,windup:.42,duration:1.23,travel:1.03,drive:.16
 } as const;
 const monsters={
+  yeti:{hearts:6,speed:0,height:4,contact:0,trigger:13,reach:3.25,attackHeight:5.25,
+    windup:.85,duration:2.5,halfWidth:1.55,halfHeight:2.15,strikeY:2.18,centerY:2.2},
   swordsman:{hearts:2,speed:1.55,height:1.53,contact:.66,trigger:2.1,reach:1.75,attackHeight:1.29,
     windup:.41,duration:1.25,halfWidth:.47,halfHeight:.81,strikeY:.82,centerY:.82},
   axeman:{hearts:3,speed:1.05,height:1.58,contact:.7,trigger:2.32,reach:1.98,attackHeight:1.58,
@@ -81,9 +83,10 @@ const KNOCKBACK={
   pickaxe:{speed:3.1,lift:2.4},
   drill:{speed:4.2,lift:1.65},
   snowball:{speed:2.2,lift:1.25},
+  grapple:{speed:1.5,lift:.9},
 };
 export type MonsterAttack = keyof typeof KNOCKBACK;
-export type MonsterWeapon = Exclude<MonsterAttack,'snowball'>;
+export type MonsterWeapon = Exclude<MonsterAttack,'snowball'|'grapple'>;
 
 export class PatrolMonster {
   x:number;
@@ -157,6 +160,19 @@ export class PatrolMonster {
   }
   get hitFlash() { return Math.max(0,1-(STAGGER_SECONDS-this.stagger)/HIT_FLASH_SECONDS); }
 
+  resetBoss() {
+    // A won fight stays won even if the player dies on the way to the portal.
+    if(!this.hearts) return;
+    this.hearts=this.rules.hearts;
+    this.x=this.area.x;
+    this.y=this.area.y;
+    this.facing=-1;
+    this.vx=this.vy=this.stride=this.stagger=0;
+    this.attackElapsed=null;
+    this.attackSpent=this.counter=false;
+    this.guardTimer=this.blockedTime=0;
+  }
+
   strikePoint(world:RAPIER.World,origin:RAPIER.Vector,direction:RAPIER.Vector) {
     if(Math.hypot(direction.x,direction.y)<.001) return null;
     const {halfWidth,halfHeight,strikeY}=this.rules;
@@ -188,14 +204,20 @@ export class PatrolMonster {
   }
 
   hit(direction:number,weapon:MonsterAttack) {
-    if(!this.hearts || (weapon!=='snowball' && !this.ready)) return false;
+    if(!this.hearts || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
+    if(this.kind==='yeti') {
+      // Thick fur absorbs close blows. Hits flash without cancelling the throw.
+      this.hearts=Math.max(0,this.hearts-(weapon==='snowball' ? 1 : .5));
+      this.stagger=STAGGER_SECONDS;
+      return true;
+    }
     const melee=weapon==='pickaxe' || weapon==='shovel';
     const frontal=direction===-this.facing;
     // A counter commits to its direction. A rear strike can still interrupt it.
     if(melee && frontal && this.counter && this.attackElapsed!==null && this.attackElapsed<this.rules.windup) return false;
     const blocked=melee && frontal && this.guarding;
     const {speed,lift}=KNOCKBACK[weapon];
-    const damage=blocked ? .5 : this.kind==='troll' && weapon==='drill' ? 2 : 1;
+    const damage=blocked || weapon==='grapple' ? .5 : this.kind==='troll' && weapon==='drill' ? 2 : 1;
     this.hearts=Math.max(0,this.hearts-damage);
     this.guardTimer=0;
     this.blockedTime=blocked ? .13 : 0;
@@ -258,6 +280,7 @@ export class PatrolMonster {
       return ground && ground.normal.y>.65;
     };
     this.stagger=Math.max(0,this.stagger-dt);
+    if(this.kind==='yeti' && this.hearts) return;
     this.guardTimer=Math.max(0,this.guardTimer-dt);
     this.blockedTime=Math.max(0,this.blockedTime-dt);
     if(this.attackElapsed!==null) {

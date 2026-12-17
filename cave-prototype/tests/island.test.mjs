@@ -136,6 +136,36 @@ test('a pickaxe interrupts a shark, which can be defeated and fades away',t=>{
   assert.equal(game.hearts,3);
 });
 
+test('the miner can land between the claws, ride a turning crab and jump off',t=>{
+  const game=encounter(t,'crab',1.5);
+  const crab=game.monster;
+  game.step(0);
+  game.jump();
+  for(let i=0;i<10;i++) game.step(1);
+  for(let i=0;i<90 && !game.grounded;i++) game.step(0);
+  const p=game.player.translation(),offset=p.x-crab.x;
+  assert.ok(game.grounded && Math.abs(offset)<.25);
+  assert.ok(Math.abs(p.y-game.footOffset-crab.y-.85)<.01);
+  assert.ok(Math.abs(game.footGround(p.x,p.y-game.footOffset).y-crab.y-.85)<.01);
+  for(let i=0;i<150;i++) {
+    game.step(0);
+    assert.ok(game.grounded);
+    assert.ok(Math.abs(game.player.translation().x-crab.x-offset)<.01);
+  }
+  assert.equal(game.hearts,3);
+  assert.equal(crab.attackTime,null);
+  game.jump();
+  game.step(1);
+  assert.ok(game.jumped && !game.grounded);
+});
+
+test('landing beside the shell still leaves the miner in pinching range',t=>{
+  const game=encounter(t,'crab',0);
+  game.player.setTranslation({x:game.monster.x-1.1,y:game.monster.y+2.6},true);
+  for(let i=0;i<100 && !game.lastDamage;i++) game.step(0);
+  assert.equal(game.lastDamage,'pinch');
+});
+
 test('the first crab can be bypassed underwater without taking damage',t=>{
   const game=new Game(undefined,environmentLevel('island').level);
   t.after(()=>game.dispose());

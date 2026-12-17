@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, STEP } from '../src/game.ts';
-import { atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave } from '../src/story.ts';
+import { atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave, portalPackInView } from '../src/story.ts';
 import { KEEP } from '../src/wizard-duel.ts';
 import { environments, LAGOON_Y } from '../src/environments.ts';
 import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
@@ -61,7 +61,7 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
   for(const name of ['The Long Seam','The Old Quarry','The Drowned Grotto','The Ember Crossing',
     'Sandfall Cavern','The Troll Den','The Hanging Gallery','The Flooded Mine','The Cinder Shaft','The Split Basin',
     'The Tollworks','The Twin Sluices','The Wizard’s Lock','Whitecap Pass','Gale Ridge','The Frozen Divide',
-    'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing',
+    'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing','Frostbite Summit',
     'Jungle Swamp','Howler Heights','Blackwater Lock','Thorncoil Temple','Lantern Forest','The Hollow Oak',
     'Wolfroot Den','Bandit Lookout','Sunken Desert','Beach Island','The Gatehouse','The Shattered Armoury',
     'The Old Throne Room','The Hollow Keep']) {
@@ -133,7 +133,7 @@ test('Story saves record one split per cleared map and sum them in route order',
     level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'154:22.5');
+  assert.equal(formatMapTime(result.total),'162:30.0');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
@@ -544,7 +544,7 @@ test('the cottage has diggable layers, a foundation, and access to the left edge
 
 test('completed mountain saves continue through the new environments and stay complete after the rescue',()=>{
   const previous={...newStorySave(),chapter:LAST_CHAPTER,gear:['jet','roll','pickaxe'],equippedTool:'pickaxe',
-    elapsedMs:9000,mapTimes:{20:1200,21:2400,22:1500,23:890,24:5000}};
+    elapsedMs:9000,mapTimes:{20:1200,21:2400,22:1500,23:890,24:5000,39:6000}};
   let save=readStorySave(JSON.stringify(previous));
   assert.equal(save.elapsedMs,0);
   assert.deepEqual(save.gear,previous.gear);
@@ -641,7 +641,7 @@ test('completed saves can play the three forest additions without losing their e
     save=completeStoryMap({...save,elapsedMs:500});
   }
   assert.equal(save.chapter,LAST_CHAPTER);
-  assert.equal(storyResults(save).total,36500);
+  assert.equal(storyResults(save).total,Object.keys(mapTimes).length*1000+1500);
   assert.equal(storyResults(save).complete,true);
   assert.equal(readStorySave(JSON.stringify(save)).chapter,LAST_CHAPTER);
 });
@@ -709,9 +709,11 @@ test('the wizard aims before firing and cannot be bypassed by flying to the gate
   const chapter=storyChapter(CASTLE_CHAPTER,['jet']),game=new Game(undefined,chapter.level);
   try {
     const duel=game.duel;
+    assert.equal(game.activeBoss,null);
     assert.ok(game.pickups.some(p=>p.kind==='pickaxe'));
     game.player.setTranslation({x:chapter.portal.x,y:chapter.portal.y},true);
     advanceUntil(game,()=>duel.charge>.5,40);
+    assert.equal(game.activeBoss,duel.boss);
     assert.equal(duel.bolts.length,0);
     advanceUntil(game,()=>duel.fired,35);
     assert.equal(duel.bolts.length,1);
@@ -721,6 +723,17 @@ test('the wizard aims before firing and cannot be bypassed by flying to the gate
     duel.boss.hearts=3;
     game.player.setTranslation({x:KEEP.east,y:KEEP.floor+.81},true);
     advanceUntil(game,()=>duel.bolts.length===3,150);
+    game.player.setTranslation({x:KEEP.east,y:-3},true);
+    game.step(0);
+    assert.equal(game.respawns,1);
+    assert.equal(duel.boss.hearts,duel.boss.rules.hearts);
+    assert.equal(duel.bolts.length,0);
+    assert.equal(game.activeBoss,null);
+    assert.equal(duel.boss.x,KEEP.east);
+    assert.ok(duel.boss.canAttack);
+    duel.boss.hearts=4;
+    game.step(0);
+    assert.equal(duel.blink,1,'the first teleport is available again');
   } finally { game.dispose(); }
 });
 
@@ -903,6 +916,17 @@ test('the Flooded Mine can be drilled underwater and surfaced without overheatin
     advanceUntil(game,()=>reachedPortal(game,chapter),310,1,{swim:true});
     assert.equal(game.respawns,0);
   } finally { game.dispose(); }
+});
+
+test('the Cinder Shaft escape starts when the pack enters view even with the portal offscreen', () => {
+  const {portal,portalEscape}=chapterNamed('The Cinder Shaft');
+  assert.equal(portalEscape.kind,'pack');
+  // Climbing toward the ledge, first below it and then just able to see the trolls' feet.
+  assert.equal(portalPackInView(portal,29,36.9,9,7),false);
+  assert.equal(portalPackInView(portal,29,37.3,9,7),true);
+  // A narrow viewport reaches the wizard well before it reaches the portal.
+  assert.equal(portalPackInView(portal,29,46,4,7),false);
+  assert.equal(portalPackInView(portal,30,46,4,7),true);
 });
 
 test('the Cinder Shaft can be flown in two climbs with a refuel stop', () => {
@@ -1237,6 +1261,7 @@ test('the Wizard’s Lock patrol drops the drill needed for the seals and the gi
     assert.ok(game.grapple.attached);
     game.jump();
     advanceUntil(game,()=>p().x>=34.25 && game.grounded,160,1);
+    assert.equal(game.activeBoss,null);
     advanceUntil(game,()=>!carrier.hearts,150,1,{},()=>game.strikeMonster(right,'shovel',true));
     assert.equal(carrier.carriedPickup,undefined);
     const drops=game.pickups.filter(pickup=>pickup.kind==='drill');
@@ -1259,13 +1284,34 @@ test('the Wizard’s Lock patrol drops the drill needed for the seals and the gi
     for(let i=0;i<55;i++) game.step(1);
     advanceUntil(game,()=>game.grounded,60);
     advanceUntil(game,()=>game.grounded && game.webs.shot && game.webs.shot.position.x-p().x<3.6,180,1,drill);
+    assert.equal(game.activeBoss,game.monster);
     game.jump();
     for(let i=0;i<42;i++) game.step(0);
     advanceUntil(game,()=>reachedPortal(game,chapter),330,1,drill);
     assert.ok(game.cave.mined>=12);
     assert.equal(game.monster.hearts,0);
+    assert.equal(game.activeBoss,null);
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('the giant spider health bar tracks half-heart damage and clears on respawn',()=>{
+  const chapter=chapterNamed('The Wizard’s Lock',['grapple']);
+  const game=new Game(undefined,chapter.level);
+  try {
+    assert.equal(game.activeBoss,null);
+    game.player.setTranslation({x:77.7,y:43.81},true);
+    assert.equal(game.activeBoss.hearts,6);
+    game.useGrapple(right);
+    advanceUntil(game,()=>game.grappleImpact?.kind==='enemy',30);
+    assert.equal(game.activeBoss.hearts,5.5);
+    assert.equal(game.activeBoss.rules.hearts,6);
+    game.player.setTranslation({x:83,y:-3},true);
+    game.step(0);
+    assert.equal(game.activeBoss,null);
+    assert.equal(game.monster.hearts,game.monster.rules.hearts);
+    assert.ok(game.monster.canAttack);
   } finally { game.dispose(); }
 });
 

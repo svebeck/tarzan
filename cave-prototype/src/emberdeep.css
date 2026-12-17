@@ -15,6 +15,26 @@
   font-family:Consolas,monospace;
 }
 [data-emberdeep] canvas { image-rendering:pixelated }
+#speech-bubble {
+  position:absolute;left:0;top:0;z-index:2;pointer-events:none;
+  width:max-content;min-width:2.4em;max-width:min(30ch,calc(100% - 28px));padding:6px 10px 7px;
+  background:#fff6da;color:#291729;
+  font:bold clamp(15px,1.6vw,20px)/1.23 Consolas,monospace;text-align:center;text-wrap:balance;
+  box-shadow:inset 0 -3px #f0c797,0 -3px #251426,0 3px #251426,
+    -3px 0 #251426,3px 0 #251426,0 6px #180b2266;
+}
+#speech-bubble:empty {display:none}
+#speech-bubble::after {
+  content:"";position:absolute;top:100%;left:calc(var(--tail) - 3px);width:6px;height:3px;
+  background:#fff6da;box-shadow:
+    -6px -3px #fff6da,0 -3px #fff6da,6px -3px #fff6da,
+    -6px 0 #fff6da,6px 0 #fff6da,
+    -3px 3px #fff6da,3px 3px #fff6da,-6px 3px #251426,6px 3px #251426,
+    0 6px #f0c797,-3px 6px #251426,3px 6px #251426,0 9px #251426;
+}
+@media (max-height:400px) {
+  #speech-bubble {font-size:14px;padding:4px 7px 6px;max-width:min(35ch,calc(100% - 28px))}
+}
 #emberdeep-scenes:not([hidden]) {
   display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:18px 0 8px;
 }
@@ -138,14 +158,36 @@
   padding:8px 15px;
 }
 [data-emberdeep] .mission-label { color:#ffb144;font:700 12px/1.1 Consolas,monospace;letter-spacing:2px }
+#toggle-hints {
+  flex:none;width:30px;height:28px;margin:-7px -10px -7px 0;padding:7px;
+  color:#ffc064;background:transparent;border:0;border-radius:0;touch-action:manipulation;
+}
+#toggle-hints svg {display:block;width:14px;margin:auto}
+#toggle-hints[aria-expanded="false"] svg {transform:rotate(180deg)}
+#toggle-hints:is(:hover,:focus-visible) {color:#fff3cb;background:#59324b}
+#toggle-hints:focus-visible {outline:2px solid #ffc064}
+[data-emberdeep] .mission:has(#objective[hidden]) .progress b {flex-basis:0;width:0}
+@media (pointer:coarse) {
+  #toggle-hints {width:38px;height:36px;margin:-9px -12px -9px 0}
+}
 [data-emberdeep] .mission p { margin:4px 0 0;font:700 13px/1.2 Consolas,monospace }
-#wizard-health:not([hidden]) {
-  display:flex;align-items:center;gap:10px;margin-top:6px;color:#edb3ff;
+#boss-health:not([hidden]) {
+  --fill:#c64fee;--shine:#ffabff;
+  display:flex;align-items:center;gap:8px;margin-top:7px;color:#edb3ff;
   font:bold 12px Consolas,monospace;text-transform:uppercase;letter-spacing:1px;
 }
-#wizard-health progress {flex:1;height:10px;border:1px solid #925a80;background:#35132d;accent-color:#e267ff}
-#wizard-health progress::-webkit-progress-bar {background:#35132d}
-#wizard-health progress::-webkit-progress-value {background:linear-gradient(#ffabff 33%,#c64fee 34%)}
+#boss-health[data-boss="webSpider"] {--fill:#db334c;--shine:#ff9775;color:#ffb29c}
+#boss-health[data-boss="yeti"] {--fill:#378ee9;--shine:#a2f6ff;color:#aff2ff}
+.boss-track {position:relative;flex:1;min-width:0;border:1px solid #925a80;box-shadow:0 0 0 2px #100a16}
+.boss-track::after {
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(to right,transparent calc(100% - 2px),#210f22 0) 0 0 / calc(100% / var(--segments)) 100%;
+}
+.boss-track progress {display:block;appearance:none;width:100%;height:10px;border:0;background:#35132d;accent-color:var(--fill)}
+.boss-track progress::-webkit-progress-bar {background:#35132d}
+.boss-track progress::-webkit-progress-value {background:linear-gradient(var(--shine) 30%,var(--fill) 30%)}
+.boss-track progress::-moz-progress-bar {background:linear-gradient(var(--shine) 30%,var(--fill) 30%)}
+.boss-count {min-width:5ch;text-align:right;color:#fff1cf;letter-spacing:0}
 [data-emberdeep]:has(#game-menu[open]) > :is(header,.mission,#gear,.touch,#skip-intro,#status) {visibility:hidden}
 [data-emberdeep] #game-menu {
   width:min(556px,calc(100% - 24px));max-height:calc(100% - 24px);
@@ -156,7 +198,7 @@
 }
 #stage[data-emberdeep] #game-menu::backdrop {background:#10091d69}
 [data-emberdeep] #menu-title {font-size:0;margin:0 auto}
-[data-demo] #menu-title.wordmark {
+:is([data-demo],[data-debug]) #menu-title.wordmark {
   font:bold clamp(24px,6vw,36px)/1 Consolas,monospace;text-align:center;letter-spacing:.08em;
   color:#ffcb5b;background:none;aspect-ratio:auto;text-transform:uppercase;text-shadow:0 3px #ae411d,0 5px #0e0511;
 }
@@ -226,16 +268,63 @@
 [data-emberdeep] #restart-game {background:#321928;color:#ffe4b2;padding:0 4px;box-shadow:var(--edge)}
 [data-emberdeep] #restart-game:hover {background:#532535}
 [data-emberdeep] #emberdeep-scenes {margin:12px 0}
-[data-emberdeep] #emberdeep-link,[data-emberdeep] #sound-choice,#controls-help {
+[data-emberdeep] #emberdeep-link,.game-options,#controls-help {
   font-size:14px;margin:0;padding:0;line-height:24px;color:#ffe2b1;
 }
 [data-emberdeep] #emberdeep-link {float:left}
-[data-emberdeep] #sound-choice {float:right}
-#game-sound {
+.game-options input {
   appearance:none;width:16px;height:16px;margin:0;background:#190e20;
   border:2px solid #da9357;box-shadow:0 0 0 2px #110817;cursor:pointer;
 }
-#game-sound:checked {background:#ffc248;box-shadow:inset 0 0 0 2px #351623,0 0 0 2px #110817}
+.game-options input:checked {background:#ffc248;box-shadow:inset 0 0 0 2px #351623,0 0 0 2px #110817}
+#debug-link:not([hidden]) {
+  display:block;text-align:center;margin:10px auto 4px;color:#ffca76;
+  font:bold 14px/26px Consolas,monospace;text-underline-offset:4px;
+}
+#debug-link:hover {color:#fff3c9}
+[data-debug] :is(#game-mode,#controls-help),[data-debug] .menu-actions:has(#play-game[hidden]) {display:none}
+#stage[data-debug] #game-menu {width:min(720px,calc(100% - 24px))}
+[data-debug] #character-picker {max-width:400px;margin:0 auto 14px}
+[data-debug] .portrait {height:clamp(54px,11dvh,88px);margin-bottom:4px}
+[data-debug] #character-picker label {font-size:13px;padding-bottom:6px}
+[data-debug] #debug-link:not([hidden]) {float:left;margin-bottom:0}
+[data-debug] #sound-choice {margin-top:10px}
+.map-filters {display:grid;grid-template-columns:1fr minmax(110px,29%);gap:8px;margin-bottom:10px}
+.map-filters :is(input,select) {
+  min-width:0;height:40px;padding:0 10px;background:#170c20;color:#fff0d0;
+  border:2px solid #925461;font:bold 16px Consolas,monospace;border-radius:0;
+}
+.map-filters input::placeholder {color:#c79e9b}
+.map-filters :focus-visible,#map-list button:focus-visible {outline:2px solid #ffc45f;outline-offset:0}
+#map-list {
+  position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;
+  height:clamp(115px,calc(100dvh - 422px),394px);align-content:start;padding:3px 8px 4px 3px;
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#b66c45 #150a19;
+}
+#map-list button:not([hidden]) {
+  display:grid;grid-template-columns:36px 1fr;gap:3px 10px;align-items:center;
+  background:#2e182c;border:1px solid #774352;box-shadow:inset 0 -3px #1a0d21;
+  color:#ffebc4;font:bold 15px/1.1 Consolas,monospace;text-align:left;padding:7px 8px 9px;
+}
+#map-list b {
+  grid-row:span 2;display:grid;place-items:center;align-self:stretch;
+  background:#1b1020;color:#ffbe61;border:1px solid #613445;
+}
+#map-list small {text-transform:uppercase;letter-spacing:.13em;color:#d09f91}
+#map-list button:is(:hover,:focus-visible,[aria-current]) {
+  border-color:#ffbf62;background:#502332;box-shadow:inset 0 -3px #9b411d;
+}
+#map-list button[aria-current] b {background:#ffbf62;color:#251128}
+#map-list p {grid-column:1/-1;text-align:center;color:#ffdeb3}
+@media(max-width:600px) {
+  #map-list {grid-template-columns:1fr}
+  .map-filters :is(input,select) {font-size:14px;padding:0 5px}
+}
+@media(max-height:550px) {
+  [data-debug] .portrait {display:none}
+  [data-debug] #character-picker label {padding:8px 0}
+  #map-list {height:clamp(110px,calc(100dvh - 310px),230px)}
+}
 @media(max-height:550px) {
   [data-emberdeep] #game-menu {padding:6px 12px;border-width:12px;border-image-width:22px}
   [data-emberdeep] #game-mode {margin-top:7px}
@@ -252,7 +341,7 @@
 }
 @media(max-width:440px) {
   [data-emberdeep] #game-menu {border-image-width:20px;border-width:12px;padding:8px}
-  [data-emberdeep] #emberdeep-link,[data-emberdeep] #sound-choice,#controls-help {font-size:12px}
+  [data-emberdeep] #emberdeep-link,.game-options,#controls-help {font-size:12px}
   #character-picker label {letter-spacing:-.4px}
   [data-emberdeep] #game-menu .menu-actions button {font-size:14px}
 }
@@ -272,6 +361,10 @@
 }
 @media (pointer:coarse) and (max-width:510px) {
   [data-emberdeep] .mission { bottom:calc(var(--touch-bottom) + 108px) }
+}
+@media (max-height:400px) {
+  [data-emberdeep] .mission:has(#boss-health:not([hidden])) {padding:5px 9px}
+  [data-emberdeep] .mission:has(#boss-health:not([hidden])) :is(.mission-label,.progress) {display:none}
 }
 @media (max-width:365px) {
   [data-emberdeep] #tool-select { --tool-width:26px;gap:4px }

@@ -6,7 +6,10 @@ type Corner = {point:Point; outside:Point; edges:TerrainEdge[]};
 type TerrainEdge = {a:Corner; b:Corner; normal:Point; materialA:number; materialB:number};
 type Contact = {point:Point; edge:TerrainEdge; fraction:number; material:number};
 type Flight = {point:Point; direction:Point; remaining:number};
-type GrappleImpact = {point:Point; direction:Point; kind:'attach'|'bounce'; material:number};
+type GrappleImpact = {point:Point; direction:Point} & (
+  {kind:'attach'|'bounce'; material:number} | {kind:'enemy'; material?:never}
+);
+type HitEnemy = (origin:Point,direction:Point,maxDistance:number)=>number|undefined;
 
 const RANGE=15;
 const SHOT_SPEED=38;
@@ -26,6 +29,7 @@ const cornerKey=({x,y}:Point)=>`${x},${y}`;
 
 export class Grapple {
   private readonly cave:Cave;
+  private readonly hitEnemy?:HitEnemy;
   private flight:Flight|null=null;
   private rebound:Flight|null=null;
   private anchor:{point:Point; contact:Point; normal:Point}|null=null;
@@ -44,7 +48,7 @@ export class Grapple {
     return this.anchor ? [this.anchor.point,...this.bends.map(bend=>bend.outside)] : tip ? [tip.point] : [];
   }
 
-  constructor(cave:Cave) { this.cave=cave; }
+  constructor(cave:Cave,hitEnemy?:HitEnemy) { this.cave=cave;this.hitEnemy=hitEnemy; }
 
   toggle(origin:Point,direction:Point) {
     if(this.deployed) { this.release();return; }
@@ -233,6 +237,14 @@ export class Grapple {
       const travel=Math.min(shot.remaining,SHOT_SPEED*dt);
       const end={x:shot.point.x+shot.direction.x*travel,y:shot.point.y+shot.direction.y*travel};
       const hit=this.trace(shot.point,end);
+      // Only the outgoing tip can strike, up to the first solid surface.
+      const enemyDistance=this.hitEnemy?.(shot.point,shot.direction,travel*(hit?.fraction ?? 1));
+      if(enemyDistance!==undefined) {
+        const point={x:shot.point.x+shot.direction.x*enemyDistance,y:shot.point.y+shot.direction.y*enemyDistance};
+        this.flight=null;
+        this.rebound={point,direction:shot.direction,remaining:0};
+        return {point,direction:shot.direction,kind:'enemy'};
+      }
       if(!hit) {
         shot.point=end;
         shot.remaining-=travel;
