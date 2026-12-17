@@ -190,7 +190,7 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
         {kind:'spider',x:28,y:32,left:26.3,right:29.4},
         {kind:'spider',x:57,y:32,left:54,right:60.5},
         {kind:'spider',x:71.5,y:33,left:69.5,right:74},
-      ] : pass===6 ? [{kind:'spider',x:80.6,y:50,left:79.8,right:81.7}] : undefined,
+      ] : pass===6 ? [{kind:'spider',x:78.9,y:51,left:78.1,right:79.48}] : undefined,
       icicles,
       mountain:{wind,phase:pass*2.15,drops,interior:pass===3 ?
         {left:15,right:88,floor:13,ceiling:32,

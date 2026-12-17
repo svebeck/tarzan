@@ -313,12 +313,23 @@ test('Cloudspire Crossing needs the jet pack and each landing offers room to ref
   const chapter=chapterNamed('Cloudspire Crossing'),game=new Game(undefined,chapter.level);
   const landings=[
     [12.3,25.5,45,Material.Snow],[28.3,43.5,49,Material.Ice],[47.3,60.9,44,Material.Snow],
-    [63.3,78.3,51,Material.Ice],[79.2,94.1,47,Material.Snow],
+    [63.3,77.7,51,Material.Ice],[77.65,94.1,47,Material.Snow],
   ];
   try {
     assert.equal(game.monsters.length,1);
     const spider=game.monster;
-    assert.ok(spider?.kind==='spider' && spider.x>=74 && spider.x<82);
+    assert.ok(spider?.kind==='spider' && spider.x>=77.5 && spider.x<=79.5);
+    const directions=new Set();
+    let leftmost=spider.x,rightmost=spider.x;
+    for(let i=0;i<140;i++) {
+      game.step(0);
+      assert.ok(Math.abs(spider.y-51)<.02);
+      directions.add(spider.facing);
+      leftmost=Math.min(leftmost,spider.x);
+      rightmost=Math.max(rightmost,spider.x);
+    }
+    assert.equal(directions.size,2);
+    assert.ok(rightmost-leftmost>.55);
     for(let i=0;i<landings.length;i++) {
       const [launchX,landingX,top,material]=landings[i];
       const position=()=>game.player.translation();
@@ -352,7 +363,7 @@ test('Cloudspire Crossing needs the jet pack and each landing offers room to ref
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,1);
     assert.equal(spider.hearts,2);
-    assert.ok(spider.x>=74 && spider.x<82);
+    assert.ok(spider.x>=77.5 && spider.x<=79.5);
   } finally { game.dispose(); }
 });
 
