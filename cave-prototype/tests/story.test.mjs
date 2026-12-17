@@ -870,12 +870,15 @@ test('the Twin Sluices cools two basins and teaches a spin jump with a safe swim
   } finally { game.dispose(); }
 });
 
-test('the Wizard’s Lock can be cleared by cutting both obsidian seals and defeating the spider with the drill', () => {
+test('the Wizard’s Lock patrol drops the drill needed for the seals and the giant spider', () => {
   const chapter=chapterNamed('The Wizard’s Lock',['shovel','roll','spin']);
   const game=new Game(undefined,chapter.level);
   const p=()=>game.player.translation(),diagonal={x:1,y:1};
   const reel={grappleReel:1},drill={drill:true,drillAim:right};
   try {
+    const carrier=game.monsters.find(monster=>monster.carriedPickup?.kind==='drill');
+    assert.ok(carrier && carrier.kind==='spider');
+    assert.equal(game.pickups.some(pickup=>pickup.kind==='drill'),false);
     assert.equal(game.owned.has('grapple'),false);
     advanceUntil(game,()=>p().x>=18.5,120,1);
     assert.ok(game.owned.has('grapple'));
@@ -883,8 +886,13 @@ test('the Wizard’s Lock can be cleared by cutting both obsidian seals and defe
     advanceUntil(game,()=>p().x>=27.5 && p().y>=28,150,1,reel);
     assert.ok(game.grapple.attached);
     game.jump();
-    advanceUntil(game,()=>p().x>=37.5,160,1);
-    assert.ok(game.owned.has('drill'));
+    advanceUntil(game,()=>p().x>=34.25 && game.grounded,160,1);
+    advanceUntil(game,()=>!carrier.hearts,150,1,{},()=>game.strikeMonster(right,'shovel',true));
+    assert.equal(carrier.carriedPickup,undefined);
+    const drops=game.pickups.filter(pickup=>pickup.kind==='drill');
+    assert.equal(drops.length,1);
+    assert.ok(drops[0].x<41);
+    advanceUntil(game,()=>game.owned.has('drill'),100,1);
     advanceUntil(game,()=>p().x>=47,180,1,drill);
     assert.ok(game.cave.mined>=4);
     advanceUntil(game,()=>p().x>=54.4,120,1);

@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
+import type { Pickup } from './upgrades.ts';
 
-export type PatrolArea = {x:number;y:number;left:number;right:number};
+export type PatrolArea = {x:number;y:number;left:number;right:number;carriedPickup?:Pickup};
 const STAGGER_SECONDS=.32;
 const HIT_FLASH_SECONDS=.13;
 const DEFEAT_SECONDS=.44;
@@ -27,9 +28,11 @@ const TOOL_SWING_ANGLE=Math.acos(.67);
 const KNOCKBACK={
   shovel:{speed:1.9,lift:1.3},
   pickaxe:{speed:3.1,lift:2.4},
-  drill:{speed:4.2,lift:1.65}
+  drill:{speed:4.2,lift:1.65},
+  snowball:{speed:2.2,lift:1.25},
 };
-export type MonsterWeapon = keyof typeof KNOCKBACK;
+export type MonsterAttack = keyof typeof KNOCKBACK;
+export type MonsterWeapon = Exclude<MonsterAttack,'snowball'>;
 
 export class PatrolMonster {
   x:number;
@@ -40,6 +43,7 @@ export class PatrolMonster {
   stagger=0;
   defeat=0;
   justCrumbled=false;
+  carriedPickup:Pickup|undefined;
   private attackElapsed:number|null=null;
   private attackSpent=false;
   private defeatTime=0;
@@ -56,6 +60,7 @@ export class PatrolMonster {
     this.rules=monsters[kind];
     this.hurtbox=new RAPIER.Cuboid(this.rules.halfWidth,this.rules.halfHeight);
     this.hearts=this.rules.hearts;
+    this.carriedPickup=area.carriedPickup;
     this.x=area.x;
     this.y=area.y;
   }
@@ -92,8 +97,13 @@ export class PatrolMonster {
     return null;
   }
 
-  hit(direction:number,weapon:MonsterWeapon) {
-    if(!this.ready) return false;
+  projectileHit(shape:RAPIER.Shape,origin:RAPIER.Vector,velocity:RAPIER.Vector,limit:number) {
+    const center={x:this.x,y:this.y+this.rules.strikeY};
+    return shape.castShape(origin,0,velocity,this.hurtbox,center,0,{x:0,y:0},0,limit,true)?.time_of_impact;
+  }
+
+  hit(direction:number,weapon:MonsterAttack) {
+    if(!this.hearts || (weapon!=='snowball' && !this.ready)) return false;
     const {speed,lift}=KNOCKBACK[weapon];
     this.hearts=Math.max(0,this.hearts-(this.kind==='troll' && weapon==='drill' ? 2 : 1));
     this.attackElapsed=null;

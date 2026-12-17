@@ -25,6 +25,36 @@ function moveTo(game,x,y,vy=0) {
 
 const patrol={x:14,y:4,left:13,right:16};
 
+test('Hands can gather snowballs and thrown snow hits a monster only on a clear flight path', () => {
+  for(const blocked of [false,true]) {
+    const level=arena({...patrol,carriedPickup:{kind:'drill',x:14,y:4.82}});
+    level.layout.solid.fill(Material.Snow,3*WIDTH,4*WIDTH);
+    if(blocked) for(let y=4;y<8;y++) level.layout.solid[12+y*WIDTH]=Material.Bedrock;
+    const game=new Game(undefined,level);
+    try {
+      game.step(0);
+      assert.equal(game.groundMaterial,Material.Snow);
+      assert.equal(game.scoopSnowball(),true);
+      assert.equal(game.scoopSnowball(),false);
+      assert.equal(game.throwSnowball({x:1,y:0}),true);
+      assert.equal(game.holdingSnowball,false);
+      assert.equal(game.throwSnowball({x:1,y:0}),false);
+      for(let i=0;i<45 && game.snowballs.length;i++) game.step(0);
+      assert.equal(game.snowballs.length,0);
+      assert.equal(game.monster.hearts,blocked ? 2 : 1);
+      assert.equal(game.snowballImpacts[0]?.monster,blocked ? undefined : game.monster);
+      assert.equal(game.cave.mined,0);
+      if(!blocked) {
+        assert.ok(game.monster.stagger>0);
+        assert.ok(game.scoopSnowball() && game.throwSnowball({x:1,y:0}));
+        for(let i=0;i<45 && game.snowballs.length;i++) game.step(0);
+        assert.equal(game.monster.hearts,0);
+        assert.equal(game.pickups.filter(pickup=>pickup.kind==='drill').length,1);
+      }
+    } finally { game.dispose(); }
+  }
+});
+
 test('the spider turns inside its patrol area and a normal jump clears it', () => {
   const game=new Game(undefined,arena(patrol));
   try {

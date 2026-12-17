@@ -7,7 +7,7 @@ import type { MountainSettings } from './mountain-levels.ts';
 
 type Point = [number,number];
 type Shape = {color:number; points:Point[]; depth?:number};
-type Plant = {x:number;y:number;size:number;phase:number};
+type GrassTuft = {x:number;y:number;z:number;width:number;height:number;phase:number};
 type Drip = {x:number;y:number;floor:number;end:number;phase:number;period:number;pool:boolean};
 type SwimLane = {left:number;right:number;y:number;phase:number};
 
@@ -93,7 +93,7 @@ export class Decorations {
   ),72,true);
   private readonly part=new T.Object3D();
   private readonly tint=new T.Color();
-  private readonly blades:Plant[]=[];
+  private readonly tufts:GrassTuft[]=[];
   private readonly drips:Drip[]=[];
   private readonly lanes:SwimLane[]=[];
   private surface:number|undefined;
@@ -115,7 +115,7 @@ export class Decorations {
   rebuildTerrain(cave:Cave,surface?:number,mountain?:MountainSettings) {
     this.surface=surface;
     this.bushes.count=this.mushrooms.count=this.stalactites.count=0;
-    this.blades.length=this.drips.length=0;
+    this.tufts.length=this.drips.length=0;
     const interior=mountain?.interior;
     if(mountain && !interior) return;
     const supports:Edge[][]=Array.from({length:WIDTH},()=>[]);
@@ -129,9 +129,17 @@ export class Decorations {
       if(dx>0) {
         for(let col=Math.floor(a.x);col<=Math.floor(b.x);col++) supports[col].push(edge);
         if(surface!==undefined && a.material===Material.Grass && b.material===Material.Grass) {
-          for(let i=0;i<3;i++) {
-            const t=(i+chance)*dx/3;
-            this.blades.push({x:a.x+t,y:a.y+(b.y-a.y)*t/dx,size:.14+.25*noise(x+i,y),phase:variation*6+i});
+          // Vary density across several tiles, then scatter each tuft along its turf edge.
+          const patch=x/2.8,cell=Math.floor(patch);
+          const density=T.MathUtils.lerp(noise(cell,65),noise(cell+1,65),T.MathUtils.smoothstep(patch-cell,0,1));
+          const count=Math.floor(3.6*density+1.55*chance);
+          for(let i=0;i<count;i++) {
+            const seed=y+i*9.17;
+            const t=.09+.82*noise(x,seed+31);
+            const growth=noise(x,seed+58);
+            const tall=T.MathUtils.smoothstep(growth,.75,1);
+            this.tufts.push({x:T.MathUtils.lerp(a.x,b.x,t),y:T.MathUtils.lerp(a.y,b.y,t),z:.06+.47*noise(x,seed+14),
+              width:.17+.25*noise(x,seed+39),height:.15+.27*growth+.40*tall,phase:noise(x,seed+84)*Math.PI*2});
           }
           if(chance>.76 && Math.abs(a.y-b.y)<.2) {
             const size=.40+.40*variation;
@@ -203,10 +211,10 @@ export class Decorations {
     const {grass,leaves,drops,rings,fish}=this;
     grass.count=leaves.count=drops.count=rings.count=fish.count=0;
     const inView=(x:number,y:number)=>Math.abs(x-center)<=width+1 && Math.abs(y-centerY)<=height+1;
-    for(const {x,y,size,phase} of this.blades) {
+    for(const {x,y,z,width,height,phase} of this.tufts) {
       if(!inView(x,y)) continue;
-      const bend=-.13-.19*Math.sin(time*1.92-x*.72)-.10*Math.sin(time*2.7+phase);
-      this.place(grass,x,y-.025,.06+phase%1*.47,size,size,1,bend);
+      const bend=-.13-.19*Math.sin(time*1.92-x*.72)-.13*Math.sin(time*2.7+phase);
+      this.place(grass,x,y-.025,z,width,height,1,bend);
     }
     if(this.surface!==undefined) for(let i=0;i<leaves.instanceMatrix.count;i++) {
       const phase=noise(i,5), sway=time*(.73+.89*phase)+i*2.29;

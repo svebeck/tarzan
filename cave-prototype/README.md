@@ -44,6 +44,7 @@ Head right past the ball roll pickup to reach knee-deep snow, ice, gravel, and a
 | Run | A / D or left / right arrows |
 | Crouch or stand | Hold S / Down to crouch. Release to stand when there’s enough headroom. W / Up exits ball form. |
 | Jump | Space |
+| Fly with the jet pack | Hold F, hold the right mouse button in Mouse aim, or hold Fly on touch. Land and release to refuel. |
 | Swim up | Hold Space, W, or Up while in water. With Gravity Boots, press Space to jump off the bottom. |
 | Choose an unlocked tool | Scroll or click a badge. Press 1 for Hands, 2 for Pickaxe, 3 for Drill, 4 for Grappling hook, or 5 for Shovel. |
 | Choose aim controls | The toolbar button switches between Keyboard aim and Mouse aim. WASD still controls movement in both modes. |
@@ -51,6 +52,7 @@ Head right past the ball roll pickup to reach knee-deep snow, ice, gravel, and a
 | Backpedal | In Keyboard aim, hold Alt with A / D or Left / Right to move backward while facing the other way. |
 | Show targeted tiles | G or the crosshair button. Gold marks the first tile, and cyan marks additional tiles. |
 | Carry or drop a crate | Equip Hands and aim at a nearby crate. Use Hands once to pick it up, then again to drop it. |
+| Throw a snowball | Use Hands while standing on snow to scoop one up. Aim and use Hands again to throw. |
 | Grapple | Fire the hook at stone or wood. It bounces off foundation, obsidian, and bedrock. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or use the hook again to release. |
 | Restart the same layout | Ctrl+R or the circular arrow |
 | Generate another layout | New cave |

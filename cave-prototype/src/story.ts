@@ -1,7 +1,7 @@
 import { HEIGHT, Material, WIDTH } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
 import { stampUnityMap, type UnityScene } from './story-unity-maps.ts';
-import { isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
+import { isEquipment, upgrades, type Equipment, type Pickup, type Tool, type Upgrade } from './upgrades.ts';
 import { mountainLevel, MOUNTAIN_NAMES } from './mountain-levels.ts';
 
 export type GameMode = 'sandbox' | 'story';
@@ -517,11 +517,19 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
   rect(73,48,77,51,Material.Bedrock);
   rect(84,48,92,51,Material.Stone);
   rect(77,41,97,43,Material.Bedrock);
-  const pickups=[{kind:'grapple',x:16.5,y:22.83},{kind:'drill',x:37.5,y:26.83}] as const;
+  const hasDrill=startingGear.includes('drill');
+  const pickups:Pickup[]=[{kind:'grapple',x:16.5,y:22.83}];
+  if(!hasDrill && !startingGear.includes('shovel') && !startingGear.includes('pickaxe')) {
+    pickups.push({kind:'pickaxe',x:12.5,y:22.83});
+  }
   return {
-    name:storyChapterName(WIZARDS_LOCK_CHAPTER),objective:'Recover the hook and drill. Climb to the lock, then fight or dodge the giant spider.',
+    name:storyChapterName(WIZARDS_LOCK_CHAPTER),objective:hasDrill ?
+      'Cross the lava, cut the seals, and climb to the lock. Fight or dodge the giant spider.' :
+      'Cross the lava with the hook. Take the drill from the patrol spider and cut through the seals to reach the giant spider.',
     preferredTool:'grapple',portal:{x:94.5,y:43.88},
     level:{layout,spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
+      patrols:[{kind:'spider',x:38.7,y:26,left:36.1,right:40.2,
+        carriedPickup:{kind:'drill',x:37.5,y:26.83}}],
       webSpider:{x:87.8,y:43,left:86.2,right:90.8,dropSpots:[{x:80.5,y:43.85},{x:83,y:43.85},{x:93,y:43.85}]}}
   };
 }

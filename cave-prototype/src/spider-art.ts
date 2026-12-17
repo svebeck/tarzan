@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { BOSS_WEB_WINDUP, MONSTER_CRUMBLE_PROGRESS, PATROL_SPIDER_SCALE, SPIDER_BITE_DURATION,
   SPIDER_BITE_WINDUP, SPIDER_BOSS_SCALE, type PatrolMonster } from './patrol-monster.ts';
+import { gearModel } from './gear-art.ts';
 import type { SpiderWebs } from './spider-web.ts';
+import type { Upgrade } from './upgrades.ts';
 
 type SpiderPart = (
   parent:T.Group,color:number,x:number,y:number,z:number,w:number,h:number,d:number,geometry:T.BufferGeometry,
@@ -118,7 +120,7 @@ export function spiderModel(part:SpiderPart,sphere:T.BufferGeometry,cone:T.Buffe
       placeLeg(upper,hip,elbow);placeLeg(lower,elbow,toe);
     }
   }
-  return {group:spider,pose};
+  return {group:spider,body,pose};
 }
 
 export function patrolSpiderModel(boss=false,icy=false) {
@@ -137,6 +139,7 @@ export function patrolSpiderModel(boss=false,icy=false) {
   },new T.IcosahedronGeometry(1,1),new T.ConeGeometry(1,1,5),true,boss);
   const pivotHeight=.87;
   const group=new T.Group();
+  const cargo=new Map<Upgrade,T.Group>();
   model.group.position.y=-pivotHeight;
   group.add(model.group);
 
@@ -169,6 +172,16 @@ export function patrolSpiderModel(boss=false,icy=false) {
   return {group,update(spider:PatrolMonster|null,time:number,acc:number) {
     group.visible=!!spider?.visible;
     if(!spider?.visible) return;
+    const carried=spider.carriedPickup?.kind;
+    if(carried && !cargo.has(carried)) {
+      const item=gearModel(carried);
+      item.position.set(.56,1.66,.35);
+      item.rotation.z=.24;
+      item.scale.setScalar(1.7);
+      model.body.add(item);
+      cargo.set(carried,item);
+    }
+    for(const [kind,item] of cargo) item.visible=kind===carried;
     const collapse=T.MathUtils.smoothstep(spider.collapse,.04,1);
     const crumble=T.MathUtils.smoothstep(spider.defeat,MONSTER_CRUMBLE_PROGRESS,1);
     const size=(boss ? SPIDER_BOSS_SCALE : PATROL_SPIDER_SCALE)*(1-.92*crumble);

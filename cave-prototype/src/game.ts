@@ -5,7 +5,7 @@ import { CRATE_HALF, Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
-import { PatrolMonster, type PatrolArea, type MonsterWeapon } from './patrol-monster.ts';
+import { PatrolMonster, type PatrolArea, type MonsterAttack, type MonsterWeapon } from './patrol-monster.ts';
 import { mountainGust, type MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
 import { FallingIcicle, type IciclePlacement } from './icicles.ts';
@@ -15,6 +15,10 @@ export const OXYGEN_SECONDS = 12;
 export const MAX_HEARTS = 3;
 export const DEATH_TICKS = 36;
 export const HURT_TICKS = 18;
+export const SNOWBALL_RADIUS=.14;
+export const MAX_SNOWBALLS=12;
+const SNOWBALL_SPEED=14;
+const SNOWBALL_GRAVITY=14;
 const TICKS_PER_SECOND=1/STEP;
 const WATER_EFFECT_TICKS=2*TICKS_PER_SECOND;
 const DAMP_TICKS=3*TICKS_PER_SECOND;
@@ -51,6 +55,7 @@ type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
 type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle';
+type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number};
 type CrateGate = {
   plate:RAPIER.Vector;
   crateHome:RAPIER.Vector;
@@ -98,6 +103,10 @@ export class Game {
   private readonly footProbe = new RAPIER.Ball(FOOT_RADIUS);
   private readonly headProbe = new RAPIER.Ball(PLAYER_RADIUS);
   private readonly ball = new RAPIER.Ball(BALL_RADIUS);
+  private readonly snowballShape=new RAPIER.Ball(SNOWBALL_RADIUS);
+  holdingSnowball=false;
+  readonly snowballs:Snowball[]=[];
+  readonly snowballImpacts:(RAPIER.Vector & {vx:number;monster?:PatrolMonster})[]=[];
   private stance:Stance = 'stand';
   private rollLatched = false;
   get rolling() { return this.stance==='roll'; }
@@ -195,10 +204,10 @@ export class Game {
     this.spawn=level?.spawn ?? SPAWN;
     this.mountain=level?.mountain;
     this.icicles=level?.icicles?.map(placement=>new FallingIcicle(placement)) ?? [];
-    this.monsters=level?.webSpider ? [new PatrolMonster('webSpider',level.webSpider)] :
-      level?.patrols ? level.patrols.map(area=>new PatrolMonster(area.kind,area)) :
+    const patrols=level?.patrols ? level.patrols.map(area=>new PatrolMonster(area.kind,area)) :
       level?.troll ? [new PatrolMonster('troll',level.troll)] :
       level?.spider ? [new PatrolMonster('spider',level.spider)] : [];
+    this.monsters=level?.webSpider ? [new PatrolMonster('webSpider',level.webSpider),...patrols] : patrols;
     this.webs=level?.webSpider ? new SpiderWebs() : null;
     this.webDropSpots=level?.webSpider?.dropSpots ?? [];
     this.cave=new Cave(seed,level?.layout);
@@ -424,7 +433,66 @@ export class Game {
     if(!point) return null;
     const {monster}=point;
     const away=Math.sign(monster.x-this.player.translation().x) || this.facing;
-    return monster.hit(away,tool) ? point : null;
+    return this.damageMonster(monster,away,tool) ? point : null;
+  }
+
+  private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
+    if(!monster.hit(away,attack)) return false;
+    if(!monster.hearts && monster.carriedPickup) {
+      const pickup=monster.carriedPickup;
+      monster.carriedPickup=undefined;
+      if(!this.owned.has(pickup.kind)) {
+        const floor=this.footGround(monster.x,monster.y);
+        const dryFloor=floor && !this.cave.isWaterAt(monster.x,floor.y+.25) &&
+          lavaDepthAt(this.cave.lava,this.cave.solid,WIDTH,HEIGHT,this.frame*STEP,{x:monster.x,y:floor.y})===null;
+        this.pickups.push(dryFloor ? {kind:pickup.kind,x:monster.x,y:floor.y+.82} : pickup);
+      }
+    }
+    return true;
+  }
+
+  scoopSnowball() {
+    if(this.dead || this.stunned || this.rolling || this.crates.carried || this.holdingSnowball ||
+        !this.grounded || this.groundMaterial!==Material.Snow || this.inWater) return false;
+    const {x,y}=this.player.translation();
+    if(this.cave.isWaterAt(x,y-this.footOffset+.07)) return false;
+    this.holdingSnowball=true;
+    return true;
+  }
+
+  throwSnowball(direction:RAPIER.Vector) {
+    if(!this.holdingSnowball || this.dead || this.stunned || this.rolling || this.crates.carried) return false;
+    const length=Math.hypot(direction.x,direction.y);
+    if(!Number.isFinite(length) || length<.001 || this.snowballs.length>=MAX_SNOWBALLS) return false;
+    const {x,y}=this.player.translation();
+    const position={x,y:y-.14};
+    const velocity={x:direction.x/length*SNOWBALL_SPEED,y:direction.y/length*SNOWBALL_SPEED+.9};
+    this.snowballs.push({position,previous:position,velocity,remaining:1.15});
+    this.holdingSnowball=false;
+    return true;
+  }
+
+  private updateSnowballs() {
+    for(let i=this.snowballs.length-1;i>=0;i--) {
+      const snowball=this.snowballs[i],{position,velocity}=snowball;
+      velocity.y-=SNOWBALL_GRAVITY*STEP;
+      const obstruction=this.physics.castShape(position,0,velocity,this.snowballShape,0,STEP,true,
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,this.player);
+      let elapsed=obstruction?.time_of_impact ?? STEP, target:PatrolMonster|undefined;
+      for(const monster of this.monsters) {
+        if(!monster.hearts) continue;
+        const hit=monster.projectileHit(this.snowballShape,position,velocity,elapsed);
+        if(hit!==undefined && hit<elapsed) { elapsed=hit;target=monster; }
+      }
+      snowball.previous=position;
+      snowball.position={x:position.x+velocity.x*elapsed,y:position.y+velocity.y*elapsed};
+      snowball.remaining-=STEP;
+      if(obstruction || target) {
+        if(target) this.damageMonster(target,Math.sign(velocity.x) || Math.sign(target.x-position.x) || 1,'snowball');
+        this.snowballImpacts.push({...snowball.position,vx:velocity.x,monster:target});
+        this.snowballs.splice(i,1);
+      } else if(snowball.remaining<=0) this.snowballs.splice(i,1);
+    }
   }
 
   private setPlayerCollider(shape:RAPIER.Shape) {
@@ -545,6 +613,8 @@ export class Game {
     this.grappleImpact=null;
     this.grappleJumpPending=false;
     this.player.setLinvel({x:0,y:0},true);
+    this.holdingSnowball=false;
+    this.snowballs.length=0;
     this.airborne=this.grounded=this.inWater=false;
     this.groundMaterial=Material.Air;
     this.slideSpeed=this.moveAxis=0;
@@ -721,6 +791,7 @@ export class Game {
   step(axis: number, input: AbilityInput = {}) {
     this.frame++;
     this.pickedUp.length=0;
+    this.snowballImpacts.length=0;
     this.grappleImpact=null;
     this.jumped=false;
     this.landingSpeed=0;
@@ -863,6 +934,7 @@ export class Game {
     this.crates.step(this.player,time);
     this.updateCrateGate();
     for(const monster of this.monsters) monster.step(this.physics,STEP);
+    this.updateSnowballs();
     let p=this.player.translation(), v=this.player.linvel();
     const stopped=axis!==0 && v.x*axis<vx*axis*.45;
     const stepUp=stopped && this.grounded && walking ? this.stepOntoLedge(p,Math.sign(axis)) : null;

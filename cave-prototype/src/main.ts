@@ -1,6 +1,6 @@
 import * as T from 'three';
 import RAPIER from '@dimforge/rapier2d-compat';
-import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, HURT_TICKS, MAX_HEARTS, OXYGEN_SECONDS, STEP } from './game.ts';
+import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, HURT_TICKS, MAX_HEARTS, MAX_SNOWBALLS, OXYGEN_SECONDS, SNOWBALL_RADIUS, STEP } from './game.ts';
 import { MAX_ROPE_BENDS } from './grapple.ts';
 import { Material, WIDTH, HEIGHT, SHELF, MATERIAL_HARDNESS, type DigTool } from './cave.ts';
 import { CRATE_HALF, CRATE_LAVA_BURN_SECONDS, type Crate } from './crates.ts';
@@ -229,6 +229,16 @@ async function start() {
   const lavaBurn=lavaBurnEffect(texture);
   const rollingMiner=rollingMinerModel(),rollBall=rollingMiner.group,pack=gearModel('jet');
   const shovel=shovelModel();
+  const snowballGeometry=new T.IcosahedronGeometry(SNOWBALL_RADIUS,1);
+  const snowballMaterial=new T.MeshStandardMaterial({color:0xe9f7ff,roughness:.96});
+  const heldSnowball=new T.Mesh(snowballGeometry,snowballMaterial);
+  const flyingSnowballs=new T.InstancedMesh(snowballGeometry,snowballMaterial,MAX_SNOWBALLS);
+  heldSnowball.position.set(.13,.06,.09);
+  heldSnowball.visible=false;
+  flyingSnowballs.frustumCulled=false;
+  flyingSnowballs.count=0;
+  flyingSnowballs.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  scene.add(flyingSnowballs);
   const heatedDrill=heatedDrillModel(texture),bit=heatedDrill.group;
   const {launcher,hook}=grappleModels();
   const playerWarp=portalWarp(avatar.group,rollBall,carryGrips), arrivalBlink=portalBlink();
@@ -245,7 +255,7 @@ async function start() {
   scene.add(...markers.values(),storyVisuals.root,spiderWebs.root,fallingIce.root,
     stunStars,rollBall,pickupEffects.group,lavaBurn.group,rope,hook,hookFlash,arrivalBlink.mesh);
   avatar.torso.add(pack,exhaust);
-  avatar.grip.add(bit,launcher,shovel);
+  avatar.grip.add(bit,launcher,shovel,heldSnowball);
   pack.position.set(-.28,.26,-.04);
   pack.scale.setScalar(.68);
   exhaust.position.set(-.28,-.35,.05);
@@ -272,7 +282,9 @@ async function start() {
     drill:'Aim with the direction buttons and hold Drill.',
     grapple:'Aim with the direction buttons and tap Hook. Use Up and Down to adjust the rope.',
     gravityBoots:upgrades.gravityBoots.hint};
-  const pickupHint=(kind:Upgrade)=>touch ? touchHints[kind] : upgrades[kind].hint;
+  const mouseJetHint='Hold F or the right mouse button to fly. Land and release to refuel.';
+  const pickupHint=(kind:Upgrade)=>touch ? touchHints[kind] :
+    kind==='jet' && aimMode==='mouse' ? mouseJetHint : upgrades[kind].hint;
   const moltenGlow=lavaGlow(texture,WIDTH,HEIGHT);
   const lamp=glow(texture,0xffdb91,1.3,1.3,0,0,0,.68);
   avatar.head.add(lamp);
@@ -563,6 +575,7 @@ async function start() {
   let aimMode:AimMode='keyboard';
   try { if(localStorage.getItem(AIM_MODE_STORAGE)==='mouse') aimMode='mouse'; } catch { /* Storage is optional. */ }
   let pointerKnown=false,pressed=false,seenRevision=-1,flowFrame=0,time=0,last=0,acc=0,lastPhase=-1,messageUntil=0;
+  let mouseJetHeld=false;
   let drillMouseMoved=false;
   let nextDrillSparks=0,nextDrillSmoke=0,drillSpinUntil=0;
   let waterFlowVolume=0,lavaFlowVolume=0;
@@ -571,10 +584,11 @@ async function start() {
   let lastDownTap=-Infinity,crouchBlend=0,hipAdjustment=0;
   let tool:Tool='hands', drillTap=false,handPressHandled=false;
   let pendingEquip:Equipment|null=null;
-  let swing:{target:ToolTarget|null;aim:Aim;facing:number;angle:number;tick:number;strikeTick:number} | undefined;
+  let swing:{target:ToolTarget|null;aim:Aim;facing:number;angle:number;tick:number;strikeTick:number;throwing:boolean} | undefined;
   let queuedAim:Aim|undefined;
   let lastSolid=game.cave.solid.slice();
   function itemUseHeld() { return pressed || useKeys.some(code=>held.has(code)); }
+  function jetHeld() { return held.has('KeyF') || mouseJetHeld; }
   function controlsLocked() { return menu.open || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
     pressed=drillTap=false;
@@ -606,12 +620,14 @@ async function start() {
     aimModeLabel.textContent=mouse ? 'Mouse aim' : 'Keyboard aim';
     aimModeButton.title=mouse ? 'Mouse aim. Click to switch to keyboard aim.' :
       'Keyboard aim. Hold Alt to backpedal. Click to switch to mouse aim.';
+    fuel.title=mouse ? mouseJetHint : upgrades.jet.hint;
   }
   aimModeButton.onclick=()=>{
     aimMode=aimMode==='keyboard' ? 'mouse' : 'keyboard';
     try { localStorage.setItem(AIM_MODE_STORAGE,aimMode); } catch { /* Storage is optional. */ }
     swing=queuedAim=undefined;
     idleAnimation.cancel();
+    mouseJetHeld=false;
     clearToolInput();
     updateAimModeButton();
     canvas.focus({preventScroll:true});
@@ -647,7 +663,7 @@ async function start() {
     updateToolAction();
   }
   function updateToolAction() {
-    const action=tool==='hands' ? game.crates.carried ? 'Drop' : 'Use hands' :
+    const action=tool==='hands' ? game.crates.carried ? 'Drop' : game.holdingSnowball ? 'Throw' : 'Use hands' :
       tool==='drill' ? game.drillCoolingDown ? 'Cooling…' : 'Drill' :
       tool==='grapple' ? game.grapple.deployed ? 'Release' : 'Hook' : 'Dig';
     if(touchTool.textContent!==action) touchTool.textContent=action;
@@ -728,7 +744,7 @@ async function start() {
     game.cave.onTileBroken=shatterTile;
     for(const mesh of sections.values()){terrain.remove(mesh);mesh.geometry.dispose();}
     sections.clear();focusY=game.spawn.y+1.5;
-    seenRevision=-1;lastPhase=-1;focus=game.spawn.x+1;pressed=drillMouseMoved=pointerKnown=false;held.clear();
+    seenRevision=-1;lastPhase=-1;focus=game.spawn.x+1;pressed=mouseJetHeld=drillMouseMoved=pointerKnown=false;held.clear();
     for(const visual of crateMeshes.values()) removeCrateVisual(visual);
     crateMeshes.clear();
     for(const marker of markers.values()) marker.visible=false;
@@ -1017,7 +1033,7 @@ async function start() {
     return tool==='hands' || tool==='shovel' ? tool : 'pickaxe';
   }
   function toolTarget({direction,keyboard}:Aim):ToolTarget|null {
-    if(game.dead || game.stunned || game.crates.carried || tool==='grapple') return null;
+    if(game.dead || game.stunned || game.crates.carried || tool==='grapple' || tool==='hands' && game.holdingSnowball) return null;
     if(tool==='pickaxe' || tool==='shovel') {
       const target=game.monsterTarget(direction,tool,keyboard);
       if(target) return target;
@@ -1058,8 +1074,9 @@ async function start() {
     const target=corner ? null : t;
     swing={target,aim,facing,
       angle:Math.atan2(strike.y,Math.abs(strike.x)),tick:0,
-      strikeTick:tool==='hands' ? HANDS_STRIKE_TICK : PICKAXE_STRIKE_TICK};
-    playWorldEffect(tool==='hands' ? 'handsGrab' : tool==='shovel' ? 'shovelSwing' : 'pickaxeSwing');
+      strikeTick:tool==='hands' ? HANDS_STRIKE_TICK : PICKAXE_STRIKE_TICK,
+      throwing:tool==='hands' && game.holdingSnowball};
+    if(!swing.throwing) playWorldEffect(tool==='hands' ? 'handsGrab' : tool==='shovel' ? 'shovelSwing' : 'pickaxeSwing');
     return true;
   }
   function playTerrainHit(tool:'pickaxe'|'shovel',material:number,contact?:{x:number;y:number}) {
@@ -1110,6 +1127,13 @@ async function start() {
     if(!swing) return;
     swing.tick++;
     if(swing.tick===swing.strikeTick) {
+      if(swing.throwing) {
+        if(game.throwSnowball(swing.aim.direction)) playWorldEffect('spinJump',undefined,.45);
+        queuedAim=undefined;
+        handPressHandled=true;
+        updateToolAction();
+        return;
+      }
       if(tool==='pickaxe' || tool==='shovel') {
         const hit=game.strikeMonster(swing.aim.direction,tool,swing.aim.keyboard);
         if(hit) {
@@ -1126,6 +1150,17 @@ async function start() {
         handPressHandled=true;
         updateToolHud();
         status.textContent=touch ? 'Tap Drop to put the crate down.' : 'Use Hands again to drop the crate.';
+        messageUntil=time+2.3;
+        return;
+      }
+      if(tool==='hands' && (!t || !t.crate && game.cave.solid[t.x+t.y*WIDTH]===Material.Snow) && game.scoopSnowball()) {
+        const {x,y}=game.player.translation();
+        snowPowder(x,y-game.footOffset,1.8);
+        playWorldEffect('handsLift');
+        swing=queuedAim=undefined;
+        handPressHandled=true;
+        updateToolAction();
+        status.textContent='Aim and use Hands again to throw.';
         messageUntil=time+2.3;
         return;
       }
@@ -1199,7 +1234,7 @@ async function start() {
   });
   window.addEventListener('keyup',e=>held.delete(e.code));
   function clearInput() {
-    held.clear();pressed=drillTap=drillMouseMoved=false;queuedAim=undefined;
+    held.clear();pressed=mouseJetHeld=drillTap=drillMouseMoved=false;queuedAim=undefined;
     drillSpinUntil=0;audio.clearEffects();
     lastDownTap=-Infinity;last=0;acc=0;idleAnimation.cancel();
     priorPosition=game.player.translation();priorFoot=game.footOffset;
@@ -1220,13 +1255,35 @@ async function start() {
     pointer.set(x,y);
     pointerKnown=true;
   }
-  canvas.addEventListener('pointermove',e=>{if(!controlsLocked()) point(e);});
+  function pressCanvas(e:PointerEvent) {
+    if(game.dead || controlsLocked()) return false;
+    if(e.button===0) {
+      point(e);pressed=true;useTool();
+    } else if(e.button===2 && e.pointerType==='mouse' && aimMode==='mouse') {
+      mouseJetHeld=true;idleAnimation.cancel();
+    } else return false;
+    canvas.focus({preventScroll:true});
+    return true;
+  }
+  canvas.addEventListener('pointermove',e=>{
+    if(controlsLocked()) return;
+    point(e);
+    if(e.pointerType!=='mouse' || !canvas.hasPointerCapture(e.pointerId)) return;
+    if(!(e.buttons&1)) pressed=false;
+    if(!(e.buttons&2)) mouseJetHeld=false;
+    // Chording a second mouse button reports the change as a pointer move.
+    const toolPressed=e.button===0 && (e.buttons&1)!==0 && !pressed;
+    const jetPressed=e.button===2 && (e.buttons&2)!==0 && !mouseJetHeld;
+    if(toolPressed || jetPressed) pressCanvas(e);
+  });
   canvas.addEventListener('pointerleave',()=>{pointerKnown=false;});
   canvas.addEventListener('pointerdown',e=>{
-    if(e.button!==0 || game.dead || controlsLocked()) return;
-    point(e);pressed=true;canvas.setPointerCapture(e.pointerId);canvas.focus();useTool();
+    if(pressCanvas(e)) canvas.setPointerCapture(e.pointerId);
   });
-  canvas.addEventListener('lostpointercapture',()=>{pressed=false});
+  canvas.addEventListener('lostpointercapture',()=>{pressed=mouseJetHeld=false;});
+  canvas.addEventListener('contextmenu',e=>{
+    if(aimMode==='mouse' && !controlsLocked()) e.preventDefault();
+  });
   for(const button of document.querySelectorAll<HTMLButtonElement>('[data-key]')){
     const code=button.dataset.key!;
     button.onpointerdown=e=>{
@@ -1360,7 +1417,7 @@ async function start() {
       game.step(axis,{
         facing,
         roll:vertical<=0 && (held.has('ShiftLeft')||held.has('ShiftRight')),
-        jet:held.has('KeyF'),drill,drillAim:drillDirection,drillRetarget,
+        jet:jetHeld(),drill,drillAim:drillDirection,drillRetarget,
         swim:jumpHeld || !onRope && (held.has('KeyW') || held.has('ArrowUp')),stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
@@ -1368,6 +1425,10 @@ async function start() {
       const lostHeart=game.hearts<heartsBefore;
       const drowning=lostHeart && game.lastDamage==='oxygen';
       if(lostHeart && !drowning) playWorldEffect('hurt');
+      for(const {x,y,vx,monster} of game.snowballImpacts) {
+        snowPowder(x,y-.29,-vx*.36);
+        playWorldEffect('shovelDirt',{x,y},monster ? .62 : .40);
+      }
       for(const icicle of game.icicles) if(icicle.event) {
         const shattered=icicle.event==='shatter';
         const point={x:icicle.x,y:shattered ? icicle.tipY : icicle.anchorY-.18};
@@ -1458,6 +1519,7 @@ async function start() {
         swing=queuedAim=undefined;
         drillSpinUntil=0;
         lastDownTap=-Infinity;
+        mouseJetHeld=false;
         clearToolInput();
         pickupEffects.clear();
       }
@@ -1541,6 +1603,12 @@ async function start() {
     const renderX=T.MathUtils.lerp(priorPosition.x,p.x,alpha);
     const renderY=T.MathUtils.lerp(priorPosition.y,p.y,alpha);
     const baseY=T.MathUtils.lerp(priorPosition.y-priorFoot,p.y-game.footOffset,alpha);
+    flyingSnowballs.count=game.snowballs.length;
+    game.snowballs.forEach(({previous,position},i)=>{
+      const x=T.MathUtils.lerp(previous.x,position.x,alpha),y=T.MathUtils.lerp(previous.y,position.y,alpha);
+      flyingSnowballs.setMatrixAt(i,transform.makeTranslation(x,y,1.24));
+    });
+    if(flyingSnowballs.count) flyingSnowballs.instanceMatrix.needsUpdate=true;
     pickupEffects.update(time,p.x,p.y+(game.rolling ? .30 : 0));
     let closestDistance=Infinity, next='';
     for(let i=0;i<game.pickups.length;i++) {
@@ -1739,6 +1807,8 @@ async function start() {
     const isAiming=(inputAim.keyboard ? vertical!==0 : pointerKnown) || tool==='drill' || tool==='grapple';
     const carrying=!!game.crates.carried;
     const dead=game.dead;
+    const holdingSnowball=tool==='hands' && game.holdingSnowball && !dead && !game.rolling;
+    heldSnowball.visible=holdingSnowball;
     for(const {monster,view} of activeMonsterViews) view.update(monster,time,acc);
     fallingIce.update(game.icicles,time,alpha);
     spiderWebs.update(game.webs,{x:renderX,y:renderY},game.webbed && !dead,game.stolenPickup,time);
@@ -1746,7 +1816,7 @@ async function start() {
     const drillCutting=drillRunning && (game.drilling || !!game.drillImpact);
     const drillAim=game.drillDirection ?? direction;
     const drillSubmerged=drillRunning && game.cave.isWaterAt(p.x+drillAim.x*.66,p.y+drillAim.y*.66);
-    const jetting=held.has('KeyF') && game.jetting;
+    const jetting=jetHeld() && game.jetting;
     audio.setEffectActive('drillMotor',drillRunning && !drillCutting,1,drillSubmerged);
     audio.setEffectActive('drillCut',drillCutting,1,drillSubmerged);
     audio.setEffectActive('jetThrust',jetting);
@@ -1757,7 +1827,7 @@ async function start() {
     const strokeWeight=stroke===null ? 0 : T.MathUtils.smoothstep(stroke,0,.13)*(1-T.MathUtils.smoothstep(stroke,.76,1));
     const reaction=spellTime!==null ? T.MathUtils.smoothstep(spellTime,-.08,.16)*(1-T.MathUtils.smoothstep(spellTime,.24,.92)) :
       attackTime===null ? 0 : T.MathUtils.smoothstep(attackTime,1.85,2.45)*(1-T.MathUtils.smoothstep(attackTime,5.6,7.4));
-    const idle=idleAnimation.update(dt,!portalTravel && !watchingIntro && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
+    const idle=idleAnimation.update(dt,!portalTravel && !watchingIntro && !holdingSnowball && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
       !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
       stroke===null && !carrying && !dead && !game.stunned && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
       !swing && !queuedAim && !toolHeld && !held.has('Space'));
@@ -1905,7 +1975,7 @@ async function start() {
     shovel.visible=!idle && !dead && tool==='shovel' && !game.rolling;
     const restingArm=watchingIntro ? -1.32+.91*reaction :
       isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : tool==='hands' ? -1.32 : -.64;
-    const swingArms=walking && !idle && !carrying && !toolHeld && !swing && !queuedAim &&
+    const swingArms=walking && !idle && !carrying && !holdingSnowball && !toolHeld && !swing && !queuedAim &&
       !drillRunning && !(tool==='drill' && overheat>0) && !game.grapple.deployed;
     const armWalkBlend=swingArms ? T.MathUtils.smoothstep(Math.abs(v.x),.2,2.4)*(1-slideBlend) : 0;
     const armSwing=walkCycle.armSwing;
@@ -1918,6 +1988,7 @@ async function start() {
     const backSwing=armWalkBlend>.01 ? T.MathUtils.lerp(-1.63,walkBack,armWalkBlend)-lean : undefined;
     let armAngle=T.MathUtils.lerp(restingArm,walkArm,armWalkBlend);
     let reach=0,closed=0;
+    if(holdingSnowball) {armAngle=-.20;reach=.65;closed=1;}
     let pickaxeSize=1,trailLead=0,trailTail=0,trailOpacity=0;
     if(carryPosition) {
       avatar.arm.getWorldPosition(shoulder);
@@ -1930,7 +2001,16 @@ async function start() {
     } else if(swing) {
       const tick=swing.tick+acc/STEP;
       const {angle:strike,strikeTick}=swing;
-      if(tool==='hands') {
+      if(swing.throwing) {
+        const windup=T.MathUtils.smoothstep(tick,0,3);
+        const release=T.MathUtils.smoothstep(tick,3,strikeTick);
+        const follow=T.MathUtils.smoothstep(tick,strikeTick,SWING_TICKS);
+        const raisedArm=T.MathUtils.lerp(-.20,2.1,windup);
+        const throwingArm=T.MathUtils.lerp(raisedArm,strike,release);
+        armAngle=T.MathUtils.lerp(throwingArm,restingArm,follow);
+        reach=release*(1-follow);
+        closed=Number(holdingSnowball);
+      } else if(tool==='hands') {
         reach=T.MathUtils.smoothstep(tick,0,strikeTick)*(1-T.MathUtils.smoothstep(tick,strikeTick+2,SWING_TICKS));
         closed=T.MathUtils.smoothstep(tick,strikeTick-2,strikeTick+1);
         armAngle=T.MathUtils.lerp(restingArm,strike,reach);
@@ -1954,8 +2034,8 @@ async function start() {
     const carriedToolAngle=T.MathUtils.lerp(-.42+.32*swingRange*armSwing,-.06+.16*swingRange*armSwing,crouchBlend);
     avatar.grip.rotation.z=tool==='hands' ? 0 : armWalkBlend*(carriedToolAngle-armAngle);
     avatar.posePickaxe(pickaxeSize,trailLead,trailTail,trailOpacity);
-    avatar.poseHands(tool==='hands' && !!swing,reach,closed,avatar.arm.rotation.z,backSwing);
-    const strokeArms=stroke!==null && strokeWeight>.01 && !carrying && !toolHeld && !swing && !queuedAim && !drillRunning && !game.grapple.deployed;
+    avatar.poseHands(tool==='hands' && (!!swing || holdingSnowball),reach,closed,avatar.arm.rotation.z,backSwing);
+    const strokeArms=stroke!==null && strokeWeight>.01 && !carrying && !holdingSnowball && !toolHeld && !swing && !queuedAim && !drillRunning && !game.grapple.deployed;
     if(strokeArms) {
       const pull=T.MathUtils.smoothstep(stroke,.22,.59),backPull=T.MathUtils.smoothstep(stroke,.28,.66);
       const recover=T.MathUtils.smoothstep(stroke,.60,.96);
