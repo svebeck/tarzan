@@ -20,6 +20,10 @@ export const SPIDER_BOSS_SCALE=1.40;
 export const BOSS_WEB_WINDUP=.48;
 export const BOSS_WEB_DURATION=1.65;
 const monsters={
+  wolf:{hearts:2,speed:2.55,height:.82,contact:.83,trigger:2.45,reach:1.04,attackHeight:.78,
+    windup:.33,duration:1.14,halfWidth:.82,halfHeight:.47,strikeY:.52,centerY:.49},
+  bandit:{hearts:3,speed:1.55,height:1.34,contact:.68,trigger:1.87,reach:1.66,attackHeight:1.22,
+    windup:.39,duration:1.08,halfWidth:.44,halfHeight:.76,strikeY:.82,centerY:.81},
   wizard:{hearts:6,speed:0,height:2.18,contact:.8,trigger:10,reach:0,attackHeight:0,
     windup:.72,duration:1.88,halfWidth:.64,halfHeight:1.18,strikeY:1.18,centerY:1.18},
   spider:{hearts:2,speed:1.6,height:.61,contact:.70,trigger:.70,reach:.77,attackHeight:.61,
@@ -190,7 +194,8 @@ export class PatrolMonster {
       // The web boss only needs a small step to launch its shot.
       const duration=this.kind==='spider' ? .14 : .19;
       const phase=1+(this.attackElapsed-this.rules.windup-.035)/duration;
-      const travel=this.kind==='webSpider' ? .16 : this.countering ? (this.kind==='spider' ? 1.06 : .68) : .37;
+      const travel=this.kind==='webSpider' ? .16 : this.kind==='wolf' ? 1.58 :
+        this.countering ? (this.kind==='spider' ? 1.06 : .68) : .37;
       this.vx=phase>0 && phase<1 ? this.facing*travel*this.attackRate*Math.sin(phase*Math.PI)*Math.PI/(2*duration) : 0;
       if(this.vx) {
         const ahead=this.x+this.vx*dt;

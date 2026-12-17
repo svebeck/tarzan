@@ -2,9 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { geology, liquidGeometry } from '../src/art.ts';
 import { portalFrame } from '../src/emberdeep.ts';
+import { rungLift } from '../src/climber.ts';
 import { fluidPatches } from '../src/fluid-surface.ts';
 import { Material, WIDTH, HEIGHT } from '../src/generator.ts';
 import { AMBUSH_CHAPTER, LAST_CHAPTER, MOUNTAIN_CHAPTERS, STORY_ORDER, emberSceneFor, storyChapter } from '../src/story.ts';
+
+test('opposite hands and boots stay planted on a rung while the other pair reaches',()=>{
+  for(let y=0;y<22;y++) {
+    const left=y+rungLift(y),right=y+rungLift((y+11)%22);
+    if(y<=11) assert.equal(right,11);
+    if(y>=11) assert.equal(left,22);
+  }
+});
 
 test('every story map has a backdrop and its portal fits the passage',()=>{
   assert.equal(emberSceneFor(null),'cave');

@@ -9,6 +9,7 @@ import { PatrolMonster, type PatrolArea, type MonsterAttack, type MonsterWeapon 
 import { mountainGust, type MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
 import { WizardDuel } from './wizard-duel.ts';
+import type { Ladder } from './woodlands.ts';
 import { FallingIcicle, type IciclePlacement } from './icicles.ts';
 
 export const STEP = 1 / 60;
@@ -56,7 +57,7 @@ const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
-type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic';
+type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number};
 type CrateGate = {
   plate:RAPIER.Vector;
@@ -73,7 +74,9 @@ export type AuthoredLevel = {
   wizard?:boolean;
   spider?:PatrolArea;
   troll?:PatrolArea;
-  patrols?:readonly (PatrolArea & {kind:'spider'|'troll'})[];
+  patrols?:readonly (PatrolArea & {kind:'spider'|'troll'|'wolf'|'bandit'})[];
+  ladders?:readonly Ladder[];
+  key?:RAPIER.Vector;
   webSpider?:PatrolArea & {dropSpots:readonly RAPIER.Vector[]};
   crateGate?:CrateGate;
   mountain?:MountainSettings;
@@ -92,6 +95,13 @@ export class Game {
   readonly grapple:Grapple;
   readonly monsters:readonly PatrolMonster[];
   readonly duel:WizardDuel|null;
+  readonly ladders:readonly Ladder[];
+  readonly key: RAPIER.Vector|undefined;
+  hasKey=false;
+  get needsKey() { return !!this.key && !this.hasKey; }
+  private ladder?:Ladder;
+  private releasedLadder=0;
+  get climbing() { return !!this.ladder; }
   onMonsterHit?:(monster:PatrolMonster,weapon:MonsterAttack)=>void;
   readonly icicles:readonly FallingIcicle[];
   get monster() { return this.monsters[0] ?? null; }
@@ -208,6 +218,8 @@ export class Game {
 
   constructor(seed?:number,level?:AuthoredLevel) {
     this.spawn=level?.spawn ?? SPAWN;
+    this.ladders=level?.ladders ?? [];
+    this.key=level?.key;
     this.mountain=level?.mountain;
     this.icicles=level?.icicles?.map(placement=>new FallingIcicle(placement)) ?? [];
     const patrols=level?.patrols ? level.patrols.map(area=>new PatrolMonster(area.kind,area)) :
@@ -627,6 +639,8 @@ export class Game {
   }
 
   private stopPlayer() {
+    this.ladder=undefined;
+    this.releasedLadder=0;
     this.grapple.release();
     this.grappleImpact=null;
     this.grappleJumpPending=false;
@@ -745,7 +759,7 @@ export class Game {
     }
     if(distance>reach || foot>=monster.y+attackHeight || monster.facing!==away || !monster.strike()) return;
     this.attackRecovery=ATTACK_RECOVERY_TICKS;
-    this.takeDamage(1,club ? 'club' : 'poison');
+    this.takeDamage(1,club ? 'club' : monster.kind==='wolf' ? 'bite' : monster.kind==='bandit' ? 'blade' : 'poison');
     if(!this.dead) {
       this.grapple.release();
       if(club) {
@@ -807,6 +821,28 @@ export class Game {
     }
   }
 
+  private updateLadder(axis:number,vertical:number,free:boolean) {
+    if(vertical!==this.releasedLadder) this.releasedLadder=0;
+    const p=this.player.translation(),foot=p.y-this.footOffset;
+    const jumping=!!this.ladder && this.jumpBuffer>0;
+    if(jumping) this.grace=.09;
+    const steppingOff=this.ladder && axis && (!vertical || vertical>0 && foot>=this.ladder.top+.08);
+    if(!free || jumping || steppingOff || this.attackRecovery>ATTACK_RECOVERY_TICKS-12) {
+      if(this.ladder) this.releasedLadder=vertical;
+      this.ladder=undefined;
+      return;
+    }
+    if(!this.ladder && vertical && !this.releasedLadder && !this.jumpBuffer) {
+      this.ladder=this.ladders.find(rung=>{
+        const fromLedge=vertical<0 && foot>=rung.top-.2 && p.x>rung.x;
+        return Math.abs(p.x-rung.x)<(fromLedge ? 1.24 : .75) &&
+          foot>=rung.bottom-.35 && foot<=rung.top+.24 && (vertical>0 || foot>rung.bottom+.08);
+      });
+    }
+    if(this.ladder && (Math.abs(p.x-this.ladder.x)>1.3 || vertical<0 && foot<=this.ladder.bottom+.08))
+      this.ladder=undefined;
+  }
+
   step(axis: number, input: AbilityInput = {}) {
     this.frame++;
     this.pickedUp.length=0;
@@ -861,8 +897,10 @@ export class Game {
     const canRoll=this.owned.has('roll') && (!wantsThrust || this.isBodyInWater()) &&
       !this.drilling && !this.crates.carried && !this.grapple.deployed;
     const temporaryRoll=input.roll && (this.grounded || this.rolling);
+    if(this.ladders.length) this.updateLadder(axis,input.vertical ?? 0,!wantsThrust && !this.drilling &&
+      !this.grapple.deployed && !this.crates.carried && !this.stunned && !this.rollLatched && !temporaryRoll);
     const wanted=canRoll && (temporaryRoll || this.rollLatched) ? 'roll' :
-      (input.vertical ?? 0)<0 ? 'crouch' : 'stand';
+      (input.vertical ?? 0)<0 && !this.ladder ? 'crouch' : 'stand';
     this.updateStance(wanted);
     const start=this.player.translation();
     this.grappleImpact=this.grapple.step(start,input.grappleReel ?? 0,STEP);
@@ -886,7 +924,7 @@ export class Game {
     const jumping=grappleJump || (this.grace>0 && this.jumpBuffer>0 && !waterDrag && !this.drilling && !this.jetting);
     const swimming=(waterDrag || lavaDrag) && !jumping;
     const wasGrounded=this.grounded;
-    const walking=!this.rolling && !jumping && !swimming && !this.drilling && !this.jetting;
+    const walking=!this.ladder && !this.rolling && !jumping && !swimming && !this.drilling && !this.jetting;
     const followingGround=this.grounded && walking && !fast && !this.grapple.attached;
     const onIce=wasGrounded && this.groundMaterial===Material.Ice;
     const onGravel=wasGrounded && this.groundMaterial===Material.Gravel;
@@ -938,7 +976,14 @@ export class Game {
       this.airborne = true;
     }
     if(this.grapple.attached) this.spinning=false;
-    if (this.drilling && this.drillDirection) {
+    if(this.ladder) {
+      const {x,top}=this.ladder;
+      const vertical=input.vertical ?? 0;
+      vx=Math.max(-5,Math.min(5,(x-start.x)/STEP));
+      // Move clear of the top lip before starting down the side of the bank.
+      vy=vertical<0 && start.x>x+.25 ? 0 : Math.min(vertical*4.6,(top+.14+this.footOffset-start.y)/STEP);
+      this.spinning=this.rollFlight=false;
+    } else if (this.drilling && this.drillDirection) {
       vx=this.drillDirection.x*9;
       vy=this.drillDirection.y*9;
       this.spinning=this.rollFlight=false;
@@ -955,7 +1000,7 @@ export class Game {
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
       this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*1.5);
     }
-    const gravity=this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
+    const gravity=this.ladder || this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
     this.player.setGravityScale(gravity,true);
     const climb=this.grounded ? -vx*this.normal.x/this.normal.y : 0;
     const incoming=this.grapple.constrain(start,{x:vx,y:vy},STEP);
@@ -1002,6 +1047,7 @@ export class Game {
       if(tile) this.groundMaterial=this.cave.solid[tile.x+tile.y*WIDTH];
     }
     this.grace = this.grounded ? 0.09 : Math.max(0, this.grace - STEP);
+    if(this.key && !this.hasKey && Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) this.hasKey=true;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);
     for (const pickup of this.pickups) {
       if (!this.owned.has(pickup.kind) && Math.hypot(p.x-pickup.x,p.y-pickup.y)<.9) {

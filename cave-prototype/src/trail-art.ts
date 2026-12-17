@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { glow, noise } from './art.ts';
-import { WIDTH } from './generator.ts';
+import { Material, WIDTH } from './generator.ts';
 import { snapPixel as snap } from './render-scale.ts';
 import { trails, type Environment } from './environments.ts';
+import type { StoryChapter } from './story.ts';
+import { woodlandArt } from './woodland-art.ts';
 
 type Prop='palm'|'reeds'|'fern'|'cactus'|'obelisk'|'lantern'|'mushrooms'|'torch'|'post'|'vine'|'chain'|'basket';
 type Brazier=(texture:T.Texture,x:number,seed:number)=>{fire:T.Object3D;light:T.Object3D;update:(tick:number)=>void};
@@ -140,10 +142,11 @@ function paint(kind:Prop,theme:Environment) {
   return new T.MeshBasicMaterial({map,alphaTest:.5,side:T.DoubleSide});
 }
 
-export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,brazier:Brazier) {
+export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,brazier:Brazier,chapter:StoryChapter) {
   const flames:ReturnType<typeof brazier>[]=[];
   const materials=new Map<Prop,T.MeshBasicMaterial>();
-  const anchors:{group:T.Group;cell:number}[]=[];
+  const anchors:{group:T.Object3D;cell:number}[]=[];
+  const forest=chapter.forest && woodlandArt(root,texture,chapter.forest,chapter.level,anchors);
   const shape=new T.PlaneGeometry(128/22,144/22).translate(0,72/22,0);
   const lights:T.Sprite[]=[];
   function prop(kind:Prop,x:number,y:number,scale=1,parent=root) {
@@ -174,7 +177,14 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     plant('palm',[[9,28,-1.2],[11,27,1.14],[13,26,-.77],[33,26,.84],[47,26,-1],[49,26,.7],[56,26,1.15]]);
     plant('fern',[[10.5,27],[13.7,26,.7],[32.6,26,.75],[48.5,26],[56,26]]);
   }
-  if(theme==='swamp' || theme==='forest') {
+  if(chapter.forest) {
+    plant('lantern',chapter.forest.lights);
+    for(let x=8;x<91;x+=3) {
+      const y=chapter.forest.surface[x];
+      if(y===chapter.forest.surface[x+1] && chapter.level.layout.solid[x+(y-1)*WIDTH]===Material.Grass &&
+        !chapter.level.layout.solid[x+y*WIDTH]) prop(noise(x,3)>.47 ? 'fern' : 'mushrooms',x+.5,y,.55+noise(x,4)*.52);
+    }
+  } else if(theme==='swamp' || theme==='forest') {
     plant('fern',[[9,theme==='swamp'?27:28],[13,26,1.2],[18.8,26,.75],[48.6,28],[56,28]]);
     if(theme==='swamp'){
       plant('reeds',[[11,27,1.45],[19.4,26],[30.5,26,1.3],[33,26],[42,26,1.5],[46,27]]);
@@ -190,7 +200,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   }
   if(theme==='castle') plant('torch',[[11,26],[20,26],[25,27],[28,27],[33,28],[39,27],[46.5,27]]);
   // Pier posts stay on the original ends. Don't plant new ones on a cut plank.
-  for(const [a,b,top] of trails[theme].bridges ?? []) {
+  for(const [a,b,top] of chapter.forest ? [] : trails[theme].bridges ?? []) {
     for(const x of [a+.5,b-.5]){
       const group=prop('post',x,top);
       const pile=new T.Mesh(new T.PlaneGeometry(.24,6),new T.MeshBasicMaterial({color:0x492231}));
@@ -226,7 +236,8 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     terrainChanged(solid:Uint8Array){
       for(const {group,cell} of anchors) group.visible=!!solid[cell];
     },
-    update(time:number,cx:number,cy:number,hw:number,hh:number) {
+    update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean) {
+      forest?.update(time,hasKey);
       hangers.position.set(cx-snap((cx-17.5)*.62),cy+hh-5/7-snap(Math.tanh((cy-28)*.2)),-5);
       for(const flame of flames) flame.update(Math.floor(time*12));
       lights.forEach((light,i)=>light.material.opacity=.7+.11*Math.sin(time*5+i));

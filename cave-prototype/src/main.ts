@@ -37,13 +37,17 @@ import { GameAudio } from './audio.ts';
 import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, guardMarker, pixelJetpack } from './emberdeep.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
+import { woods } from './woodlands.ts';
+import { forestEnemy } from './forest-enemies.ts';
 import { KEEP } from './wizard-duel.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
-const demo=new URLSearchParams(location.search).get('emberdeep');
+const previewParams=new URLSearchParams(location.search);
+const demo=previewParams.get('emberdeep');
 // The original sample URLs are isolated puzzles. The normal game uses campaign saves.
 const standalone=demo!==null;
 const environment=environments.find(name=>name===demo);
+const forestPreview=environment==='forest' ? woods.find(map=>previewParams.get('map')===map.slug) : undefined;
 const sceneName=environment ?? (demo==='start' || demo==='snow' ? demo : 'cave');
 stage.toggleAttribute('data-demo',standalone);
 if(standalone) {
@@ -230,7 +234,7 @@ async function start() {
   scene.add(scenery.root);
   type MonsterView=ReturnType<typeof patrolSpiderModel>;
   const monsterViews:Record<Exclude<PatrolMonster['kind'],'wizard'>|'iceSpider'|'iceWebSpider'|'caveTroll',MonsterView[]>={
-    spider:[],webSpider:[],troll:[],iceSpider:[],iceWebSpider:[],caveTroll:[]
+    spider:[],webSpider:[],troll:[],iceSpider:[],iceWebSpider:[],caveTroll:[],wolf:[],bandit:[]
   };
   let activeMonsterViews:{monster:PatrolMonster;view:MonsterView}[]=[];
   const guards:ReturnType<typeof guardMarker>[]=[];
@@ -750,16 +754,17 @@ async function start() {
       guards.push(guard);
       scene.add(guard.group);
     }
-    const used={spider:0,webSpider:0,troll:0,iceSpider:0,iceWebSpider:0,caveTroll:0};
+    const used={spider:0,webSpider:0,troll:0,iceSpider:0,iceWebSpider:0,caveTroll:0,wolf:0,bandit:0};
     activeMonsterViews=[];
     for(const monster of game.monsters) {
       // The finale reuses the wizard and family from the opening sequence.
       if(monster.kind==='wizard') continue;
-      const {kind}=monster,icy=chapter?.mountain!==undefined && kind!=='troll';
+      const {kind}=monster,icy=chapter?.mountain!==undefined && (kind==='spider' || kind==='webSpider');
       const skin=monster.caveTroll ? 'caveTroll' : icy ? kind==='webSpider' ? 'iceWebSpider' : 'iceSpider' : kind;
       const pool=monsterViews[skin],index=used[skin]++;
       if(!pool[index]) {
-        const view=kind==='troll' ? trollModel(monster.caveTroll) : patrolSpiderModel(kind==='webSpider',icy,true);
+        const view=kind==='bandit' || kind==='wolf' ? forestEnemy(kind) :
+          kind==='troll' ? trollModel(monster.caveTroll) : patrolSpiderModel(kind==='webSpider',icy,true);
         pool.push(view);
         scene.add(view.group);
       }
@@ -843,11 +848,12 @@ async function start() {
   }
   function enterStory(save:StorySave) {
     clearIntroCaption();
+    if(forestPreview) save={...newStorySave(),chapter:forestPreview.id,introSeen:true};
     storySave=save;
     introTime=hasStoryIntro(save.chapter) && !save.introSeen ? 0 : null;
     portalGlimpseTime=null;
     const previous=storyGame;
-    storyMap=standalone ? emberdeepLevel(sceneName) : storyChapter(save.chapter,save.gear,introTime!==null);
+    storyMap=standalone && !forestPreview ? emberdeepLevel(sceneName) : storyChapter(save.chapter,save.gear,introTime!==null);
     if(standalone && storyMap.level.wizard && location.hash==='#duel')
       storyMap.level.spawn={x:KEEP.west-2,y:KEEP.floor+.81};
     storyGame=new Game(undefined,storyMap.level);
@@ -1047,7 +1053,8 @@ async function start() {
       line.speaker==='wife' ? `A troll grabs your tool bag. Your wife cries “${line.text}”` : `Your child cries “${line.text}”` : '';
   }
   function portalReady() {
-    return !!chapter && !!storySave && storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled,game.duel?.familySafe);
+    return !!chapter && !!storySave && !game.needsKey &&
+      storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled,game.duel?.familySafe);
   }
   function followPortal(dt:number) {
     if(menu.open || document.hidden || !chapter || !storySave) return;
@@ -1408,7 +1415,7 @@ async function start() {
       lastPhase=phase;
       const level=storyLevelNumber(storySave.chapter);
       label.textContent=(level && !standalone ? `Level ${level} · ${chapter.name}` : chapter.name).toUpperCase();
-      const goal=practicing ? (crossed ? lesson.after : lesson.instruction) :
+      const goal=chapter.forest && game.hasKey ? chapter.forest.afterKey : practicing ? (crossed ? lesson.after : lesson.instruction) :
         game.crateGateOpen ? chapter.objectiveAfterGate ?? chapter.objective : chapter.objective;
       objective.textContent=finale || (playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' :
         standalone && sceneName==='cave' && aimMode==='keyboard' ? 'Hold ↓ + E to break the clay dam' : goal);
@@ -1516,6 +1523,7 @@ async function start() {
       const wasRolling=game.rolling, wasCooling=game.drillCoolingDown, wasOnFire=game.onFire;
       const wasStunned=game.stunned;
       const wasStolen=game.stolenPickup;
+      const hadKey=game.hasKey;
       const engaged=game.duel?.engaged,rescue=game.duel?.rescue ?? 0;
       const jumpHeld=held.has('Space');
       game.step(axis,{
@@ -1528,6 +1536,11 @@ async function start() {
         swim:jumpHeld || !onRope && (held.has('KeyW') || held.has('ArrowUp')),stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
+      if(!hadKey && game.hasKey) {
+        playWorldEffect('portalBlink',game.key);
+        status.textContent='Brass key found. The portal is open!';
+        messageUntil=time+2;
+      }
       if(game.pickedUp.length) (pickupsThisFrame ??= []).push(...game.pickedUp);
       const lostHeart=game.hearts<heartsBefore;
       const drowning=lostHeart && game.lastDamage==='oxygen';
@@ -1581,7 +1594,8 @@ async function start() {
         if(monster.kind==='wizard') continue;
         const attack=monster.attackTime;
         if(attack===0 || monster.countering && attack!==null && attack<=STEP*monster.attackRate)
-          playWorldEffect(monster.kind==='troll' ? 'trollGrunt' : 'spiderHiss',monster.center);
+          playWorldEffect(monster.kind==='bandit' ? 'pickaxeSwing' : monster.kind==='wolf' ? 'enemySlap' :
+            monster.kind==='troll' ? 'trollGrunt' : 'spiderHiss',monster.center);
         if(monster.kind!=='troll') continue;
         if(attack!==null && attack>=TROLL_BASH_WINDUP && attack-STEP*monster.attackRate<TROLL_BASH_WINDUP) {
           const x=monster.x+monster.facing*monster.rules.reach*.73;
@@ -1710,6 +1724,7 @@ async function start() {
         oxygen:'You ran out of oxygen.',lava:'You burned up.',poison:'You succumbed to the poison.',
         fall:'The fall was fatal.',club:'The troll knocked you out.',web:'You were caught in the spider’s web.',
         icicle:'The falling ice knocked you out.',magic:'The wizard’s spell struck you down.',
+        bite:'A wolf caught you.',blade:'The bandit struck you down.',
         hazard:chapter?.mountain!==undefined ? 'You fell from the mountain.' : 'Back at the start.'
       }[game.respawnReason];
       messageUntil=time+1.4;
@@ -2002,7 +2017,8 @@ async function start() {
     const weightShift=(drive*(swing?.blocked ? -.75 : 1)-.55*windup)*(tool==='pickaxe' ? 1 : .77);
     const hipX=T.MathUtils.lerp(-.19*crouchBlend-.07*slideDirection*facing*slideBlend+.085*weightShift,-.26,spinTuck);
     let hipY=-.31-.355*crouchBlend-.05*aimDip*(1-crouchBlend)-(idle?.dip ?? 0)*idleWeight;
-    const walking=game.grounded && stroke===null && !game.rolling && !dead && !game.drilling && !game.jetting && !game.spinning;
+    const climbing=game.climbing && !dead;
+    const walking=!climbing && game.grounded && stroke===null && !game.rolling && !dead && !game.drilling && !game.jetting && !game.spinning;
     const moving=dt>0 && !portalTravel && Math.abs(v.x)>.6;
     let targetHipAdjustment=0;
     let feet:{x:number;y:number;angle:number}[]|undefined;
@@ -2374,9 +2390,11 @@ async function start() {
     const surface=outdoorSurface ?? (chapter ? game.spawn.y+11+STORY_ORDER.indexOf(storyIndex)*1.65 : HEIGHT-2);
     const depth=(surface-renderY)*(interior ? mountainInteriorShade(interior,renderX) : 1);
     const viewY=camera.position.y-CAMERA_LIFT;
-    scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible);
+    scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible,game.hasKey);
     pixelHero.update(time,dt,v.x,game.grounded ? 0 : v.y,game.inWater,
-      lamp.visible && (!chapter?.outdoors || chapter.mountain!==undefined),spinTuck);
+      lamp.visible && (!chapter?.outdoors || chapter.mountain!==undefined ||
+        !!chapter.forest && renderY<chapter.forest.surface[Math.floor(renderX)]),spinTuck,
+      climbing && armsFree,jetpack.pack.visible);
     if(standalone || chapter?.environment) headlamp.mesh.visible=false;
     else headlamp.update(camera,renderX,renderY+(game.rolling ? .2 : .58),1,depth,outdoorSurface);
     if(dt || changed) decorations.animate(time,camera.position.x,halfWidth,viewY,halfHeight,game.cave);

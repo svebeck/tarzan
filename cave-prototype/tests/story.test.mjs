@@ -62,7 +62,7 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
     'Sandfall Cavern','The Troll Den','The Hanging Gallery','The Flooded Mine','The Cinder Shaft','The Split Basin',
     'The Tollworks','The Twin Sluices','The Wizard’s Lock','Whitecap Pass','Gale Ridge','The Frozen Divide',
     'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing',
-    'Jungle Swamp','Lantern Forest','Sunken Desert','Beach Island','The Hollow Keep']) {
+    'Jungle Swamp','Lantern Forest','The Hollow Oak','Wolfroot Den','Bandit Lookout','Sunken Desert','Beach Island','The Hollow Keep']) {
     chapter=nextStoryChapter(chapter);
     assert.equal(storyChapter(chapter).name,name);
   }
@@ -131,7 +131,7 @@ test('Story saves record one split per cleared map and sum them in route order',
     level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'90:37.5');
+  assert.equal(formatMapTime(result.total),'110:00.0');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
@@ -548,7 +548,7 @@ test('completed mountain saves continue through the new environments and stay co
   assert.deepEqual(save.gear,previous.gear);
   assert.equal(save.equippedTool,'pickaxe');
   assert.deepEqual(save.mapTimes,previous.mapTimes);
-  for(const name of environments) {
+  for(const name of ['swamp','forest','forest','forest','forest','desert','island','castle']) {
     const map=storyChapter(save.chapter,save.gear);
     assert.equal(map.environment,name);
     assert.deepEqual(map.level.startingGear,previous.gear);
@@ -577,6 +577,79 @@ for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${
       }
     });
     assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('completed saves can play the three forest additions without losing their ending times',()=>{
+  const mapTimes=Object.fromEntries(STORY_ORDER.slice(0,-1).filter(id=>id<30).map(id=>[id,1000]));
+  let save=readStorySave(JSON.stringify({...newStorySave(),chapter:LAST_CHAPTER,mapTimes,gear:['jet','pickaxe']}));
+  for(const name of ['The Hollow Oak','Wolfroot Den','Bandit Lookout']) {
+    assert.equal(storyChapterName(save.chapter),name);
+    assert.deepEqual(save.gear,['jet','pickaxe']);
+    save=completeStoryMap({...save,elapsedMs:500});
+  }
+  assert.equal(save.chapter,LAST_CHAPTER);
+  assert.equal(storyResults(save).total,30500);
+  assert.equal(storyResults(save).complete,true);
+  assert.equal(readStorySave(JSON.stringify(save)).chapter,LAST_CHAPTER);
+});
+
+test('ladders let the miner rest, descend from the rim and jump clear without reattaching',()=>{
+  const chapter=chapterNamed('The Hollow Oak'),game=new Game(undefined,chapter.level);
+  try {
+    const [{x,bottom,top}]=chapter.level.ladders;
+    game.player.setTranslation({x:x+1,y:top+.81},true);
+    for(let i=0;i<35;i++) game.step(0,{vertical:-1});
+    const middle=game.player.translation().y;
+    assert.ok(game.climbing && middle<top && middle>bottom+1);
+    for(let i=0;i<50;i++) game.step(0);
+    assert.ok(Math.abs(game.player.translation().y-middle)<.01);
+    game.jump();
+    game.step(-1,{vertical:1});
+    assert.ok(game.jumped && !game.climbing);
+    for(let i=0;i<6;i++) game.step(-1,{vertical:1});
+    assert.ok(!game.climbing && game.player.translation().y>middle+.4);
+  } finally { game.dispose(); }
+});
+
+test('ball roll can take the low passage under the first bandit from the ladder',()=>{
+  const chapter=chapterNamed('Bandit Lookout',['roll']),game=new Game(undefined,chapter.level);
+  try {
+    game.player.setTranslation({x:21.28,y:30.81},true);
+    game.step(0,{vertical:1});
+    assert.ok(game.climbing);
+    game.requestStance('roll');
+    advanceUntil(game,()=>game.player.translation().x>35,115,1);
+    assert.ok(game.rolling && !game.climbing && game.player.translation().y<31);
+    assert.equal(game.hearts,3);
+  } finally { game.dispose(); }
+});
+
+for(const [name,reward,route] of [
+  ['The Hollow Oak','shovel',[[20],[32,'up'],[45,'cut'],[26,'down'],[60],[29,'up'],[71.1]]],
+  ['Wolfroot Den','grapple',[[18],[31,'up'],[31],[25,'down'],[21.6,'left'],[48,'cut'],[33,'up'],[61],[39,'up'],[69,'cut']]],
+  ['Bandit Lookout','drill',[[21],[33,'up'],[36,'cut'],[27,'down'],[65,'cut'],[40,'up'],[76],[45,'up'],[86.6]]]
+]) test(name+' can be cleared from spawn without inherited gear',()=>{
+  const chapter=chapterNamed(name),game=new Game(undefined,chapter.level);
+  try {
+    assert.equal(game.needsKey,name!=='The Hollow Oak');
+    for(const [target,mode] of route) {
+      const up=mode==='up',down=mode==='down',axis=mode==='left' ? -1 : 1;
+      const direction=down ? {x:0,y:-1} : {x:axis,y:0};
+      advanceUntil(game,()=>{
+        const {x,y}=game.player.translation();
+        return down ? y<target : up ? y>target+.87 : x*axis>=target*axis;
+      },650,up || down ? 0 : axis,{vertical:up ? 1 : down ? -1 : 0},()=>{
+        if(up || game.digCooldown || !game.owned.has('pickaxe')) return;
+        if(!game.strikeMonster(direction,'pickaxe',true) && (mode==='cut' || down))
+          useDigger(game,direction,'pickaxe');
+      });
+    }
+    assert.ok(game.owned.has(reward));
+    assert.equal(game.needsKey,false);
+    assert.ok(reachedPortal(game,chapter));
+    assert.equal(game.respawns,0);
+    assert.deepEqual(chapterNamed(name,['pickaxe',reward]).level.pickups,[]);
   } finally { game.dispose(); }
 });
 
