@@ -43,6 +43,28 @@ The reservoir is to the left of the starting ledge, across the lava basin. Jump 
 
 Head right past the ball roll pickup to reach knee-deep snow, ice, gravel, and a wooden bridge over a swamp. Snow slows you down and cushions landings. Ice keeps you sliding much farther than gravel. The swamp flows and is slower to swim through than clear water. Use a shovel for snow and gravel, or a pickaxe or drill for ice and wood.
 
+### Controller and Steam Deck
+
+Use a standard gamepad layout (Steam Input's Gamepad template on Deck). Press a direction to show controller prompts. Keyboard and mouse input restores the desktop prompts without changing your saved aiming preference.
+
+| Input | Action |
+| --- | --- |
+| Left stick or D-pad | Move, climb, grab a vine with Up, reel a rope in or out, or aim in eight directions |
+| Right stick | Aim independently, including while backing up. Scroll the final times after the rescue. |
+| A | Jump, swim, jump off a rope, skip a cutscene, or select a menu option |
+| B | Hold to crouch or go back in a menu |
+| X | Toggle ball form, including midair. Double-tap Down also works. |
+| Y | Toggle level hints |
+| RT | Use the tool, throw, carry or drop. Press again to release the hook. |
+| LT | Fly with the jet pack |
+| LB / RB | Cycle through unlocked tools |
+| Right stick click | Toggle target tiles |
+| Menu / Start | Pause or resume |
+
+Use the D-pad or left stick to move the cyan focus outline. In Story, **Restart level** keeps your chapter. **Restart story** asks for confirmation before replacing your save. In Sandbox, **New cave** generates another layout. The game pauses if the active controller disconnects or the game window loses focus during controller play.
+
+### Keyboard, mouse and touch
+
 | Action | Control |
 | --- | --- |
 | Run | A / D or left / right arrows |

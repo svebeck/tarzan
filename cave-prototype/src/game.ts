@@ -146,7 +146,7 @@ export class Game {
   private readonly stepProbe = new RAPIER.Capsule(.48,.31);
   private readonly crouchProbe = new RAPIER.Capsule(.16,.31);
   private readonly footProbe = new RAPIER.Ball(FOOT_RADIUS);
-  private readonly headProbe = new RAPIER.Ball(PLAYER_RADIUS);
+  private readonly capsuleEnd = new RAPIER.Ball(PLAYER_RADIUS);
   private readonly ball = new RAPIER.Ball(BALL_RADIUS);
   private readonly snowballShape=new RAPIER.Ball(SNOWBALL_RADIUS);
   private readonly hookShape=new RAPIER.Ball(.13);
@@ -335,7 +335,7 @@ export class Game {
     // Follow the ground tangent uphill so a level swing can clear a low roof
     // that blocks the next stride even while the miner's center is in open air.
     const step={x:dx,y:Math.max(0,-dx*this.normal.x/this.normal.y)};
-    const head=this.physics.castShape({x:p.x,y:p.y+this.headCenterOffset},0,step,this.headProbe,0,.72,false,
+    const head=this.physics.castShape({x:p.x,y:p.y+this.headCenterOffset},0,step,this.capsuleEnd,0,.72,false,
       RAPIER.QueryFilterFlags.ONLY_FIXED,undefined,undefined,this.player);
     if(!head || head.normal1.y>.05 || head.normal1.x*dx+head.normal1.y*step.y>=-.05) return null;
 
@@ -629,6 +629,17 @@ export class Game {
     // Keep the feet planted on the ground and the center on its path during an aerial tuck.
     const aerialTuck=!this.grounded && (wanted==='roll' || this.rolling);
     const center=aerialTuck ? p : {x:p.x,y:p.y+height-this.footOffset+(needsClearance ? .01 : 0)};
+    if(this.grounded && (wanted==='roll' || this.rolling)) {
+      // The wider ball touches a ramp higher up, even just before the slope
+      // begins. Probe with the incoming radius, in both directions of the swap.
+      const foot=wanted==='roll' ? this.ball : this.capsuleEnd;
+      const lift=.08;
+      const from={x:p.x,y:p.y-this.footOffset+foot.radius+lift};
+      const support=this.physics.castShape(from,0,{x:0,y:-1},foot,0,2*lift,true,
+        undefined,undefined,undefined,this.player);
+      if(support && support.time_of_impact>0 && support.normal1.y>.65)
+        center.y+=lift-support.time_of_impact;
+    }
     if(needsClearance && this.physics.intersectionWithShape(center,0,shape,
         undefined,undefined,undefined,this.player)) return;
     this.player.setTranslation(center,true);
@@ -799,7 +810,7 @@ export class Game {
     if(lavaDepth===null) {
       // The torso keeps its momentum and falls onto the terrain even if
       // the fatal blow landed in midair. A round collider lets it tip over.
-      this.setPlayerCollider(this.headProbe);
+      this.setPlayerCollider(this.capsuleEnd);
       this.inWater=cause==='oxygen';
       this.player.setGravityScale(this.inWater ? 0 : 1,true);
       this.player.setLinvel({x:velocity.x*.4,y:this.inWater ? Math.max(-.3,Math.min(.6,velocity.y)) :

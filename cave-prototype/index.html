@@ -63,6 +63,7 @@
         <div id="story-splits-scroll" role="region" aria-label="Level times" tabindex="0">
           <dl id="story-splits"></dl>
         </div>
+        <p class="pad-only">Right stick to scroll · ☰ Menu</p>
       </div>
     </section>
     <aside id="gear" aria-label="Gear status" hidden>
@@ -91,6 +92,10 @@
         <button type="button" id="play-game" autofocus>Start</button>
         <button type="button" id="restart-game" hidden>Restart</button>
       </div>
+      <div id="pad-actions" class="pad-only">
+        <button type="button" id="pad-restart" hidden>Restart level</button>
+        <button type="button" id="pad-new" hidden>New cave</button>
+      </div>
       <section id="map-picker" aria-label="Start from a map" hidden>
         <div class="map-filters">
           <input type="search" aria-label="Search maps" placeholder="Map name or number" autocomplete="off">
@@ -118,10 +123,28 @@
           <span>Scroll or press 1–5 to switch tools</span>
           <span><kbd>H</kbd> Toggle level hints</span>
         </div>
+        <div class="pad-only" id="pad-help">
+          <span><kbd>Left stick</kbd> Move / climb</span>
+          <span><kbd>Right stick</kbd> Aim</span>
+          <span><kbd>A</kbd> Jump / swim</span>
+          <span><kbd>B</kbd> Hold to crouch</span>
+          <span><kbd>RT</kbd> Use tool / hook</span>
+          <span><kbd>LB</kbd> <kbd>RB</kbd> Change tool</span>
+          <span><kbd>X</kbd> Roll / stand</span>
+          <span><kbd>LT</kbd> Jet pack</span>
+          <span><kbd>↑ ↓</kbd> Adjust rope</span>
+          <span><kbd>Y</kbd> Level hints</span>
+          <span><kbd>↑</kbd> Grab vine</span>
+          <span><kbd>R3</kbd> Show targets</span>
+          <span><kbd>☰</kbd> Pause / resume</span>
+        </div>
       </details>
       <div class="game-options">
         <label><input type="checkbox" id="game-hints" checked> Level hints</label>
         <label><input type="checkbox" id="game-sound" checked> Game audio</label>
+      </div>
+      <div class="pad-only" id="pad-prompt">
+        <span><b>✚</b> Navigate</span><span><b>A</b> Select</span><span><b>B</b> Back</span>
       </div>
     </dialog>
   </main>

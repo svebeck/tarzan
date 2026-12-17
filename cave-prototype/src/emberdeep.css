@@ -58,6 +58,55 @@
 [data-emberdeep] .progress b {background:#624150}
 [data-emberdeep] .progress b.on {background:#ffc064}
 #controls-help {float:left;font-size:13px;line-height:24px;color:#ffe9bf}
+#stage:not([data-controller]) .pad-only,
+#stage[data-controller] :is(#aim-mode,.touch,#controls-help .controls,.map-filters input),
+#stage[data-controller] #tool-select button::after {display:none}
+#stage[data-controller] #controls-help {display:block;float:none;clear:both;margin:8px 0}
+#stage[data-controller] #controls-help summary {width:fit-content}
+#stage[data-controller] .game-options {justify-content:center;gap:8px 26px}
+#stage[data-controller] .map-filters {grid-template-columns:1fr}
+#stage[data-controller] #debug-link {float:none}
+#stage[data-controller] #game-menu :is(button,a,select,summary):focus,
+#stage[data-controller] #game-menu label:has(input:focus) {
+  outline:3px solid #82fff3;outline-offset:2px;scroll-margin:8px;
+}
+#stage[data-controller] #map-list button:focus {outline-offset:-3px}
+#stage[data-controller] #game-menu {scroll-padding:8px}
+#stage[data-controller][data-debug] #map-list {height:clamp(115px,calc(100dvh - 596px),394px)}
+#stage[data-controller] #toggle-hints {padding:2px}
+#stage[data-controller]:not([data-story-results]) .mission {
+  top:auto;bottom:15px;left:50%;transform:translateX(-50%);max-width:94%;
+}
+#pad-actions button {
+  width:100%;margin-bottom:6px;min-height:36px;font:bold 16px Consolas,monospace;
+  background:#321928;color:#ffe4b2;border:1px solid #d59d70;
+}
+#pad-help {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));
+  gap:6px 12px;padding:10px 0;color:#ffe2b1;font:15px/1.6 Consolas,monospace;
+}
+#pad-prompt {
+  display:flex;justify-content:center;gap:8px 24px;flex-wrap:wrap;
+  margin-top:12px;padding-top:12px;border-top:2px solid #69354a;
+  font:bold 15px Consolas,monospace;color:#ffe2b1;
+}
+#pad-prompt b {
+  display:inline-grid;place-items:center;min-width:22px;height:22px;
+  color:#221128;background:#ffd078;box-shadow:0 2px #a6542b;
+}
+#stage[data-controller] #skip-intro {font:bold 16px Consolas,monospace}
+#stage[data-controller] #toggle-hints svg {display:none}
+#stage[data-controller] #toggle-hints::after {content:"Y";font:bold 16px Consolas,monospace}
+@media(min-width:650px) {
+  #stage[data-controller] #tool-select::before,#stage[data-controller] #tool-select::after {
+    content:"LB";background:#211324;color:#ffe2ab;border:2px solid #cc946e;
+    padding:1px 5px;font:bold 15px Consolas,monospace;
+  }
+  #stage[data-controller] #tool-select::after {content:"RB"}
+  #stage[data-controller] :is(.mission p,.mission-label,#map-timer,#status,#fuel,#fuel kbd,#oxygen,#nearest,#boss-health,#mode-summary,#story-splits) {font-size:16px}
+  #stage[data-controller][data-story-results] .mission {width:380px}
+  #stage[data-controller] #objective {max-width:min(540px,84vw)}
+}
 #controls-help summary {cursor:pointer}
 #controls-help[open] {float:none}
 #controls-help .controls {flex-wrap:wrap;gap:4px 16px;color:#efceb0}

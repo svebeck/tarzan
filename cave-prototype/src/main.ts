@@ -55,6 +55,8 @@ import { MUZZLE_X, MUZZLE_Y } from './cannon.ts';
 import { jungleLevels } from './jungle-levels.ts';
 import { KEEP } from './wizard-duel.ts';
 import { COURT_SECONDS, ENTRY, THRONE, upperMaps } from './upper-castle.ts';
+import { Controller, Pad, readControllers } from './controller.ts';
+import { controllerMenu } from './controller-menu.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
 const previewParams=new URLSearchParams(location.search);
@@ -166,6 +168,10 @@ async function start() {
   const menu=document.querySelector<HTMLDialogElement>('#game-menu')!;
   const playButton=document.querySelector<HTMLButtonElement>('#play-game')!;
   const restartGameButton=document.querySelector<HTMLButtonElement>('#restart-game')!;
+  const pad=new Controller(),padMenu=controllerMenu(menu);
+  const padRestart=menu.querySelector<HTMLButtonElement>('#pad-restart')!;
+  const padNew=menu.querySelector<HTMLButtonElement>('#pad-new')!;
+  let usingPad=false;
   const picker=debug ? mapPicker(menu.querySelector<HTMLElement>('#map-picker')!,save=>{
     hasStarted=true;
     if(save) enterStory(save);
@@ -192,7 +198,7 @@ async function start() {
     objective.hidden=!show && !hintsButton.hidden;
     hintsButton.setAttribute('aria-expanded',String(show));
     hintsButton.setAttribute('aria-label',action);
-    hintsButton.title=action+' (H)';
+    hintsButton.title=action+(usingPad ? ' (Y)' : ' (H)');
   }
   function setHints(show:boolean) {
     hintsChoice.checked=show;
@@ -364,7 +370,17 @@ async function start() {
     grapple:'Aim with the direction buttons and tap Hook. Use Up and Down to adjust the rope.',
     gravityBoots:upgrades.gravityBoots.hint};
   const mouseJetHint='Hold F or the right mouse button to fly. Land and release to refuel.';
-  const pickupHint=(kind:Upgrade)=>touch ? touchHints[kind] :
+  const padHints:Record<Upgrade,string>={
+    roll:'Press X to roll, even in the air. Press X again to stand.',
+    spin:'Move and press A to spin jump.',
+    jet:'Hold LT above water. Land and release LT to refuel.',
+    pickaxe:'Aim with the right stick. Press RT to swing.',
+    shovel:'Aim at soft ground with the right stick and press RT.',
+    drill:'Hold RT and steer with the right stick.',
+    grapple:'RT fires or releases the hook. Reel with Up and Down. Press A to jump off.',
+    gravityBoots:upgrades.gravityBoots.hint
+  };
+  const pickupHint=(kind:Upgrade)=>usingPad ? padHints[kind] : touch ? touchHints[kind] :
     kind==='jet' && aimMode==='mouse' ? mouseJetHint : upgrades[kind].hint;
   const moltenGlow=lavaGlow(texture,WIDTH,HEIGHT);
   moltenGlow.mesh.material.opacity=standalone ? .085 : .14;
@@ -698,10 +714,13 @@ async function start() {
   let hitStop=0;
   let queuedAim:Aim|undefined;
   let lastSolid=game.cave.solid.slice();
-  function itemUseHeld() { return pressed || useKeys.some(code=>held.has(code)); }
-  function jetHeld() { return held.has('KeyF') || mouseJetHeld; }
+  function padHeld(mask:number) { return usingPad && !controlsLocked() && !!(pad.held&mask); }
+  function itemUseHeld() { return padHeld(Pad.use) || pressed || useKeys.some(code=>held.has(code)); }
+  function jetHeld() { return padHeld(Pad.jet) || held.has('KeyF') || mouseJetHeld; }
+  function jumping() { return padHeld(Pad.jump) || held.has('Space'); }
   function controlsLocked() { return menu.open || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
+    pad.consume(Pad.use);
     pressed=drillTap=false;
     for(const code of useKeys) held.delete(code);
   }
@@ -709,9 +728,11 @@ async function start() {
     return held.has('KeyS')||held.has('ArrowDown');
   }
   function verticalMovement() {
+    if(usingPad) return controlsLocked() ? 0 : pad.y;
     return Number(held.has('KeyW')||held.has('ArrowUp'))-Number(downHeld());
   }
   function horizontalMovement() {
+    if(usingPad) return controlsLocked() ? 0 : pad.x;
     return Number(held.has('KeyD')||held.has('ArrowRight'))-Number(held.has('KeyA')||held.has('ArrowLeft'));
   }
   function mouseDirection(p:{x:number;y:number}) {
@@ -722,6 +743,8 @@ async function start() {
     return length>.001 ? {x:x/length,y:y/length} : undefined;
   }
   function readToolAim(p=game.player.translation(),axis=horizontalMovement(),vertical=verticalMovement()):Aim {
+    if(usingPad) return pad.aim && !controlsLocked() && resultsPanel.hidden ?
+      {direction:pad.aim,keyboard:false} : toolAim('keyboard',axis,vertical && pad.vertical,game.facing,false);
     const pointerAim=aimMode==='mouse' ? mouseDirection(p) : undefined;
     return toolAim(aimMode,axis,vertical,game.facing,held.has('AltLeft') || held.has('AltRight'),pointerAim);
   }
@@ -731,7 +754,7 @@ async function start() {
     aimModeLabel.textContent=mouse ? 'Mouse aim' : 'Keyboard aim';
     aimModeButton.title=mouse ? 'Mouse aim. Click to switch to keyboard aim.' :
       'Keyboard aim. Hold Alt to backpedal. Click to switch to mouse aim.';
-    fuel.title=mouse ? mouseJetHint : upgrades.jet.hint;
+    fuel.title=usingPad ? padHints.jet : mouse ? mouseJetHint : upgrades.jet.hint;
   }
   aimModeButton.onclick=()=>{
     lastPhase=-1;
@@ -811,6 +834,12 @@ async function start() {
     if(!controlsLocked()) selectTool(button.dataset.tool as Tool);
   };
   let wheelDistance=0,lastWheel=-Infinity;
+  function cycleTool(direction:number) {
+    const available=Array.from(toolButtons).filter(button=>!button.disabled);
+    const current=available.findIndex(button=>button.dataset.tool===tool);
+    const next=(current+direction+available.length)%available.length;
+    selectTool(available[next].dataset.tool as Tool);
+  }
   stage.addEventListener('wheel',e=>{
     if(controlsLocked() || e.composedPath().includes(resultsScroll) ||
       e.ctrlKey || e.metaKey || !e.deltaY || Math.abs(e.deltaX)>Math.abs(e.deltaY)) return;
@@ -821,12 +850,10 @@ async function start() {
     wheelDistance+=e.deltaMode===WheelEvent.DOM_DELTA_PIXEL ? e.deltaY : direction*WHEEL_STEP;
     if(Math.abs(wheelDistance)<WHEEL_STEP) return;
     wheelDistance=0;
-    const available=Array.from(toolButtons).filter(button=>!button.disabled);
-    const current=available.findIndex(button=>button.dataset.tool===tool);
-    const next=(current+direction+available.length)%available.length;
-    selectTool(available[next].dataset.tool as Tool);
+    cycleTool(direction);
   },{passive:false});
   function activateGame(next:Game,nextChapter:StoryChapter|null) {
+    pad.consume();
     portalTravel=null;playerWarp.reset();arrivalBlink.mesh.visible=false;hitStop=0;
     scenery.reset(nextChapter,storyVisuals.portal);
     rockSurface.setChapter(nextChapter);
@@ -1016,6 +1043,8 @@ async function start() {
     if(game!==cottagePreview.game) activateGame(cottagePreview.game,cottagePreview.chapter);
   }
   function updateMenu() {
+    padRestart.hidden=!hasStarted || standalone || !!picker || !chapter || selectedMode!=='story' || storySave?.chapter===LAST_CHAPTER;
+    padNew.hidden=!hasStarted || !!chapter || (!picker && selectedMode!=='sandbox');
     if(picker) {
       playButton.hidden=restartGameButton.hidden=!hasStarted;
       playButton.textContent='Continue';
@@ -1041,6 +1070,7 @@ async function start() {
     }
     for(const button of modeButtons) button.setAttribute('aria-pressed',String(button.dataset.mode===selectedMode));
     restartGameButton.textContent=confirmingStoryRestart ? 'Restart Story' : 'Restart';
+    if(usingPad && selectedMode==='story' && !confirmingStoryRestart) restartGameButton.textContent='Restart story';
     if(selectedMode==='sandbox') {
       playButton.textContent=sandboxStarted ? 'Continue' : 'Start';
       restartGameButton.hidden=!sandboxStarted;
@@ -1069,7 +1099,8 @@ async function start() {
     if(game===storyGame) saveStory();
     clearInput();clearIntroCaption();updateMenu();menu.showModal();
     picker?.show(hasStarted ? storySave?.chapter ?? null : undefined);
-    if(picker && !hasStarted) {
+    if(usingPad) padMenu.initial();
+    else if(picker && !hasStarted) {
       if(!matchMedia('(pointer: coarse)').matches) picker.search.focus();
     } else playButton.focus();
     updateAudioPause();
@@ -1117,7 +1148,7 @@ async function start() {
   restartGameButton.onclick=()=>{
     if(picker) {reset();return;}
     if(standalone) {reset();closeMenu();return;}
-    if(selectedMode==='story' && storySave && storySave.chapter>0 && !confirmingStoryRestart) {
+    if(selectedMode==='story' && storySave && (usingPad || storySave.chapter>0) && !confirmingStoryRestart) {
       audio.playMenu('select');
       confirmingStoryRestart=true;updateMenu();playButton.focus();
       return;
@@ -1127,6 +1158,8 @@ async function start() {
     else restartSandbox();
     closeMenu();
   };
+  padRestart.onclick=()=>{reset();closeMenu();};
+  padNew.onclick=()=>{newCaveButton.click();if(menu.open) closeMenu();};
   document.querySelector<HTMLButtonElement>('#game-menu-button')!.onclick=openMenu;
   menu.addEventListener('cancel',e=>{e.preventDefault();if(hasStarted) closeMenu('select');});
   function updateIntroUi() {
@@ -1301,6 +1334,7 @@ async function start() {
     return bush || game.digTarget(direction.x,direction.y,terrainTool(),keyboard);
   }
   function retargetSwing(aim:Aim) {
+    if(usingPad && swing && !swing.aim.keyboard) return;
     if(swing && aim.keyboard && (!swing.aim.keyboard || !sameDirection(swing.aim.direction,aim.direction)))
       swing=undefined;
   }
@@ -1412,7 +1446,7 @@ async function start() {
         swing=queuedAim=undefined;
         handPressHandled=true;
         updateToolHud();
-        status.textContent=touch ? 'Tap Drop to put the crate down.' : 'Use Hands again to drop the crate.';
+        status.textContent=usingPad ? 'Press RT again to drop the crate.' : touch ? 'Tap Drop to put the crate down.' : 'Use Hands again to drop the crate.';
         messageUntil=time+2.3;
         return;
       }
@@ -1423,7 +1457,7 @@ async function start() {
         swing=queuedAim=undefined;
         handPressHandled=true;
         updateToolAction();
-        status.textContent='Aim and use Hands again to throw.';
+        status.textContent=usingPad ? 'Aim with the right stick and press RT to throw.' : 'Aim and use Hands again to throw.';
         messageUntil=time+2.3;
         return;
       }
@@ -1466,15 +1500,18 @@ async function start() {
     retargetSwing(aim);
     queuedAim=startSwing(aim) ? undefined : aim;
   }
+  function downTap(at:number) {
+    const doubleTap=at-lastDownTap<=DOWN_DOUBLE_TAP_MS;
+    if(doubleTap) game.requestStance('roll');
+    lastDownTap=doubleTap ? -Infinity : at;
+  }
   function keyDown(code:string,at:number) {
     const usesTool=useKeys.includes(code);
     if(game.dead && usesTool) return;
     idleAnimation.cancel();
     if(!game.dead && !held.has(code) && !game.grapple.deployed) {
       if((code==='ArrowDown' || code==='KeyS') && !downHeld()) {
-        const doubleTap=at-lastDownTap<=DOWN_DOUBLE_TAP_MS;
-        if(doubleTap) game.requestStance('roll');
-        lastDownTap=doubleTap ? -Infinity : at;
+        downTap(at);
       } else if(code==='ArrowUp' || code==='KeyW') {
         game.requestStance('stand');
         lastDownTap=-Infinity;
@@ -1484,7 +1521,88 @@ async function start() {
     if(usesTool && !held.has(code)) useTool();
     held.add(code);
   }
+  const keyboardLabel=canvas.getAttribute('aria-label')!;
+  function controllerMode(enabled:boolean) {
+    if(enabled===usingPad) return;
+    usingPad=enabled;
+    held.clear();
+    pressed=pointerKnown=mouseJetHeld=drillMouseMoved=drillTap=false;
+    queuedAim=undefined;
+    lastDownTap=-Infinity;
+    lastPhase=-1;
+    stage.toggleAttribute('data-controller',enabled);
+    fuel.querySelector('kbd')!.textContent=enabled ? 'LT' : 'F';
+    skipIntroButton.textContent=enabled ? 'A  Skip intro' : 'Skip intro';
+    canvas.setAttribute('aria-label',enabled ?
+      'Side-view cave. Move with the left stick, aim with the right stick, jump with A, use RT for tools and LB or RB to cycle.' : keyboardLabel);
+    updateAimModeButton();
+    updateHints();
+    if(menu.open) {
+      updateMenu();
+      if(enabled) {
+        if(picker?.search.value) {
+          picker.search.value='';
+          picker.search.dispatchEvent(new Event('input'));
+        }
+        padMenu.initial();
+      }
+    }
+  }
+  function pollController(now:number) {
+    if(document.hidden || !document.hasFocus()) return;
+    const active=pad.sample(readControllers(),now);
+    if(pad.disconnected && usingPad) {
+      controllerMode(false);
+      openMenu();
+      return;
+    }
+    if(active) controllerMode(true);
+    if(!usingPad) return;
+    const press=pad.pressed;
+    if(press&Pad.menu) {
+      if(!menu.open) openMenu();
+      else if(hasStarted) closeMenu('select');
+      return;
+    }
+    if(menu.open) {
+      if(press&Pad.crouch) {
+        if(confirmingStoryRestart) {
+          confirmingStoryRestart=false;updateMenu();padMenu.initial();
+        } else if(!padMenu.closeHelp() && hasStarted) closeMenu('select');
+      } else if(press&Pad.jump) padMenu.confirm();
+      else if(pad.nav) padMenu.navigate(pad.nav);
+      return;
+    }
+    if(controlsLocked()) {
+      if(introTime!==null && press&Pad.jump) finishIntro();
+      pad.consume();
+      return;
+    }
+    if(!resultsPanel.hidden && pad.aim) resultsScroll.scrollTop-=pad.aim.y*Math.min(40,now-last)*.42;
+    if(press&Pad.hints && !hintsButton.hidden) setHints(!hintsChoice.checked);
+    if(press&Pad.targets) showAimTiles=!showAimTiles;
+    if(active) idleAnimation.cancel();
+    if(press&Pad.previous) cycleTool(-1);
+    else if(press&Pad.next) cycleTool(1);
+    if(game.dead) return;
+    if(!game.grapple.deployed) {
+      if(press&(Pad.up|Pad.roll)) {
+        game.requestStance(press&Pad.roll && !game.rolling ? 'roll' : 'stand');
+        lastDownTap=-Infinity;
+      } else if(press&Pad.down) downTap(now);
+    }
+    if(press&Pad.jump) game.jump();
+    if(pad.pressed&Pad.use) useTool();
+  }
+  window.addEventListener('pointerdown',e=>{
+    if(!(e.target instanceof Element && e.target.closest('.pad-only'))) controllerMode(false);
+  },true);
+  window.addEventListener('pointermove',e=>{
+    if(e.pointerType==='mouse' && (e.movementX || e.movementY)) controllerMode(false);
+  });
+  window.addEventListener('wheel',()=>controllerMode(false),{capture:true,passive:true});
   window.addEventListener('keydown',e=>{
+    controllerMode(false);
     if(e.code==='Escape') {
       e.preventDefault();
       if(!e.repeat) { if(menu.open && hasStarted) closeMenu('select'); else if(!menu.open) openMenu(); }
@@ -1510,14 +1628,20 @@ async function start() {
   });
   window.addEventListener('keyup',e=>held.delete(e.code));
   function clearInput() {
+    pad.consume();
     held.clear();pressed=mouseJetHeld=drillTap=drillMouseMoved=false;queuedAim=undefined;
     drillSpinUntil=0;audio.clearEffects();
     lastDownTap=-Infinity;last=0;acc=0;idleAnimation.cancel();
     priorPosition=game.player.translation();priorFoot=game.footOffset;
   }
-  window.addEventListener('blur',clearInput);
+  function loseFocus() {
+    if(usingPad && hasStarted && !menu.open) openMenu();
+    else clearInput();
+  }
+  window.addEventListener('blur',loseFocus);
   document.addEventListener('visibilitychange',()=>{
-    clearInput();
+    if(document.hidden) loseFocus();
+    else clearInput();
     updateAudioPause();
     if(document.hidden && game===storyGame) saveStory();
   });
@@ -1625,7 +1749,10 @@ async function start() {
       const goal=chapter.forest && game.hasKey ? chapter.forest.afterKey : practicing ? (crossed ? lesson.after : lesson.instruction) :
         game.crateGateOpen ? chapter.objectiveAfterGate ?? chapter.objective : chapter.objective;
       objective.textContent=ascent || jungleHint || finale || hallHint || (playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' :
-        standalone && sceneName==='cave' && aimMode==='keyboard' ? 'Hold ↓ + E to break the clay dam' : goal);
+        standalone && sceneName==='cave' && usingPad ? 'Aim down and hold RT to break the clay dam' :
+        standalone && sceneName==='cave' && aimMode==='keyboard' ? 'Hold ↓ + E to break the clay dam' :
+        usingPad ? goal.replace('F or Fly','LT').replace('release Fly','release LT')
+          .replace('Double-tap Down','Press X').replace('press Jump','press A') : goal);
       const progress=STORY_ORDER.indexOf(storySave.chapter);
       progressBars.forEach((el,i)=>el.classList.toggle('on',i<progress));
       return;
@@ -1684,6 +1811,7 @@ async function start() {
   }
 
   function frame(now:number) {
+    if(loading.hidden) pollController(now);
     const elapsed=last ? now-last : 0;
     const dt=menu.open ? 0 : Math.min(elapsed/1000,.1);last=now;time+=dt;
     updateMapClock(elapsed);
@@ -1721,7 +1849,7 @@ async function start() {
       const drillRetarget=drill && !!game.drillDirection && (newDrillPress ||
         aim.keyboard && !!(axis || vertical) && !sameDirection(game.drillDirection,aim.direction));
       // Re-aim on pointer movement, then keep the line when the cursor stops.
-      const drillDirection=(drill && (!game.drillDirection || drillRetarget || !aim.keyboard && drillMouseMoved) ||
+      const drillDirection=(drill && (!game.drillDirection || drillRetarget || !aim.keyboard && (usingPad || drillMouseMoved)) ||
         tool==='drill' && !drill && game.drillHeat>0) ? aim.direction : undefined;
       drillMouseMoved=false;
       const respawnCount=game.respawns;
@@ -1734,7 +1862,7 @@ async function start() {
       const cooled=game.cave.cooled,gateWasOpen=game.crateGateOpen;
       const hadKey=game.hasKey;
       const engaged=game.duel?.engaged,rescue=game.duel?.rescue ?? 0;
-      const jumpHeld=held.has('Space');
+      const jumpHeld=jumping();
       game.step(axis,{
         facing,
         swing:swing && (tool==='pickaxe' || tool==='shovel') ? {
@@ -1742,7 +1870,7 @@ async function start() {
         } : undefined,
         roll:vertical<=0 && (held.has('ShiftLeft')||held.has('ShiftRight')),
         jet:jetHeld(),drill,drillAim:drillDirection,drillRetarget,
-        swim:jumpHeld || !onRope && (held.has('KeyW') || held.has('ArrowUp')),stroke:jumpHeld,
+        swim:jumpHeld || !onRope && vertical>0,stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
       if(game===storyGame) {
@@ -1889,14 +2017,19 @@ async function start() {
               monster.kind==='axeman' ? 'pickaxeSwing' : 'enemySlap',monster.center,.85);
           continue;
         }
+        if(monster.kind==='bandit') {
+          const cue=monster.rules.windup-.145;
+          if(attack!==null && attack>=cue && attack-STEP*monster.attackRate<cue)
+            playWorldEffect('pickaxeSwing',monster.center,1.15);
+          continue;
+        }
         if(monster.kind==='monkey' || monster.kind==='crab') {
           if(attack!==null && attack>=monster.rules.windup && attack-STEP*monster.attackRate<monster.rules.windup)
             playWorldEffect(monster.kind==='crab' ? 'hookHit' : 'pickaxeSwing',monster.center,.7);
           continue;
         }
         if(attack===0 || monster.countering && attack!==null && attack<=STEP*monster.attackRate)
-          playWorldEffect(monster.kind==='bandit' ? 'pickaxeSwing' :
-            monster.kind==='wolf' || monster.kind==='crocodile' || monster.kind==='piranha' ? 'enemySlap' :
+          playWorldEffect(monster.kind==='wolf' || monster.kind==='crocodile' || monster.kind==='piranha' ? 'enemySlap' :
             monster.kind==='troll' ? 'trollGrunt' : 'spiderHiss',monster.center);
         if(monster.kind!=='troll') continue;
         if(attack!==null && attack>=TROLL_BASH_WINDUP && attack-STEP*monster.attackRate<TROLL_BASH_WINDUP) {
@@ -2279,7 +2412,7 @@ async function start() {
     const inputAim=readToolAim(p,axis,vertical);
     const ropePoints=game.grapple.points,ropeEnd=ropePoints.at(-1);
     const direction=lockedDrill ?? (ropeEnd ? {x:ropeEnd.x-p.x,y:ropeEnd.y-p.y} : inputAim.direction);
-    const isAiming=(inputAim.keyboard ? vertical!==0 : pointerKnown) || tool==='drill' || tool==='grapple';
+    const isAiming=(inputAim.keyboard ? vertical!==0 : usingPad || pointerKnown) || tool==='drill' || tool==='grapple';
     const carrying=!!game.crates.carried;
     const dead=game.dead;
     const holdingSnowball=tool==='hands' && game.holdingSnowball && !dead && !game.rolling;
@@ -2313,7 +2446,7 @@ async function start() {
     const idle=idleAnimation.update(dt,!heroLine && !portalTravel && !watchingIntro && !holdingSnowball && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
       !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
       stroke===null && !carrying && !dead && !game.stunned && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
-      !swing && !queuedAim && !toolHeld && !held.has('Space'));
+      !swing && !queuedAim && !toolHeld && !jumping() && !(usingPad && pad.aim));
     audio.setEffectActive('idleWhistle',idle?.move==='whistle' && idle.time>=.18);
     if(idle && idle.time>=.18 && idle.time-dt<.18) {
       if(idle.move==='scratch' || idle.move==='bored') audio.playEffect('idleHmm');
@@ -2692,7 +2825,7 @@ async function start() {
         tileGizmos.instanceMatrix.needsUpdate=true;
       }
     }
-    canvas.style.cursor=aimMode==='mouse'&&(reticle.visible||tileGizmos.visible)?'crosshair':'default';
+    canvas.style.cursor=usingPad ? 'none' : aimMode==='mouse'&&(reticle.visible||tileGizmos.visible)?'crosshair':'default';
     updateHud();
     updateMapTimer();
     updatePortalGlimpse(dt,p);

@@ -13,6 +13,26 @@ import { castleEnemy } from '../src/castle-enemies.ts';
 
 await RAPIER.init();
 
+test('a bandit draws back behind the hood, hits at full reach and follows through on either side',t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+  t.after(()=>delete globalThis.document);
+  for(const facing of [-1,1]) {
+    const enemy=new PatrolMonster('bandit',{x:0,y:0,left:-5,right:5});
+    const rig=forestEnemy('bandit');
+    enemy.beginAttack(facing);
+    const blade=rig.group.getObjectByName('bandit-sword');
+    function tip(offset) {
+      rig.update(enemy,0,enemy.rules.windup+offset);
+      return blade.localToWorld(blade.position.clone().set(1/22,21/22,0));
+    }
+    assert.ok(tip(-.15).x*facing<-.6);
+    const contact=tip(0);
+    assert.ok(Math.abs(contact.x*facing+.32-enemy.rules.reach)<.09);
+    assert.ok(contact.y>.45 && contact.y<enemy.rules.attackHeight);
+    assert.ok(tip(.08).y<.24);
+  }
+});
+
 test('enemy rigs keep their size through the fade and restore their original materials on reuse',t=>{
   // Sprite constructors need a canvas, but the pose and uniforms need no GPU.
   globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};

@@ -94,6 +94,60 @@ test('ball form requires the upgrade and stays active until standing is requeste
   } finally { game.dispose(); }
 });
 
+test('ball form fits both slopes and their flat approaches from standing or crouching',()=>{
+  for(const side of [-1,1]) {
+    const game=new Game();
+    try {
+      game.owned.add('roll');
+      for(let x=42;x<=52;x++) for(let y=37;y<=44;y++) {
+        const floor=side*(x+.5-47)>0 ? 41 : 40;
+        game.cave.change(x,y,y<floor ? Material.Stone : Material.Air);
+      }
+      for(const offset of [0,-.65]) for(const crouch of [false,true]) {
+        // At the toe of the bevel only the wider ball reaches the incline.
+        const x=47+side*offset;
+        moveTo(game,x,offset===0 ? 41.435 : 40.80);
+        ticks(game,15);
+        assert.ok(game.grounded);
+        assert.ok(Math.abs(game.groundSlope-(offset===0 ? side : 0))<.01);
+        const standingY=game.player.translation().y;
+        if(crouch) {
+          game.step(0,{vertical:-1});
+          assert.ok(game.crouching);
+        }
+        game.requestStance('roll');
+        game.step(0,crouch ? {vertical:-1} : {});
+        assert.ok(game.rolling && game.grounded,'transform on the first tick');
+        const p=game.player.translation();
+        assert.ok(Math.abs(p.x-x)<.01);
+        assert.ok(Math.abs((p.y-40.5-side*(p.x-47))/Math.SQRT2-game.footOffset)<.02);
+        game.requestStance('stand');
+        game.step(0);
+        assert.ok(!game.rolling && !game.crouching && game.grounded);
+        assert.ok(Math.abs(game.player.translation().y-standingY)<.025);
+      }
+    } finally { game.dispose(); }
+  }
+});
+
+test('a wall beside the miner still blocks the wider ball',()=>{
+  const game=new Game();
+  try {
+    game.owned.add('roll');
+    moveTo(game,17.5,SHELF+1);
+    ticks(game,30);
+    const p=game.player.translation();
+    const wall=game.physics.createCollider(RAPIER.ColliderDesc.cuboid(.25,2).setTranslation(p.x+.62,p.y));
+    game.step(0);
+    game.requestStance('roll');
+    ticks(game,5);
+    assert.ok(game.grounded && !game.rolling);
+    game.physics.removeCollider(wall,true);
+    ticks(game,2);
+    assert.ok(game.rolling);
+  } finally { game.dispose(); }
+});
+
 test('a midair double-tap roll latches without shifting the jump trajectory', () => {
   const game=new Game(),ordinary=new Game();
   try {

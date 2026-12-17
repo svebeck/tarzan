@@ -63,7 +63,7 @@ const monsters={
     windup:.44,duration:1.68,halfWidth:1.44,halfHeight:.39,strikeY:.42,centerY:.42},
   wolf:{hearts:2,speed:2.55,height:.82,contact:.83,trigger:2.45,reach:1.04,attackHeight:.78,
     windup:.33,duration:1.14,halfWidth:.82,halfHeight:.47,strikeY:.52,centerY:.49},
-  bandit:{hearts:3,speed:1.55,height:1.34,contact:.68,trigger:1.87,reach:1.66,attackHeight:1.22,
+  bandit:{hearts:3,speed:1.55,height:1.34,contact:.68,trigger:2.20,reach:1.92,attackHeight:1.22,
     windup:.39,duration:1.08,halfWidth:.44,halfHeight:.76,strikeY:.82,centerY:.81},
   wizard:{hearts:6,speed:0,height:2.18,contact:.8,trigger:10,reach:0,attackHeight:0,
     windup:.72,duration:1.88,halfWidth:.64,halfHeight:1.18,strikeY:1.18,centerY:1.18},

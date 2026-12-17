@@ -1,6 +1,9 @@
 import * as T from 'three';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { deathFinish, fallPose, topple } from './death-art.ts';
+import { swordSweep } from './sword-sweep.ts';
+
+const RAISED=1.28,CUT=-1.93;
 
 const inks:Record<string,string>={
   k:'#130e22',s:'#2e2542',b:'#524463',m:'#827995',l:'#baacb6',h:'#fbe8ca',w:'#fff8e9',
@@ -41,7 +44,8 @@ export function forestEnemy(kind:'bandit'|'wolf') {
   const {group,body,materials,piece}=pixelRig();
   const wolf=kind==='wolf';
   const legs:T.Mesh[]=[];
-  let tail:T.Mesh,head:T.Mesh,blade:T.Mesh,jaw:T.Mesh;
+  let tail:T.Mesh,head:T.Mesh,blade:T.Mesh,jaw:T.Mesh,sleeve:T.Mesh;
+  let sweep:ReturnType<typeof swordSweep>;
   if(wolf) {
     tail=piece([
       '...........kkk','.......kkkkfgfk','....kkkfgffuunk','..kkgjgfuunnnk',
@@ -122,11 +126,15 @@ export function forestEnemy(kind:'bandit'|'wolf') {
       'ktvvkdkyykpkyyk','ktvvkrkkkrrrkkk','.kvkrRRRRRRRRrk','.krrroooRRRRrk',
       '..kRRRrrrRRrrk','...krrRRrrrrk','.....kkkkkkk'
     ],0,22,.03,8,12);
+    sleeve=piece(['.kkkkkkkkk','kaaaaattkkk','kaattttvccck','kttttvvvddck','.kvvvvkkkkk','..kkkk'],1,17,.05,0,3);
+    sweep=swordSweep(body,33,RAISED,CUT);
     blade=piece([
-      '.....kk','....kwhk','....kwhk','....kwhk','....kwhk','....kwhk','....khmk',
+      '......k','.....kwk','....kiwk','....kiwk','....kiwk',
+      '....kiwk','....kwhk','....kwhk','....kwhk','....kwhk','....kwhk','....khmk',
       '....khmk','....khmk','....kmik','....kmik','....kbmk','..kkkkkkkk','..kyoccooyk',
       '...kkcckk','.kkccpck','kaccdcdk','kttddkk','.kkkkck','....kyk','....kkk'
-    ],2,15,.07,2,16);
+    ],7,15,.07,5,21);
+    blade.name='bandit-sword';
   }
   const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
@@ -164,10 +172,23 @@ export function forestEnemy(kind:'bandit'|'wolf') {
         legs.forEach((leg,i)=>leg.rotation.z=(i%2 ? 1 : -1)*fallen*1.39);
       }
     } else {
-      body.position.y=.045*Math.abs(walk)-(wind-strike)*.11+leap*.21-.06*brace;
-      body.rotation.z=reset*(wind*.13-strike*.27);
-      head.rotation.z=.034*Math.sin(time*4)-brace*.2+leap*.24;
-      blade.rotation.z=T.MathUtils.lerp(-.61+walk*.16+(wind*1.56-strike*2.7)*reset,-.19,brace);
+      // Draw the hand behind the hood, then sweep the full arm through chest
+      // height on the damage frame. The blade and trail share the shoulder.
+      const cut=T.MathUtils.smoothstep(t,hit-.145,hit+.046);
+      const weight=T.MathUtils.smoothstep(t,0,hit-.18)*reset*(1-brace);
+      const angle=T.MathUtils.lerp(RAISED,CUT,cut);
+      const lean=weight*(.16-.30*cut);
+      body.position.y=.045*Math.abs(walk)-.06*brace;
+      body.rotation.z=lean;
+      for(const leg of legs) leg.position.y=10/22-leg.position.x*lean;
+      head.rotation.z=.034*Math.sin(time*4)-brace*.2-lean*.7;
+      blade.rotation.z=T.MathUtils.lerp(-.61+walk*.16+.42*brace,angle,weight);
+      const dx=T.MathUtils.lerp(6+brace*2,-Math.sin(angle)*12,weight);
+      const dy=T.MathUtils.lerp(-2+brace,Math.cos(angle)*12,weight);
+      blade.position.set((1+dx)/22,(17+dy)/22,.07);
+      sleeve.rotation.z=Math.atan2(dy,dx);
+      sleeve.scale.x=Math.hypot(dx,dy)/12;
+      sweep(cut,T.MathUtils.smoothstep(t,hit-.045,hit+.21));
       if(!enemy.hearts) {
         topple(group,enemy,.75,.36);
         head.rotation.z=-.22*fallen;

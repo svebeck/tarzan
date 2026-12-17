@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { pixelRig } from './forest-enemies.ts';
+import { swordSweep } from './sword-sweep.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { deathFinish, fallPose, topple } from './death-art.ts';
 import { MUZZLE_X, MUZZLE_Y } from './cannon.ts';
@@ -64,34 +65,6 @@ function crabRig(piece:Piece) {
 
 const BACKSWING=1.05, FOLLOW_THROUGH=-1.98;
 
-// The bands share the sword's shoulder pivot. Reveal them from the raised
-// blade down to the sand, then let the tail catch up during recovery.
-function sabreSweep(parent:T.Object3D) {
-  const steps=48;
-  const bands=[
-    {inner:34,outer:40,color:0x74e9ff,opacity:.54},
-    {inner:40,outer:42,color:0x205689,opacity:.82},
-    {inner:42,outer:44,color:0xfffce1,opacity:1}
-  ].map(({inner,outer,color,opacity})=>{
-    const geo=new T.RingGeometry(inner/22,outer/22,steps,1,
-      Math.PI/2+FOLLOW_THROUGH-.09,BACKSWING-FOLLOW_THROUGH);
-    const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({
-      color,transparent:true,side:T.DoubleSide,depthWrite:false
-    }));
-    mesh.position.set(1/22,17/22,.055);
-    parent.add(mesh);
-    return {mesh,opacity};
-  });
-  return (cut:number,tail:number)=>{
-    const start=Math.round((1-cut)*steps),end=Math.round((1-tail)*steps);
-    bands.forEach(({mesh,opacity})=>{
-      mesh.visible=end>start;
-      mesh.geometry.setDrawRange(start*6,(end-start)*6);
-      mesh.material.opacity=opacity*(1-tail);
-    });
-  };
-}
-
 function pirateRig(piece:Piece,gunner:boolean) {
   // Striped shirt, sash and brass buckle.
   const shirt=piece([
@@ -145,7 +118,7 @@ function pirateRig(piece:Piece,gunner:boolean) {
   const freeArm=piece(['.kkkkk','klllhk','krRRrk','klllhk','krRrrk','kddck','kcpck','kpppck','kcccdk','.kkkk'],
     -6,18,-.02,3);
   const sleeve=piece(['.kkkkkk','kwhllhkkk','kRRrrpppck','krrdcpccck','khllldddk','.kkkkkkk'],1,17,.05,0,3);
-  const sweep=sabreSweep(shirt.parent!);
+  const sweep=swordSweep(shirt.parent!,44,BACKSWING,FOLLOW_THROUGH);
   // A straight steel fuller, a clipped point and a swept brass knuckle bow.
   const sword=piece([
     '........k','.......kk','......kwk','.....kiwk','....kaiwk','....kaiwk',
