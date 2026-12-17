@@ -27,6 +27,7 @@ const DIG_STROKES:Readonly<Record<DigTool,Readonly<Record<number,number>>>> = {
 const TILE_DAMAGE=60;
 type Liquid = 'water' | 'lava';
 type FlowListener = {x:number;y:number};
+type SandOccupancy = (x:number,y:number)=>boolean;
 const FLOW_SOUND_RADIUS=12;
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
 // Swamp is the muddy portion of the water volume, so it moves and mixes with it.
@@ -50,6 +51,7 @@ export class Cave {
   lavaRevision = 0;
   readonly nearbyFlow={water:0,lava:0};
   private settled = false;
+  private sandColumns?:Set<number>;
   private liquidsReacted = false;
   mined = 0;
   cooled = 0;
@@ -84,7 +86,23 @@ export class Cave {
   }
 
   private change(x:number,y:number,material:number) {
-    this.solid[x+y*WIDTH]=material;
+    const tile=x+y*WIDTH;
+    this.solid[tile]=material;
+    if(this.sandColumns && (material===Material.Air || material===Material.Sand)) {
+      // Only wake columns with sand close enough to have used the edited tile as support.
+      for(let col=Math.max(0,x-2);col<=Math.min(WIDTH-1,x+2);col++) {
+        const reach=2-Math.abs(col-x);
+        for(let row=Math.max(1,y-reach);row<=Math.min(HEIGHT-1,y+reach);row++) {
+          if(this.solid[col+row*WIDTH]!==Material.Sand) continue;
+          this.sandColumns.add(col);
+          break;
+        }
+      }
+    }
+    this.invalidateTerrain(x,y);
+  }
+
+  private invalidateTerrain(x:number,y:number) {
     this.settled=false;
     this.revision++;
     // A changed sample can touch four squares, including across chunk seams.
@@ -224,20 +242,82 @@ export class Cave {
     return tiles.length;
   }
 
-  // Both liquids fall, then level out. Lava moves less mass per step.
-  flow(listener?:FlowListener) {
+  // Sand falls before the liquids fall and level out. Lava moves less mass per step.
+  flow(listener?:FlowListener,sandOccupied?:SandOccupancy) {
     this.nearbyFlow.water=this.nearbyFlow.lava=0;
+    const displaced=!this.odd && this.sandColumns?.size!==0 ? this.fallSand(sandOccupied) : undefined;
     // A full sweep without a transfer leaves both sweep directions at rest.
     // Digging, drilling and cooling all invalidate this through change().
     if(!this.settled) {
       this.liquidsReacted=false;
       const waterMoved=this.sweep('water',1,.48,listener);
       const lavaMoved=this.sweep('lava',.18,.08,listener);
-      if(waterMoved || this.liquidsReacted) this.waterRevision++;
-      if(lavaMoved || this.liquidsReacted) this.lavaRevision++;
+      if(waterMoved || this.liquidsReacted || displaced?.water) this.waterRevision++;
+      if(lavaMoved || this.liquidsReacted || displaced?.lava) this.lavaRevision++;
       this.settled=!waterMoved && !lavaMoved;
     }
     this.odd=!this.odd;
+  }
+
+  private isSandAnchor(tile:number) {
+    const material=this.solid[tile];
+    return !!material && material!==Material.Sand;
+  }
+
+  private sandAnchorThrough(tile:number,x:number) {
+    const material=this.solid[tile];
+    if(material!==Material.Sand) return !!material;
+    return this.isSandAnchor(tile-WIDTH) || this.isSandAnchor(tile+WIDTH) ||
+      x>0 && this.isSandAnchor(tile-1) || x+1<WIDTH && this.isSandAnchor(tile+1);
+  }
+
+  private sandAnchored(tile:number,x:number) {
+    // Sand can hang from solid terrain one or two steps away along shared edges.
+    return this.sandAnchorThrough(tile-WIDTH,x) || this.sandAnchorThrough(tile+WIDTH,x) ||
+      x>0 && this.sandAnchorThrough(tile-1,x-1) || x+1<WIDTH && this.sandAnchorThrough(tile+1,x+1);
+  }
+
+  private fallSand(occupied?:SandOccupancy) {
+    if(!this.sandColumns) {
+      // Seed from the layout once. Later terrain edits wake nearby columns.
+      this.sandColumns=new Set();
+      for(let tile=WIDTH;tile<this.solid.length;tile++) {
+        if(this.solid[tile]===Material.Sand && !this.solid[tile-WIDTH]) this.sandColumns.add(tile%WIDTH);
+      }
+    }
+    let water=false,lava=false;
+    for(const x of this.sandColumns) {
+      let active=false;
+      // Visit lower rows first so each tile drops only one row per update.
+      for(let y=1;y<HEIGHT;y++) {
+        let top=x+y*WIDTH;
+        const below=top-WIDTH;
+        if(this.solid[top]!==Material.Sand || this.solid[below] || this.sandAnchored(top,x)) continue;
+        active=true;
+        if(occupied?.(x+.5,y-.5)) continue;
+
+        // A contiguous stack shifts as a unit. Only the ends change terrain
+        // material, even though each grain carries its dig damage down a row.
+        this.invalidateTerrain(x,y-1);
+        while(this.solid[top+WIDTH]===Material.Sand && !this.sandAnchored(top+WIDTH,x) && !occupied?.(x+.5,y+.5)) {
+          this.damage[top-WIDTH]=this.damage[top];
+          top+=WIDTH;
+          y++;
+        }
+        this.damage[top-WIDTH]=this.damage[top];this.damage[top]=0;
+
+        // Displace liquid into the space the stack leaves above it.
+        water ||= this.water[below]>0;
+        lava ||= this.lava[below]>0;
+        this.water[top]=this.water[below];this.water[below]=0;
+        this.swamp[top]=this.swamp[below];this.swamp[below]=0;
+        this.lava[top]=this.lava[below];this.lava[below]=0;
+        this.solid[below]=Material.Sand;this.solid[top]=Material.Air;
+        this.invalidateTerrain(x,y);
+      }
+      if(!active) this.sandColumns.delete(x);
+    }
+    return {water,lava};
   }
 
   private sweep(liquid:Liquid, fallRate:number, levelRate:number, listener?:FlowListener) {

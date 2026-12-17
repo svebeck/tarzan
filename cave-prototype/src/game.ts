@@ -104,6 +104,7 @@ export class Game {
   private readonly headProbe = new RAPIER.Ball(PLAYER_RADIUS);
   private readonly ball = new RAPIER.Ball(BALL_RADIUS);
   private readonly snowballShape=new RAPIER.Ball(SNOWBALL_RADIUS);
+  private readonly fallingSandShape=new RAPIER.Cuboid(.5,.5);
   holdingSnowball=false;
   readonly snowballs:Snowball[]=[];
   readonly snowballImpacts:(RAPIER.Vector & {vx:number;monster?:PatrolMonster})[]=[];
@@ -502,6 +503,11 @@ export class Game {
     this.physics.createCollider(new RAPIER.ColliderDesc(shape).setFriction(0).setRestitution(0),this.player);
   }
 
+  private readonly sandCellOccupied=(x:number,y:number)=>
+    !!this.physics.intersectionWithShape({x,y},0,this.fallingSandShape,RAPIER.QueryFilterFlags.ONLY_DYNAMIC) ||
+    this.monsters.some(monster=>monster.hearts>0 && Math.abs(monster.x-x)<.5+monster.rules.halfWidth &&
+      Math.abs(monster.y+monster.rules.centerY-y)<.5+monster.rules.halfHeight);
+
   private updateStance(wanted:Stance) {
     if(wanted===this.stance || wanted==='crouch' && !this.grounded) return;
     const p=this.player.translation();
@@ -805,7 +811,7 @@ export class Game {
       axis=0;input={};
     }
     this.digCooldown = Math.max(0, this.digCooldown - STEP);
-    if (this.frame % 2 === 0) this.cave.flow(this.player.translation());
+    if (this.frame % 2 === 0) this.cave.flow(this.player.translation(),this.sandCellOccupied);
     const time=this.frame*STEP;
     if(this.dead) {
       if(this.revision!==this.cave.revision) this.rebuild();

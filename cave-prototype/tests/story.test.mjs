@@ -562,11 +562,17 @@ test('the Buried Steps can be cleared by opening the sand and dirt shafts with t
     assert.ok(position().y<y);
   };
   try {
+    assert.equal(game.cave.solid[14+26*WIDTH],Material.Air);
+    for(let i=0;i<24;i++) game.step(0);
+    for(let y=26;y<30;y++) assert.equal(game.cave.solid[14+y*WIDTH],Material.Sand);
     for(let i=0;i<80 && position().x<12.5;i++) game.step(1);
     assert.ok(game.owned.has('shovel'));
     digDownTo(26.9);
-    for(let i=0;i<140 && position().x<24;i++) game.step(1);
-    assert.ok(position().x>=24);
+    advanceUntil(game,()=>position().x>=24,300,1,{},()=>{
+      useDigger(game,right,'shovel');
+      useDigger(game,{x:1,y:1},'shovel');
+      if(position().x<15) useDigger(game,{x:0,y:-1},'shovel');
+    });
     digDownTo(20.9);
     for(let i=0;i<100 && position().x>19.5;i++) game.step(-1);
     assert.ok(position().x<=19.5);
@@ -737,14 +743,28 @@ test('Sandfall Cavern can be cleared by shoveling through submerged sand and swi
   const game=new Game(undefined,chapter.level);
   try {
     assert.ok(layout.solid.includes(Material.Sand) && layout.water.some(amount=>amount>0));
-    advanceUntil(game,()=>game.player.translation().x>=34.4,260,1);
-    for(let i=0;i<250 && game.cave.mined<2;i++) {
-      const target=game.digTarget(0,-1,'shovel',true);
-      if(target) game.dig(target.x,target.y,'shovel',{x:0,y:-1},true);
-      game.step(0,{vertical:-1});
+    const position=()=>game.player.translation();
+    advanceUntil(game,()=>position().x>=30.6,100,1);
+    for(let i=0;i<320 && position().y>25.55;i++) {
+      const {x}=position();
+      game.step(x<30.4 ? 1 : x>31.3 ? -1 : 0,{vertical:-1});
     }
-    assert.equal(game.cave.mined,2);
-    assert.ok(game.oxygen>7 && game.oxygen<12);
+    assert.ok(position().y<=25.55 && game.inWater);
+    assert.equal(game.cave.solid[34+29*WIDTH],Material.Stone);
+    assert.equal(game.cave.solid[34+30*WIDTH],Material.Sand,'the ledge holds up the sand above the tunnel');
+
+    for(let i=0;i<30;i++) game.step(1);
+    assert.ok(position().x<32 && !reachedPortal(game,chapter),'the sand blocks the dive route');
+    const underwaterColumns=new Set();
+    game.cave.onTileBroken=(x,_y,material)=>{
+      assert.equal(material,Material.Sand);
+      if(game.inWater) underwaterColumns.add(x);
+    };
+    advanceUntil(game,()=>position().x>=38.95,220,1,{},()=>{
+      useDigger(game,right,'shovel');
+      if(!game.digCooldown) useDigger(game,{x:1,y:1},'shovel');
+    });
+    assert.ok(underwaterColumns.size>=5,'several columns must be dug from the water');
     advanceUntil(game,()=>reachedPortal(game,chapter),300,1,{swim:true});
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,0);
@@ -807,7 +827,14 @@ test('the Tollworks crate and ball launch lead to the shovel and the small troll
     game.step(0);
     assert.equal(game.crates.active.size,1);
     advanceUntil(game,()=>p().x<=11.35,80,-1);
-    advanceUntil(game,()=>p().x<=8.7,650,-1,{vertical:-1},()=>useDigger(game,{x:-1,y:-1},'hands'));
+    const lowerSand=10+32*WIDTH,upperSand=lowerSand+WIDTH;
+    assert.equal(game.cave.solid[lowerSand],Material.Sand);
+    assert.equal(game.cave.solid[upperSand],Material.Sand);
+    const digSeal=()=>useDigger(game,{x:-1,y:-1},'hands');
+    advanceUntil(game,()=>p().x<=8.7,650,-1,{vertical:-1},digSeal);
+    assert.equal(game.cave.mined,1);
+    assert.equal(game.cave.solid[lowerSand],Material.Air);
+    assert.equal(game.cave.solid[upperSand],Material.Sand,'the stone lip holds the upper tile');
     const crate=game.crates.target(game.player,left,'hands');
     assert.ok(crate && game.crates.grab(crate));
     advanceUntil(game,()=>p().x>=13,150,1,{vertical:-1});
@@ -894,6 +921,10 @@ test('the Twin Sluices cools two basins and teaches a spin jump with a safe swim
     for(let i=0;i<300;i++) game.step(0);
     assert.equal(game.cave.solid[32+33*WIDTH],Material.Obsidian);
     assert.equal(game.cave.solid[69+27*WIDTH],Material.Air);
+    for(let x=43;x<47;x++) {
+      assert.equal(game.cave.solid[x+32*WIDTH],Material.Sand,'the banks hold up the sand over the lower reservoir');
+      assert.equal(game.cave.solid[x+31*WIDTH],Material.Air);
+    }
     advanceUntil(game,()=>p().x>=44.3,380,1,{swim:true});
     advanceUntil(game,()=>p().y<31,230,0,{vertical:-1},()=>useDigger(game,{x:0,y:-1},'shovel'));
     advanceUntil(game,()=>p().x>=51.63,200,1);

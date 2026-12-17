@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, WIDTH, HEIGHT, SHELF, Material, VISIBLE_FLUID } from '../src/cave.ts';
+import { CHUNK_SIZE } from '../src/contour.ts';
 import { fluidPatches } from '../src/fluid-surface.ts';
 import { Game, DEATH_TICKS, MAX_HEARTS, OXYGEN_SECONDS } from '../src/game.ts';
 import { mountainLevel } from '../src/mountain-levels.ts';
@@ -57,6 +58,115 @@ function shaft() {
   for(let x=9;x<=12;x++) cave.solid[cell(x,10)]=Material.Air;
   return {cave,cell};
 }
+
+test('digging out a support drops the sand stack and preserves damage on the moving tiles', () => {
+  const {cave,cell}=shaft();
+  cave.solid.fill(Material.Air,10*WIDTH);
+  cave.solid[cell(8,15)]=Material.Clay;
+  cave.solid[cell(8,16)]=cave.solid[cell(8,17)]=Material.Sand;
+  for(let i=0;i<8;i++) cave.flow();
+  assert.equal(cave.solid[cell(8,16)],Material.Sand);
+  assert.equal(cave.solid[cell(8,17)],Material.Sand);
+
+  for(let i=0;i<2;i++) assert.ok(cave.dig(8,16,8.5,16.5,'pickaxe'));
+  assert.ok(cave.dig(8,15,8.5,15.5,'shovel'));
+  cave.flow();
+  assert.equal(cave.solid[cell(8,15)],Material.Sand);
+  assert.equal(cave.solid[cell(8,16)],Material.Sand);
+  assert.equal(cave.solid[cell(8,14)],Material.Air);
+  for(let i=0;i<16;i++) cave.flow();
+  assert.equal(cave.solid[cell(8,10)],Material.Sand);
+  assert.equal(cave.solid[cell(8,11)],Material.Sand);
+  assert.equal(cave.solid[cell(8,12)],Material.Air);
+  assert.equal(cave.mined,1);
+  assert.ok(cave.dig(8,10,8.5,10.5,'pickaxe'));
+  assert.equal(cave.solid[cell(8,10)],Material.Air);
+  assert.equal(cave.mined,2);
+});
+
+test('sand hangs within two connected tiles and falls after the anchor is dug away', () => {
+  const {cave,cell}=shaft();
+  cave.solid.fill(Material.Air,10*WIDTH);
+  cave.solid[cell(20,14)]=Material.Clay;
+  for(let x=21;x<=23;x++) cave.solid[cell(x,14)]=Material.Sand;
+  cave.solid[cell(26,16)]=Material.Stone;
+  for(const y of [12,14,15]) cave.solid[cell(26,y)]=Material.Sand;
+  for(let i=0;i<24;i++) cave.flow();
+
+  assert.equal(cave.solid[cell(21,14)],Material.Sand);
+  assert.equal(cave.solid[cell(22,14)],Material.Sand);
+  assert.equal(cave.solid[cell(23,14)],Material.Air);
+  assert.equal(cave.solid[cell(23,10)],Material.Sand);
+  assert.equal(cave.solid[cell(26,14)],Material.Sand);
+  assert.equal(cave.solid[cell(26,15)],Material.Sand);
+  assert.equal(cave.solid[cell(26,12)],Material.Air);
+  assert.equal(cave.solid[cell(26,10)],Material.Sand);
+
+  assert.ok(cave.dig(20,14,19.5,14.5,'shovel'));
+  for(let i=0;i<24;i++) cave.flow();
+  for(const x of [21,22]) {
+    assert.equal(cave.solid[cell(x,14)],Material.Air);
+    assert.equal(cave.solid[cell(x,10)],Material.Sand);
+  }
+});
+
+test('falling sand displaces water and lava without losing liquid or leaving it inside terrain', () => {
+  for(const liquid of ['water','lava']) {
+    const {cave,cell}=shaft(),below=cell(8,10),above=cell(8,11);
+    cave.solid.fill(Material.Air,10*WIDTH);
+    cave.solid[above]=Material.Sand;
+    cave[liquid][below]=.75;
+    if(liquid==='water') cave.swamp[below]=.25;
+
+    cave.flow();
+    assert.equal(cave.solid[below],Material.Sand);
+    assert.equal(cave.solid[above],Material.Air);
+    assert.equal(cave[liquid][below],0);
+    assert.ok(cave[liquid][above]>0);
+    assert.equal(cave.swamp[below],0);
+    assert.ok(Math.abs(cave[liquid].reduce((total,amount)=>total+amount,0)-.75)<1e-6);
+    assert.ok(Math.abs(cave.swamp.reduce((total,amount)=>total+amount,0)-(liquid==='water' ? .25 : 0))<1e-6);
+    assert.equal(liquid==='water' ? cave.waterRevision : cave.lavaRevision,1);
+  }
+});
+
+test('a long sand stack displaces water without rebuilding the chunks in its middle', () => {
+  const {cave,cell}=shaft();
+  cave.solid.fill(Material.Air,10*WIDTH);
+  const bottom=10,top=3*CHUNK_SIZE+3;
+  for(let y=bottom+1;y<=top;y++) cave.solid[cell(8,y)]=Material.Sand;
+  cave.water[cell(8,bottom)]=.75;
+  const versions=Array.from({length:4},(_,row)=>cave.chunks.get(row*cave.columns).version);
+
+  cave.flow();
+
+  assert.equal(cave.solid[cell(8,bottom)],Material.Sand);
+  assert.equal(cave.solid[cell(8,top)],Material.Air);
+  assert.ok(cave.water[cell(8,top)]>0);
+  assert.notEqual(cave.chunks.get(0).version,versions[0]);
+  assert.equal(cave.chunks.get(cave.columns).version,versions[1]);
+  assert.equal(cave.chunks.get(2*cave.columns).version,versions[2]);
+  assert.notEqual(cave.chunks.get(3*cave.columns).version,versions[3]);
+});
+
+test('sand waits for the miner to move clear, then settles into the terrain collider', () => {
+  const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length),lava=new Float32Array(solid.length);
+  solid.fill(Material.Stone,0,4*WIDTH);
+  solid[10+6*WIDTH]=Material.Sand;
+  const game=new Game(undefined,{layout:{solid,water,lava},spawn:{x:10.5,y:4.81},pickups:[],crates:[],startingGear:[]});
+  try {
+    for(let i=0;i<24;i++) game.step(0);
+    assert.equal(game.cave.solid[10+6*WIDTH],Material.Sand);
+    assert.equal(game.cave.solid[10+5*WIDTH],Material.Air);
+    for(let i=0;i<45;i++) game.step(1);
+    assert.ok(game.player.translation().x>13);
+    assert.equal(game.cave.solid[10+6*WIDTH],Material.Air);
+    assert.equal(game.cave.solid[10+4*WIDTH],Material.Sand);
+    const floor=game.footGround(10.5,5);
+    assert.ok(floor?.material===Material.Sand && floor.y===5);
+    assert.equal(game.hearts,MAX_HEARTS);
+  } finally { game.dispose(); }
+});
 
 test('digging opens a settled pool, and lava drains and spreads more slowly than water', () => {
   function drain(liquid) {

@@ -17,7 +17,7 @@ export type StoryChapter = {
   outdoors?:boolean;
   mountain?:number;
   preferredTool?:Equipment;
-  portalEscape?:{startX:number;afterX:number};
+  portalEscape?:{kind:'child';startX:number;afterX:number}|{kind:'pack';afterX:number};
   objectiveAfterGate?:string;
   movementLesson?:{ability:'roll'|'spin';startX:number;endX:number;cue:{x:number;y:number};instruction:string;after:string};
 };
@@ -26,6 +26,8 @@ export const INTRO_QUIET_SECONDS=3;
 export const INTRO_SECONDS=INTRO_QUIET_SECONDS+7.6;
 export const PORTAL_GLIMPSE_SECONDS=.58;
 export const PORTAL_GLIMPSE_WARP_FRACTION=.5;
+export const PORTAL_PACK_WARP={trolls:[.76,1.05,1.34],wizard:1.76,duration:.44} as const;
+export const PORTAL_PACK_SECONDS=PORTAL_PACK_WARP.wizard+PORTAL_PACK_WARP.duration;
 export const COTTAGE_WARP_START={spider:5.92,trolls:[6.05,6.22,6.43],wizard:6.92} as const;
 export const AMBUSH_WARP_START={trolls:[3.03,3.23,3.46],wizard:3.87} as const;
 export const LAST_CHAPTER=4;
@@ -198,7 +200,11 @@ function buriedSteps(startingGear:readonly Upgrade[]):StoryChapter {
   rect(5,32,15,39,Material.Air);
   rect(5,36,8,39,Material.Stone);
   rect(11,26,26,30,Material.Air);
-  rect(11,30,15,32,Material.Sand);
+  // Give the pile room to fall clear of the walls and block the first passage.
+  rect(10,26,11,32,Material.Air);
+  rect(15,30,16,35,Material.Air);
+  rect(11,30,15,34,Material.Sand);
+  rect(12,34,15,35,Material.Sand);
   rect(16,29,21,31,Material.Dirt);
   rect(17,20,29,24,Material.Air);
   rect(23,25,26,26,Material.Dirt);
@@ -213,7 +219,7 @@ function buriedSteps(startingGear:readonly Upgrade[]):StoryChapter {
     name:storyChapterName(BURIED_STEPS_CHAPTER),objective:'Dig down through the sand and clear the buried passages',preferredTool:'shovel',
     portal:{x:40.5,y:14.88},
     level:{layout,spawn:{x:8.5,y:32.81},crates:[],
-      pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',x:10,y:32.83}],startingGear}
+      pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',x:9.5,y:32.83}],startingGear}
   };
 }
 
@@ -275,6 +281,7 @@ function cinderShaft(startingGear:readonly Upgrade[]):StoryChapter {
   return {
     name:storyChapterName(CINDER_SHAFT_CHAPTER),objective:'Use the jet pack to climb. Land and release Fly to refill your fuel',
     portal:{x:40.5,y:44.88},
+    portalEscape:{kind:'pack',afterX:31.5},
     level:{layout,spawn:{x:13.5,y:12.81},crates:[],startingGear,
       pickups:startingGear.includes('jet') ? [] : [{kind:'jet',x:16.5,y:12.83}]}
   };
@@ -325,19 +332,29 @@ function oldQuarry(startingGear:readonly Upgrade[]):StoryChapter {
 
 function sandfallCavern(startingGear:readonly Upgrade[]):StoryChapter {
   const {layout,point,paint}=unityTiles(7,{x:14,y:10});
-  // Connect the two old pools through a sand plug. The exit bank is on the
-  // dry side of the lower pool, beyond the original exit.
-  paint(17,7,30,11,Material.Air);
-  paint(16,11,18,13,Material.Bedrock);
-  paint(18,11,23,13,Material.Sand);
-  paint(23,11,26,13,Material.Bedrock);
-  paint(26,9,33,14,Material.Air);
-  paint(24,5,25,7,Material.Stone);
-  paint(25,5,26,8,Material.Stone);
-  paint(26,5,33,9,Material.Stone);
+  // Rock ledges carry the high sand banks. The bedrock under them keeps
+  // the pool in place and leaves the flooded sand seam as the way through.
+  paint(12,12,32,14,Material.Bedrock);
+  paint(9,17,13,18,Material.Stone);
+  paint(10,20,13,21,Material.Stone);
+  paint(13,14,18,24,Material.Air);
+  paint(18,17,26,19,Material.Bedrock);
+  paint(18,19,24,20,Material.Stone);
+  paint(26,18,32,20,Material.Bedrock);
+  paint(31,14,32,19,Material.Bedrock);
+  paint(18,14,25,17,Material.Sand);
+  paint(25,14,31,17,Material.Air);
+  paint(26,17,31,18,Material.Air);
+  paint(26,14,27,15,Material.Stone);
+  paint(27,14,31,16,Material.Stone);
+  layout.water.fill(0);
+  for(let y=14;y<23;y++) for(let x=12;x<18;x++) {
+    const p=point(x,y),tile=p.x+p.y*WIDTH;
+    if(layout.solid[tile]===Material.Air) layout.water[tile]=1;
+  }
   return {
-    name:storyChapterName(SANDFALL_CAVERN_CHAPTER),objective:'Shovel through the sand plug under the water and swim to the lower bank',
-    preferredTool:'shovel',portal:point(29.5,9.88),
+    name:storyChapterName(SANDFALL_CAVERN_CHAPTER),objective:'Dive and shovel through the sand tunnel. Swim up to the portal',
+    preferredTool:'shovel',portal:point(29.5,16.88),
     level:{layout,spawn:point(12.1,22.81),crates:[],startingGear,
       pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',...point(12.5,22.83)}]}
   };
@@ -378,7 +395,7 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
     paint(53,14,55,19,Material.Clay);
     spawn=point(4.5,14.81);
     portal=point(66.5,14.88);
-    objective='Dig through the seams. Strike the spider or jump over it';
+    objective='Use the pickaxe to break through the stone seams. Strike the spider or jump over it';
   } else if(scene===5) {
     paint(-4,13,5,18,Material.Air);
     paint(-4,10,2,13,Material.Stone);
@@ -419,7 +436,9 @@ function tollworks(startingGear:readonly Upgrade[],introPending:boolean):StoryCh
   rect(4,32,33,39,Material.Air);
   rect(32,32,50,49,Material.Air);
   rect(4,35,12,39,Material.Stone);
-  rect(10,32,11,35,Material.Sand);
+  // The floor holds the two layers of sand, and the stone lip stays above the crawlway.
+  rect(10,32,11,34,Material.Sand);
+  rect(10,34,11,35,Material.Stone);
   rect(31,32,32,39,Material.Bedrock);
   // An open runway lets the ball build speed. The pool catches short launches
   // and a descending stair under the lip doubles as the way back out.
@@ -576,7 +595,7 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
     return {
       name:storyChapterName(1),objective:hasPickaxe ? 'Break the crate and dig through the clay seal' :
         'Recover the pickaxe, break the crate, and dig through the clay seal',portal:{x:35.5,y:26.88},
-      portalEscape:{startX:37.5,afterX:19.5},
+      portalEscape:{kind:'child',startX:37.5,afterX:19.5},
       level:{layout,spawn,pickups:hasPickaxe ? [] : [{kind:'pickaxe',x:11.5,y:26.83}],crates:[{x:14.5,y:26.4}],startingGear}
     };
   }

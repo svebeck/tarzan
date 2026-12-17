@@ -6,7 +6,7 @@ import { portalEffect, portalWarp } from './portal-effect.ts';
 import { spiderModel } from './spider-art.ts';
 import {
   AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, INTRO_QUIET_SECONDS,
-  LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION, SURFACE_Y, introLineAt, type StoryChapter,
+  LAST_CHAPTER, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION, PORTAL_PACK_WARP, SURFACE_Y, introLineAt, type StoryChapter,
 } from './story.ts';
 import { upgrades } from './upgrades.ts';
 import { MOUNTAIN_GEAR_LOSS } from './mountain-levels.ts';
@@ -317,6 +317,46 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
     actor.head.rotation.z=Math.sin(time*6)*.05*amount;
   }
 
+  function showPackEscape({x,y}:{x:number;y:number},elapsed:number,time:number,ready:boolean,playerFlare:number) {
+    const floor=y-.88,center=y+.17;
+    outside.visible=false;
+    actors.visible=true;
+    wife.group.visible=child.group.visible=toolBag.visible=spider.visible=false;
+    spiderWarp.reset();
+    bubble.show(undefined);
+    let flare=playerFlare;
+    trolls.forEach((troll,i)=>{
+      const start=PORTAL_PACK_WARP.trolls[i];
+      const travel=T.MathUtils.smoothstep(elapsed,i*.12,start);
+      const warp=T.MathUtils.clamp((elapsed-start)/PORTAL_PACK_WARP.duration,0,1);
+      const stride=Math.min(1,1.8*Math.sin(travel*Math.PI));
+      troll.group.visible=warp<1;
+      walk(troll,T.MathUtils.lerp(x-2.4-i*1.35,x-.06,travel),floor,1,elapsed+i*.21,stride);
+      troll.group.scale.setScalar(1.76-i*.12);
+      troll.group.rotation.z=-.13*stride;
+      if(i===2) troll.arms[0].rotation.z=-.58+.16*Math.sin(elapsed*11)*stride;
+      trollWarps[i].update(warp,x,center,.82);
+      flare=Math.max(flare,Math.sin(warp*Math.PI));
+    });
+    const wizardTravel=T.MathUtils.smoothstep(elapsed,.30,PORTAL_PACK_WARP.wizard);
+    const wizardWarpProgress=T.MathUtils.clamp((elapsed-PORTAL_PACK_WARP.wizard)/PORTAL_PACK_WARP.duration,0,1);
+    const glide=Math.sin(wizardTravel*Math.PI);
+    wizard.visible=wizardWarpProgress<1;
+    wizard.position.set(T.MathUtils.lerp(x-6.46,x,wizardTravel),floor+.14*glide,1.12);
+    wizard.scale.set(elapsed<.30 ? -1 : 1,1,1);
+    wizardUpper.rotation.z=-.15*glide;
+    wizardHead.rotation.z=.13*(1-wizardTravel);
+    wizardMouth.scale.y=.035;
+    wizardCape.rotation.z=-.12-.18*glide;
+    staff.rotation.z=-.16+.13*Math.sin(elapsed*13)*glide;
+    staffGlow.visible=true;staffGlow.material.opacity=.60;
+    wizardWarp.update(wizardWarpProgress,x,center,.82);
+
+    portal.group.visible=true;
+    portal.group.position.set(x,center,.86);
+    portal.update(time,ready,Math.max(flare,Math.sin(wizardWarpProgress*Math.PI)));
+  }
+
   function showAmbush(chapter:StoryChapter,time:number) {
     const {x,y}=chapter.level.spawn,floor=y-.81,exit=x+13.3;
     const windup=T.MathUtils.smoothstep(time,.40,AMBUSH_SPELL_SECONDS);
@@ -445,6 +485,10 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
       showAmbush(chapter,intro);
       return;
     }
+    if(chapter.portalEscape?.kind==='pack' && chapter.portal) {
+      showPackEscape(chapter.portal,portalGlimpse ?? 0,time,ready,playerFlare);
+      return;
+    }
     const attack=intro===null ? null : intro-INTRO_QUIET_SECONDS;
     const intruders=attack!==null && attack>=0;
     const line=intro===null ? undefined : introLineAt(intro);
@@ -492,7 +536,7 @@ export function storyArt(texture:T.Texture,groundMaterial:T.MeshBasicMaterial) {
         wife.group.scale.setScalar(1.02);child.group.scale.setScalar(.73);
         walk(wife,19.5,SURFACE_Y,-1,time,0);
         walk(child,18.3,SURFACE_Y,-1,time,.20);
-      } else if(escape && chapter.portal) {
+      } else if(escape?.kind==='child' && chapter.portal) {
         const troll=trolls[1];
         const {x,y}=chapter.portal;
         const run=T.MathUtils.smoothstep(glimpse,0,.24)*(1-escapeWarp);

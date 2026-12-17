@@ -23,6 +23,7 @@ import { IdleAnimation } from './idle-animation.ts';
 import {
   AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER,
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
+  PORTAL_PACK_SECONDS, PORTAL_PACK_WARP,
   STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
   storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
@@ -76,6 +77,8 @@ const PORTAL_DEPARTURE_SECONDS=.38;
 const PORTAL_ARRIVAL_SECONDS=.34;
 const COTTAGE_WARP_TIMES=[COTTAGE_WARP_START.spider,...COTTAGE_WARP_START.trolls,COTTAGE_WARP_START.wizard];
 const AMBUSH_WARP_TIMES=[...AMBUSH_WARP_START.trolls,AMBUSH_WARP_START.wizard];
+const GLIMPSE_WARP_TIMES=[PORTAL_GLIMPSE_SECONDS*PORTAL_GLIMPSE_WARP_FRACTION];
+const PACK_WARP_TIMES=[...PORTAL_PACK_WARP.trolls,PORTAL_PACK_WARP.wizard];
 const FLOW_VOLUME_BLEND=1-Math.exp(-STEP*7);
 type ToolTarget = {x:number;y:number;crate?:Crate;monster?:PatrolMonster};
 type CrateVisual = {mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;fire?:ReturnType<typeof lavaBurnEffect>};
@@ -1001,6 +1004,7 @@ async function start() {
     }
     if(!chapter.portal || game.dead ||
       !storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled)) return;
+    if(chapter.portalEscape?.kind==='pack' && (portalGlimpseTime ?? 0)<PORTAL_PACK_SECONDS) return;
     const p=game.player.translation();
     if(Math.hypot(p.x-chapter.portal.x,p.y-chapter.portal.y)>=.91) return;
     portalTravel={phase:'depart',elapsed:0};
@@ -1009,22 +1013,28 @@ async function start() {
     game.grapple.release();
     playWorldEffect('portalWarp',p);
   }
-  function updatePortalGlimpse(dt:number,playerX:number) {
-    if(menu.open || game.dead || !chapter?.portalEscape || !chapter.portal) return;
+  function updatePortalGlimpse(dt:number,player:{x:number;y:number}) {
+    if(menu.open || document.hidden || game.dead || !chapter?.portalEscape || !chapter.portal) return;
+    const pack=chapter.portalEscape.kind==='pack';
+    const duration=pack ? PORTAL_PACK_SECONDS : PORTAL_GLIMPSE_SECONDS;
     if(portalGlimpseTime!==null) {
-      if(portalGlimpseTime<PORTAL_GLIMPSE_SECONDS) {
-        const previous=portalGlimpseTime,warpStart=PORTAL_GLIMPSE_SECONDS*PORTAL_GLIMPSE_WARP_FRACTION;
-        portalGlimpseTime=Math.min(PORTAL_GLIMPSE_SECONDS,portalGlimpseTime+dt);
-        if(previous<warpStart && portalGlimpseTime>=warpStart) playWorldEffect('portalWarp',chapter.portal,.55);
-        if(portalGlimpseTime===PORTAL_GLIMPSE_SECONDS) storySpeech.textContent='';
+      if(portalGlimpseTime<duration) {
+        const previous=portalGlimpseTime;
+        portalGlimpseTime=Math.min(duration,portalGlimpseTime+dt);
+        for(const start of pack ? PACK_WARP_TIMES : GLIMPSE_WARP_TIMES) {
+          if(previous<start && portalGlimpseTime>=start) playWorldEffect('portalWarp',chapter.portal,.55);
+        }
+        if(portalGlimpseTime===duration) storySpeech.textContent='';
       }
       return;
     }
-    if(playerX<chapter.portalEscape.afterX) return;
+    if(player.x<chapter.portalEscape.afterX || pack && player.y<chapter.portal.y-.6) return;
     portalScreen.set(chapter.portal.x,chapter.portal.y,.86).project(camera);
     if(Math.abs(portalScreen.x)<.94 && Math.abs(portalScreen.y)<.95) {
       portalGlimpseTime=0;
-      storySpeech.textContent='A troll carrying your child slips through the portal.';
+      if(pack) playWorldEffect('trollGrunt',chapter.portal,.65);
+      storySpeech.textContent=pack ? 'The trolls flee through the portal. The wizard follows.' :
+        'A troll carrying your child slips through the portal.';
     }
   }
   const keys=['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyG',...useKeys,
@@ -1789,13 +1799,14 @@ async function start() {
     motes.instanceMatrix.needsUpdate=true;
     const attackTime=chapter?.outdoors && introTime!==null ? introTime-INTRO_QUIET_SECONDS : null;
     const spellTime=chapter && storySave?.chapter===AMBUSH_CHAPTER && introTime!==null ? introTime-AMBUSH_SPELL_SECONDS : null;
+    const packExit=chapter?.portalEscape?.kind==='pack' && portalGlimpseTime!==null && portalGlimpseTime<PORTAL_PACK_SECONDS ? chapter.portal : null;
     const cameraTarget=attackTime!==null ? 19.8+1.5*T.MathUtils.smoothstep(attackTime,.12,2.25)+
-      9.4*T.MathUtils.smoothstep(attackTime,2.52,6.65) : renderX+(spellTime===null ? 1 : 3.8);
+      9.4*T.MathUtils.smoothstep(attackTime,2.52,6.65) : packExit ? packExit.x-3 : renderX+(spellTime===null ? 1 : 3.8);
     const follow=Math.max(Math.min(halfWidth-1,WIDTH/2),Math.min(Math.max(WIDTH-halfWidth+1,WIDTH/2),cameraTarget));
     const ease=1-Math.exp(-dt*5);
     const drop=game.mountainDropAt(renderX);
     const cameraFloor=drop ? drop.bottom+(drop.kind==='cloud' ? 6.4 : 4.5) : -Infinity;
-    const followY=renderY+1.5;
+    const followY=(packExit?.y ?? renderY)+1.5;
     if(followY>=cameraFloor) focus+=(follow-focus)*ease;
     focusY+=(Math.max(followY,cameraFloor)-focusY)*ease;
     placeCamera();
@@ -2167,7 +2178,7 @@ async function start() {
     canvas.style.cursor=aimMode==='mouse'&&(reticle.visible||tileGizmos.visible)?'crosshair':'default';
     updateHud();
     updateMapTimer();
-    updatePortalGlimpse(dt,p.x);
+    updatePortalGlimpse(dt,p);
     const departure=portalTravel?.phase==='depart' ? portalTravel.elapsed/PORTAL_DEPARTURE_SECONDS : 0;
     const arrival=portalTravel?.phase==='arrive' ? portalTravel.elapsed/PORTAL_ARRIVAL_SECONDS : 1;
     const destination=portalTravel?.phase==='depart' ? chapter?.portal : null;
