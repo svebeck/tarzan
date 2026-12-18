@@ -160,7 +160,7 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
       f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,z-caveDepth*b.cap],[a.x,a.y,z-caveDepth*a.cap],
         top);
     }
-    if(!hot && !frontOnly) for(let i=start;i<f.positions.length;i+=3) {
+    if(!hot) for(let i=start;i<f.positions.length;i+=3) {
       const level=waterline ? waterline.y+(f.positions[i]-waterline.x)*waterline.slope : 0;
       const depth=level-f.positions[i+1];
       waterData.push(depth>1e-8 ? depth : 0,mud,Number(icy));

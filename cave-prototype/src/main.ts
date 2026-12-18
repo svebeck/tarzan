@@ -245,6 +245,7 @@ async function start() {
   const waterTint=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({
     vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.34,depthWrite:false
   }));
+  ripples.bindTint(waterTint.material);
   // Move the water's front face toward the camera along its sightline.
   // It can tint the miner in front of it while keeping the same waterline.
   waterTint.position.set(0,WATER_TINT_OFFSET*CAMERA_LIFT/CAMERA_DISTANCE,WATER_TINT_OFFSET);

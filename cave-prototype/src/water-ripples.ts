@@ -1,9 +1,12 @@
-import { Vector4 } from 'three';
+import { MeshBasicMaterial, Vector4 } from 'three';
 import { CAVE_BACK, LIQUID_FRONT, facetMaterial } from './art.ts';
 import { Lagoon, lagoonShader } from './lagoon.ts';
 
 const COUNT=4;
 const DURATION=.72;
+// Use the column surface, so a high reservoir does not acquire a second
+// stripe of ocean reflection across its submerged face at sea level.
+const horizonWater=`projected && vWaterPoint.y + water.x < nearEdge(vWaterPoint.x)+.75`;
 
 export class WaterRipples {
   readonly material=facetMaterial.clone();
@@ -32,41 +35,25 @@ export class WaterRipples {
         ${lagoonShader}
       `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
-        vec2 p = vWaterPoint.xy + vec2(0.,vWaterPoint.z*.23);
-        float t = floor(waterTime*9.)/9.;
-        float ray = floor((p.x-.13*p.y)*4.)*.25;
-        float light = step(.6,sin(ray*5.+sin(ray*2.7+t)));
-        float row = floor(p.y*22.);
-        float glint = sin(p.x*6.+row*13.+t*3.+sin(p.x*5.-t*1.7))+cos(row*2.+t+p.x*2.7);
-        bool icy = water.z>.5;
-        float depth = floor(6.*(1.-smoothstep(0.,3.,water.x)))/6.;
-        diffuseColor.rgb = mix(vec3(.001,.024,.044),vec3(.001,.195,.21),depth)
-          + vec3(.001,.05,.06)*light*(.3+depth) + step(1.96,glint)*vec3(.016,.14,.16);
-        if (icy) diffuseColor.rgb += vec3(.006,.003,.08+.27*depth+.07*light);
-        if (vWaterPoint.z < ${LIQUID_FRONT-.0005} || vColor.g>.5)
-          diffuseColor.rgb = glint>.62 ? vec3(.78,1.,1.) : glint>-.7 ? vec3(.01,.81,.94) : vec3(.005,.4,.52);
-        vec3 silt = vColor.rgb*(.58+.42*depth+.18*light);
-        diffuseColor.rgb = mix(diffuseColor.rgb,silt,water.y);
-        // Fresh runoff high above the swamp has no horizon reflection.
-        if (projected && (!marsh || vWaterPoint.y < nearEdge(vWaterPoint.x)+.75)) {
-          if (abs(vWaterPoint.z-${LIQUID_FRONT})>.0005) {
-            diffuseColor.rgb=lagoonSurface(projectSea(vWaterPoint));
-            if (vWaterPoint.z > ${LIQUID_FRONT}) diffuseColor.rgb+=marsh ? vec3(.075,.21,.05) : vec3(.2,.48,.41);
-          } else if (marsh) {
-            vec3 tint=mix(vec3(.003,.033,.024),vec3(.01,.20,.085),depth);
-            float streak=sin(floor(p.x*22.)*.28+t*1.4)+.6*sin(row+p.x*4.-t);
-            tint+=vec3(.016,.09,.027)*step(water.x,.08+.04*streak);
-            diffuseColor.rgb=tint+vec3(.002,.034,.014)*light*(.3+depth)
-              +step(1.94,glint)*vec3(.044,.12,.038);
-          } else {
-            float clarity=floor(16.*(1.-smoothstep(0.,3.7,water.x)))/16.;
-            vec3 tint=mix(vec3(.002,.047,.135),vec3(.001,.46,.54),clarity);
-            float ripple=sin(floor(p.x*22.)*.28+t*2.)+.6*sin(row+p.x*4.-t);
-            tint+=vec3(.035,.22,.21)*step(water.x,.095+.046*ripple);
-            tint+=vec3(.03,.11,.08)*step(1.05,ripple)*smoothstep(.85,1.,clarity);
-            diffuseColor.rgb=tint+vec3(.002,.07,.07)*light*(.3+depth)
-              +step(1.94,glint)*vec3(.06,.3,.28);
-          }
+        // Runoff and sealed reservoirs above sea level has no horizon reflection.
+        if (${horizonWater}) {
+          diffuseColor.rgb=lagoonWater(projectSea(vWaterPoint));
+        } else {
+          vec2 p = vWaterPoint.xy + vec2(0.,vWaterPoint.z*.23);
+          float t = floor(waterTime*9.)/9.;
+          float ray = floor((p.x-.13*p.y)*4.)*.25;
+          float light = step(.6,sin(ray*5.+sin(ray*2.7+t)));
+          float row = floor(p.y*22.);
+          float glint = sin(p.x*6.+row*13.+t*3.+sin(p.x*5.-t*1.7))+cos(row*2.+t+p.x*2.7);
+          bool icy = water.z>.5;
+          float depth = floor(6.*(1.-smoothstep(0.,3.,water.x)))/6.;
+          diffuseColor.rgb = mix(vec3(.001,.024,.044),vec3(.001,.195,.21),depth)
+            + vec3(.001,.05,.06)*light*(.3+depth) + step(1.96,glint)*vec3(.016,.14,.16);
+          if (icy) diffuseColor.rgb += vec3(.006,.003,.08+.27*depth+.07*light);
+          if (vWaterPoint.z < ${LIQUID_FRONT-.0005} || vColor.g>.5)
+            diffuseColor.rgb = glint>.62 ? vec3(.78,1.,1.) : glint>-.7 ? vec3(.01,.81,.94) : vec3(.005,.4,.52);
+          vec3 silt = vColor.rgb*(.58+.42*depth+.18*light);
+          diffuseColor.rgb = mix(diffuseColor.rgb,silt,water.y);
         }
         // Shade the existing top faces so ripples follow slopes and stop at rock.
         if (vWaterPoint.z < ${LIQUID_FRONT-.0005}) {
@@ -89,6 +76,37 @@ export class WaterRipples {
           }
           vec3 highlight = diffuseColor.rgb * 1.7 + vec3(0.21);
           diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - trough * 0.24), highlight, crest * 0.85);
+        }
+      `);
+    };
+  }
+
+  // Carry the same moving reflections over submerged sprites. Local vertices
+  // still align with the water mesh because the tint moves along the view ray.
+  bindTint(material:MeshBasicMaterial) {
+    material.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,this.lagoon,{projected:this.projected});
+      shader.vertexShader='attribute vec3 waterData; varying vec3 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n vWaterPoint=position; water=waterData;'
+      );
+      shader.fragmentShader=`
+        varying vec3 vWaterPoint;
+        varying vec3 water;
+        uniform bool projected;
+        ${lagoonShader}
+      `+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        if (${horizonWater}) {
+          // The thin lip overlaps the face. Tint sprites only once.
+          if (vWaterPoint.z > ${LIQUID_FRONT+.0005}) discard;
+          vec2 point=projectSea(vWaterPoint);
+          float edge=nearEdge(point.x);
+          float below=max(0.,edge-point.y);
+          if (rainMix>0.) diffuseColor.rgb=stormTint(diffuseColor.rgb);
+          if (below<2.7) {
+            diffuseColor.rgb=mix(lagoonSurface(point,edge,below),diffuseColor.rgb,smoothstep(.22,2.7,below));
+            diffuseColor.a*=mix(.68,1.,smoothstep(.0,1.8,below));
+          }
         }
       `);
     };

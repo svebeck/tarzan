@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { LAGOON_Y } from './environments.ts';
+import { WIDTH } from './generator.ts';
 import { CAMERA_DISTANCE, CAMERA_LIFT, snapPixel } from './render-scale.ts';
 import { LIQUID_FRONT, noise } from './art.ts';
 import { stormFlash } from './storm-art.ts';
@@ -15,6 +16,7 @@ export class Lagoon {
   readonly seaView={value:new T.Vector3()};
   readonly seaMap={value:null as T.Texture|null};
   readonly seaTime={value:0};
+  readonly dusk={value:false};
   readonly marsh={value:false};
   readonly monsoonLight={value:-1};
   readonly rainMix={value:0};
@@ -52,6 +54,48 @@ export class Lagoon {
     this.seaTime.value=Math.floor(time*9)/9;
   }
 
+  // The simulated fluid stops at solid tiles. This sheet of water lies in
+  // front of the terrain cutaway (z=.65) but behind the playable actors.
+  foreground(dock?:{left:number;right:number}) {
+    const material=new T.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      uniforms:{dryDock:{value:new T.Vector2(dock?.left??0,dock?.right??0)}},
+      vertexShader:`
+        ${projection}
+        varying vec2 seaPoint;
+        void main() {
+          vec4 world=modelMatrix*vec4(position,1.);
+          seaPoint=projectSea(world.xyz);
+          gl_Position=projectionMatrix*viewMatrix*world;
+        }
+      `,
+      fragmentShader:`
+        ${lagoonShader}
+        varying vec2 seaPoint;
+        uniform vec2 dryDock;
+        void main() {
+          float below=nearEdge(seaPoint.x)-seaPoint.y;
+          if(below<0.) discard;
+          float opacity=mix(.81,.36,smoothstep(0.,2.7,below));
+          // The dock contains its own raised water. Keep the surf off the
+          // floor, feathering into the sea tint down the outer stone walls.
+          float inset=min(seaPoint.x-dryDock.x,dryDock.y-seaPoint.x);
+          if(inset>0.) {
+            opacity*=1.-smoothstep(0.,1.5,inset)*(1.-smoothstep(1.,5.,below));
+            if(opacity<=0.) discard;
+          }
+          gl_FragColor=vec4(lagoonWater(seaPoint),opacity);
+          #include <colorspace_fragment>
+        }
+      `
+    });
+    Object.assign(material.uniforms,this);
+    const top=Math.max(this.banks.value.z,this.banks.value.w)+1;
+    const mesh=new T.Mesh(new T.PlaneGeometry(WIDTH+4,top+1),material);
+    mesh.position.set(WIDTH/2,(top-1)/2,.79);
+    return mesh;
+  }
+
   bind(material:T.MeshBasicMaterial) {
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,this);
@@ -65,10 +109,13 @@ export class Lagoon {
         ${lagoonShader}
       `+shader.fragmentShader.replace('#include <map_fragment>',`
         if (seaPoint.y < seaView.z) {
-          float edge=nearEdge(seaPoint.x);
-          diffuseColor.rgb=seaPoint.y>=edge ? lagoonSurface(seaPoint) : seaSpill(seaPoint,edge);
+          diffuseColor.rgb=lagoonWater(seaPoint);
         } else {
           #include <map_fragment>
+          if (dusk) {
+            float sunset=1.-smoothstep(0.,seaView.y*.22,seaPoint.y-seaView.z);
+            diffuseColor.rgb=diffuseColor.rgb*vec3(.6,.24,.46)+vec3(.43,.066,.03)*sunset;
+          }
           if (rainMix>0.) diffuseColor.rgb=stormTint(diffuseColor.rgb);
         }
       `);
@@ -82,6 +129,7 @@ const projection=/* glsl */`
 
 export const lagoonShader=/* glsl */`
   ${projection}
+  uniform bool dusk;
   uniform vec3 seaView;
   uniform sampler2D seaMap;
   uniform float seaTime;
@@ -89,9 +137,9 @@ export const lagoonShader=/* glsl */`
   uniform float monsoonLight,rainMix;
   vec3 stormTint(vec3 rgb) {
     float lightness=dot(rgb,vec3(.24,.62,.14));
-    vec3 dusk=vec3(.005,.019,.04)+rgb*vec3(.046,.108,.13)
+    vec3 storm=vec3(.005,.019,.04)+rgb*vec3(.046,.108,.13)
       +lightness*vec3(.035,.081,.155)+max(0.,monsoonLight)*(lightness+.045)*vec3(.26,.41,.58);
-    return mix(rgb,dusk,rainMix);
+    return mix(rgb,storm,rainMix);
   }
   // Draw small expanding rain rings in projected water coordinates so
   // the sky reflection and the near edge agree while jumping or diving.
@@ -107,30 +155,16 @@ export const lagoonShader=/* glsl */`
   uniform float shoreUV;
   uniform vec4 banks;
   float nearEdge(float x) {return mix(banks.z,banks.w,smoothstep(banks.x,banks.y,x));}
-  vec3 seaSpill(vec2 point,float edge) {
-    vec2 p=floor(point*22.);
-    float fall=edge-point.y;
-    float stream=sin(p.x*3.79)+sin(p.x*.45);
-    float foam=sin(p.y*.54+seaTime*9.+stream*4.);
-    if (marsh) {
-      vec3 sheet=mix(vec3(.006,.12,.064),vec3(.012,.29,.12),step(.12,stream));
-      if (foam>.76 && stream>.37) sheet=vec3(.26,.64,.28);
-      if(rainMix>0.) sheet=stormTint(sheet);
-      return mix(sheet,vec3(.003,.034,.027),smoothstep(.0,4.,fall));
-    }
-    vec3 sheet=mix(vec3(.002,.25,.37),vec3(.002,.59,.65),step(.12,stream));
-    if (foam>.76 && stream>.37) sheet=vec3(.24,.91,.94);
-    if(rainMix>0.) sheet=stormTint(sheet);
-    return mix(sheet,vec3(.004,.07,.14),smoothstep(.0,4.,fall));
-  }
-  vec3 lagoonSurface(vec2 point) {
-    float edge=nearEdge(point.x);
+  vec3 lagoonSurface(vec2 point,float edge,float below) {
     float depth=clamp((point.y-edge)/max(.01,seaView.z-edge),0.,1.);
-    vec2 uv=vec2(.5+(point.x-seaView.x)/seaView.y,depth*shoreUV);
+    // Continue through the near edge in world pixels. Reflect the painted
+    // water back into the foreground instead of clamping to its last texel.
+    float nearRows=below*16.;
+    vec2 uv=vec2(.5+(point.x-seaView.x)/seaView.y,(depth+nearRows/152.)*shoreUV);
     vec3 reflection=texture2D(seaMap,uv).rgb;
     // The entire wave field expands on a jump. Nearby ripples follow the
     // beach while distant ripples follow the slower scrolling panorama.
-    float row=floor(depth*76.);
+    float row=floor(depth*76.-nearRows);
     float x=floor((point.x-depth*(seaView.x-32.))*22.);
     float wave=sin(x*.19+row*2.7+seaTime*2.3)+sin(x*.061-row*1.1-seaTime*1.4);
     float crest=sin(x*.095+row*4.22+sin(row)*3.+seaTime*1.8);
@@ -151,6 +185,32 @@ export const lagoonShader=/* glsl */`
       water+=vec3(.09,.24,.25)*rainRings(floor(point*22.))*(1.-depth)*rainMix;
     }
     return water;
+  }
+
+  // The backdrop, the playable surface and the submerged face meet in
+  // projected space. Keep the top ripples intact, then let refracted light
+  // take over so silhouettes remain legible down in the channel.
+  vec3 lagoonDay(vec2 point) {
+    float edge=nearEdge(point.x);
+    float below=max(0.,edge-point.y);
+    if(below<=.22) return lagoonSurface(point,edge,below);
+    vec2 p=floor(point*22.)/22.;
+    float ray=floor((p.x+below*.17)*5.)*.2;
+    float light=sin(ray*3.5+sin(ray*1.7+seaTime*1.4))+sin(ray*5.2-seaTime*.8);
+    float shaft=floor(max(0.,light+.45)*3.)/7.;
+    float clarity=1.-smoothstep(.2,5.5,below);
+    vec3 deep=marsh ? vec3(.002,.032,.024) : vec3(.002,.045,.133);
+    vec3 shallow=marsh ? vec3(.008,.20,.085) : vec3(.001,.46,.54);
+    vec3 body=mix(deep,shallow,clarity);
+    body+=shaft*(.24+clarity)*(marsh ? vec3(.012,.063,.018) : vec3(.003,.12,.12));
+    if(rainMix>0.) body=mix(body,stormTint(body),.76);
+    if(below>=2.7) return body;
+    float fade=smoothstep(.22,2.7,below);
+    return mix(lagoonSurface(point,edge,below),body,fade);
+  }
+  vec3 lagoonWater(vec2 point) {
+    vec3 day=lagoonDay(point);
+    return dusk ? day*vec3(.87,.29,.55)+vec3(.53,.072,.022)*day.g*day.g : day;
   }
 `;
 

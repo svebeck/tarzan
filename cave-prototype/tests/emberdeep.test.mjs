@@ -32,6 +32,31 @@ test('Beach Island projects the full lagoon to the painted horizon at every came
   }
 });
 
+test('foreground waves cover both banks and share the moving horizon and weather',()=>{
+  const sea=new Lagoon();
+  for(const id of STORY_ORDER) {
+    const chapter=storyChapter(id);
+    if(chapter.environment!=='island' && chapter.environment!=='swamp')continue;
+    sea.setSwamp(chapter.level.jungle,chapter.rain);
+    const front=sea.foreground(chapter.level.island?.dryDock);
+    // Only the raised dock keeps the ocean surface off its stone floor.
+    const dock=front.material.uniforms.dryDock.value;
+    assert.deepEqual(dock.toArray(),id===203 ? [35,64] : [0,0]);
+    const {material,position,geometry}=front;
+    const {width,height}=geometry.parameters;
+    assert.ok(position.z>.65 && position.z<1);
+    assert.ok(position.x-width/2<=0 && position.x+width/2>=WIDTH);
+    const top=position.y+height/2-position.z*CAMERA_LIFT/CAMERA_DISTANCE;
+    assert.ok(top>=Math.max(sea.banks.value.z,sea.banks.value.w));
+    assert.equal(material.depthWrite,false);
+    assert.ok(material.transparent);
+    for(const key of ['seaView','seaTime','seaMap','rainMix','banks']) {
+      assert.equal(material.uniforms[key],sea[key]);
+    }
+    geometry.dispose();material.dispose();
+  }
+});
+
 test('swamp reflections span each pool to the temple waterline, including the raised pools',()=>{
   const sea=new Lagoon();
   for(const id of STORY_ORDER) {

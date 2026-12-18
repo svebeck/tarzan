@@ -1282,6 +1282,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     root.add(group);
     art[theme] ??= pixelMap(new T.TextureLoader().load(trailUrl(theme).href));
     const water=theme==='island' || theme==='swamp' ? lagoon : undefined;
+    if(water)group.add(water.foreground(chapter.level.island?.dryDock));
     return {group,sky:panorama(group,theme,water,chapter.rain),...trailScenery(group,theme,texture,brazier,chapter)};
   }
   // A canopy map alone has a full-width canvas and dozens of deck pieces.
@@ -1373,6 +1374,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
   function reset(chapter:StoryChapter|null,portal:T.Group) {
     current=chapter;
     scene=emberSceneFor(chapter);
+    lagoon.dusk.value=chapter?.level.island?.id===217;
     lagoon.setSwamp(chapter?.level.jungle,chapter?.rain);
     if(passage) passage.group.visible=false;
     passage=undefined;
