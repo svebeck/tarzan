@@ -54,8 +54,12 @@ export const strata:Record<number,number> = {
 
 // Materials can coexist on any map, including the Sandbox test chamber.
 // Interpolate masks across contour triangles, never the material IDs themselves.
-export function geology(chunk:Chunk) {
+export function geology(chunk:Chunk,timberHull=false) {
   const f=new Facets(), z=.65;
+  // The Black Gale's reinforced hull keeps its indestructible collider.
+  // Use timber for both the faces and the contour, including a cut in the deck.
+  const surface=(v:Vertex):Vertex=>timberHull && v.material===Material.Bedrock && v.x>=54 && v.y>17
+    ? {...v,material:Material.Wood} : v;
   const minerals:number[]=[],ground:number[]=[],weather:number[]=[];
   function finish(m:number,count:number,edge=0) {
     for(let i=0;i<count;i++) {
@@ -66,12 +70,13 @@ export function geology(chunk:Chunk) {
   }
   for(const polygon of chunk.faces) {
     for(let i=1;i<polygon.length-1;i++) for(const k of [0,i,i+1]) {
-      const v=polygon[k];
+      const v=surface(polygon[k]);
       f.positions.push(v.x,v.y,z);
       finish(v.material,1);
     }
   }
-  for(const [a,b] of chunk.edges) {
+  for(const [left,right] of chunk.edges) {
+    const a=surface(left),b=surface(right);
     const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
     const color=0xffffff;
     // Match each vertex of the two triangles to its contour endpoint.

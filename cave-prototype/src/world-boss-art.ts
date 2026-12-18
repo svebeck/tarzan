@@ -132,5 +132,23 @@ export function galleon(root:T.Group) {
   }
   for(let x=34;x<550;x+=26) {r(x,100,6,22,ink);r(x,120,7,4,gold);}
   r(34,116,512,5,ink);r(34,119,512,2,gold);
-  for(let x=60;x<517;x+=49) {r(x,60,24,21,gold);r(x+2,62,20,17,ink);}
+  // The rear plane is hidden by the solid deck. Fit the gunwale and ports
+  // to the front of the reinforced timber, below the diggable top course.
+  const {rect:trim}=panel(root,75.5,26,.72,43,2,22);
+  for(const y of [5,36]) {
+    trim(2,y,942,5,ink);trim(3,y+1,940,3,'#9b4b28');trim(4,y+3,938,1,gold);
+  }
+  for(let x=12;x<940;x+=66) {
+    trim(x,3,7,40,ink);trim(x+1,4,4,38,'#473449');trim(x+1,4,1,38,'#805766');
+    for(const y of [6,14,30,38]) trim(x+2,y,2,2,gold);
+    if(x+50>=944) break;
+    for(const [radius,color] of [[12,ink],[10,'#b7612b'],[9,gold],[7,ink],[5,'#24324c']] as const) {
+      for(let j=-radius;j<=radius;j++) {
+        const w=Math.round(Math.sqrt(radius*radius-j*j));
+        trim(x+36-w,22+j,2*w+1,1,color);
+      }
+    }
+    trim(x+32,23,2,3,'#7aacb7');trim(x+34,26,3,1,'#b8e3cc');
+    trim(x+31,30,8,1,'#fff2a3');
+  }
 }

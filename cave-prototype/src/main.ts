@@ -2389,7 +2389,7 @@ async function start() {
       for(const [id,chunk] of game.cave.chunks) {
         let mesh=sections.get(id);
         if(mesh && mesh.userData.version===chunk.version) continue;
-        const geometry=geology(chunk);
+        const geometry=geology(chunk,game.worldBoss?.boss==='captain');
         if(mesh){mesh.geometry.dispose();mesh.geometry=geometry;}
         else {mesh=new T.Mesh(geometry,rockSurface.material);sections.set(id,mesh);terrain.add(mesh);}
         mesh.userData.version=chunk.version;

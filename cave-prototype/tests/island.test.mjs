@@ -4,8 +4,38 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { environmentLevel } from '../src/environments.ts';
 import { Game } from '../src/game.ts';
 import { Material, WIDTH } from '../src/cave.ts';
+import { islands } from '../src/expedition.ts';
+import { storyChapter } from '../src/story.ts';
+import { geology } from '../src/art.ts';
 
 await RAPIER.init();
+
+function onDeck(t,x=77) {
+  const {level}=storyChapter(islands.at(-1),['pickaxe','grapple']);
+  // Isolate the duel so the second gunner cannot hit a dodging player.
+  const patrols=level.patrols.filter(enemy=>enemy.boss==='captain');
+  const game=new Game(undefined,{...level,patrols,spawn:{x,y:29.81}});
+  t.after(()=>game.dispose());
+  return game;
+}
+
+test('Black Gale hull and stern render as timber while the deck support remains solid',t=>{
+  const game=onDeck(t);
+  assert.equal(game.cave.solid[70+27*WIDTH],Material.Bedrock);
+  let count=0;
+  for(const chunk of game.cave.chunks.values()) {
+    const geometry=geology(chunk,true);
+    const {position,weather,ground}=geometry.attributes;
+    for(let i=0;i<position.count;i++) {
+      if(position.getX(i)<54 || position.getY(i)<18) continue;
+      assert.equal(ground.getW(i),0);
+      assert.equal(weather.getZ(i),1);
+      count++;
+    }
+    geometry.dispose();
+  }
+  assert.ok(count>0);
+});
 
 function encounter(t,kind,range,wall=false) {
   const {level}=environmentLevel('island');
