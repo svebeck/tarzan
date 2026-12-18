@@ -1843,7 +1843,7 @@ async function start() {
         jungle?.slug==='temple' ? (game.hasKey && p.y>48 && !ready ? `${game.landings}/2 · Roll left. Jump at each gold arrow to cross the broken aqueduct.` : '') : race && !ready ? `${game.landings}/${race.length} · ${chapter.objective}` : '';
       const showExit=game.hasKey || game.worldBoss || game.grove?.open || game.course ||
         (game.ziplines.length && !chapter.level.pickups.some(p=>p.kind==='jet'));
-      const cableHint=game.trial?.hint || (game.webs && (game.stolenPickup ? 'Recover the webbed tool from the floor, or dodge past the spider.' :
+      const cableHint=game.alpine?.hint || game.trial?.hint || (game.webs && (game.stolenPickup ? 'Recover the webbed tool from the floor, or dodge past the spider.' :
         game.trial?.shield ? 'The blue ward blocks webs. Fire the hook from inside or dodge past the spider.' :
         game.owned.has('drill') ? 'Drill through the final seal to power a web shield.' :
         game.owned.has('pickaxe') ? 'Hook across. Defeat the carrier for a fast breach, or pick through the seals slowly.' : '')) || game.flood?.hint(game.hasKey,p.y) || game.island?.hint || game.river?.hint || watercourseHint(game,x,p.y) || (chapter.forest && ready && showExit ? 'Cross to the open portal.' :
@@ -1982,6 +1982,7 @@ async function start() {
       const plateWasPressed=game.cratePlatePressed;
       const ridingCable=game.zipline;
       const litBefore=game.litCables,wheelsBefore=game.wheelsLit;
+      const pass=game.alpine,lit=pass?.lit.size,passOpen=pass?.open,passReleased=pass?.released;
       const trial=game.trial,wasOpen=trial?.open,wasReleased=trial?.released,wasShielded=trial?.shield;
       const hadKey=game.hasKey,sealOpen=game.sealOpen,landings=game.landings;
       const engaged=game.duel?.engaged,rescue=game.duel?.rescue ?? 0;
@@ -2036,6 +2037,11 @@ async function start() {
         } else if((trial.open && !wasOpen) || (trial.released && !wasReleased))playWorldEffect('plateClick');
         if(trial.shield && !wasShielded)playWorldEffect('portalBlink',undefined,.5);
       }
+      if(pass){
+        if(!passReleased && pass.released) playWorldEffect(pass.id===125?'landHard':'plateClick');
+        if(!passOpen && pass.open || lit!==pass.lit.size)
+          playWorldEffect(pass.id===122?'pickaxeHard':'portalBlink',undefined,.65);
+      }
       if(!sealOpen && game.sealOpen) playWorldEffect('plateClick');
       if(landings!==game.landings) playWorldEffect('portalBlink',undefined,.5);
       if(!plateWasPressed && game.cratePlatePressed) playWorldEffect('plateClick',game.crateGate?.plate);
@@ -2059,7 +2065,7 @@ async function start() {
       }
       if(!hadKey && game.hasKey) {
         playWorldEffect('portalBlink',game.key);
-        status.textContent=game.flood?.locked ? 'Cistern key found. Press Up at the brass wheel!' : game.grove?.kind==='sluice' && !game.grove.open ? 'Key found. Break the striped sluice on the right!' :
+        status.textContent=pass?.id===123 && !pass.open ? 'Key found. Ride the lift to the top!' : game.flood?.locked ? 'Cistern key found. Press Up at the brass wheel!' : game.grove?.kind==='sluice' && !game.grove.open ? 'Key found. Break the striped sluice on the right!' :
           game.nextWheel ? 'Key found. Ride the slide through the wheel!' : game.nextSignal ? 'Brass key found. Light the next cable lantern!' : game.worldBoss?.hearts ? 'Key found. Defeat the guardian!' : 'Brass key found. The portal is open!';
         messageUntil=time+2;
       }
@@ -2406,7 +2412,7 @@ async function start() {
     const p=game.player.translation(),v=game.player.linvel();
     audio.setUnderwater(game.isHeadUnderwater(p));
     const {intensity,kind}=game.weather;
-    const snowfallChange=kind==='snow' ? intensity : 0;
+    const snowfallChange=game.alpine?.whiteout || (kind==='snow' ? intensity : 0);
     // Map switches clear active effects. Permanent storms have their own scene audio.
     if(kind==='rain' || kind==='sandstorm') audio.setEffectActive(kind,intensity>.01,intensity);
     if(!portalTravel && chapter?.mountain===undefined) audio.updateCaveAmbience(dt);
@@ -2438,6 +2444,7 @@ async function start() {
       }
     }
     if(nearest.textContent!==next) {nearest.textContent=next;nearest.hidden=!next;}
+    fuel.toggleAttribute('data-frozen',!!game.alpine?.frozen);
     if(!fuel.hidden && tank.value!==game.fuel) tank.value=game.fuel;
     const showOxygen=game.inWater || game.oxygen<OXYGEN_SECONDS;
     if(oxygen.hidden===showOxygen) oxygen.hidden=!showOxygen;

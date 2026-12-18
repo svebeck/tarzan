@@ -141,8 +141,8 @@ export class Cave {
     for(let row=y;row<y+height;row++) this.change(x,row,Material.Air);
   }
 
-  closeGate(x:number,y:number,height:number) {
-    for(let row=y;row<y+height;row++) this.change(x,row,Material.Bedrock);
+  closeGate(x:number,y:number,height:number,material:number=Material.Bedrock) {
+    for(let row=y;row<y+height;row++) this.change(x,row,material);
   }
 
   inside(x: number, y: number) {

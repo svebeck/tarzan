@@ -116,7 +116,7 @@ export function mountainWeather(basalt:T.Texture) {
       root.visible=!!settings;
       drift=0;dropClouds.clear();
       rockBacking.geometry.dispose();
-      rockBacking.geometry=settings && originalRock ? mountainRockGeometry(originalRock) : new T.BufferGeometry();
+      rockBacking.geometry=settings && originalRock ? mountainRockGeometry(settings.backing ?? originalRock) : new T.BufferGeometry();
       const interior=settings?.interior;
       tunnel.visible=!!interior;
       for(const piece of supports.children) if(piece instanceof T.Mesh) piece.geometry.dispose();

@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import RAPIER from '@dimforge/rapier2d-compat';
+import {Game} from '../src/game.ts';
+import {STRIKE_TICK,SWING_TICKS} from '../src/tool-swing.ts';
+import {snows,routes} from '../src/expedition.ts';
+import {atStoryPortal,completeStoryMap,newStorySave,readStorySave,storyChapter,storyPortalReady,SUMMIT_CHAPTER} from '../src/story.ts';
+import {debugMaps} from '../src/debug-maps.ts';
+
+await RAPIER.init();
+const maps=debugMaps().filter(m=>m.world==='Mountains');
+
+test('mountain layouts and objectives are distinct and saved chapters stay in order',()=>{
+  const chapters=maps.map(m=>storyChapter(m.id,m.gear));
+  assert.deepEqual(snows,Array.from({length:12},(_,i)=>120+i));
+  assert.ok(snows.every(id=>!routes.get(id).rooms));
+  assert.equal(new Set(chapters.map(c=>Buffer.from(c.level.layout.solid).toString('base64'))).size,20);
+  assert.equal(new Set(chapters.map(c=>c.objective)).size,20);
+});
+
+// Drive the real physics from spawn. Keep the tool windup and cooldown between
+// strokes, including a queued strike when the miner stops holding the button.
+function cross(id,gear,delay=0,offset=0){
+  const ch=storyChapter(id,gear);
+  const g=new Game(undefined,ch.level),pass=g.alpine;
+  let p=g.player.translation(),frames=0,swing;
+  const arrived=()=>!g.trailLocked && atStoryPortal(ch,p) && storyPortalReady(id,true,g.cave.cooled);
+  function step(axis=1,v=0,action='',dx=1,dy=0){
+    if(++frames>2800 || g.dead || g.respawns)
+      assert.fail(`${ch.name} at ${p.x.toFixed(2)},${p.y.toFixed(2)} after ${frames} ticks (${g.lastDamage})`);
+    if(!swing && !g.digCooldown && ['pickaxe','shovel'].includes(action)){
+      assert.ok(g.owned.has(action));
+      swing={tick:0,tool:action,d:{x:dx,y:dy},tile:action==='pickaxe'&&!dy?g.digTarget(dx,dy,action,true):null};
+    }
+    if(swing && ++swing.tick===STRIKE_TICK){
+      const {tool,d}=swing;
+      const tile=swing.tile??g.digTarget(d.x,d.y,tool,true);
+      if(tile)g.dig(tile.x,tile.y,tool,d,true);
+    }
+    if(swing?.tick>=SWING_TICKS)swing=undefined;
+    g.step(axis,{vertical:v,swim:v>0,stroke:v>0,jet:action==='jet',grappleReel:action==='reel'?1:0,
+      swing:swing && {tool:swing.tool,x:swing.d.x,contactTick:swing.tick-STRIKE_TICK}});
+    p=g.player.translation();
+  }
+  function until(done,...args){while(!done())step(...args);}
+  function wait(n,v=0){for(let i=0;i<n;i++)step(0,v);}
+  const run=(x,v=0)=>until(()=>p.x>=x,1,v);
+  const stop=x=>{run(x-.18);wait(18);};
+  function lip(x){
+    until(()=>g.grounded && p.x>=x);
+    g.jump();
+  }
+  function leap(x,dest){
+    lip(x);step();
+    while(!g.grounded)step(p.x<dest-.32?1:p.x>dest+.4?-1:0);
+  }
+  const pick='pickaxe';
+  try{
+    wait(delay);
+    switch(id){
+      case 120:
+        for(const [x,y] of [[16,21],[23,30],[32,37],[38,44],[48,53],[54,60],[62,67],[68,76],[79,90]])leap(x,y);
+        assert.equal(pass.lit.size,2);
+        break;
+      case 121:
+        for(const x of [25.5,46.5]){
+          run(x-.25);wait(15);
+          until(()=>pass.lit.size===(x===25.5?1:2),0,0,pick,0,-1);
+          if(x<30){until(()=>p.y>=39.8,0,1);run(38.3,1);}
+        }
+        until(()=>p.y<=26,0);run(50);
+        until(arrived,1,1);
+        break;
+      case 122:{
+        run(63.65);
+        const crate=g.crates.target(g.player,{x:1,y:0},'hands');
+        assert.ok(crate && g.crates.grab(crate));
+        until(()=>p.x<=25.65,-1);wait(30);
+        assert.ok(g.crates.drop(g.player,-1));wait(40);
+        assert.ok(g.crateOnPlate);
+        assert.equal(pass.lit.size,3);
+        g.jump();until(arrived,-1);
+        break;
+      }
+      case 123:
+        while(p.x<63.5)step(1,0,g.owned.has(pick)?pick:'',1,g.digTarget(1,0,pick,true)?0:1);
+        assert.ok(pass.released);
+        until(()=>pass.open,0);
+        assert.ok(g.hasKey && pass.open);
+        break;
+      case 124:
+        for(const x of [23,44,70]){
+          while(p.x<x){
+            if(g.grounded && p.x>49 && p.x<54)g.jump();
+            step();
+          }
+          assert.ok(pass.frozen);
+          until(()=>p.x>=x+1.5,1,1,'jet');
+        }
+        assert.ok(!pass.frozen);
+        if(gear.includes('jet'))assert.ok(g.owned.has('jet') && g.jetting);
+        break;
+      case 125:
+        run(29.8);until(()=>pass.released,0,0,pick);wait(90);
+        assert.ok(pass.open);run(51.5);until(arrived,1,0,'shovel');
+        break;
+      case 126:
+        for(const x of [26.5,61.5]){
+          stop(x);assert.ok(g.scoopSnowball());wait(20);
+          assert.ok(g.throwSnowball({x:1,y:0}));wait(30);
+          g.jump();run(x+6);
+          if(x===26.5){lip(41);run(50);}
+        }
+        assert.equal(pass.lit.size,2);
+        break;
+      case 127:
+        run(20);until(()=>p.y<=23,0);run(38.7);until(()=>g.hasKey,0,1);
+        wait(130,1);run(60);until(()=>p.y>=41,0,1);until(arrived,1,1);
+        break;
+      case 128:
+        run(11);step(0,-1);step(0);g.requestStance('roll');step(0,-1);
+        lip(27+offset);assert.ok(g.player.linvel().x>12);
+        lip(64);until(()=>p.x>88&&g.grounded);
+        assert.equal(g.landings,2);g.requestStance('stand');
+        break;
+      case 129:
+        run(56.5);until(()=>p.y<=30.8,0);until(()=>p.x<=38.5,-1);
+        until(()=>pass.open,0,1,pick,0,1);until(arrived,-1,1);
+        break;
+      case 130:
+        for(const [x,y] of [[16,25],[31,37],[39,48],[54.6,62],[65,75],[81,90]])leap(x,y);
+        assert.equal(pass.lit.size,3);
+        break;
+      case 131:
+        for(const [x,y] of [[24,28],[39,39],[56,49]]){
+          stop(x);g.useGrapple({x:0,y:1});until(()=>p.y>=y,0,0,'reel');
+          g.jump();run(x+6);
+        }
+        assert.ok(pass.open);lip(73);run(79);lip(80);
+        break;
+    }
+    until(arrived);
+    assert.ok(!g.dead && !g.respawns);
+    return [...g.owned];
+  }finally{g.dispose();}
+}
+
+test('the twelve alpine routes carry equipment through saves and on to the yeti',()=>{
+  let save={...newStorySave(),chapter:120,gear:maps.find(m=>m.id===120).gear,introSeen:true};
+  for(const id of snows){
+    assert.equal(save.chapter,id);
+    const gear=cross(id,save.gear);
+    save=readStorySave(JSON.stringify(completeStoryMap({...save,gear})));
+  }
+  assert.equal(save.chapter,SUMMIT_CHAPTER);
+  assert.ok(save.gear.includes('grapple') && save.gear.includes('jet'));
+});
+
+for(const id of snows)test(routes.get(id).name+' supplies its own route without carryover',()=>cross(id,[]));
+
+test('a missed bell keeps the previous checkpoint and the portal stays locked',()=>{
+  const g=new Game(undefined,storyChapter(130).level);
+  try{
+    function land(x,y){
+      g.player.setTranslation({x,y:y+.82},true);
+      g.player.setLinvel({x:0,y:0},true);
+      for(let i=0;i<10;i++)g.step(0);
+    }
+    land(26,35);land(75,35);
+    assert.equal(g.alpine.lit.size,2);
+    assert.ok(g.trailLocked);
+    land(67,17);
+    assert.equal(g.respawns,1);
+    assert.ok(Math.abs(g.player.translation().x-26)<.5);
+    land(49,34);
+    assert.ok(!g.trailLocked);
+    assert.equal(g.alpine.checkpoint.x,75);
+    assert.equal(storyChapter(130).level.alpine.lit.size,0);
+  }finally{g.dispose();}
+});
+
+test('missing the second launch on Knife Ridge leaves a full runway for a retry',()=>{
+  const g=new Game(undefined,storyChapter(128,['spin','roll']).level);
+  try{
+    function reach(x){
+      for(let i=0;i<400 && g.player.translation().x<x;i++)g.step(1);
+      assert.ok(g.player.translation().x>=x);
+    }
+    reach(11);g.requestStance('roll');reach(27);g.jump();
+    reach(71);
+    for(let i=0;i<120 && !g.respawns;i++)g.step(1);
+    assert.equal(g.respawns,1);
+    assert.equal(g.landings,1);
+    assert.equal(g.player.translation().x,53);
+    g.requestStance('roll');reach(64);g.jump();
+    for(let i=0;i<150 && g.landings<2;i++)g.step(1);
+    assert.equal(g.respawns,1);
+    assert.equal(g.landings,2);
+    assert.ok(!g.trailLocked);
+  }finally{g.dispose();}
+});
+
+test('Knife Ridge tolerates early and late launches in different gusts',()=>{
+  for(const [delay,offset] of [[0,-1],[0,1],[90,0],[210,0]])cross(128,[],delay,offset);
+});
+
+test('landing against the bevel in Gale Ridge’s middle pit is fatal and resets the run',()=>{
+  const g=new Game(undefined,storyChapter(19).level);
+  try{
+    for(let i=0;i<30;i++)g.step(0);
+    for(const x of [25.78,48.76]){
+      for(let i=0;i<500 && (!g.grounded || g.player.translation().x<x);i++)g.step(1,{swim:true,stroke:true});
+      g.jump();
+    }
+    for(let i=0;i<240&&!g.dead;i++)g.step(1,{swim:true,stroke:true});
+    assert.equal(g.deathCause,'fall');
+    assert.ok(g.player.translation().x>52);
+    for(let i=0;i<120&&!g.respawns;i++)g.step(0);
+    assert.equal(g.respawns,1);
+  }finally{g.dispose();}
+});

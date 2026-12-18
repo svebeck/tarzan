@@ -142,6 +142,9 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 #gear > :not([hidden]) ~ :not([hidden]) { margin-top:7px }
 #fuel:not([hidden]) { display:grid; grid-template-columns:20px auto; align-items:center; gap:1px 7px }
 #fuel svg { grid-row:1 / span 2; width:20px; fill:none; stroke:#68dbef; stroke-width:1.75; stroke-linecap:round }
+#fuel[data-frozen] label { color:#9feaff }
+#fuel[data-frozen] label::after { content:' · Frozen' }
+#fuel[data-frozen] meter { opacity:.4 }
 #fuel kbd { display:inline-block; padding:0 4px }
 #fuel meter,#oxygen meter { width:80px; height:10px; accent-color:#68dbef }
 #oxygen meter { margin-left:6px }

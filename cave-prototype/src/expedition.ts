@@ -4,6 +4,7 @@ import {environmentLevel} from './environments.ts';
 import type {StoryChapter} from './story.ts';
 import type {AuthoredLevel} from './game.ts';
 import {pines,furnace,floodLevel} from './flood.ts';
+import {alpineLevel,alpineNames} from './alpine-levels.ts';
 import {caveLevel,lateCaves} from './cave-trials.ts';
 import {islandLevel,islandNames} from './island-levels.ts';
 import {riverLevel} from './river-levels.ts';
@@ -28,11 +29,11 @@ export const caves=lateCaves.map(([id,name],index)=>{
   routes.set(id,{id,name,index,rooms:'',world:'cave'});
   return id;
 });
-export const snows=series('snow',120,[
-  'ipi Needle Pass','swp The Meltwater Shelf','pit Cracked Glacier','ksi The Blue Quarry',
-  'wti Cold Snap','pst The Hanging Drift','ikp Frozen Beacon','twk Bearskin Tarn',
-  'spt Knife Ridge','wip Glasswater','tks Whiteout Watch','tip The North Face'
-]);
+export const snows=alpineNames.map((name,index)=>{
+  const id=120+index;
+  routes.set(id,{id,name,index,rooms:'',world:'snow'});
+  return id;
+});
 export const swamps=[
   'Reed Crossing','Lily Narrows','Thorn Ferry','Mossback Lagoon','The Green Teeth','Fishbone Run',
   'The Hanging Garden','Monkey Court','The Sunken Causeway','Coiled Roots','Flooded Idols',
@@ -103,6 +104,7 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   if(route.desert) return desertMap(route.desert,gear);
   if(id===monsoon.id) return {...environmentLevel(monsoon,gear),rain:true};
   if(world==='island') return islandLevel(id,name,gear);
+  if(world==='snow') return alpineLevel(id,gear);
   if(world==='swamp') return riverLevel(id,name,gear);
   const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length),lava=water.slice();
   function fill(a:number,b:number,low:number,high:number,m:number=M.Bedrock) {
@@ -116,12 +118,12 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
     for(let y=low;y<high;y++) fluid.fill(1,a+y*WIDTH,b+y*WIDTH);
   }
   const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[],ladders:Ladder[]=[];
-  const base=world==='castle'?27:world==='snow'?35:26;
+  const base=27;
   const level:AuthoredLevel={layout:{solid,water,lava},spawn:{x:8.5,y:base+.81},leftBoundary:5,
     startingGear:gear,crates:[],pickups:[],patrols,ladders};
   const portal={x:92.5,y:base+.88},boss=rooms.endsWith('B');
   const chapter:StoryChapter={level,name,portal,outdoors:true,objective:'',
-    environment:world==='snow'?undefined:world};
+    environment:world};
   function item(kind:Upgrade,x:number,y=base) {
     if(!gear.includes(kind)) level.pickups.push({kind,x,y:y+.85});
   }
@@ -138,32 +140,7 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   fill(97,WIDTH,base,HEIGHT);
   fill(0,4,base,HEIGHT);
   if(boss) item('pickaxe',12);
-  if(world==='snow') {
-    chapter.mountain=8+index;
-    const drops:NonNullable<AuthoredLevel['mountain']>['drops'][number][]=[];
-    level.mountain={wind:1+index%4,phase:index*.71,drops};
-    fill(0,97,23,34,M.Stone);fill(0,97,34,35,M.Snow);
-    chapter.objective=rooms.includes('k')?'Climb to the beacon key. Time your jumps between gusts.':
-      'Cross the frozen ridge. Use snowballs to clear the way.';
-    item('spin',11);
-    chambers((code,x)=>{
-      if(code==='w') {pool(x+2,x+16,31,35);fill(x+8,x+11,31,35,M.Ice);ladder(x+16,31,35);}
-      if(code==='i'||code==='p') {
-        fill(x,x+19,33,35,M.Ice);
-        for(const offset of [2,8,14]) {
-          fill(x+offset,x+offset+3,0,35,M.Air);
-          drops.push({left:x+offset,right:x+offset+3,bottom:23,kind:'cloud'});
-        }
-        if(code==='p') fill(x+5,x+8,35,36,M.Snow);
-      }
-      if(code==='t') guard('troll',x+10,35,6);
-      if(code==='s') {guard('spider',x+8,35,5);guard('spider',x+16,35,2);}
-      if(code==='k') {
-        fill(x+6,x+13,35,41,M.Ice);ladder(x+6,35,41);
-        level.key={x:x+9,y:41.85};ladder(x+13.99,35,41);
-      }
-    });
-  } else {
+  {
     const y=base;
     fill(0,WIDTH,y+11,HEIGHT);
     item('pickaxe',11);

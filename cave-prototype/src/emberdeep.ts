@@ -6,6 +6,7 @@ import type { FluidPatch } from './fluid-surface.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { trails, type Environment } from './environments.ts';
+import {alpineArt} from './alpine-art.ts';
 import {caveTrialArt} from './cave-trial-art.ts';
 import {trailMarkers} from './woodland-art.ts';
 import { stormParticles, stormSky, sandstormSky } from './storm-art.ts';
@@ -1294,7 +1295,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     resources.forEach(item=>item.dispose());
   }
   let trail:ReturnType<typeof makeTrail>|undefined;
-  const passages=new Map<string,{group:T.Group;markers:ReturnType<typeof trailMarkers>;cues:ReturnType<typeof caveTrialArt>}>();
+  const passages=new Map<string,{group:T.Group;markers:ReturnType<typeof trailMarkers>;alpine?:ReturnType<typeof alpineArt>;cues:ReturnType<typeof caveTrialArt>}>();
   let passage:ReturnType<typeof passages.get>;
   const views={
     start:{sky:panorama(layers.start,'start'),middle:homestead(layers.start,texture)},
@@ -1365,12 +1366,12 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     lagoon.setSwamp(chapter?.level.jungle,chapter?.rain);
     if(passage) passage.group.visible=false;
     passage=undefined;
-    if(chapter && !chapter.environment && (chapter.level.trial || chapter.level.key || chapter.level.ladders?.length)) {
+    if(chapter && !chapter.environment && (chapter.level.alpine || chapter.level.trial || chapter.level.key || chapter.level.ladders?.length)) {
       passage=passages.get(chapter.name);
       if(!passage) {
         const group=new T.Group();
         root.add(group);
-        passage={group,cues:caveTrialArt(group,chapter.level),markers:trailMarkers(group,texture,chapter.level,[],[])};
+        passage={group,alpine:chapter.level.alpine && alpineArt(group,chapter.level),cues:caveTrialArt(group,chapter.level),markers:trailMarkers(group,texture,chapter.level,[],[])};
         passages.set(chapter.name,passage);
       }
       passage.group.visible=true;
@@ -1406,6 +1407,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     const shade=storm ? 1 : Math.max(0,intensity)*(scene==='snow' ? .55 : .8);
     particles(simulationTime,cx,cy,halfWidth,halfHeight,weather);
     passage?.markers?.update(time,hasKey);
+    if(current?.level.alpine)passage?.alpine?.(current.level.alpine);
     if(current?.level.trial)passage?.cues(current.level.trial,simulationTime);
     gateway.visible=!!current?.portal && showPortal;
     lock.visible=trailLocked;

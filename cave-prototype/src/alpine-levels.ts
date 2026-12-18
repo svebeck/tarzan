@@ -1,0 +1,210 @@
+import type {AuthoredLevel} from './game.ts';
+import {HEIGHT,WIDTH,Material as M} from './generator.ts';
+import type {StoryChapter} from './story.ts';
+import type {Upgrade} from './upgrades.ts';
+import {AlpinePass,falls,fractures,drains,mirrors,watch,needles} from './alpine-pass.ts';
+
+export const alpineNames=[
+  'Needle Pass','The Meltwater Shelf','Cracked Glacier','The Blue Quarry',
+  'Cold Snap','The Hanging Drift','Frozen Beacon','Bearskin Tarn',
+  'Knife Ridge','Glasswater','Whiteout Watch','The North Face'
+] as const;
+
+export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChapter {
+  const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
+  const alpine=new AlpinePass(id);
+  const drops:NonNullable<AuthoredLevel['mountain']>['drops'][number][]=[];
+  const mountain:NonNullable<AuthoredLevel['mountain']>={drops,wind:10,phase:0};
+  const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[];
+  const level:AuthoredLevel={layout:{solid,water,lava:water.slice()},spawn:{x:7,y:0},
+    startingGear,pickups:[],crates:[],leftBoundary:3.1,mountain,alpine,patrols};
+  function block(a:number,b:number,y:number,top:number,m:number=M.Bedrock){
+    for(let row=y;row<top;row++)solid.fill(m,a+row*WIDTH,b+row*WIDTH);
+  }
+  function shelf(a:number,b:number,y:number,m:number=M.Snow){
+    block(a,b,0,y-1);
+    block(a,b,y-1,y,m);
+  }
+  function lake(a:number,b:number,y:number,top:number){
+    for(let row=y;row<top;row++)water.fill(1,a+row*WIDTH,b+row*WIDTH);
+  }
+  function gear(kind:Upgrade,x:number,y:number){
+    if(!startingGear.includes(kind))level.pickups.push({kind,x,y:y+.85});
+  }
+  function den(left:number,right:number,floor:number,ceiling:number){
+    mountain.interior={left,right,floor,ceiling};
+  }
+  function voidBelow(bottom:number){
+    drops.push({left:0,right:WIDTH,bottom,kind:'cloud'});
+  }
+  function route(y:number,x:number,exitY:number,objective:string):StoryChapter{
+    level.spawn.y=y+.81;
+    // Keep a player who overshoots on the snow with room to turn around.
+    block(98,WIDTH,0,HEIGHT);
+    return {name:alpineNames[id-120],level,objective,portal:{x,y:exitY+.88},outdoors:true,mountain:id-112};
+  }
+  switch(id){
+    case 120:{
+      voidBelow(16);
+      gear('spin',11,25);
+      shelf(3,17,25);
+      for(const [a,b,y,cap] of [[19,24,27,M.Ice],[27,33,29,M.Snow],[35,39,31,M.Ice],
+        [41,49,33,M.Snow],[51,55,32,M.Ice],[58,63,34,M.Snow],[65,69,36,M.Ice],
+        [72,80,38,M.Snow],[84,98,40,M.Ice]])shelf(a,b,y,cap);
+      block(45,53,37,39,M.Stone);
+      for(const flag of needles)block(flag.x-1,flag.x+1,flag.y-1,flag.y,M.Bedrock);
+      return route(25,92,40,'Spin jump onto both marked needles. Duck under the low arch between them.');
+    }
+    case 121:{
+      // Two reservoirs share a drain gallery. The right outlet is under the lip.
+      gear('pickaxe',11,39);
+      shelf(3,16,39);shelf(16,54,34,M.Bedrock);shelf(32,38,39,M.Ice);
+      shelf(54,58,39,M.Ice);shelf(58,98,24);
+      block(14,58,20,29,M.Air);
+      for(const x of drains){
+        block(x,x+3,29,33,M.Air);block(x,x+3,33,34,M.Stone);
+      }
+      lake(16,32,34,39);lake(38,54,34,39);
+      block(54,58,38,43,M.Bedrock);
+      block(58,60,29,HEIGHT);
+      block(56,58,20,22);block(57,58,22,23);
+      block(60,79,31,34,M.Stone);
+      block(86,98,24,29,M.Ice);
+      level.ladders=[{x:25.5,bottom:20,top:39},{x:31.32,bottom:34,top:39},{x:46.5,bottom:20,top:39},{x:85.32,bottom:24,top:29}];
+      den(13,78,18,32);
+      return route(39,93,29,'Mine the striped stone beneath both pools. Drop through a drain and swim east.');
+    }
+    case 122:{
+      // After a break the shallow trough is still walkable with a crate.
+      shelf(3,98,30,M.Bedrock);
+      block(3,98,35,39);
+      block(3,14,35,HEIGHT);
+      block(3,4,30,35);block(13,14,30,35);
+      for(const x of fractures)block(x,x+5,30,31,M.Ice);
+      block(73,98,30,HEIGHT);
+      const crateHome={x:65,y:30.5};
+      level.crates=[crateHome];
+      level.crateGate={plate:{x:24.5,y:30},crateHome,tiles:{x:13,y:30,height:5}};
+      level.spawn.x=19;
+      den(3,73,28,36);
+      const ch=route(30,8,30,'Cross the cracked ice to the east. Carry the crate back to the plate on the left.');
+      ch.objectiveAfterGate='Leave the crate on the plate and go left through the bars.';
+      return ch;
+    }
+    case 123:{
+      gear('pickaxe',11,46);
+      shelf(3,18,46);
+      for(let i=0;i<5;i++){
+        const x=18+7*i,y=41-i*5;
+        shelf(x,x+7,y,M.Stone);
+        if(i%2===0)block(x+3,x+5,y,y+5,M.Stone);
+      }
+      shelf(53,68,16,M.Bedrock);
+
+      block(55,57,16,21,M.Stone);
+      block(60,61,16,18,M.Wood);
+      shelf(68,98,48);
+      block(21,58,46,49);
+      block(57,60,21,49);
+      level.key={x:64,y:44};
+      den(15,69,14,48);
+      return route(46,92,48,'Mine down the quarry steps. Cut the wooden brake and ride the lift up through the key.');
+    }
+    case 124:{
+      mountain.wind=15;
+      let from=3;
+      for(const {x,bottom} of falls){
+        shelf(from,Math.ceil(x),bottom,M.Ice);
+        block(from,from+5,bottom-1,bottom,M.Snow);
+        from=Math.ceil(x);
+      }
+      shelf(from,98,50);
+      level.ladders=falls;
+      patrols.push({kind:'spider',x:52,left:50,right:55,y:39});
+      return route(17,92,50,'The jet pack is frozen. Climb each waterfall with Up while it’s solid.');
+    }
+    case 125:{
+      gear('pickaxe',11,32);gear('shovel',15,32);
+      shelf(3,32,32,M.Ice);shelf(32,49,17,M.Bedrock);shelf(49,98,32,M.Stone);
+      block(31,32,32,38,M.Wood);
+      block(28,32,38,42,M.Stone);
+      block(49,53,36,49);block(52,85,36,39,M.Stone);
+      block(53,56,32,36,M.Snow);
+      // Only the fixed cliffs should leave a rock silhouette after the snow falls.
+      mountain.backing=solid.slice();
+      block(32,49,38,47,M.Snow);
+      drops.push({left:32,right:49,bottom:18,kind:'rock',fallLimit:22});
+      den(51,85,30,37);
+      return route(32,91,32,'Break the timber from the left. Let the drift settle, then shovel through the far bank.');
+    }
+    case 126:{
+      shelf(3,98,34);
+      // Back the shooting positions with permanent rock and preserve fresh snow
+      // along the entire approach. The beam turns overhead into the receiver.
+      for(const x of mirrors)block(x,x+1,33,36);
+      block(44,49,34,36,M.Ice);
+      block(76,78,34,HEIGHT);
+      return route(34,90,34,'Use Hands on snow. Throw a snowball at each brass mirror to light the beacon.');
+    }
+    case 127:{
+      shelf(3,16,41);shelf(16,66,21,M.Bedrock);shelf(66,98,41,M.Ice);
+      block(24,56,26,47);
+      block(34,44,26,31,M.Air);block(24,56,47,48,M.Snow);
+      lake(16,24,21,41);lake(24,56,21,26);lake(56,66,21,41);
+      level.key={x:39,y:26.8};
+      den(21,59,19,28);
+      return route(41,90,41,'Follow the sinking bubbles under the lake. Collect the key and ride the far updraft.');
+    }
+    case 128:{
+      mountain.wind=9;mountain.phase=1.5;
+      gear('roll',10,47);gear('spin',8.5,47);
+      shelf(3,13,47);
+      for(let x=13;x<23;x++)shelf(x,x+1,47-Math.floor((x-12)*.4),M.Ice);
+      shelf(23,29,43,M.Ice);
+      shelf(50,72,42,M.Ice);
+      shelf(88,98,42);
+      voidBelow(21);
+      level.course=[
+        {direction:1,lip:29,top:43,left:50,right:72,y:42,restart:12,restartY:47,takeoff:27},
+        {direction:1,lip:72,top:42,left:88,right:98,y:42,restart:53,takeoff:63}
+      ];
+      return route(47,97,42,'Roll downhill. Launch at the first arrows and jump early on the second ridge.');
+    }
+    case 129:{
+      gear('pickaxe',11,38);
+      shelf(3,20,38);shelf(20,66,28,M.Bedrock);shelf(66,98,38,M.Ice);
+      block(20,54,32,38);
+      block(42,54,37,38,M.Ice);
+      block(22,42,33,37,M.Air);
+      block(36,41,32,33,M.Ice);
+      level.ladders=[{x:36.68,bottom:28,top:33}];
+      lake(20,54,28,32);lake(54,66,28,38);
+      den(19,54,26,42);
+      return route(38,27,33,'Dive at the far end. Swim back left and mine up through the blue window beneath the portal.');
+    }
+    case 130:{
+      mountain.wind=26;mountain.phase=2.1;
+      voidBelow(20);gear('spin',11,34);
+      shelf(3,17,34);
+      for(const [a,b,y] of [[20,32,35],[35,40,33],[43,55,34],[58,66,36],[69,82,35],[85,98,37]])
+        shelf(a,b,y,b-a<10?M.Ice:M.Snow);
+      for(const {x,y} of watch){
+        block(x-3,x+3,y+4,y+5,M.Wood);
+        block(x-2,x+2,y-1,y,M.Bedrock);
+      }
+      return route(34,92,37,'Ring all three shelter bells. Read the pennants and move between whiteouts.');
+    }
+    case 131:{
+      gear('grapple',11,16);
+      shelf(3,26,16);shelf(26,41,27,M.Ice);shelf(41,58,38,M.Snow);
+      shelf(58,75,48,M.Ice);shelf(75,98,50);
+      for(const [a,b,y] of [[19,29,31],[34,44,42],[51,62,52]]){
+        block(a,b,y,y+2,M.Stone);
+        block(a,b,y+2,y+3,M.Snow);
+      }
+      patrols.push({kind:'troll',x:83,left:80,right:87,y:50});
+      return route(16,93,50,'Hook the rock above each ledge. Reel up and jump off toward the next shelf.');
+    }
+    default:throw Error('Unknown mountain pass '+id);
+  }
+}

@@ -16,7 +16,7 @@ export type MountainInterior = {
   leftMouth?:MountainMouth;
   rightMouth?:MountainMouth;
 };
-export type MountainSettings = {wind:number;phase:number;drops:readonly MountainDrop[];interior?:MountainInterior};
+export type MountainSettings = {wind:number;phase:number;drops:readonly MountainDrop[];interior?:MountainInterior;backing?:Uint8Array};
 const snow=Material.Snow,ice=Material.Ice;
 const frostfangPillars:Stretch[]=[[19,26,39,41,ice],[28,32,42,42,snow],[35,42,40,39,ice],[44,48,39,40,snow],
   [51,58,40,42,ice],[60,64,43,43,snow],[67,74,41,40,ice],[76,85,40,43,snow]];
@@ -42,7 +42,7 @@ const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?
       [54,61,34,34,ice],[61,66,34,38,snow],[66,75,38,38,snow],[75,82,38,41,ice],[82,96,41,41,snow]],
     pools:[[51,65,37]],wind:11,
     drops:[{left:96,right:Infinity,bottom:29,kind:'cloud'}],
-    objective:'Brake on snow before each jump. Swim across the meltwater and climb the far bank.',
+    objective:'Ice carries you. Snow slows you down. Jump the dips or walk through, then swim across the meltwater.',
   },
   {
     land:[[3,18,35,35,snow],[18,26,35,35,ice],[30,35,35,35,snow],[35,43,35,39,snow],
@@ -92,7 +92,7 @@ const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?
   {
     land:[[3,13,40,40,snow],[92,98,47,47,snow]],pools:[],wind:6,
     drops:[{left:0,right:Infinity,bottom:34,kind:'cloud'}],
-    objective:'Hold F or Fly to cross the gaps. Land on each pillar and release to refuel.',
+    objective:'Hold F or Fly to cross the gaps. Release to refuel. Take off early on the last icy crest.',
   },
   {
     land:[[3,26,18,18,ice],[26,33,18,22,snow],[33,35,19,19,snow],[35,42,24,24,ice],
@@ -131,6 +131,11 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
   if(shelter) {
     const [left,right,y]=shelter;
     solid.fill(Material.Wood,left+y*WIDTH,right+y*WIDTH);
+  }
+  if(pass===0){
+    // One shallow dip leads into a broad patch of grippy snow before the first ice run.
+    solid[29+35*WIDTH]=snow;
+    solid[30+35*WIDTH]=snow;
   }
   if(pass===2) {
     // The den opens onto the ridge, with headroom for a jump past the troll.
@@ -175,11 +180,18 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
         icicles.push({x,y:slopeHeight(Math.floor(x),left,right,first,last)+.025,length});
     }
   }
+  // A low pocket between two icicles breaks up a full-speed series of ball jumps.
+  if(pass===5)for(let y=35;y<39;y++)solid.fill(Material.Stone,60+y*WIDTH,64+y*WIDTH);
   if(pass===6) for(const {left,cap,profile} of cloudspirePillars) {
     for(let i=0;i<profile.length;i++) {
       const x=left+i,[top,bottom]=profile[i],capDepth=cap===ice ? 2 : 1;
       for(let y=bottom;y<top;y++) solid[x+y*WIDTH]=y>=top-capDepth ? cap : Material.Stone;
     }
+  }
+  if(pass===6) {
+    // A snow lip catches a backwards slide without covering the spider's ice.
+    solid[76+50*WIDTH]=snow;
+    solid[77+50*WIDTH]=ice;
   }
   if(pass===7) {
     const fill=(left:number,right:number,bottom:number,top:number,material:number)=>{
@@ -195,6 +207,8 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
     fill(39,47,35,37,Material.Stone);
     fill(40,47,37,38,snow);
     fill(58,60,37,42,Material.Obsidian);
+    fill(54,63,42,45,Material.Bedrock);
+    fill(54,63,45,46,snow);
     // Keep the summit and the soft landing bank intact under the diggable caps.
     fill(63,70,0,34,Material.Bedrock);
     fill(90,98,0,48,Material.Bedrock);
@@ -206,7 +220,7 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
         pass===3 ? [{kind:'pickaxe',x:11.5,y:40.85}] :
         pass===4 ? [{kind:'roll',x:9.5,y:51.85}] :
         pass===5 ? [{kind:'pickaxe',x:8.5,y:39.85}] :
-        pass===6 ? [{kind:'jet',x:8.5,y:40.85}] :
+        pass===6 ? [{kind:'jet',x:11,y:40.85}] :
         pass===7 ? [{kind:'shovel',x:8,y:18.85},{kind:'pickaxe',x:13.5,y:18.85},
           {kind:'roll',x:18.5,y:18.85},{kind:'spin',x:28,y:19.85},
           {kind:'grapple',x:31.5,y:22.85},{kind:'jet',x:48,y:31.85},{kind:'drill',x:56.5,y:37.85}] : [],

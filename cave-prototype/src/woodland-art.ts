@@ -301,6 +301,7 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
     }
   }
   for(const {x,bottom,top} of level.ladders ?? []) {
+    if(level.alpine?.id===124)continue; // Ice rungs appear only during the freeze.
     if(level.island?.id===210 && bottom===26)continue; // The mast moves with its ship.
     const height=top-bottom+1;
     const flooded=level.flood?.kind==='water' || !!level.layout.water[Math.floor(x)+bottom*WIDTH];
