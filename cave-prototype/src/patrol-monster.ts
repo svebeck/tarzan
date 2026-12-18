@@ -2,10 +2,11 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import type { Pickup } from './upgrades.ts';
 import { Material, WIDTH, type Cave } from './cave.ts';
 import { Cannon } from './cannon.ts';
+import { CaptainArsenal } from './captain.ts';
 import { CeilingAmbush, type Roost } from './ceiling.ts';
 
 export type WorldBoss='bear'|'serpent'|'captain'|'pharaoh';
-export type PatrolArea = {boss?:WorldBoss;summon?:boolean;bowGun?:boolean;x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean};
+export type PatrolArea = {boss?:WorldBoss;summon?:boolean;bowGun?:boolean;mortar?:boolean;x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean};
 const STAGGER_SECONDS=.32;
 // Recover, plant the feet, then brace against a repeated frontal swing.
 const GUARD_SECONDS=.42;
@@ -98,10 +99,10 @@ const bosses={
     windup:.53,duration:2.85,halfWidth:.85,halfHeight:.9,strikeY:.92,centerY:.95},
   pharaoh:{...monsters.mummy,hearts:10,speed:1.45,height:2.6,contact:.85,trigger:2.6,reach:2.1,attackHeight:2,
     halfWidth:.72,halfHeight:1.34,strikeY:1.32,centerY:1.34},
-  captain:{...overhead,hearts:11,speed:2.3,height:2.05,contact:.78,trigger:2.75,reach:2.45,attackHeight:1.88,
-    halfWidth:.64,halfHeight:1.08,strikeY:1.1,centerY:1.1}
+  captain:{...overhead,hearts:11,speed:2.3,height:3.35,contact:1.05,trigger:3.2,reach:3.15,attackHeight:2.45,
+    halfWidth:.88,halfHeight:1.64,strikeY:1.42,centerY:1.66}
 };
-const captainStab={...bosses.captain,windup:stab.windup,duration:stab.duration,reach:2.95,attackHeight:1.6};
+const captainStab={...bosses.captain,windup:stab.windup,duration:stab.duration,reach:3.85,attackHeight:1.85};
 
 export class PatrolMonster {
   x:number;
@@ -142,6 +143,8 @@ export class PatrolMonster {
     return this.sabre ?? (this.caveTroll ? caveTrollRules : monsters[this.kind]); }
   readonly caveTroll:boolean;
   readonly cannon?:Cannon;
+  lureX?:number;
+  readonly arsenal?:CaptainArsenal;
   ceiling?:CeilingAmbush;
 
   static fromRoof(home:Roost) {
@@ -153,7 +156,8 @@ export class PatrolMonster {
 
   constructor(kind:keyof typeof monsters,area:PatrolArea) {
     this.kind=kind;
-    if(kind==='gunner') this.cannon=new Cannon(area.bowGun);
+    if(kind==='gunner') this.cannon=new Cannon(area.bowGun,area.mortar);
+    if(area.boss==='captain') this.arsenal=new CaptainArsenal();
     this.area=area;
     this.caveTroll=kind==='troll' && area.caveTroll===true;
     this.hurtbox=new RAPIER.Cuboid(this.rules.halfWidth,this.rules.halfHeight);
@@ -168,7 +172,7 @@ export class PatrolMonster {
   get fish() { return this.kind==='piranha' || this.kind==='shark'; }
   get ready() { return this.hearts>0 && this.stagger===0; }
   get guarding() { return this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
-  get canAttack() { return this.ready && !this.guardTimer && this.attackElapsed===null; }
+  get canAttack() { return this.ready && !this.guardTimer && this.attackElapsed===null && !this.arsenal?.aiming; }
   get countering() { return this.counter && this.attackElapsed!==null; }
   get blockFlash() { return Math.min(1,this.blockedTime/.13); }
   get guardPose() {
@@ -198,6 +202,7 @@ export class PatrolMonster {
   }
 
   resetBoss() {
+    this.arsenal?.clear();
     // A won fight stays won even if the player dies on the way to the portal.
     if(!this.hearts) return;
     this.hearts=this.rules.hearts;
@@ -283,6 +288,10 @@ export class PatrolMonster {
       this.stagger=STAGGER_SECONDS;
       return true;
     }
+    if(this.arsenal && weapon==='grapple' && this.attackElapsed===null && this.arsenal.catchHook()) {
+      this.blockedTime=.25;
+      return true;
+    }
     const melee=weapon==='pickaxe' || weapon==='shovel';
     const frontal=direction===-this.facing;
     // A counter commits to its direction. A rear strike can still interrupt it.
@@ -291,6 +300,14 @@ export class PatrolMonster {
     const {speed,lift}=KNOCKBACK[weapon];
     const damage=blocked || weapon==='grapple' ? .5 : this.kind==='troll' && weapon==='drill' ? 2 : 1;
     this.hearts=Math.max(0,this.hearts-damage);
+    if(this.arsenal) {
+      if(!this.hearts)this.arsenal.clear();
+      // Grapples still chip away health, but can't cancel every ranged attack.
+      else if(this.arsenal.aiming && weapon==='grapple') {
+        this.stagger=STAGGER_SECONDS;
+        return true;
+      } else this.arsenal.interrupt();
+    }
     this.guardTimer=0;
     this.blockedTime=blocked ? .13 : 0;
     if(blocked && this.hearts>0) {
@@ -374,7 +391,10 @@ export class PatrolMonster {
       this.attackElapsed+=dt*this.attackRate;
       if(this.attackElapsed>=this.rules.duration) this.attackElapsed=null;
     }
-    if(this.kind==='cactus' && this.hearts) {
+    // Stay out of the blast, but keep the sabre available if rushed.
+    if(this.arsenal?.holdingGround && this.attackElapsed===null) {
+      this.vx=0;
+    } else if(this.kind==='cactus' && this.hearts) {
       // The roots stay planted during a punch, but dug-out sand still drops the plant.
       this.vx=0;
       this.vy=Math.min(0,this.vy);
@@ -407,6 +427,10 @@ export class PatrolMonster {
         if(!supported(ahead) || (ahead<this.area.left-margin && this.vx<0) ||
           (ahead>this.area.right+margin && this.vx>0)) this.vx=0;
       }
+    } else if(this.lureX!==undefined && this.ready) {
+      const distance=this.lureX-this.x;
+      this.vx=Math.max(-5,Math.min(5,distance*3));
+      if(Math.abs(distance)>.1)this.facing=Math.sign(distance);
     } else if(this.guardTimer>0 && this.ready) {
       this.vx=0;
     } else if(this.ready) {
@@ -426,7 +450,7 @@ export class PatrolMonster {
     } else if(this.canAttack) this.facing*=-1;
     if(this.hearts && surface>=0) {
       // Keep shark knockback within the deep channel, away from shallow shelves.
-      if(this.kind==='shark') this.x=Math.max(this.area.left,Math.min(this.area.right,this.x));
+      if(this.kind==='shark' && this.lureX===undefined) this.x=Math.max(this.area.left,Math.min(this.area.right,this.x));
       const targetY=this.kind==='shark' ? this.area.y+.16*Math.sin(this.stride*.15) :
         this.kind==='crocodile' ? surface-.5 : surface-1.2-.22*Math.sin(this.stride*.19);
       this.y+=(targetY-this.y)*Math.min(1,dt*9);

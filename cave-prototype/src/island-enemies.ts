@@ -1,9 +1,11 @@
 import * as T from 'three';
+import { captainSprites, MACAW_SIZE, type CaptainSprites } from './captain-sprites.ts';
 import { pixelRig } from './forest-enemies.ts';
 import { swordSweep } from './sword-sweep.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { deathFinish, fallPose, topple } from './death-art.ts';
 import { MUZZLE_X, MUZZLE_Y } from './cannon.ts';
+import { BLAST_RADIUS, FUSE, PISTOL_HEIGHT, PISTOL_REACH, CAPTAIN_SIZE } from './captain.ts';
 
 type Piece=ReturnType<typeof pixelRig>['piece'];
 const smooth=T.MathUtils.smoothstep;
@@ -27,6 +29,7 @@ function crabRig(piece:Piece) {
     '.....kkrrrdddcoppyyyyyyppocddrkk','.......kkddccoppccccccpppccddkk',
     '.........kkddccccpppppccddkk','...........kkkkkkkkkkkkkkk'
   ],-18,18,0);
+  piece(['..ww..ww..','whhhwwhhhw','hyyyyyyyyh'], -5,19,.025);
   for(const side of [-1,1]) {
     const eye=piece(['kk','kRkk..kk','kRRRkkork','.kkyyyyk','.kykkwyk','.kokkyyk','..kookk','..kRrk','..krrk'],
       4+side*4,24,.03,4,0);
@@ -65,15 +68,106 @@ function crabRig(piece:Piece) {
 
 const BACKSWING=1.05, FOLLOW_THROUGH=-1.98;
 
-function pirateRig(piece:Piece,gunner:boolean) {
+function macaw(piece:Piece,group:T.Group,sprite:CaptainSprites,coat:T.Mesh) {
+  const bird=sprite('bird',0,0,1.21);
+  group.add(bird);
+  const wing=piece(['........kkk','.....kkkRRk','..kkkLLFyRk','kkiaaFLFyk','kitaaattk','kkatttkk','..kkkk'],0,0,.01,10,2);
+  bird.add(wing);
+  const warning=piece(['kyyyk','kywyk','kyyyk','kyyk','kyyk','.kk.','kyyk','kyyk'],2,17,.02,2);
+  bird.add(warning);
+  return (enemy:PatrolMonster,time:number)=>{
+    const arms=enemy.arsenal!,f=arms.flight;
+    bird.visible=!!enemy.hearts;
+    wing.visible=!!f;
+    warning.visible=arms.callingBird;
+    if(f) {
+      bird.position.set(f.position.x,f.position.y,1.21);
+      bird.scale.set(f.facing*MACAW_SIZE,MACAW_SIZE,1);
+      bird.rotation.z=f.facing*(arms.callingBird?.34:f.returnFrom?.18:-.33);
+      wing.rotation.z=.08+Math.sin(time*28)*1.12;
+    } else {
+      // Keep the feet on the epaulette as the captain strides and lunges.
+      bird.position.set(-10/22,(15.8+.22*Math.sin(time*5))/22,0);
+      coat.localToWorld(bird.position);
+      group.worldToLocal(bird.position);
+      bird.position.z=1.21;
+      bird.scale.set(enemy.facing*MACAW_SIZE,MACAW_SIZE,1);
+      bird.rotation.z=enemy.facing*(.06*Math.sin(time*4));
+      wing.rotation.z=.22;
+    }
+  };
+}
+
+function captainWeapons(piece:Piece,sprite:CaptainSprites) {
+  const pistol=sprite('pistol',0,0,.085);
+  const flash=piece(['....o.....o','....yo..oy','oyyoyhoyy....o','yywhwwhyyyyyo',
+    'hwwwwwwwhyyoooo','yywhwwhyyy','ooyoyhyyoyoo','....oy.o','....o'],0,0,.09,1,4);
+  const held=sprite('bomb',0,0,.19);
+  const aim=piece(['..kkk.'.repeat(16),'..RoR.'.repeat(16),'..kkk.'.repeat(16)],0,0,.08,0,1.5);
+  const muzzle=PISTOL_HEIGHT/CAPTAIN_SIZE;
+  return (enemy:PatrolMonster,sleeve:T.Mesh,time:number)=>{
+    const arms=enemy.arsenal!,gun=arms.action==='pistol',t=arms.progress;
+    pistol.visible=gun;
+    held.visible=arms.action==='grenade' && t<1;
+    aim.visible=gun && t>.28 && t<1;
+    flash.visible=gun && t>=1 && t<1.17;
+    if(!arms.aiming)return;
+    const recoil=smooth(t,1,1.05)*(1-smooth(t,1.05,1.38));
+    const draw=smooth(t,0,.32)-smooth(t,1.28,1.47);
+    // Raise the lit fuse above the macaw, then pitch past the brim.
+    const arc=1.9-2.81*smooth(t,0,.55)+1.85*smooth(t,.68,1.04);
+    const x=gun ? 7-4*recoil : 1+(arc<0?19:14)*Math.sin(arc);
+    const y=gun ? 9+(muzzle*22-13)*draw+2*recoil : 18+18*Math.cos(arc);
+    pistol.position.set(x/22,y/22,.085);
+    pistol.rotation.z=.51*recoil-(1-draw)*.94;
+    held.position.set(x/22,y/22,.19);
+    held.rotation.z=-arc*.55;
+    flash.position.set(PISTOL_REACH/CAPTAIN_SIZE,muzzle,.09);
+    flash.scale.setScalar(1.45-smooth(t,1,1.17));
+    aim.position.set(PISTOL_REACH/CAPTAIN_SIZE,muzzle,.08);
+    aim.scale.x=2.7;
+    aim.material.color.setScalar(1+2*t+Math.sin(time*38)*.7);
+    const dx=x/22-sleeve.position.x,dy=y/22-sleeve.position.y;
+    sleeve.rotation.z=Math.atan2(dy,dx);
+    sleeve.scale.x=Math.hypot(dx,dy)*2.55;
+  };
+}
+
+function captainShots(piece:Piece,group:T.Group,sprite:CaptainSprites) {
+  const bullet=piece(['....ooyyyyyk','oyyyyyhhhhhwh','....ooyyyyyk'],0,0,1.32,12,1);
+  const grenade=sprite('bomb',0,0,1.32);
+  const warning=piece(['y..'.repeat(16)+'y','RR.'.repeat(16)+'R','kk.'.repeat(16)+'k'],0,0,1.3,24.5);
+  warning.scale.x=BLAST_RADIUS*22/24.5;
+  group.add(bullet,grenade,warning);
+  return (enemy:PatrolMonster|null,acc:number)=>{
+    const shot=enemy?.arsenal?.shot;
+    bullet.visible=shot?.kind==='pistol';
+    grenade.visible=shot?.kind==='grenade';
+    warning.visible=!!shot?.landed;
+    if(!shot)return;
+    const {position,velocity,age}=shot;
+    const mesh=bullet.visible ? bullet : grenade;
+    mesh.position.set(position.x+velocity.x*acc,position.y+velocity.y*acc,1.32);
+    if(bullet.visible)bullet.scale.x=Math.sign(velocity.x);
+    else {
+      grenade.rotation.z=shot.landed ? 0 : -Math.sign(velocity.x)*age*8;
+      const blink=Math.cos(age*20+age*age*10)>.35 || FUSE-age<.09;
+      grenade.material.color.setScalar(blink ? 3.8 : 1);
+      warning.material.color.setScalar(blink ? 4 : 1.6);
+      warning.position.set(position.x,position.y-.13,1.3);
+    }
+  };
+}
+
+function pirateRig(piece:Piece,gunner:boolean,captain:CaptainSprites|null,group:T.Group) {
   // Striped shirt, sash and brass buckle.
-  const shirt=piece([
+  const shirt=captain ? captain('coat',0,9,0) : piece([
     '..kkkkkkkkkkk','.kllhhhlllhhlk','krrRRRRpRRRRrrk','klllhhhphhhhhhk',
     'krrRRRpRRRRRRrk','kllhhphhhhhlllk','.krRpRRRRRRRrk','.klphhhhhhhhlk',
     '.kdddddyyyydkk','.kcccccykkycck','.kdddddooyoddk','.ktttvvvvvttvk','kattvkkkkvttttk','kkkkk....kkkkkk'
   ],0,9,0,8,12);
-  const scarf=piece(['.....kkkkkk','..kkkRRRrrk','kkRoRrrrkk','krrrkkk','.kkk'],-6,25,-.01,10,1);
-  const head=piece([
+  const scarf=captain ? null : piece(['.....kkkkkk','..kkkRRRrrk','kkRoRrrrkk','krrrkkk','.kkk'],-6,25,-.01,10,1);
+  const head=captain ? captain('head',0,22,.03) : piece([
     '.......kkkkkkkk','......kyooooooyk','kk...kysnnnnnnsyk...kk',
     'kykkkynnnnhhhhnnykkkyk','koyysnnnnhkhkhhnnsyyok','.konnsnnnnhhhhnnnnsok',
     '..kynnnnnnhhhhnnnnyk','...kooyyyyyyyyyyyok','....krRRRooRRRRrrk',
@@ -112,15 +206,17 @@ function pirateRig(piece:Piece,gunner:boolean) {
   }
   const legs=[-1,1].map(side=>({
     side,
-    trousers:piece(['kattvk','ktttvk','kttvvk','kvvvvk','kvvvvk','kkkkkk'],side*3,10,side*.01,3),
-    boot:piece(['kdccdk','kdddk','kddckkk','kdcppcck','kkkkkkkk'],side*4,5,side*.01+.005,3)
+    trousers:captain ? captain(side<0?'peg':'boot',side*3,10,side<0?-.03:-.01)
+      : piece(['kattvk','ktttvk','kttvvk','kvvvvk','kvvvvk','kkkkkk'],side*3,10,side*.01,3),
+    boot:captain ? null : piece(['kdccdk','kdddk','kddckkk','kdcppcck','kkkkkkkk'],side*4,5,side*.01+.005,3)
   }));
-  const freeArm=piece(['.kkkkk','klllhk','krRRrk','klllhk','krRrrk','kddck','kcpck','kpppck','kcccdk','.kkkk'],
-    -6,18,-.02,3);
-  const sleeve=piece(['.kkkkkk','kwhllhkkk','kRRrrpppck','krrdcpccck','khllldddk','.kkkkkkk'],1,17,.05,0,3);
+  const freeArm=captain ? captain('sleeve',-6,18,-.02)
+    : piece(['.kkkkk','klllhk','krRRrk','klllhk','krRrrk','kddck','kcpck','kpppck','kcccdk','.kkkk'],-6,18,-.02,3);
+  const sleeve=captain ? captain('sleeve',1,17,.05)
+    : piece(['.kkkkkk','kwhllhkkk','kRRrrpppck','krrdcpccck','khllldddk','.kkkkkkk'],1,17,.05,0,3);
   const sweep=swordSweep(shirt.parent!,44,BACKSWING,FOLLOW_THROUGH);
   // A straight steel fuller, a clipped point and a swept brass knuckle bow.
-  const sword=piece([
+  const sword=captain ? captain('sabre',7,15,.07) : piece([
     '........k','.......kk','......kwk','.....kiwk','....kaiwk','....kaiwk',
     '...ktaiwk','...ktaiwk','...ktaiwk','...ktiwk','...ktiwk','...ktiwk',
     '...ktiwk','...ktiwk','...ktiwk','...ktiwk','...ktiwk','...ktiwk',
@@ -130,9 +226,12 @@ function pirateRig(piece:Piece,gunner:boolean) {
     '...kddkoyok','...kyookkk','...koyk','....kk'
   ],7,15,.07,5,30);
   const glint=piece(['...i','...w','..iwi','iiwwwii','..iwi','...w','...i'],3,30,.01,3,3);
+  if(captain)glint.position.set(6/22,24/22,.01);
   sword.add(glint);
   const streak=piece(['......iiiiiiiiiiiiiiwww','...........wwwwwwwwwwwwwwwwwwww',
     '................iiiiiiiiii','....iiiiiiiiii'],0,0,.06,30,2);
+  const weapons=captain ? captainWeapons(piece,captain) : null;
+  const bird=captain ? macaw(piece,group,captain,shirt) : null;
   return (_walk:number,t:number,hit:number,time:number,guard:number,enemy:PatrolMonster)=>{
     const move=enemy.sabre!,stab=move.move==='stab';
     const start=hit-move.drive+.035;
@@ -144,8 +243,8 @@ function pirateRig(piece:Piece,gunner:boolean) {
 
     // Stride advances by 12 units per tile. The boot on the ground travels
     // back exactly as far as the hips move forward over a half cycle.
-    const phase=enemy.stride/12*22/24%1;
-    const walking=enemy.ready ? (1-guard)*(1-smooth(t,0,.12)+smooth(t,move.duration-.12,move.duration)) : 0;
+    const phase=enemy.stride/12*22/24/(captain?CAPTAIN_SIZE:1)%1;
+    const walking=enemy.ready && !enemy.arsenal?.holdingGround ? (1-guard)*(1-smooth(t,0,.12)+smooth(t,move.duration-.12,move.duration)) : 0;
     const swing=Math.cos(phase*Math.PI*2)*walking;
     const bob=Math.abs(Math.sin(phase*Math.PI*2))*walking*1.5;
     const hips=9+bob-coil*(stab ? 1.5 : -.8)-extend*2-guard;
@@ -155,30 +254,34 @@ function pirateRig(piece:Piece,gunner:boolean) {
       const lift=Math.max(0,-Math.sin(step*Math.PI*2));
       const foot=step<.5 ? 6-step*24 : -6*Math.cos((step-.5)*Math.PI*2);
       const x=T.MathUtils.lerp(side*(4+extend*4+guard)-coil*2,foot,walking);
-      const y=5+lift*3*walking;
-      boot.position.set(x/22,y/22,boot.position.z);
-      boot.rotation.z=-lift*walking*.34;
+      const y=boot ? 5+lift*3*walking : lift*1.4*walking;
+      if(boot) {
+        boot.position.set(x/22,y/22,boot.position.z);
+        boot.rotation.z=-lift*walking*.34;
+      }
       const dx=x-side*3,dy=hips+1-y;
       trousers.position.y=(hips+1)/22;
       trousers.rotation.z=Math.atan2(dx,dy);
-      trousers.scale.y=(Math.hypot(dx,dy)+1)/6;
+      trousers.scale.y=boot ? (Math.hypot(dx,dy)+1)/6 : Math.hypot(dx,dy)/10;
     }
     shirt.position.y=hips/22;
     shirt.rotation.z=-lean;
     head.position.set(lean*13/22,(hips+13)/22,.03);
     head.rotation.z=.035*Math.sin(time*4)-lean*.45;
-    scarf.position.set(head.position.x-6/22,head.position.y+3/22,-.01);
-    scarf.rotation.z=.14*swing-.32*extend+.07*Math.sin(time*7);
+    if(scarf) {
+      scarf.position.set(head.position.x-6/22,head.position.y+3/22,-.01);
+      scarf.rotation.z=.14*swing-.32*extend+.07*Math.sin(time*7);
+    }
     freeArm.position.set((lean*9-6)/22,(hips+9)/22,-.02);
     freeArm.rotation.z=-.42+swing*.86+.44*coil-extend*.95;
 
-    const readyX=8-swing*2,readyY=hips+6+swing*1.3;
+    const readyX=(captain?10:8)-swing*2,readyY=hips+6+swing*1.3;
     const readyAngle=-.68+swing*.23;
     let x:number,y:number,angle:number;
     if(stab) {
       // Draw the hilt back, level the point and punch straight through.
       x=-4+drive*23;
-      y=24;
+      y=captain?16:24;
       angle=-Math.PI/2+.1;
     } else {
       angle=T.MathUtils.lerp(BACKSWING,FOLLOW_THROUGH,cut);
@@ -191,34 +294,36 @@ function pirateRig(piece:Piece,gunner:boolean) {
     sword.rotation.z=T.MathUtils.lerp(T.MathUtils.lerp(readyAngle,angle,weight),.12,guard);
     if(!enemy.hearts) {
       head.rotation.z=-.26*enemy.collapse;
-      scarf.rotation.z=.48*enemy.collapse;
+      if(scarf)scarf.rotation.z=.48*enemy.collapse;
       sword.rotation.z+=enemy.collapse*1.02;
       freeArm.rotation.z=-.42+.69*enemy.collapse;
     }
+    if(captain)freeArm.rotation.z-=Math.PI/2;
     glint.visible=t>=start-.12 && t<start+.05;
     glint.scale.setScalar(1.3*Math.sin(Math.PI*T.MathUtils.clamp((t-start+.12)/.17,0,1)));
     streak.visible=stab && drive>.18 && t<hit+.11;
-    streak.position.set(sword.position.x+.8,24/22,.06);
+    streak.position.set(sword.position.x+.8,(captain?16:24)/22,.06);
     streak.scale.x=drive*(1-smooth(t,hit+.035,hit+.11));
     sleeve.position.set((1+8*lean)/22,(hips+8)/22,.05);
     const dx=sword.position.x-sleeve.position.x,dy=sword.position.y-sleeve.position.y;
     sleeve.rotation.z=Math.atan2(dy,dx);
-    sleeve.scale.x=Math.hypot(dx,dy)*2.2;
+    sleeve.scale.x=Math.hypot(dx,dy)*(captain?2.55:2.2);
+    sword.visible=!enemy.arsenal?.aiming;
+    weapons?.(enemy,sleeve,time);
+    bird?.(enemy,time);
   };
 }
 
 export function islandEnemy(kind:'crab'|'pirate'|'gunner',captain=false) {
-  const {group,body,materials,piece}=pixelRig();
-  const pose=kind==='crab' ? crabRig(piece) : pirateRig(piece,kind==='gunner');
-  if(captain) {
-    piece(['.kkkkkk','kwhhwkk','khhkk','khkk','khk','kRk','krk','kRk','kk'],-10,44,.04);
-    piece(['koyyyk..koyyyk','kcyyykkkkcyyyk','.kkkkyyyokkkk','.....kyyk','......kk'],-7,23,.045);
-  }
+  const rig=pixelRig(),{group,body,materials,piece}=rig;
+  const sprite=captain ? captainSprites(rig) : null;
+  const pose=kind==='crab' ? crabRig(piece) : pirateRig(piece,kind==='gunner',sprite,group);
   const finish=deathFinish(body);
   // Keep the projectile independent of the facing and defeat of its owner.
   const ball=kind==='gunner' ? piece(['..kkkkk','.kgjjggk','kgwhgfusk','kjhgfuunk','kgffuunnk',
     'kfuuunnnk','kuunnnnnk','.knnnnsk','..kkkkk'],0,0,1.22,4.5,4.5) : null;
   if(ball) group.add(ball);
+  const shots=sprite ? captainShots(piece,group,sprite) : null;
   return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
     const shot=enemy?.cannon?.shot;
     if(ball) {
@@ -231,13 +336,14 @@ export function islandEnemy(kind:'crab'|'pirate'|'gunner',captain=false) {
     const fallen=fallPose(enemy.collapse);
     const walk=enemy.canAttack && !ball ? Math.sin(enemy.stride*.48) : 0;
     body.position.set(enemy.x,enemy.y+(kind==='crab' ? Math.abs(walk)*.04-.16*fallen : 0),1.04);
-    const size=captain?1.32:1;
+    const size=captain?CAPTAIN_SIZE:1;
     body.scale.set(enemy.facing*size,size,1);
-    body.rotation.z=enemy.facing*enemy.stagger*.58;
-    if(!enemy.hearts && kind!=='crab') topple(body,enemy,.78,.42);
+    body.rotation.z=enemy.arsenal?.aiming ? 0 : enemy.facing*enemy.stagger*.58;
+    if(!enemy.hearts && kind!=='crab') topple(body,enemy,.78*size,.42*size);
     const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;
-    pose(walk,t,enemy.rules.windup,time,enemy.guardPose,enemy);
     for(const mat of materials) if(mat!==ball?.material) mat.color.setScalar(1+enemy.hitFlash*5);
+    pose(walk,t,enemy.rules.windup,time,enemy.guardPose,enemy);
+    shots?.(enemy,acc);
     finish.enemy(enemy);
   }};
 }

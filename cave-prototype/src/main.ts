@@ -2127,6 +2127,32 @@ async function start() {
           }
           continue;
         }
+        if(monster.arsenal) {
+          const {fired,shot,explosion,impact,action,elapsed}=monster.arsenal;
+          if(monster.arsenal.diving)playWorldEffect('spinJump',monster.arsenal.flight!.position,.75);
+          if(action && elapsed===0)playWorldEffect(action==='pistol'?'plateClick':'steamHiss',monster.center,.55);
+          if(fired)playWorldEffect(shot?.kind==='pistol'?'pistol':'shovelSwing',fired);
+          if(impact)burst(impact.x,impact.y,'earth');
+          const smokeAt=explosion ?? (shot?.kind==='pistol' ? fired : null);
+          if(smokeAt) {
+            const {x,y}=smokeAt;
+            for(let i=0;i<(explosion?14:4) && puffs.length<smoke.instanceMatrix.count;i++) {
+              puffs.push({x,y,z:1.26,vx:explosion?(Math.random()-.5)*6:monster.facing*(.4+Math.random()*1.7),
+                vy:Math.random()*2+1,age:0,life:explosion ? .68 : .34,size:explosion ? 1.4 : .6,
+                color:explosion ? overheatedSmokeColor : normalSmokeColor});
+            }
+          }
+          if(explosion) {
+            const {x,y}=explosion;
+            playWorldEffect('grenade',explosion);
+            flashImpact(x,y,1.8);
+            for(let i=0;i<32 && bursts.length<fragments.instanceMatrix.count;i++) {
+              const a=Math.random()*Math.PI,s=3+Math.random()*7;
+              bursts.push({x,y,z:1.4,vx:Math.cos(a)*s,vy:Math.sin(a)*s,gravity:14,angle:a-Math.PI/2,
+                life:.24+Math.random()*.22,size:2,stretch:2.4,spin:0,glow:1.4,color:sparkColors[i%2]});
+            }
+          }
+        }
         if(monster.sabre) {
           const cue=monster.sabre.windup-monster.sabre.drive+.035;
           if(attack!==null && attack>=cue && attack-STEP*monster.attackRate<cue) {
@@ -2225,6 +2251,7 @@ async function start() {
       if(game.grappleImpact) {
         const {point,direction,kind,material}=game.grappleImpact;
         const bounced=kind==='bounce';
+        if(kind==='enemy' && game.worldBoss?.arsenal && game.worldBoss.blockFlash)playWorldEffect('hookPlink',point);
         if(kind!=='enemy') playWorldEffect(bounced ? 'hookPlink' : 'hookHit',{x:point.x-direction.x*.08,y:point.y-direction.y*.08});
         hookImpactTime=time;
         hookFlash.position.set(point.x,point.y,1.43);
@@ -2317,7 +2344,8 @@ async function start() {
         skeleton:'A skeleton struck you down.',vampire:'A vampire drained your last heart.',
         thorns:'You fell into the thorns.',coconut:'A coconut knocked you out.',
         pinch:'A giant crab caught you.',sabre:'A pirate cut you down.',cannon:'A cannonball knocked you out.',
-        stab:'A pirate ran you through.',
+        stab:'A pirate ran you through.',pistol:'Duck under the captain’s pistol shot.',
+        grenade:'Move clear of the captain’s grenade.',parrot:'Duck when the parrot swoops down.',
         hazard:game.course ? 'Missed the landing. Build speed and jump at the arrows.' : chapter?.mountain!==undefined ? 'You fell from the mountain.' : 'Back at the start.'
       }[game.respawnReason];
       messageUntil=time+1.4;

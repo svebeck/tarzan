@@ -1,4 +1,6 @@
 export const effectSounds={
+  pistol:{url:new URL('./assets/audio/effects/pistol.wav',import.meta.url),gain:.56},
+  grenade:{url:new URL('./assets/audio/effects/grenade.wav',import.meta.url),gain:.68},
   thunder:{url:new URL('./assets/audio/effects/thunder.wav',import.meta.url),gain:.69},
   pickaxeSwing:{url:new URL('./assets/audio/effects/pickaxe-swing.mp3',import.meta.url),gain:.42},
   pickaxeDirt:{url:new URL('./assets/audio/effects/pickaxe-dirt.mp3',import.meta.url),gain:1.75},

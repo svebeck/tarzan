@@ -15,7 +15,8 @@ export class Cannon {
   impact:Point|null=null;
 
   private readonly bowGun:boolean;
-  constructor(bowGun=false) {this.bowGun=bowGun;}
+  private readonly mortar:boolean;
+  constructor(bowGun=false,mortar=false) {this.bowGun=bowGun;this.mortar=mortar;}
 
   clear() {
     this.shot=this.impact=null;
@@ -27,19 +28,19 @@ export class Cannon {
     this.impact=null;
     const dx=player.x-gunner.x,y=gunner.y+MUZZLE_Y;
     const boarding=this.bowGun && dx<0 && player.y<y-1.6;
-    if(gunner.canAttack && !this.shot && Math.abs(dx)<=(boarding?15:gunner.rules.trigger) && Math.abs(player.y-y)<(boarding?7:3.5) &&
+    if(gunner.canAttack && !this.shot && Math.abs(dx)<=(this.mortar?26:boarding?15:gunner.rules.trigger) && Math.abs(player.y-y)<(this.mortar?10:boarding?7:3.5) &&
       !cave.isWaterAt(gunner.x,y)) gunner.beginAttack(Math.sign(dx) || gunner.facing);
     if(gunner.strike()) {
       this.fired=true;
       // Clear the bow before dropping onto the rafts. The firing direction
       // is fixed when the fuse lights, so a jump can still dodge the shot.
-      this.shot={x:gunner.x,y,vx:gunner.facing*11,vy:boarding?-.85:1.75};
+      this.shot={x:gunner.x,y,vx:gunner.facing*(this.mortar?8:11),vy:this.mortar?13:boarding?-.85:1.75};
     }
     const shot=this.shot;
     if(!shot) return 0;
     // Include the barrel in the first sweep so a point-blank shot can
     // neither skip over the miner nor fire through a thin wall.
-    shot.vy-=5*dt;
+    shot.vy-=(this.mortar?17:5)*dt;
     const velocity={x:shot.vx,y:shot.vy};
     if(this.fired) velocity.x+=Math.sign(shot.vx)*MUZZLE_X/dt;
     const wall=world.castShape(shot,0,velocity,this.ball,0,dt,true,FIXED);

@@ -76,7 +76,7 @@ type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
 type DamageCause = 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
-  | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'cactus' | 'mummy' | 'snowball'
+  | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'pistol' | 'grenade' | 'parrot' | 'cactus' | 'mummy' | 'snowball'
   | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'skeleton' | 'vampire';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number};
 type CrateGate = {
@@ -836,6 +836,7 @@ export class Game {
   private stopPlayer() {
     this.jungle?.reset();
     for(const monster of this.monsters) monster.cannon?.clear();
+    this.worldBoss?.arsenal?.clear();
     this.riding=undefined;
     this.ladder=undefined;
     this.zipline=this.releasedZipline=this.transferTarget=undefined;
@@ -1027,6 +1028,12 @@ export class Game {
       if(away && !this.attackRecovery) this.knockBack('cannon',away);
     }
     if(!monster.hearts || monster.dive || this.dead) return;
+    if(monster.arsenal) {
+      const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
+      const hit=monster.arsenal.step(this.physics,monster,p,shape,STEP);
+      if(hit && !this.attackRecovery)this.knockBack(hit.cause,hit.away);
+      if(this.dead)return;
+    }
     const {height,contact,trigger,reach,attackHeight}=monster.rules;
     const distance=Math.abs(p.x-monster.x),foot=p.y-this.footOffset;
     if(monster.ceiling) {
@@ -1103,8 +1110,8 @@ export class Game {
         this.jumpBuffer=this.swimStrokeTicks=0;
         this.spinning=this.jetting=this.drilling=this.rollFlight=this.rollLatched=false;
       }
-      const push=maul ? 15.5 : cause==='snowball' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
-      const lift=maul ? 5.2 : cause==='sabre' ? 4.6 : cause==='stab' ? 1.65 : club ? 3.8 : 3.4;
+      const push=maul ? 15.5 : cause==='snowball' || cause==='grenade' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
+      const lift=maul ? 5.2 : cause==='grenade' ? 6.5 : cause==='sabre' ? 4.6 : cause==='stab' ? 1.65 : club ? 3.8 : 3.4;
       this.player.setLinvel({x:away*push,y:lift},true);
       this.grounded=false;
       this.grace=0;
@@ -1447,6 +1454,12 @@ export class Game {
     const gravity=swingVelocity || this.ladder || this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
     this.player.setGravityScale(gravity,true);
     const climb=this.grounded ? -vx*this.normal.x/this.normal.y : 0;
+    if(this.worldBoss?.arsenal?.parry) {
+      // A caught line gives a short, collision-checked tug toward the captain.
+      vx=Math.max(-14,Math.min(14,(this.worldBoss.x-start.x)*1.25));
+      vy=3;
+      this.grounded=false;
+    }
     const incoming=this.grapple.constrain(start,{x:vx,y:vy},STEP);
     this.player.setLinvel(incoming,true);
     this.crates.step(this.player,time);

@@ -37,6 +37,83 @@ test('Black Gale hull and stern render as timber while the deck support remains 
   assert.ok(count>0);
 });
 
+test('the captain telegraphs a pistol shot and a delayed grenade at range',t=>{
+  const game=onDeck(t),arms=game.worldBoss.arsenal;
+  for(let i=0;i<40;i++)game.step(0);
+  assert.equal(arms.action,'pistol');
+  assert.equal(arms.shot,null);
+  for(let i=0;i<60&&!game.lastDamage;i++)game.step(0);
+  assert.equal(game.lastDamage,'pistol');
+  assert.equal(game.hearts,2);
+  let peak=0,landed=0;
+  for(let i=0;i<260&&!arms.explosion;i++) {
+    game.step(0);
+    if(arms.shot?.kind==='grenade') {
+      peak=Math.max(peak,arms.shot.position.y);
+      if(arms.shot.landed)landed++;
+    }
+  }
+  assert.ok(peak>32 && landed>30);
+  assert.ok(arms.explosion);
+  assert.equal(game.lastDamage,'grenade');
+  assert.equal(game.hearts,1);
+  assert.ok(game.player.linvel().y>5);
+  game.step(0);
+  assert.equal(arms.explosion,null);
+});
+
+test('duck under the pistol and move clear of the grenade after its aim locks',t=>{
+  const game=onDeck(t),arms=game.worldBoss.arsenal;
+  for(let i=0;i<190 && arms.action!=='grenade';i++)game.step(0,{vertical:-1});
+  assert.equal(game.hearts,3);
+  assert.equal(arms.action,'grenade');
+  for(let i=0;i<160&&!arms.explosion;i++)game.step(game.player.translation().x>73.5 ? -1 : 0);
+  assert.ok(Math.abs(arms.explosion.x-77)<.25);
+  assert.equal(game.hearts,3);
+});
+
+for(const duck of [false,true])test(duck ? 'duck under the diving parrot' : 'the parrot pecks once and returns harmlessly',t=>{
+  const game=onDeck(t),arms=game.worldBoss.arsenal;
+  for(let i=0;i<350 && !arms.flight;i++) {
+    const retreat=arms.action==='grenade' && game.player.translation().x>73.5;
+    game.step(retreat?-1:0,{vertical:arms.action==='pistol'||arms.shot?.kind==='pistol'?-1:0});
+  }
+  assert.ok(arms.callingBird);
+  assert.equal(game.hearts,3);
+  const target=arms.flight.target.x;
+  let dives=0;
+  for(let i=0;i<155 && arms.flight;i++) {
+    assert.equal(arms.flight.target.x,target);
+    game.step(0,{vertical:duck||arms.action==='pistol'?-1:0});
+    if(arms.diving)dives++;
+  }
+  assert.equal(dives,1);
+  assert.equal(arms.flight,null);
+  assert.equal(game.hearts,duck?3:2);
+  assert.equal(game.lastDamage,duck?null:'parrot');
+});
+
+test('grappling cannot cancel pistol fire and respawning clears pending attacks',t=>{
+  const game=onDeck(t),boss=game.worldBoss,arms=boss.arsenal;
+  for(let i=0;i<40;i++)game.step(0);
+  assert.equal(arms.action,'pistol');
+  boss.hit(1,'grapple');
+  assert.equal(boss.hearts,boss.rules.hearts-.5);
+  for(let i=0;i<40&&!arms.shot;i++)game.step(0);
+  assert.equal(arms.shot.kind,'pistol');
+  game.respawn('fall');
+  assert.equal(arms.shot,null);
+  assert.equal(arms.action,null);
+  assert.equal(boss.hearts,boss.rules.hearts);
+});
+
+test('the captain still lunges with the sabre in close quarters',t=>{
+  const game=onDeck(t,82.5);
+  for(let i=0;i<80&&!game.lastDamage;i++)game.step(0);
+  assert.equal(game.lastDamage,'sabre');
+  assert.equal(game.worldBoss.arsenal.action,null);
+});
+
 function encounter(t,kind,range,wall=false) {
   const {level}=environmentLevel('island');
   const enemy=level.patrols.find(p=>p.kind===kind);
