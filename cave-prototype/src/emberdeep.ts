@@ -13,6 +13,7 @@ import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
 import { palette } from './pixel-palette.ts';
+import { loadRaiders } from './raider-sprites.ts';
 import { climbingMiner } from './climber.ts';
 
 const art:Record<string,T.Texture>={};
@@ -40,9 +41,10 @@ export async function loadEmberArt(environment?:Environment) {
     gate:new URL('./assets/emberdeep/gate.png',import.meta.url)
   };
   if(environment) urls[environment]=trailUrl(environment);
-  await Promise.all(Object.entries(urls).map(async ([name,url])=>{
+  const scenery=Object.entries(urls).map(async ([name,url])=>{
     art[name]=pixelMap(await loader.loadAsync(url.href));
-  }));
+  });
+  await Promise.all([loadRaiders(),...scenery]);
   art.basalt.wrapS=art.basalt.wrapT=T.RepeatWrapping;
   art.earth=packedEarth();
   pixelHud();
@@ -491,7 +493,7 @@ export function guardMarker() {
 
 // Keep the story rig's joints, poses and warp animation under each pixel costume.
 type Actor={group:T.Group;head:T.Group};
-export function dressRaid(wife:Actor,child:Actor,trolls:Actor[],wizardHead:T.Group) {
+export function dressFamily(wife:Actor,child:Actor) {
   const replace=(head:T.Group,rows:string[],y:number,z:number)=>{
     for(const child of head.children) child.visible=false;
     head.add(sprite(rows,0,y,z));
@@ -516,22 +518,6 @@ export function dressRaid(wife:Actor,child:Actor,trolls:Actor[],wizardHead:T.Gro
     '.kgyyygggk..','kgggggygggk.','kgggkgkgggk.','kcgggggggck.',
     'kBccccccBbk.','kTTbbybbTTk.','kTtTTTTTttk.','ktTttttTttk.','.kkkkkkkkk..'
   ],0,.748,.209));
-  for(const troll of trolls) replace(troll.head,[
-    '....kkkkkkk.....','..kkjffFFffkk...','.kjffFFFFFfffk..','kkjffjjjfffjjk..',
-    'kFjffFffjjjkkk..','.kffjfjjkkgyrk..','..kjfjjfrkeekk..','..kjjffFFfffffk.',
-    '..kJjfwwffFfwfk.','..kJjjwhkkkbwhk.','..kJjfhhffffhwk.','...kJjfffffffk..',
-    '....kkjjjjjjk...','......kkkkkk....'
-  ],0,.33);
-  replace(wizardHead,[
-    '..kk.................','..kUkkk..............','...kuUUkk............',
-    '...kvuUUUkk..........','....kvuUUUuk.........','....kvvuUUUuk........',
-    '....kvvuuUUUuk.......','...kvvvvvuuUUuk......','...kbbbbbgggbbk......',
-    '..kBBcccgwwgcccBk....','kkvuuuuuvbybuuuukkk..','kkuUUuuuvvvvvvuuuUkk.',
-    '..kkvvvvvkkvkkkkkk...','....kvuuukkkkkkk.....','....kvuukkekkkrek....',
-    '....kvuvkkrekkykk....','....kvuvkkkMmmMMk....','.....kvvkmMhhMhhMk...',
-    '.....kvvkmMkkkMmk....','......kvkmMhMMMmk....','.......kkmMhhMmk.....',
-    '.........kmMMmk......','..........kmmk.......','...........kk........'
-  ],.179,.505);
 }
 
 const hood=[

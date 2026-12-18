@@ -34,8 +34,11 @@ test('a bandit draws back behind the hood, hits at full reach and follows throug
 });
 
 test('enemy rigs keep their size through the fade and restore their original materials on reuse',t=>{
-  // Sprite constructors need a canvas, but the pose and uniforms need no GPU.
-  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+  // Pose and uniform checks need the canvas and image loader, but no GPU.
+  globalThis.document={
+    createElement:()=>({getContext:()=>({fillRect(){}})}),
+    createElementNS:()=>({addEventListener(){}})
+  };
   t.after(()=>delete globalThis.document);
   const world=new RAPIER.World({x:0,y:-25});
   t.after(()=>world.free());
