@@ -1,0 +1,351 @@
+import * as T from 'three';
+import {panel} from './woodland-art.ts';
+import {channelFalls} from './island-falls.ts';
+import {falls,type IslandTrial,barrelHeight,ports,raceHeight,shields,volley} from './island-trial.ts';
+
+type Brush=ReturnType<typeof panel>['rect'];
+const ink='#20122c',oak='#73332a',plank='#b3542f',gold='#ffac32',light='#fff39b',
+  red='#dc3342',blue='#1160a6',foam='#a6ffff',green='#46f3ab',steel='#45445e';
+function spar(r:Brush,x:number,y:number,w:number) {
+  r(x,y,w,8,ink);r(x+1,y+1,w-2,6,oak);r(x+1,y+4,w-2,3,plank);r(x+2,y+6,w-4,1,gold);
+  for(let i=x+4;i<x+w-4;i+=15) {
+    r(i,y,4,8,ink);r(i+1,y+1,2,6,steel);r(i+1,y+5,2,2,light);
+  }
+}
+function rope(r:Brush,x:number,y:number,h:number) {
+  r(x,y,4,h,ink);r(x+1,y,2,h,oak);
+  for(let j=0;j<h-2;j+=4) {r(x+1,y+j,1,2,gold);r(x+2,y+j+1,1,2,light);}
+}
+function disc(r:Brush,x:number,y:number,a:number,c:string) {
+  for(let i=-a;i<=a;i++) {
+    const w=Math.round(Math.sqrt(a*a-i*i));r(x-w,y+i,2*w+1,1,c);
+  }
+}
+function wheel(r:Brush,x:number,y:number) {
+  for(let i=0;i<8;i++) {
+    const a=i*Math.PI/4;
+    for(let j=2;j<16;j++)r(x+j*Math.cos(a)-1,y+j*Math.sin(a)-1,3,3,ink);
+    for(let j=2;j<15;j++)r(x+j*Math.cos(a),y+j*Math.sin(a),1,1,light);
+  }
+  for(const [a,c] of [[12,ink],[10,plank],[9,gold],[8,ink],[6,steel],[4,ink],[3,light]] as const)disc(r,x,y,a,c);
+}
+function pennant(r:Brush,x:number,y:number,c:string) {
+  rope(r,x,y,32);
+  for(let i=0;i<18;i++) {
+    const h=12-Math.floor(i*.55);
+    r(x+i+4,y+30-h,1,h,ink);r(x+i+4,y+31-h,1,h-2,c);
+  }
+  r(x+7,y+24,6,2,light);r(x+9,y+22,2,6,light);
+}
+function keg(r:Brush) {
+  disc(r,12,12,11,ink);disc(r,12,12,10,oak);disc(r,12,12,8,steel);
+  disc(r,12,12,7,ink);disc(r,12,12,6,red);
+  for(let j=0;j<7;j++){r(9+j,9+j,2,2,light);r(9+j,15-j,2,2,light);}
+  r(4,17,3,2,light);r(6,19,4,2,gold);
+}
+
+export function islandArt(root:T.Group,s:IslandTrial) {
+  const ticks:(()=>void)[]=[];
+  const draw=(x:number,y:number,w:number,h:number,z=.86)=>panel(root,x,y,z,w,h,16);
+  const marker=(x:number,y:number,on:()=>boolean)=>{
+    const {mesh,rect:r}=draw(x,y,2,2);
+    wheel(r,16,16);
+    const star=draw(x,y+.66,.7,.7,.9);
+    disc(star.rect,5,5,5,ink);disc(star.rect,5,5,4,green);star.rect(3,6,3,2,light);
+    ticks.push(()=>{star.mesh.visible=on();mesh.rotation.z=on()?Math.PI/8:0;});
+  };
+  const chain=(x:number,y:number,h:number)=>{
+    const {rect:r}=draw(x,y,.6,h,.72);
+    for(let j=0;j<h*16;j+=8) {
+      r(1,j,7,10,ink);r(2,j+1,5,8,steel);r(3,j+2,3,6,ink);r(2,j+5,1,4,foam);
+    }
+  };
+  const stripe=(x:number,y:number,w=1)=>{
+    const {rect:r,mesh}=draw(x,y,w,1);
+    for(let j=0;j<16;j++)for(let i=0;i<w*16;i++)
+      r(i,j,1,1,((i+j)%10)<5?ink:gold);
+    for(const j of [0,13])spar(r,0,j-2,16*w);
+    ticks.push(()=>{mesh.visible=!s.open;});
+  };
+  for(const p of s.pads) {
+    const w=Math.round(p.width*16),kind=p.kind;
+    const boat=kind==='ferry'||kind==='sloop'||kind==='dinghy';
+    const {rect:r,mesh}=draw(p.x,p.y-2,p.width,2,kind==='lift'?.84:.68);
+    if(boat) {
+      for(let j=0;j<17;j++) {
+        const d=17-j;
+        r(d,12+j,w-2*d,1,ink);r(d+2,12+j,w-2*d-4,1,j%5===0?oak:kind==='sloop'?blue:plank);
+      }
+      for(let i=16;i<w-10;i+=16) {disc(r,i,22,4,ink);disc(r,i,22,2,light);}
+    }
+    if(kind==='net') {
+      for(let i=0;i<w;i++)for(let j=0;j<26;j++)if((i+j)%12<2 || (i-j+36)%12<2)r(i,j,1,1,j%2?gold:oak);
+      spar(r,0,0,w);
+    }
+    if(kind==='rib'||kind==='lift') {
+      for(const i of [3,w-10])rope(r,i,0,28);
+      spar(r,0,12,w);
+      if(kind==='lift')wheel(r,w/2,15);
+    }
+    if(kind==='raft') {
+      // Lashed buoyant logs with a continuous deck, visible as the bow dips.
+      r(3,8,w-6,17,ink);spar(r,3,17,w-6);spar(r,6,10,w-12);
+      for(const u of [8,w-14]) {
+        rope(r,u,9,23);r(u+3,10,1,20,gold);
+      }
+      for(let i=0;i<6;i++)r(w-22+i,12+i,2,12-i*2,light);
+    }
+    spar(r,0,24,w);
+    if(kind==='spar') {
+      for(let j=0;j<6;j++)r(j*10,20-j%3,6,2,foam);
+      const spot=draw(p.x,p.y-.5,.8,.8,.9);
+      disc(spot.rect,6,6,6,ink);disc(spot.rect,6,6,4,green);spot.rect(4,7,3,2,light);
+      ticks.push(()=>{spot.mesh.visible=s.ridden.has(p);spot.mesh.position.y=p.y-.1;});
+    }
+    ticks.push(()=>{
+      mesh.position.x=p.x;mesh.position.y=p.y-1+mesh.position.z/7;
+      if(kind==='raft')mesh.rotation.z=s.raftTilt;
+    });
+    if(kind==='sloop'||kind==='sail'||kind==='ferry') {
+      const mast=draw(p.x,p.y,5,7,-.5),b=mast.rect;
+      rope(b,37,0,100);spar(b,5,74,70);
+      const tint=kind==='sloop'?blue:red;
+      pennant(b,37,77,tint);
+      for(let j=0;j<58;j++) {
+        const d=Math.round(5*Math.sin(j/57*Math.PI));
+        b(9-d,16+j,62+d*2,1,ink);
+        b(11-d,16+j,58+2*d,1,j<4?oak:j<9?gold:j<49?tint:plank);
+        for(let i=0;i<3;i++)b(14+i*18-d,16+j,7,1,j<4?gold:j<8?light:'#fff1d2');
+      }
+      if(kind==='sail') {
+        // The red sail is the upper yard of a second vessel.
+        const hull=draw(p.x,24,10,9,-.85),h=hull.rect;
+        for(let j=0;j<25;j++) {
+          const d=25-j;
+          h(d,j,160-2*d,1,ink);h(d+2,j,156-2*d,1,j%7===0?plank:oak);
+        }
+        spar(h,0,24,160);rope(h,78,32,112);
+        for(let i=0;i<4;i++) {
+          disc(h,32+i*32,16,6,ink);disc(h,32+i*32,16,4,gold);
+        }
+        for(let i=0;i<110;i++)for(const d of [-1,1])h(78+d*(110-i)*.54,i+32,2,1,ink);
+        ticks.push(()=>{hull.mesh.position.x=p.x;});
+      }
+      if(kind==='sloop') {
+        const ladder=draw(p.x,p.y,1.3,5,-.1);
+        rope(ladder.rect,2,0,80);rope(ladder.rect,15,0,80);
+        for(let j=0;j<10;j++)spar(ladder.rect,0,j*8,21);
+        ticks.push(()=>{ladder.mesh.position.x=p.x;});
+      }
+      ticks.push(()=>{mast.mesh.position.x=p.x;});
+    }
+  }
+  function cabin(a:number,b:number,y:number,top:number,storey:number) {
+    const {rect:r}=draw((a+b)/2,y,b-a,top-y,-.82);
+    const w=16*(b-a);
+    for(let v=0;v<(top-y)*16;v+=8) {
+      r(0,v,w,8,ink);r(0,v+1,w,7,v%24===0?'#572636':'#452135');
+      for(let j=v%24*4;j<w;j+=96)r(j,v,2,8,ink);
+    }
+    for(let row=0;row<(top-y)*16;row+=storey*16) {
+      for(let u=0;u<w;u+=96) {
+        r(u,row,12,storey*16,ink);r(u+3,row,6,storey*16,oak);
+        for(let j=0;j<23;j++)for(const d of [-1,1])r(u+4+j*d,row+storey*16-39+j,6,6,ink);
+        const mid=row+42;
+        for(const [radius,col] of [[21,ink],[18,plank],[16,gold],[14,ink],[12,blue],[9,'#288cb3']] as const)
+          disc(r,u+54,mid,radius,col);
+        r(u+46,mid+4,11,2,foam);r(u+53,mid-10,2,22,ink);r(u+42,mid,24,2,ink);
+      }
+    }
+  }
+  switch(s.id) {
+    case 201: {
+      const {rect:r,mesh}=draw(24,26,1,10,-.18);
+      rope(r,6,0,160);
+      for(let j=0;j<8;j++)r(4,j*5,8,4,j%2?light:red);
+      const frame=draw(30,35,16,2,-.26);spar(frame.rect,0,14,256);
+      const ropes=draw(36,27,9,9,-.21);
+      for(const i of [3,136])rope(ropes.rect,i,0,144);
+      const davit=draw(24,26,4,10,-.51);
+      rope(davit.rect,2,0,160);
+      for(let i=0;i<48;i++)davit.rect(i,101+i,6,5,oak);
+      ticks.push(()=>{mesh.visible=!s.stage;ropes.mesh.visible=!!s.stage;});
+      break;
+    }
+    case 202:
+      ticks.push(channelFalls(root,s));
+      for(const [x,w,h] of [[30.5,5,falls.top+2],[52,8,falls.top+3]]) {
+        const {rect:r}=draw(x,h-3,w+5,10,-.3);
+        for(const d of [-1,1])for(let i=0;i<70;i++) {
+          const u=(w+5)*8+d*(w*8+23-i*.55);
+          r(u-10,i,20,1,ink);r(u-8,i,15,1,i%12===1?steel:'#372842');
+          if(i%11>3)r(u+d*6,i,2,1,'#75506a');
+        }
+      }
+      for(const [x,y] of [[29,falls.top+2],[42,falls.top]]) {
+        const {rect:r}=draw(x,y,2,1.5);
+        for(const [size,col] of [[6,ink],[3,light]] as const)for(let i=-10;i<=10;i++) {
+          const v=x===29 ? 5+Math.abs(i) : 14-Math.abs(i);
+          r(16+i,v-size/2,1,size,col);
+        }
+      }
+      break;
+    case 203:case 212:case 216: {
+      const {rect:r,mesh}=draw(23.5,29.8,1.5,1.5,.94);keg(r);
+      if(s.id===203) {
+        // Short iron outlets set into the rock below the walking surface.
+        for(const x of [42,49,56]) {
+          const {rect:g}=draw(x,23.75,2,1.125,.7);
+          for(let row=0;row<17;row++) {
+            const inset=Math.max(0,row-11,2-row);
+            g(inset,row,32-inset*2,1,'#130f24');
+            if(row>0 && row<16)g(inset+1,row,30-inset*2,1,row>13?'#786074':steel);
+            if(row>2 && row<13)g(inset+3,row,26-inset*2,1,'#090e1e');
+          }
+          for(let i=6;i<28;i+=6) {
+            g(i,3,3,10,'#2c233e');g(i,6,1,7,'#645775');
+          }
+          for(const i of [2,28]) {g(i,8,2,2,'#ac6542');g(i,9,1,1,'#eaa75c');}
+        }
+        const fuse=draw(30,30,12,1);
+        for(let i=0;i<190;i+=5)fuse.rect(i,1,4,2,i%2?gold:red);
+        ticks.push(()=>{fuse.mesh.visible=!s.open;});
+      } else if(s.id===212) {
+        marker(44,33,()=>!!s.stage);
+        const ramp=draw(52,26.4,20,7,-.45);
+        for(let i=0;i<309;i++)ramp.rect(i,93-i*.34,1,7,i%16<3?ink:oak);
+      } else {
+        for(const [i,x] of [45,82].entries())marker(x,i?34:39,()=>s.stage>i);
+        for(const [a,b] of [[25,44],[60,81]]) {
+          const rail=draw((a+b)/2,raceHeight(b)-1,b-a,7,-.4);
+          for(let i=0;i<(b-a)*16;i++)rail.rect(i,(raceHeight(a+i/16)-raceHeight(b))*16,1,4,i%10<4?gold:ink);
+        }
+      }
+      ticks.push(()=>{
+        mesh.visible=!s.open && (s.id===203 || !!s.barrel);
+        if(s.id!==203) {
+          mesh.position.set(s.barrel,s.id===212?barrelHeight(s.barrel):raceHeight(s.barrel),.94);
+          mesh.rotation.z=-s.barrel*1.35;
+        }
+      });
+      break;
+    }
+    case 204: {
+      const jet=draw(41,25,4,16,.91);
+      for(let i=0;i<86;i++)jet.rect(4+i*37%55,i*89%246,1+i%3,2+i%8,i%3?foam:'#ffffff');
+      ticks.push(()=>{jet.mesh.visible=s.open;jet.mesh.position.y=32+(s.time*6)%1;});
+      break;
+    }
+    case 205: {
+      const {rect:r,mesh}=draw(21.5,25.9,1.5,1.7,.93);
+      rope(r,10,0,28);disc(r,12,13,11,ink);disc(r,12,13,9,red);r(4,12,17,3,light);r(7,17,4,2,'#ffffff');
+      ticks.push(()=>{mesh.position.y=s.stage?21.3+.16*Math.sin(s.time*4):26.8;});
+      break;
+    }
+    case 206:
+      for(const [x,y,n] of [[26,34,4],[64,31,2]]) {
+        const {rect:r}=draw(x,y,6,2);
+        for(let i=0;i<85;i++)r(i,Math.sin(i*.22)*2+3+i%7,3,i%n+1,i%3?foam:blue);
+      }
+      break;
+    case 207:
+      stripe(29,26,2);chain(58,25,13);
+      for(const rib of s.pads) {
+        const {rect:r,mesh}=draw(rib.x,rib.y-5,4,5,.64);
+        for(let i=0;i<8;i++) {
+          const u=22-Math.floor(i*2.7);
+          spar(r,u,i*9,64-u*2);
+        }
+        disc(r,32,49,10,ink);disc(r,32,49,8,gold);disc(r,32,49,6,steel);disc(r,30,51,2,foam);
+        ticks.push(()=>{mesh.position.y=rib.y-2.7;});
+      }
+      break;
+    case 208:
+      cabin(6,48,26,47,7);
+      for(const p of s.pads)for(const d of [-1.8,1.8])chain(p.x+d,p.base,7);
+      break;
+    case 209: {
+      const {rect:r}=draw(49,29,2.5,3);
+      rope(r,2,0,45);spar(r,0,38,40);rope(r,22,25,14);
+      disc(r,24,8,4,ink);disc(r,24,8,2,light);
+      for(let j=0;j<21;j++) {
+        const w=Math.floor(12-j*.32);r(24-w,10+j,2*w,1,ink);
+        r(26-w,10+j,2*w-4,1,j<3?light:gold);r(28-w,10+j,3,1,light);
+      }
+      for(let i=16;i<47;i+=2) {
+        if(i>=28&&i<32)continue;
+        const mark=draw(i+.5,24.76+Math.floor(((i-31)/8)**2),1,.6);
+        mark.rect(0,3,4,3,oak);mark.rect(6,3,6,4,oak);
+      }
+      break;
+    }
+    case 211:case 213:
+      marker(59,18,()=>s.open);
+      if(s.id===211) {
+        const wind=draw(34,25,40,7,-.28);
+        for(let i=0;i<50;i++)wind.rect(i*91%612,i*39%110,5+i%21,1,foam);
+        ticks.push(()=>{wind.mesh.position.x=36-s.time*15%4;});
+      }
+      break;
+    case 214:
+      for(const [i,x] of ports.entries()) {
+        const gun=draw(x,25,8,7,-.52),r=gun.rect;
+        for(let j=0;j<11;j++)spar(r,0,j*8,128);
+        disc(r,64,50,24,ink);disc(r,64,50,20,steel);disc(r,64,50,14,ink);
+        const flash=draw(x,27,2,2,-.2);disc(flash.rect,16,16,13,red);disc(flash.rect,16,16,10,gold);disc(flash.rect,16,16,7,light);
+        const ball=draw(x,27.35,1,1,.95);disc(ball.rect,8,8,7,ink);disc(ball.rect,8,8,5,steel);ball.rect(4,10,4,2,light);
+        ticks.push(()=>{
+          const phase=volley(s.time,i),u=x-14*(phase-1);
+          flash.mesh.visible=phase>.25 && phase<1.13;
+          flash.mesh.scale.setScalar(.45+phase*.6);
+          ball.mesh.visible=phase>=1 && phase<=1.92 && !shields.some((v,j)=>j<s.stage && v+2>u && v+2<x);
+          ball.mesh.position.x=u;
+        });
+      }
+      for(const [i,x] of shields.entries()) {
+        marker(x,27,()=>s.stage>i);
+        const sail=draw(x+2,27,1,4,.85);
+        for(let j=0;j<64;j++)sail.rect(3,j,10,1,j%14<6?blue:light);
+        ticks.push(()=>{sail.mesh.rotation.z=s.stage>i?0:Math.PI/2;sail.mesh.position.y=s.stage>i?29:27.3;});
+      }
+      break;
+    case 215: {
+      cabin(28,64,21,32,11);
+      chain(25,18,15);
+      const anchor=draw(25,18,3,3,.75).rect;
+      for(let i=-18;i<=18;i++) {
+        const h=4+Math.floor(i*i/28);
+        anchor(24+i,h,1,6,ink);anchor(24+i,h+2,1,3,steel);anchor(24+i,h+5,1,1,foam);
+      }
+      anchor(8,28,32,6,ink);anchor(9,30,30,2,steel);
+      for(const i of [3,36])anchor(i,14,9,8,ink);
+      const chart=draw(39,24,1.6,1.5,.92),r=chart.rect;
+      r(0,0,25,21,ink);r(1,1,23,19,light);r(1,1,23,3,gold);
+      for(let i=0;i<17;i++)r(4+i,6+i*.45,2,2,i%3?oak:light);
+      for(let i=0;i<7;i++){r(14+i,11+i,2,2,red);r(14+i,17-i,2,2,red);}
+      ticks.push(()=>{chart.mesh.visible=!s.open;});
+      break;
+    }
+    case 217: {
+      const rail=draw(73,24,19,19,-.5),b=rail.rect;
+      for(let j=0;j<200;j++) {
+        b(141-.47*j,j,160+.47*j,1,ink);b(147-.47*j,j,154+.47*j,1,j%13===0?ink:j%13===1?plank:'#512339');
+      }
+      for(let i=0;i<4;i++){disc(b,111+i*50,157,15,ink);disc(b,111+i*50,157,10,gold);disc(b,111+i*50,157,7,light);}
+      pennant(b,243,216,red);rope(b,44,220,53);spar(b,15,260,131);
+      const lamp=draw(66.5,38.85,2,2),r=lamp.rect;
+      disc(r,16,16,14,ink);disc(r,16,16,12,gold);disc(r,16,16,9,light);
+      for(const x of [9,20])r(x,4,3,25,oak);
+      for(const y of [2,27])r(5,y,22,3,ink);
+      ticks.push(()=>lamp.mesh.scale.setScalar(1+.05*Math.sin(s.time*6)));
+      break;
+    }
+    case 218: {
+      const stern=draw(93,29,8,14,-.4);
+      for(let i=0;i<5;i++){rope(stern.rect,4+28*i,0,165);pennant(stern.rect,4+i*24,164,red);}
+      spar(stern.rect,0,148,128);
+      break;
+    }
+  }
+  return ()=>{for(const tick of ticks)tick();};
+}

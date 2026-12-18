@@ -1,0 +1,215 @@
+import {HEIGHT,WIDTH,Material as M} from './generator.ts';
+import type {StoryChapter} from './story.ts';
+import type {AuthoredLevel} from './game.ts';
+import type {Upgrade} from './upgrades.ts';
+import type {Ladder} from './woodlands.ts';
+import {IslandTrial,falls,powderDock} from './island-trial.ts';
+
+export const islandNames=[
+  'Timber Tide','Claw Cay','Raft Channel','Powder Beach','The Blue Cut','Shark Reef',
+  'Cannon Cove','The Wrecking Bar','The Gun Decks','Dead Man’s Sandbar','The Flotilla',
+  'Saltwind Strait','The Broken Wharf','Sawtooth Sound','Broadside Bay','The Raiders’ Anchorage',
+  'Crossfire Strait','Devil’s Wake','The Black Gale'
+];
+
+// The sea extends behind every excavation. Build up from the seabed, then
+// flood the remaining voids, including tunnels and the insides of wrecks.
+export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):StoryChapter {
+  const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
+  const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[],ladders:Ladder[]=[];
+  const island=new IslandTrial(id),driftwood:{x:number;y:number}[]=[];
+  const level:AuthoredLevel={layout:{solid,water,lava:water.slice(),waterline:new Uint8Array(WIDTH).fill(25)},
+    startingGear:gear,spawn:{x:8.5,y:26.81},leftBoundary:5,crates:[],pickups:[],patrols,ladders,island,driftwood};
+  const portal={x:92.5,y:26.88};
+  function block(x:number,end:number,y:number,top:number,m:number=M.Bedrock) {
+    for(let row=y;row<top;row++) solid.fill(m,x+row*WIDTH,end+row*WIDTH);
+  }
+  function beach(x:number,end:number,h=26) {
+    block(x,end,12,h-2,M.Clay);block(x,end,h-2,h,M.Sand);
+  }
+  function deck(x:number,end:number,h:number,depth=1) {block(x,end,h-depth,h,M.Wood);}
+  function ladder(x:number,bottom:number,top:number) {ladders.push({x,bottom,top});}
+  function guard(kind:typeof patrols[number]['kind'],x:number,y:number,r=0) {
+    patrols.push({kind,x,y,left:x-r,right:x+r});
+  }
+  function supply(kind:Upgrade,x=11,h=26) {
+    if(!gear.includes(kind))level.pickups.push({kind,x,y:h+.85});
+  }
+  function logs(...xs:number[]) {for(const x of xs)driftwood.push({x,y:25.48});}
+  function exit(x:number,h:number) {portal.x=x;portal.y=h+.88;}
+  function start(h:number) {level.spawn.y=h+.81;}
+  block(0,WIDTH,0,12);block(0,4,12,HEIGHT);block(97,WIDTH,12,HEIGHT);
+  let objective='';
+  switch(id) {
+    case 200:
+      objective='Jump from the first log for the key. Sink with the timber to slip under the beam.';
+      beach(4,16);beach(48,97);exit(54,26);
+      ladder(16.7,12,26);logs(19,24,29,36,41,46); level.key={x:19,y:28.2};
+      deck(30,34,32,6);ladder(47.3,12,26);
+      break;
+    case 201:
+      objective='Bait a pinch by the striped rope. Drop the cargo net and jump onto it.';
+      beach(4,15);deck(15,30,26,2);guard('crab',24,26,2);
+      island.pad('net',36,36,9);deck(42,49,29);ladder(41.3,12,29);ladder(30.7,12,26);
+      deck(53,61,31);guard('pirate',58,31,1);ladder(52.3,12,31);exit(59.5,31);
+      break;
+    case 202: {
+      objective='Step right of center to sail. Duck under the arch. Stand near the bow for the high fork.';
+      const {top,lip,dock}=falls;
+      level.spawn={x:dock,y:top+.55+.81};
+      island.pad('raft',dock,top+.55,5);
+      // A sealed head pool keeps the rapids supplied without flooding the
+      // lower lagoon. The spill over the lip is drawn as a moving curtain.
+      beach(4,14,top+1);block(14,15,12,top);
+      block(15,lip,12,top-5);block(lip-1,lip,top-5,top);
+      block(37,43,top-5,top);
+      for(let y=top-5;y<top;y++)for(let x=15;x<lip-1;x++) {
+        const i=x+y*WIDTH;
+        if(!solid[i])water[i]=1;
+      }
+      ladder(15.7,top-5,top+1);ladder(36.3,top-5,top);ladder(43.7,top-5,top);
+      block(28,33,top+2,top+8);block(29,32,top+8,top+9,M.Grass);
+      block(48,56,top+3,top+5);guard('shark',24,top-3,5);
+      beach(85,97,27);deck(82,85,27);
+      ladder(81.3,12,27);ladder(lip+.7,12,top);
+      exit(92,27);
+      break;
+    }
+    case 203:
+      objective='Stand left of the powder keg to bait a shot. Or break its wooden fuse with the pickaxe.';
+      beach(4,16,30);start(30);supply('pickaxe',11,30);
+      deck(16,35,30,2);deck(23,24,31);guard('gunner',32,30);
+      block(powderDock.left,39,12,39);block(39,59,12,25);block(59,powderDock.right,12,34);
+      for(let y=25;y<33;y++)water.fill(1,39+y*WIDTH,59+y*WIDTH);
+      deck(44,55,35);deck(64,67,25);deck(67,68,26,2);deck(68,77,27,3);exit(74,27);
+      break;
+    case 204:
+      objective='Dive under the cliff. Surface in the air pocket and shovel through the sand overhead.';
+      beach(4,16);supply('shovel');block(16,65,12,20);ladder(16.7,20,26);
+      block(23,32,23,41);block(32,44,26,41);block(39,43,26,27,M.Sand);block(39,43,27,41,M.Air);block(44,51,20,41);
+      for(let y=27;y<38;y++)water.fill(1,39+y*WIDTH,43+y*WIDTH);
+      beach(51,64,38);exit(59,38);
+      break;
+    case 205:
+      objective='Chop the red bait line. Swim under the reef while the sharks feed.';
+      beach(4,16);supply('pickaxe');ladder(25.7,19,26);deck(16,25,26);deck(21,22,27);
+      block(16,69,12,19);block(32,50,22,38);block(36,47,38,42);
+      for(const x of [33,40,47])guard('shark',x,20.3,3);
+      beach(60,97);ladder(59.3,19,26);exit(66,26);
+      break;
+    case 206:
+      objective='Roll downhill. Launch at the foam arrows and land on both beaches above the guns.';
+      start(39);supply('roll',11,39);
+      for(let x=4;x<29;x++)beach(x,x+1,39-Math.min(5,Math.max(0,Math.floor((x-12)/2))));
+      beach(49,67,31);beach(87,97,28);exit(94,28);
+      deck(33,38,31);deck(71,76,28);
+      for(const [x,y] of [[36,31],[74,28]]) patrols.push({kind:'gunner',x,y,left:x,right:x,mortar:true});
+      level.course=[
+        {direction:1,lip:29,top:34,left:49,right:67,y:31,restart:9,restartY:39,takeoff:24},
+        {direction:1,lip:67,top:31,left:87,right:97,y:28,restart:51,takeoff:62}
+      ];
+      break;
+    case 207:
+      objective='Break the striped ballast plug in the wreck. Climb the rising ribs to the crow’s nest.';
+      beach(4,15);supply('pickaxe');deck(15,32,26);deck(28,30,27);
+      for(let i=0;i<6;i++) island.pad('rib',33+4*i,25-i,3.8);
+      deck(57,68,39,2);ladder(56.3,12,33);ladder(32.7,12,26);exit(65,39);
+      break;
+    case 208:
+      objective='Climb the gun decks. Bait a shot and ride each recoil lift. A broken gun releases its lift too.';
+      deck(4,48,26,2);supply('pickaxe');
+      for(const [i,x] of [33,19,36].entries()) {
+        const h=26+i*7,side=i===1 ? -1 : 1;
+        guard('gunner',x,h);island.pad('lift',x-4*side,h,4.6);
+        ladder(x-4*side,h+3,h+7);
+        deck(6,x-4*side-2,h+7,2);deck(x-4*side+2,48,h+7,2);
+      }
+      block(46,48,26,47,M.Wood);exit(41,47);
+      break;
+    case 209:
+      objective='Follow the footprints at low tide. Ring the bell with Up and board the ferry.';
+      beach(4,15,29);start(29);
+      for(let x=15;x<47;x++)beach(x,x+1,25+Math.floor(((x-31)/8)**2));
+      block(28,32,12,28);ladder(27.3,24,28);beach(47,52,29);
+      ladder(46.3,23,29);ladder(52.7,12,29);island.pad('ferry',73,25.6,6);
+      beach(77,97,27);ladder(76.3,12,27);exit(83,27);
+      break;
+    case 210:
+      objective='Ride the blue boat. Jump from its mast to the passing red sail. A dinghy circles below.';
+      deck(4,15,27,2);start(27);
+      ladder(18,26,31);ladder(15.7,12,27);island.pad('sloop',18,26,9);island.pad('mast',18,31,2.4);
+      island.pad('sail',70,33,8);island.pad('dinghy',30,25.4,5);
+      deck(72,87,32,2);ladder(71.3,12,32);exit(82,32);
+      break;
+    case 211:
+      objective='Take the gravity boots. Walk under the headwind to the brass release wheel. Press Up there.';
+      beach(4,17);supply('gravityBoots');ladder(17.7,18,26);block(17,69,12,18);
+      for(const [x,h] of [[22,20],[30,19],[38,20],[47,20]])block(x,x+4,18,h);
+      block(51,56,21,30);block(65,69,18,31);ladder(64.3,18,31);
+      deck(69,78,31);exit(75,31);
+      break;
+    case 212:
+      objective='Step on the yellow diverter before the barrel rolls past. Break the gunner’s braces.';
+      beach(4,15,33);start(33);deck(15,27,33);ladder(27.7,12,33);ladder(39.3,12,33);
+      for(let i=0;i<5;i++)island.pad('plank',27.5+i*3,33,3.3);
+      deck(40,49,33);deck(59,65,33);block(60,62,24,32,M.Wood);
+      guard('gunner',62,33);deck(68,79,27,2);ladder(67.3,12,27);exit(76,27);
+      break;
+    case 213:
+      objective='Walk the teeth in gravity boots. In the last chimney press Up to shed the weight and swim.';
+      beach(4,14);supply('gravityBoots');block(14,69,12,17);
+      for(const x of [18,31,44]) {
+        block(x,x+4,20,37);block(x+4,x+10,29,37);
+        block(x+6,x+9,17,19);block(x+7,x+8,19,20);
+      }
+      block(53,57,20,37);block(62,67,17,37);deck(67,76,37);
+      ladder(61.3,23,37);exit(73,37);
+      break;
+    case 214:
+      objective='Press Up at each folded sail to raise cover. Cross between broadsides.';
+      deck(4,24,27,2);start(27);deck(27,46,27);deck(49,74,27,2);
+      for(const x of [27,49])ladder(x-.7,12,27);
+      ladder(24.7,12,27);exit(71,27);
+      break;
+    case 215:
+      objective='Follow the anchor under the brig. Take the chart from the pirate and escape through the skylight.';
+      beach(4,15);block(15,65,12,18);
+      deck(27,33,33,12);deck(33,65,33,2);deck(33,49,24);deck(53,65,24);
+      deck(61,65,31,13);deck(33,42,38,2);deck(46,65,38,2);
+      block(42,46,31,33,M.Air);ladder(49.7,18,24);ladder(43.5,24,38);
+      guard('pirate',39,24,3);supply('pickaxe');exit(58,38);
+      break;
+    case 216:
+      objective='Roll ahead of the powder keg. Jump at the arrows and land on both switch decks to blow the boom.';
+      start(43);deck(4,25,43,2);supply('roll',11,43);
+      deck(44,60,39,2);deck(81,97,34,2);block(90,92,34,40,M.Wood);
+      level.course=[
+        {direction:1,lip:25,top:43,left:44,right:60,y:39,restart:8,takeoff:19},
+        {direction:1,lip:60,top:39,left:81,right:90,y:34,restart:45,takeoff:55}
+      ];exit(94,34);
+      break;
+    case 217:
+      objective='Ride three rising spars. Hook the gold lantern under the stern and reel up. Catch the lifeboat if you fall.';
+      beach(4,16);supply('grapple');ladder(16.7,12,26);
+      for(let i=0;i<7;i++)island.pad('spar',19+i*7,27+i*.42,4.2);
+      ladder(18,12,26);ladder(39,12,27);ladder(60,12,28);
+      island.pad('dinghy',20,25.25,6);
+      deck(68,83,38,2);deck(65,68,41,2);ladder(67.3,12,34);exit(79,38);
+      break;
+    case 218:
+      objective='Duck the pistol and parrot. Dodge grenades, defeat the captain, then fly up the stern.';
+      beach(4,14);beach(30,36);block(14,97,12,17);supply('pickaxe',12);
+      logs(16.7,22,27.3,38.25,42.75,47.25,51.75);
+      guard('shark',22,23,6.5);guard('shark',45,23,7.5);
+      ladder(29.32,17,26);ladder(53.32,17,29);
+      block(54,97,26,28);deck(54,97,29);
+      patrols.push({kind:'gunner',x:56,left:56,right:56,y:29,bowGun:true});
+      guard('gunner',66,29);
+      patrols.push({kind:'pirate',boss:'captain',x:84,y:29,left:69,right:92});
+      supply('jet',90,29);deck(89,97,39,2);exit(94,39);
+      break;
+    default:throw new Error('Unknown island '+id);
+  }
+  for(let i=0;i<25*WIDTH;i++)if(!solid[i])water[i]=1;
+  return {name,objective,level,portal,outdoors:true,environment:'island'};
+}

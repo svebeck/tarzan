@@ -56,6 +56,7 @@ import { forestEnemy } from './forest-enemies.ts';
 import { jungleArt, jungleEnemy } from './jungle-art.ts';
 import {setbacks} from './expedition.ts';
 import {worldBossArt,driftwoodArt} from './world-boss-art.ts';
+import { falls } from './island-trial.ts';
 import { islandEnemy } from './island-enemies.ts';
 import { deathFinish, fallPose } from './death-art.ts';
 import { MUZZLE_X, MUZZLE_Y } from './cannon.ts';
@@ -1839,7 +1840,7 @@ async function start() {
       const raceHint=jungle?.slug==='temple' ? (game.hasKey && p.y>48 && !ready ? `${game.landings}/2 · Roll left. Jump at each gold arrow to cross the broken aqueduct.` : '') : race && !ready ? `${game.landings}/${race.length} · ${chapter.objective}` : '';
       const showExit=game.hasKey || game.worldBoss || game.grove?.open || game.course ||
         (game.ziplines.length && !chapter.level.pickups.some(p=>p.kind==='jet'));
-      const cableHint=game.flood?.hint(game.hasKey,p.y) || game.river?.hint || watercourseHint(game,x,p.y) || (chapter.forest && ready && showExit ? 'Cross to the open portal.' :
+      const cableHint=game.flood?.hint(game.hasKey,p.y) || game.island?.hint || game.river?.hint || watercourseHint(game,x,p.y) || (chapter.forest && ready && showExit ? 'Cross to the open portal.' :
         chapter.forest?.slug==='skyhook' ? chapter.objective :
         missed ? 'The portal needs the unlit lantern. Go back and ride from the gold arrows.' :
         cable?.signalX ? 'Hold Up at the arrows. Ride past the lantern to light it.' :
@@ -1971,6 +1972,7 @@ async function start() {
       const wasStolen=game.stolenPickup;
       const releasing=game.flood?.released,quenched=game.flood?.stopped;
       const cooled=game.cave.cooled,hadCrateOnPlate=game.crateOnPlate;
+      const islandOpen=game.island?.open,islandStage=game.island?.stage,plunge=game.island?.plunge;
       const plateWasPressed=game.cratePlatePressed;
       const ridingCable=game.zipline;
       const litBefore=game.litCables,wheelsBefore=game.wheelsLit;
@@ -1991,6 +1993,25 @@ async function start() {
       if(game.weather.kind==='thunderstorm' && thunderDue(previousTime,game.simulationTime)) {
         const strength=game.jungle ? .44 : Math.max(.45,1-Math.abs(priorPosition.x-54.5)/70);
         audio.playEffect('thunder',strength);
+      }
+      if(game.island) {
+        const {id,stage,open,blast,volleyX}=game.island;
+        if(volleyX && Math.abs(priorPosition.x-volleyX)<14) {
+          playWorldEffect('landHard',{x:volleyX,y:28},.75);
+          flashImpact(volleyX,28,.8);
+        }
+        if(id===202) {
+          if(plunge==='fall' && game.island.plunge==='landing') {
+            const raft=game.island.pads[0];
+            splash(raft.x-2,falls.pool,1,true,-9,-22);
+            splash(raft.x+2,falls.pool,1,true,13,-22);
+          }
+        } else if(!islandOpen && open && blast) {
+          playWorldEffect('grenade',blast);
+          flashImpact(blast.x,blast.y,2);
+          for(let i=0;i<5;i++)burst(blast.x,blast.y+i-2,'earth');
+        } else if(id===209 && stage!==islandStage)playWorldEffect('portalBlink');
+        else if((!islandOpen && open) || stage!==islandStage)playWorldEffect('plateClick');
       }
       if(game.flood?.released && !releasing)playWorldEffect('plateClick');
       if(game.flood?.stopped && !quenched) {
@@ -2219,6 +2240,10 @@ async function start() {
       if(game.flood && !game.flood.stopped && game.flood.surface<game.flood.high) {
         const distance=Math.abs(game.flood.surface-game.player.translation().y);
         flow[game.flood.kind]+=.25*Math.max(0,1-distance/12);
+      }
+      if(game.island?.id===202) {
+        const {x}=game.player.translation();
+        flow.water+=.82*Math.max(0,1-Math.abs(x-falls.lip-4)/16);
       }
       const waterVolume=Math.sqrt(T.MathUtils.clamp((flow.water-.012)/1.1,0,1));
       const lavaVolume=Math.sqrt(T.MathUtils.clamp((flow.lava-.008)/.38,0,1));
@@ -2569,7 +2594,13 @@ async function start() {
     const ease=1-Math.exp(-dt*5);
     const drop=game.mountainDropAt(renderX);
     const cameraFloor=drop ? drop.bottom+(drop.kind==='cloud' ? 6.4 : 4.5) : -Infinity;
-    const followY=packExit ? Math.min(packExit.y+1.5,renderY+halfHeight-2) :
+    // Look over the lip before the bow tips, then lead the accelerating
+    // boat so both the rider and the splash stay in frame on short screens.
+    const raft=game.island?.id===202 ? game.island.pads[0] : undefined;
+    const dropping=raft && Math.abs(raft.x-renderX)<3 && Math.abs(raft.y-renderY)<2 &&
+      (game.island?.plunge==='rapids' || game.island?.plunge==='fall');
+    const followY=dropping ? renderY+1.5-4.9*T.MathUtils.smoothstep(raft.x,58,68) :
+      packExit ? Math.min(packExit.y+1.5,renderY+halfHeight-2) :
       game.zipline || ridingSlide ? renderY+Math.min(0,v.y)*.21 : renderY+1.5;
     if(followY>=cameraFloor) focus+=(follow-focus)*ease;
     focusY+=(Math.max(followY,cameraFloor)-focusY)*ease;
@@ -2829,7 +2860,7 @@ async function start() {
       bit.scale.setScalar(drillRunning ? .9 : .70);
       heatedDrill.setHeat(game.drillHeat,overheat);
     }
-    avatar.setGravityBoots(game.owned.has('gravityBoots'));
+    avatar.setGravityBoots(game.weighted);
     for(let i=0;i<2;i++) {
       const side=i ? 1 : -1;
       if(feet) {

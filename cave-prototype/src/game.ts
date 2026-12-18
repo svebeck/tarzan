@@ -6,6 +6,7 @@ import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
 import type {Flood} from './flood.ts';
+import type {IslandTrial} from './island-trial.ts';
 import type {RiverTrial} from './river-trial.ts';
 import type {Grove} from './canopy.ts';
 import {oilState,windCenter,within,type DesertPlan} from './desert-maps.ts';
@@ -102,6 +103,7 @@ export type AuthoredLevel = {
   grove?:Grove;
   flood?:Flood;
   river?:RiverTrial;
+  island?:IslandTrial;
   course?:DesertPlan['jumps'];
   desert?:DesertPlan;
   ladders?:readonly Ladder[];
@@ -140,6 +142,7 @@ export class Game {
   readonly grove?:Grove;
   readonly flood?:Flood;
   readonly river?:RiverTrial;
+  readonly island?:IslandTrial;
   readonly course?:DesertPlan['jumps'];
   readonly desert?:DesertPlan;
   private springTicks=0;
@@ -163,7 +166,7 @@ export class Game {
     return line?.signalX!==undefined ? line : undefined;
   }
   get trailLocked() { return this.needsKey || !!this.nextWheel || !!this.nextSignal || !!this.worldBoss?.hearts ||
-    !!this.course?.[this.landings] || !!this.flood?.locked || !!this.river?.locked || !!this.grove?.locked || !!this.desert?.seal && !this.sealOpen; }
+    !!this.course?.[this.landings] || !!this.flood?.locked || !!this.island?.locked || !!this.river?.locked || !!this.grove?.locked || !!this.desert?.seal && !this.sealOpen; }
   readonly key: RAPIER.Vector|undefined;
   hasKey=false;
   get needsKey() { return !!this.key && !this.hasKey; }
@@ -226,7 +229,8 @@ export class Game {
   fuel = FUEL_SECONDS;
   oxygen = OXYGEN_SECONDS;
   inWater = false;
-  get swimming() { return this.inWater && !this.owned.has('gravityBoots'); }
+  get weighted() {return this.owned.has('gravityBoots') && !this.island?.bootsOff;}
+  get swimming() { return this.inWater && !this.weighted; }
   private chilledUntil=0;
   private muddyUntil=0;
   private dampUntil=0;
@@ -314,6 +318,8 @@ export class Game {
     this.desert=level?.desert;
     this.course=level?.course ?? this.desert?.jumps;
     this.flood=level?.flood;
+    this.island=level?.island;
+    for(const s of this.island?.pads ?? []) this.platforms.push({monster:s,height:0,halfWidth:s.width/2});
     this.river=level?.river;
     for(const s of this.river?.pads ?? []) this.platforms.push({monster:s,height:0,halfWidth:s.width/2});
     this.grove=level?.grove;
@@ -868,6 +874,8 @@ export class Game {
     this.dropCarriedCrate();
     this.stopPlayer();
     this.launched=false;
+    this.island?.resetRace(this.landings);
+    this.island?.resetRaft();
     this.flood?.reset(this.cave);
     this.player.setTranslation(this.flood?.checkpoint ?? this.castle?.checkpoint ?? this.runStart ?? this.spawn,true);
     if(this.castle) this.castle.arrows.length=0;
@@ -1225,7 +1233,7 @@ export class Game {
         if(this.grove?.kind==='sluice' && rung.top===49 && !this.grove.open) return false;
         if(rung===this.releasedLadder?.rung) return false;
         const fromLedge=vertical<0 && foot>=rung.top-.2 && p.x>rung.x;
-        return Math.abs(p.x-rung.x)<(fromLedge ? 1.24 : .75) &&
+        return Math.abs(p.x-rung.x)<(fromLedge ? 1.24 : this.island?.id===208 ? 1.1 : .75) &&
           foot>=rung.bottom-.35 && foot<=rung.top+.24 && (vertical>0 || foot>rung.bottom+.08);
       });
     }
@@ -1316,7 +1324,7 @@ export class Game {
     const inWater=this.isBodyInWater(start);
     const bodyMud=inWater ? this.soak(start) : 0;
     this.jetting=wantsThrust && !inWater;
-    const boots=this.owned.has('gravityBoots');
+    const boots=this.weighted;
     const waterDrag=inWater && !boots;
     const mud=boots ? 0 : Math.max(bodyMud,this.cave.swampAt(start.x,start.y-this.footOffset+.1));
     const lavaDrag=this.inLava && !boots;
@@ -1448,6 +1456,7 @@ export class Game {
         this.spinning=this.rollFlight=false;
       }
     }
+    if(this.island) ({vx,vy}=this.island.current(start,inWater,input.vertical ?? 0,STEP,vx,vy));
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
       this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*1.5);
     }
@@ -1486,8 +1495,9 @@ export class Game {
         log.y=Math.min(log.rest,log.y+STEP*.84);
       }
     }
-    const rideX=this.riding?.monster.x;
-    const hazard=this.river?.update(this,this.riding?.monster,input.vertical ?? 0) ??
+    const rideX=this.riding?.monster.x,rideY=this.riding?.monster.y;
+    const hazard=this.island?.update(this,this.riding?.monster,input.vertical ?? 0,STEP) ??
+      this.river?.update(this,this.riding?.monster,input.vertical ?? 0) ??
       this.grove?.update(this,this.riding?.monster,axis,input.vertical ?? 0);
     if(hazard && !this.attackRecovery) this.knockBack(hazard,-1);
     for(const monster of this.monsters) monster.step(this.physics,STEP,this.cave,start);
@@ -1533,13 +1543,17 @@ export class Game {
     if(this.platforms.length) {
       const ride=this.riding;
       this.riding=undefined;
-      if(!this.grounded && v.y<=0 && !swingVelocity) {
+      const onDock=this.island?.onDock;
+      if((!this.grounded || onDock) && v.y<=0 && !swingVelocity && !(onDock && this.ladder)) {
         for(const platform of this.platforms) {
           const {monster,height,halfWidth}=platform;
           if(!monster.hearts) continue;
           const top=monster.y+height;
           const x=p.x+(ride===platform && this.grove?.kind!=='rope' ? monster.x-rideX! : 0);
-          if(Math.abs(x-monster.x)>halfWidth || start.y-this.footOffset<top-(this.grove?.kind==='rope' ? .55 : .09) || p.y-this.footOffset>top+.03) continue;
+          // Use the previous deck height for an existing rider. A fast
+          // falling platform can move much farther than the contact margin.
+          const contact=ride===platform && this.island ? rideY!+height : top;
+          if(Math.abs(x-monster.x)>halfWidth || start.y-this.footOffset<contact-(this.grove?.kind==='rope' ? .55 : onDock ? .35 : .09) || p.y-this.footOffset>contact+.03) continue;
           this.riding=platform;
           this.grounded=true;
           this.normal={x:0,y:1};
@@ -1552,6 +1566,7 @@ export class Game {
     }
     this.grace = this.grounded ? 0.09 : Math.max(0, this.grace - STEP);
     if(this.zipline?.signalX!==undefined && this.zipline===this.nextSignal && p.x>=this.zipline.signalX) this.litCables++;
+    if(this.island?.missedSwitch) { this.respawn('hazard');return; }
     if((this.desert || this.course) && this.updateCourse(p)) return;
     if(this.key && !this.hasKey && !this.river?.keySuspended && Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) this.hasKey=true;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);

@@ -301,11 +301,13 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
     }
   }
   for(const {x,bottom,top} of level.ladders ?? []) {
+    if(level.island?.id===210 && bottom===26)continue; // The mast moves with its ship.
     const height=top-bottom+1;
     const flooded=level.flood?.kind==='water' || !!level.layout.water[Math.floor(x)+bottom*WIDTH];
     // The lagoon is opaque behind the cutaway. Put the rungs inside its
     // translucent front layer so players can see the climb back to shore.
-    const {rect:r}=panel(root,x,bottom,flooded?LIQUID_FRONT+.03:-.24,1.36,height,22);
+    const z=level.island?.id===202 ? .67 : flooded ? LIQUID_FRONT+.03 : -.24;
+    const {rect:r}=panel(root,x,bottom,z,1.36,height,22);
     for(const u of [3,22]) {
       r(u,0,5,height*22,'#1d101c');r(u+1,1,3,height*22-2,'#9b4a27');
       r(u+1,1,1,height*22-2,'#ef9848');

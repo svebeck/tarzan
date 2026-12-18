@@ -9,6 +9,7 @@ import {canopyArt} from './canopy-art.ts';
 import type {Chute} from './watercourses.ts';
 import type {Weather} from './weather.ts';
 import {furnaceArt} from './flood-art.ts';
+import {islandArt} from './island-art.ts';
 import {riverArt,jungleLandmarks} from './river-art.ts';
 import {desertArt,jumpMarkers} from './desert-art.ts';
 import {galleon} from './world-boss-art.ts';
@@ -254,6 +255,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const dunes=chapter.level.desert;
   const animateDesert=dunes && desertArt(root,dunes);
   const landmark=jungle && jungleLandmarks(root,jungle.id);
+  const animateIsland=chapter.level.island && islandArt(root,chapter.level.island);
   const animateRiver=chapter.level.river && riverArt(root,chapter.level.river);
   const animateGrove=chapter.level.grove && canopyArt(root,chapter.level.grove);
   if(chapter.level.course) jumpMarkers(root,chapter.level.course);
@@ -393,6 +395,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
       animateDesert?.(simulationTime,cx,hw);
       animateGrove?.(simulationTime);
       animateRiver?.(simulationTime);
+      animateIsland?.();
       if(furnace)furnace(simulationTime,hasKey);
       landmark?.(simulationTime);
       signals.forEach((signal,i)=>signal(i<litCables,liveLines[i]));

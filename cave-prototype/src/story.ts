@@ -704,7 +704,14 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
   const forest=woods.find(map=>map.id===index);
   if(forest) return woodlandLevel(forest,startingGear);
   const trail=TRAIL_CHAPTERS[index];
-  if(trail) return environmentLevel(trail,startingGear);
+  if(trail) {
+    const chapter=environmentLevel(trail,startingGear);
+    if(trail==='island') {
+      chapter.objective='Land between the crab’s claws to ride its shell, or swim beneath the piers.';
+      chapter.level.patrols=chapter.level.patrols?.filter(p=>p.kind!=='gunner');
+    }
+    return chapter;
+  }
   const mountain=MOUNTAIN_CHAPTERS.findIndex(id=>id===index);
   if(mountain>=0) {
     const route=mountainLevel(mountain);

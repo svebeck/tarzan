@@ -1286,7 +1286,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
   }
   // A canopy map alone has a full-width canvas and dozens of deck pieces.
   // Keep the most recent maps warm without retaining a whole campaign on the GPU.
-  const trailViews=new Map<string|number|NonNullable<StoryChapter['level']['river'|'grove'|'flood']>,ReturnType<typeof makeTrail>>();
+  const trailViews=new Map<string|number|NonNullable<StoryChapter['level']['river'|'grove'|'flood'|'island']>,ReturnType<typeof makeTrail>>();
   function trimTrailCache() {
     if(trailViews.size<=3) return;
     const [id,stale]=trailViews.entries().next().value!;
@@ -1391,7 +1391,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     if(chapter?.environment) {
       const theme=chapter.environment;
       // Moving scenery is bound to the current puzzle instance, including on restart.
-      const id=chapter.level.flood ?? chapter.level.river ?? chapter.level.grove ?? chapter.forest?.id ?? chapter.level.jungle?.id ?? chapter.level.upper?.map.id ?? chapter.name;
+      const id=chapter.level.island ?? chapter.level.flood ?? chapter.level.river ?? chapter.level.grove ?? chapter.forest?.id ?? chapter.level.jungle?.id ?? chapter.level.upper?.map.id ?? chapter.name;
       trail=trailViews.get(id) ?? makeTrail(theme,chapter);
       trailViews.delete(id);
       trailViews.set(id,trail);

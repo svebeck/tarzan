@@ -94,19 +94,18 @@ test('every added forest ride sags under load and reaches its lantern in order',
   }
 });
 
-test('island keys can be collected by jumping from a nearby floating log',()=>{
-  for(const id of islands.slice(0,-1)) {
-    const game=play(id);
-    try {
-      const {x}=game.key;
-      const log=game.driftwood.slice().sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];
-      place(game,log.x,log.y+.82);
-      for(let i=0;i<5;i++) game.step(0);
-      game.jump();
-      for(let i=0;i<65 && !game.hasKey;i++) game.step(Math.sign(x-game.player.translation().x));
-      assert.ok(game.hasKey,id+' key');
-    } finally {game.dispose();}
-  }
+test('Timber Tide teaches jumping off a floating log for the only island key',()=>{
+  assert.deepEqual(islands.filter(id=>storyChapter(id).level.key),[200]);
+  const game=play(200);
+  try {
+    const {x}=game.key;
+    const log=game.driftwood.slice().sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];
+    place(game,log.x,log.y+.82);
+    for(let i=0;i<5;i++) game.step(0);
+    game.jump();
+    for(let i=0;i<65 && !game.hasKey;i++) game.step(Math.sign(x-game.player.translation().x));
+    assert.ok(game.hasKey);
+  } finally {game.dispose();}
 });
 
 test('gravity boots can climb from the bottom of both channels and board under cannon fire',()=>{

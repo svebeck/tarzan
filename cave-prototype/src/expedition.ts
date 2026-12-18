@@ -4,6 +4,7 @@ import {environmentLevel} from './environments.ts';
 import type {StoryChapter} from './story.ts';
 import type {AuthoredLevel} from './game.ts';
 import {pines,furnace,floodLevel} from './flood.ts';
+import {islandLevel,islandNames} from './island-levels.ts';
 import {riverLevel} from './river-levels.ts';
 import {monsoon} from './jungle-levels.ts';
 import type {Upgrade} from './upgrades.ts';
@@ -64,13 +65,11 @@ for(const map of desertMaps) {
   deserts.splice(index,0,map.id);
   routes.set(map.id,{id:map.id,name:map.name,world:'desert',rooms:'',index,desert:map});
 }
-export const islands=series('island',200,[
-  'dpc Timber Tide','cpd Claw Cay','rdp Raft Channel','sgd Powder Beach',
-  'pds The Blue Cut','crs Shark Reef','gdp Cannon Cove','drc The Wrecking Bar',
-  'psg The Gun Decks','scr Dead Man’s Sandbar','rgd The Flotilla','dsp Saltwind Strait',
-  'gcr The Broken Wharf','srd Sawtooth Sound','cgs Broadside Bay','rsg The Raiders’ Anchorage',
-  'gdg Crossfire Strait','sds Devil’s Wake','dbB The Black Gale'
-]);
+export const islands=islandNames.map((name,index)=>{
+  const id=200+index;
+  routes.set(id,{id,name,index,rooms:'',world:'island'});
+  return id;
+});
 export const castles=series('castle',220,[
   'whk The Servants’ Stairs','klw The Broken Gallery','hsk Guardroom Below','slk The Coal Lift',
   'khs The Cloisters','lkw Foundry Gate','swk The Cracked Chapel','hkl The Bell Tower',
@@ -100,6 +99,7 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   if(world==='forest') return canopyLevel(id,name,gear);
   if(route.desert) return desertMap(route.desert,gear);
   if(id===monsoon.id) return {...environmentLevel(monsoon,gear),rain:true};
+  if(world==='island') return islandLevel(id,name,gear);
   if(world==='swamp') return riverLevel(id,name,gear);
   const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length),lava=water.slice();
   function fill(a:number,b:number,low:number,high:number,m:number=M.Bedrock) {
@@ -135,48 +135,7 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   fill(97,WIDTH,base,HEIGHT);
   fill(0,4,base,HEIGHT);
   if(boss) item('pickaxe',12);
-  if(world==='island') {
-    chapter.objective=boss?'Leap past the cannons and defeat the captain aboard the Black Gale.':
-      'Jump before the driftwood sinks. Watch for sharks and cannon fire.';
-    level.layout.waterline=new Uint8Array(WIDTH).fill(25);
-    fill(0,97,19,24,M.Clay); fill(0,97,24,26,M.Sand);
-    const logs:NonNullable<AuthoredLevel['driftwood']>=[];
-    level.driftwood=logs;
-    function crossing(a:number,b:number,count:number,boarding=false) {
-      fill(a,b,25,26,M.Air);
-      pool(a,b,17,25);
-      if(!boarding) ladder(b,17,26);
-      for(let j=0;j<count;j++) logs.push({x:a+(j+.5)*(b-a)/count,y:25.48});
-      guard('shark',(a+b)/2,23,(b-a)/2-1.5);
-    }
-    chambers((code,x,i)=>{
-      const span=code==='r'?20:code==='c'?10:code==='p'?12:16;
-      crossing(x,x+span,code==='r'?5:code==='c'?2:3);
-      if(code==='p') {
-        // Leave the central log clear for the key jump.
-        fill(x,x+3,26,27,M.Wood);
-        logs.splice(logs.length-3,1);
-      }
-      if(!boss && i===index%3) {
-        const mid=Math.floor(x+span/2);
-        // The key hangs above the channel, outside swimming reach.
-        level.key={x:mid+.5,y:28.2};
-        chapter.objective='Jump from the driftwood to snatch the brass key above the water.';
-      }
-      if(code==='g'||code==='s') guard(code==='g'?'gunner':'pirate',x+span+2,26,code==='g'?0:1.2);
-      if(code==='c') guard('crab',x+14);
-    });
-    if(boss) {
-      crossing(36,54,4,true);fill(54,97,25,26,M.Air);pool(54,97,17,25);
-      fill(54,97,26,28,M.Bedrock);fill(54,97,28,29,M.Wood);
-      ladder(54,17,29);portal.y=29.88;
-      patrols.push({kind:'gunner',x:56,left:56,right:56,y:29,bowGun:true});
-      guard('gunner',66,29,0);
-      patrols.push({kind:'pirate',boss:'captain',x:84,y:29,left:69,right:92});
-    }
-    if(index===11) item('gravityBoots',87);
-    if(boss) item('jet',90,29);
-  } else if(world==='snow') {
+  if(world==='snow') {
     chapter.mountain=8+index;
     const drops:NonNullable<AuthoredLevel['mountain']>['drops'][number][]=[];
     level.mountain={wind:1+index%4,phase:index*.71,drops};
