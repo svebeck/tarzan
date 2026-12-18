@@ -26,8 +26,8 @@ export function storyArt(texture:T.Texture) {
   const root=new T.Group(),outside=new T.Group(),actors=new T.Group();
   const lostGear=lostGearEffect();
   root.add(outside,actors,lostGear.group);
-  const box=new T.BoxGeometry(),sphere=new T.IcosahedronGeometry(1,1);
-  const cone=new T.ConeGeometry(1,1,5),wheel=new T.CylinderGeometry(1,1,1,8);
+  const box=new T.BoxGeometry();
+  const wheel=new T.CylinderGeometry(1,1,1,8);
   const materials=new Map<number,T.MeshStandardMaterial>();
   function part(parent:T.Group,color:number,x:number,y:number,z:number,w:number,h:number,d:number,geometry:T.BufferGeometry=box) {
     let material=materials.get(color);
@@ -116,7 +116,7 @@ export function storyArt(texture:T.Texture) {
   const trolls=[0,1,2].map(raidTroll);
   for(const troll of trolls)actors.add(troll.group);
 
-  const introSpider=spiderModel(part,sphere,cone),spider=introSpider.group;
+  const introSpider=spiderModel(),spider=introSpider.group;
   actors.add(spider);
 
   const wizard=new T.Group(),wizardUpper=new T.Group(),wizardHead=new T.Group(),staff=new T.Group();
@@ -377,12 +377,17 @@ export function storyArt(texture:T.Texture) {
     wizard.position.set(boss.x,boss.y+(boss.hearts ? .07+.053*Math.sin(time*5) : 0),1.08);
     wizard.scale.set(boss.facing,1,1);
     if(!boss.hearts) topple(wizard,boss,1.14,.47);
-    wizardUpper.rotation.z=-.13*charge+.23*boss.hitFlash;
-    wizardCape.rotation.z=-.08-.09*Math.sin(time*4)-charge*.24;
-    wizardHead.rotation.z=.13*charge;
-    staff.rotation.z=-.15-1.22*charge;
+    // Preserve the pointing pose through the volley and let the staff
+    // rebound with the cape following a beat later.
+    const sinceShot=(boss.attackTime ?? -1)-boss.rules.windup;
+    const cast=sinceShot>=0 ? 1-T.MathUtils.smoothstep(sinceShot,.03,.30) : charge;
+    const recoil=sinceShot>=0 ? Math.sin(Math.PI*T.MathUtils.smoothstep(sinceShot,0,.4)) : 0;
+    wizardUpper.rotation.z=-.13*cast+.23*boss.hitFlash+.17*recoil;
+    wizardCape.rotation.z=-.08-.09*Math.sin(time*4)-cast*.24-.23*recoil;
+    wizardHead.rotation.z=.13*cast-.16*recoil;
+    staff.rotation.z=-.15-1.22*cast+.29*recoil;
     staffGlow.visible=boss.hearts>0;
-    staffGlow.material.opacity=.46+charge*.54;
+    staffGlow.material.opacity=.46+cast*.54;
     wizardWarp.update(boss.hearts ? blink*.89 : 0,boss.x,boss.y+1.15,1);
     if(!boss.hearts) {
       wizardCape.rotation.z=-1.24*boss.collapse;

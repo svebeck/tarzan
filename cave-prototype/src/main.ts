@@ -994,7 +994,7 @@ async function start() {
           kind==='cactus' || kind==='mummy' || kind==='scorpion' ? desertEnemy(kind) :
           kind==='crab' || kind==='pirate' || kind==='gunner' ? islandEnemy(kind) :
           kind==='snake' || kind==='monkey' || kind==='piranha' || kind==='shark' || kind==='crocodile' ? jungleEnemy(kind) :
-          kind==='troll' ? trollModel(monster.caveTroll) : patrolSpiderModel(kind==='webSpider',icy,true);
+          kind==='troll' ? trollModel(monster.caveTroll) : patrolSpiderModel(kind==='webSpider',icy);
         pool.push(view);
         scene.add(view.group);
       }

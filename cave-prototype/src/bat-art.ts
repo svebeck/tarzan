@@ -15,7 +15,7 @@ export function batModel() {
     wing.scale.x=side;
     return {wing,side};
   });
-  piece([
+  const face=piece([
     'k..........k','kbk......kbk','kmVk....kVmk','ksVbkkkkbVsk',
     '.ksbmmmmbsk','.kbbssssbbk','.kskssssksk',
     '.ksoykkyosk','.kkyyssyykk','..kssrrssk','..kkwhhwkk',
@@ -32,10 +32,14 @@ export function batModel() {
     const beat=Math.sin(time*(dive ? 32 : 23)+enemy.x*.35)*(1-folded)*(1-fall);
     group.position.set(enemy.x,enemy.y+.34+.29*folded+.04*beat,1.08);
     body.position.y=-.34;
+    // The bright eyes peek through the wings before the dive.
+    face.position.z=flight?.phase==='wake' ? .085 : .035;
+    face.rotation.z=dive ? -.17*enemy.facing : .045*beat;
     group.rotation.z=enemy.facing*(Math.PI*folded+(dive ? -.22 : 0)+1.55*fall);
     for(const {wing,side} of wings) {
       wing.rotation.z=side*(beat*.85-1.42*folded-.88*fall);
       wing.scale.x=side*(1-.64*folded-.48*fall);
+      wing.scale.y=1-.18*Math.max(0,beat);
       wing.position.z=folded>.65 ? .06 : -.01;
     }
     for(const material of materials) material.color.setScalar(1+enemy.hitFlash*5);

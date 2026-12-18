@@ -1,3 +1,5 @@
+import {beastPart} from './beast-sprites.ts';
+import {pixelRig} from './forest-enemies.ts';
 import * as T from 'three';
 import { deathFinish } from './death-art.ts';
 import { BOSS_WEB_WINDUP, PATROL_SPIDER_SCALE, SPIDER_BITE_DURATION,
@@ -6,77 +8,51 @@ import { gearModel } from './gear-art.ts';
 import type { SpiderWebs } from './spider-web.ts';
 import type { Upgrade } from './upgrades.ts';
 
-type SpiderPart = (
-  parent:T.Group,color:number,x:number,y:number,z:number,w:number,h:number,d:number,geometry:T.BufferGeometry,
-)=>T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
-
-export function spiderModel(part:SpiderPart,sphere:T.BufferGeometry,cone:T.BufferGeometry,poisonous=false,boss=false) {
-  const spider=new T.Group();
-  const body=new T.Group();spider.add(body);
-  if(poisonous) {
-    part(body,boss ? 0x261c30 : 0x3c334a,.38,1.08,-.09,.92,.74,.72,sphere);
-    part(body,boss ? 0x7d4957 : 0x665473,.42,1.33,.35,.64,.34,.29,sphere).rotation.z=-.16;
-    if(boss) {
-      for(const [x,y,z] of [[.28,1.55,.23],[.62,1.55,.27],[.84,1.31,.37]]) {
-        part(body,0xc1a89e,x,y,z,.16,.27,.15,cone).rotation.z=-.46;
-      }
+// The same joint layout drives the ambush, small spiders and web boss.
+// Keep sprite resolution tied to their size in the final game camera.
+export function spiderModel(size:'intro'|'small'|'ice'|'queen'='intro') {
+  const boss=size==='queen',icy=size==='ice';
+  const {group:spider,body,piece,materials}=pixelRig(icy ?
+    {k:'#131c3b',d:'#365694',m:'#74bef3',h:'#e8ffff',w:'#ffffff'} :
+    {k:'#100b1b',d:'#32183a',m:'#68367b',h:'#ba7bc6',w:'#fcdffc'});
+  const [shell,mask]=({
+    queen:['queenShell','queenMask'],ice:['iceShell','iceMask'],
+    small:['smallShell','smallMask'],intro:['shell','mask']
+  } as const)[size];
+  const abdomen=beastPart(shell,11,24,-.07);
+  const spiderHead=beastPart(mask,-12,21,.42);
+  // The face sits in front of the walking legs. Only the raised guard
+  // passes across it. Keep the eye cluster legible at half size.
+  abdomen.scale.x=spiderHead.scale.x=-1;
+  body.add(abdomen,spiderHead);
+  materials.push(abdomen.material,spiderHead.material);
+  const web=boss ? piece(['...hhh..','..hhwwh.','.hwwhhwh','hwhwwwhh','hwwhhwhh','.hhwwhh.','..hhh...'],0,0,.03,4,3) : null;
+  if(web){
+    web.name='winding-silk';
+    spiderHead.add(web);
+    web.position.set(6/22,-7/22,.03);
+  }
+  const legs:{upper:T.Mesh;lower:T.Mesh;side:number;i:number}[]=[];
+  // Clone the two textured segments. Each leg retains its own animated
+  // endpoints while sharing the same pair of materials and geometries.
+  const thigh=piece(['.kkk.','kmhhk','kmmmk',...Array(9).fill('kdmmk'),'kddmk','.kkk.'],0,0,0,2.5,0);
+  const shin=piece(['.kkk.','kmhhk','kmmmk',...Array(5).fill('kdmmk'),...Array(6).fill('kdmk.'),...Array(6).fill('.kmk.'),'.kkk.','.kk..'],0,0,0,2.5,0);
+  body.remove(thigh,shin);
+  for(const side of [-1,1])for(let i=0;i<4;i++){
+    const upper=thigh.clone(),lower=shin.clone();
+    if(size==='small'||icy){
+      upper.scale.x=1.13;
+      lower.scale.x=1.58;
     }
-  } else {
-    part(body,0x141521,.61,1.08,-.04,1.02,.66,.68,sphere);
-    part(body,0x251e30,.62,1.29,.40,.73,.32,.4,sphere);
-    for(const [x,y] of [[.28,1.53],[.64,1.64],[1.0,1.51]]) part(body,0x282736,x,y,.20,.16,.29,.18,cone).rotation.z=-.27;
+    spider.add(upper,lower);
+    legs.push({upper,lower,side,i});
   }
-  const spiderHead=new T.Group();spiderHead.position.set(poisonous ? -.45 : -.53,.92,.07);body.add(spiderHead);
-  part(spiderHead,poisonous ? 0x393346 : 0x1d1b27,0,0,0,.57,.39,.51,sphere);
-  part(spiderHead,poisonous ? 0x52465a : 0x302a36,-.21,.21,.23,.39,.12,.27,sphere).rotation.z=.18;
-  const eyes=poisonous
-    ? [[-.43,.085,.38,.106],[-.19,.087,.50,.097],[-.5,.20,.29,.052],[-.29,.224,.438,.060],[-.08,.207,.467,.057]]
-    : [[-.36,.058,.391,.085],[-.20,.087,.465,.067],[-.45,.14,.29,.040],[-.08,.156,.444,.042]];
-  for(const [x,y,z,size] of eyes) {
-    const eye=part(spiderHead,poisonous && !boss ? 0xb9ed57 : 0xf14c42,x,y,z,size,size*.71,.05,sphere);
-    eye.material.emissive.setHex(poisonous && !boss ? 0x9fe529 : 0xe63226);eye.material.emissiveIntensity=1.25;
-  }
-  const fangs:T.Group[]=[];
-  const tooth=new T.Shape();
-  tooth.moveTo(-.12,0);
-  tooth.quadraticCurveTo(-.31,-.30,-.045,-.57);
-  tooth.quadraticCurveTo(-.095,-.30,.13,-.055);
-  tooth.closePath();
-  const curvedFang=poisonous ? new T.ExtrudeGeometry(tooth,{depth:.085,bevelEnabled:false}) : null;
-  for(const side of [-1,1]) {
-    const fang=new T.Group();spiderHead.add(fang);
-    if(curvedFang) {
-      fang.position.set(side>0 ? -.48 : -.69,side>0 ? -.14 : -.09,side*.27);
-      part(fang,0x52404d,-.025,-.03,0,.21,.16,.14,sphere);
-      const tip=part(fang,side>0 ? 0xffe6ba : 0xb9a68c,-.075,-.075,.07,1,1,1,curvedFang);
-      tip.material.emissive.setHex(0x513a23);
-      tip.material.emissiveIntensity=.33;
-    } else {
-      fang.position.set(-.43,-.14,side*.22);
-      part(fang,0x2f2933,-.08,-.06,0,.23,.18,.18,sphere);
-      part(fang,0xbfb1a5,-.17,-.18,.015,.086,.30,.10,cone).rotation.z=Math.PI+.34;
-    }
-    fangs.push(fang);
-  }
-  const legTaper=new T.CylinderGeometry(poisonous ? .069 : .055,poisonous ? .13 : .105,1,6);
-  const legColors=poisonous
-    ? [[0x373344,0x2c293a],[0x63536a,0x483d53]]
-    : [[0x161821,0x151720],[0x23232d,0x1a1924]];
-  const spiderLegs:{upper:T.Mesh;lower:T.Mesh;joint:T.Mesh;side:number;i:number}[]=[];
-  for(const side of [-1,1]) for(let i=0;i<4;i++) {
-    const [upperColor,lowerColor]=legColors[side>0 ? 1 : 0];
-    const upper=part(spider,upperColor,0,0,0,1,1,1,legTaper);
-    const lower=part(spider,lowerColor,0,0,0,.76,1,.76,legTaper);
-    const joint=part(spider,poisonous ? 0x716075 : 0x39303e,0,0,0,.095,.093,.092,sphere);
-    spiderLegs.push({upper,lower,joint,side,i});
-  }
-  const up=new T.Vector3(0,1,0),zAxis=new T.Vector3(0,0,1),linkDirection=new T.Vector3();
-  const hip=new T.Vector3(),elbow=new T.Vector3(),toe=new T.Vector3();
-  function placeLeg(mesh:T.Mesh,from:T.Vector3,to:T.Vector3) {
-    mesh.position.copy(from).lerp(to,.5);
-    linkDirection.subVectors(to,from);
-    mesh.scale.y=linkDirection.length();
-    mesh.quaternion.setFromUnitVectors(up,linkDirection.normalize());
+  const hip=new T.Vector2(),elbow=new T.Vector2(),toe=new T.Vector2(),origin=new T.Vector2();
+  function placeLeg(mesh:T.Mesh,from:T.Vector2,to:T.Vector2,length:number,z:number){
+    const dx=to.x-from.x,dy=to.y-from.y;
+    mesh.position.set(from.x,from.y,z);
+    mesh.scale.y=(Math.hypot(dx,dy)+.05)*22/length;
+    mesh.rotation.z=Math.atan2(dx,-dy);
   }
 
   function pose(threatTime:number,motion:number,gait=threatTime*18,collapse=0,attackTime:number|null=null,brace=0) {
@@ -89,71 +65,48 @@ export function spiderModel(part:SpiderPart,sphere:T.BufferGeometry,cone:T.Buffe
     body.position.set(.13*windup-.30*lunge+.16*brace,.15*windup+.08*lunge-.17*brace,0);
     body.rotation.z=-.23*windup+.22*lunge+.12*brace;
     spiderHead.rotation.z=Math.sin(threatTime*13)*.10*motion-.12*windup+.11*lunge;
-    fangs.forEach((fang,i)=>{
-      if(poisonous) {
-        fang.rotation.z=((i ? .045 : -.11)-windup*(i ? .73 : 1.02)+.30*lunge)*(1-collapse);
-      } else {
-        fang.rotation.z=(i ? -1 : 1)*(.24+.27*Math.sin(threatTime*18))*(1-collapse);
-      }
-    });
-    for(const {upper,lower,joint,side,i} of spiderLegs) {
-      const phase=gait+i*Math.PI+(side===1 ? 0 : Math.PI*.75);
+    if(web){
+      web.visible=windup>.04;
+      web.scale.setScalar(.3+.94*windup);
+      web.rotation.z=threatTime*7;
+    }
+    const breathing=Math.sin(threatTime*4.3)*(1-collapse);
+    abdomen.rotation.z=.06*breathing+.22*windup-.09*lunge;
+    abdomen.position.y=(24+.6*breathing+2.7*windup)/22;
+    spiderHead.position.x=(-12-2*windup-2.6*lunge)/22;
+    spiderHead.position.y=(21+.44*breathing+2*windup-2*lunge)/22;
+    for(const {upper,lower,side,i} of legs) {
+      const phase=gait*.66+i*Math.PI+(side===1 ? 0 : Math.PI*.75);
       const stride=Math.cos(phase)*.36*motion,raise=Math.max(0,Math.sin(phase))*.32*motion;
       const spread=i-1.5;
-      if(poisonous) {
-        const fanOffset=side*.16;
-        const kneeHeight=1.48+(i%3===0 ? 0 : .19);
-        hip.set(-.24+spread*.18,.91,side*.37);
-        elbow.set(spread*(.89-.24*collapse)+fanOffset+stride*.40,kneeHeight+.42*raise-.30*collapse,side*(.70+i%2*.16-.18*collapse));
-        toe.set(spread*(1.30-.56*collapse)+fanOffset+stride,.067+raise+.58*collapse,side*(.95+i%2*.18-.35*collapse));
-        hip.applyAxisAngle(zAxis,body.rotation.z).add(body.position);
-        const front=Math.max(0,1-i*.62);
-        elbow.x-=front*.38*lunge;
-        elbow.y+=front*(.36*windup-.21*lunge);
-        toe.x-=front*(.16*windup+.46*lunge);
-        toe.y+=front*.64*windup;
-        if(i<2) {
-          // Fold the leading legs across the fangs, then open into the bite.
-          elbow.x=T.MathUtils.lerp(elbow.x,-1.18-i*.16,brace);
-          elbow.y+=brace*(i===0 ? .40 : -.59);
-          toe.x=T.MathUtils.lerp(toe.x,-1.66,brace);
-          toe.y+=brace*(i===0 ? .36 : 1.74);
-        }
-      } else {
-        hip.set(spread*.29,.94,side*.38);
-        elbow.set(spread*(.76-.24*collapse)+.15+stride*.40,1.34+.42*raise-.26*collapse,side*(.66+i%2*.15-.18*collapse));
-        toe.set(spread*(1.21-.56*collapse)+.34+stride,.067+raise+.58*collapse,side*(.92+i%2*.16-.35*collapse));
+      const fanOffset=side*.16;
+      const kneeHeight=1.48+(i%3===0 ? 0 : .19);
+      hip.set(-.24+spread*.18,.91).rotateAround(origin,body.rotation.z);
+      hip.x+=body.position.x;hip.y+=body.position.y;
+      elbow.set(spread*(.89-.24*collapse)+fanOffset+stride*.40,kneeHeight+.42*raise-.30*collapse);
+      toe.set(spread*(1.30-.56*collapse)+fanOffset+stride,.067+raise+.58*collapse);
+      const front=Math.max(0,1-i*.62);
+      elbow.x-=front*.38*lunge;
+      elbow.y+=front*(.36*windup-.21*lunge);
+      toe.x-=front*(.16*windup+.46*lunge);
+      toe.y+=front*.64*windup;
+      if(i<2) {
+        elbow.x=T.MathUtils.lerp(elbow.x,-1.18-i*.16,brace);
+        elbow.y+=brace*(i===0 ? .40 : -.59);
+        toe.x=T.MathUtils.lerp(toe.x,-1.66,brace);
+        toe.y+=brace*(i===0 ? .36 : 1.74);
       }
-      joint.position.copy(elbow);
-      placeLeg(upper,hip,elbow);placeLeg(lower,elbow,toe);
+      const z=side*.29+i*.01+(i<2&&side>0 ? brace*.25 : 0);
+      // Keep the carapace marking visible between the two rear legs.
+      placeLeg(upper,hip,elbow,14,i>=2 ? -.16+i*.01 : z);
+      placeLeg(lower,elbow,toe,22,z+.004);
     }
   }
-  return {group:spider,body,pose};
+  return {group:spider,body,pose,materials};
 }
 
-export function patrolSpiderModel(boss=false,icy=false,emberdeep=false) {
-  const materials=new Map<number,T.MeshStandardMaterial>();
-  const model=spiderModel((parent,color,x,y,z,w,h,d,geometry)=>{
-    let material=materials.get(color);
-    if(!material) {
-      material=new T.MeshStandardMaterial({color,roughness:.88});
-      materials.set(color,material);
-    }
-    const mesh=new T.Mesh(geometry,material);
-    mesh.position.set(x,y,z);
-    mesh.scale.set(w,h,d);
-    parent.add(mesh);
-    return mesh;
-  },new T.IcosahedronGeometry(1,emberdeep ? 3 : 1),new T.ConeGeometry(1,1,5),true,boss);
-  if(emberdeep) {
-    model.group.traverse(node=>{
-      if(node instanceof T.Mesh && node.material.emissiveIntensity>1) {
-        node.material.color.setHex(0xff3522);
-        node.material.emissive.setHex(0xff1a09);
-        node.scale.multiplyScalar(1.45);
-      }
-    });
-  }
+export function patrolSpiderModel(boss=false,icy=false) {
+  const model=spiderModel(boss?'queen':icy?'ice':'small');
   const pivotHeight=.87;
   const group=new T.Group();
   const cargo=new Map<Upgrade,T.Group>();
@@ -167,32 +120,7 @@ export function patrolSpiderModel(boss=false,icy=false,emberdeep=false) {
   group.add(pivot,silk);
   const finish=deathFinish(group);
 
-  const grey=new T.Color(0x55595d);
-  const white=new T.Color(0xfff8ec);
-  if(icy) {
-    const shadow=new T.Color(0x6991ad),snow=new T.Color(0xe4f6ff),hsl={h:0,s:0,l:0};
-    for(const material of materials.values()) {
-      const litEyes=material.emissiveIntensity>1;
-      material.color.getHSL(hsl,T.SRGBColorSpace);
-      material.color.lerpColors(shadow,snow,litEyes ? 1 : T.MathUtils.smoothstep(hsl.l,.05,.80));
-      if(litEyes) material.emissive.setHex(0x52c9ff);
-      else if(material.emissive.getHex()>0) material.emissive.setHex(0x305b83);
-    }
-  }
-  const finishes=Array.from(materials.values(),material=>({
-    material,color:material.color.clone(),emissive:material.emissive.clone(),glow:material.emissiveIntensity
-  }));
-  let ash=0,flash=0;
-  function setDamageFinish(amount:number,hitFlash:number) {
-    if(amount===ash && hitFlash===flash) return;
-    ash=amount;
-    flash=hitFlash;
-    for(const {material,color,emissive,glow} of finishes) {
-      material.color.lerpColors(color,grey,ash*.86).lerp(white,flash*.9);
-      material.emissive.lerpColors(emissive,white,flash);
-      material.emissiveIntensity=glow*(1-ash)*(1-flash)+flash*.85;
-    }
-  }
+  const white=new T.Color(0xffffff),hit=new T.Color(0xffddb5);
   return {group,update(spider:PatrolMonster|null,time:number,acc:number) {
     group.visible=!!spider?.visible;
     if(!spider?.visible) return;
@@ -216,7 +144,10 @@ export function patrolSpiderModel(boss=false,icy=false,emberdeep=false) {
     silk.visible=!!ceiling && ceiling.phase!=='fall';
     if(ceiling && silk.visible) silk.scale.y=(ceiling.home.roof-group.position.y)/size;
     pivot.rotation.z=Math.PI*(ceiling?.folded ?? 0);
-    setDamageFinish(T.MathUtils.smoothstep(spider.collapse,.13,.90),spider.hitFlash);
+    const light=boss ? 1.48 : icy ? 1.24 : 1.14;
+    const flash=spider.hitFlash;
+    for(const material of model.materials)
+      material.color.lerpColors(white,hit,flash).multiplyScalar(light+flash*6);
     const attack=spider.attackTime;
     const motion=ceiling ? (ceiling.phase==='rest' ? 0 : .54) : spider.canAttack ? 1 : spider.stagger ? .15*(1-collapse) : 0;
     model.pose(time,motion,spider.stride,collapse,attack===null ? null : attack+acc*spider.attackRate,spider.guardPose);

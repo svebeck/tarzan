@@ -58,7 +58,6 @@ const fist=[
 
 export function yetiArt() {
   const {group,body,materials,piece}=pixelRig(fur);
-  const unit=2.45/22;
   body.scale.setScalar(2.45);
   const arms:{arm:T.Mesh;hand:T.Mesh;side:number}[]=[];
   for(const side of [-1,1]) {
@@ -73,6 +72,7 @@ export function yetiArt() {
   }
   const head=piece(face,-2,42,.16,12,0);
   const orb=piece(ball,0,0,0,7,7);
+  orb.name='yeti-snowball';
   group.add(orb);
   orb.scale.setScalar(BOULDER_RADIUS*22/7);
   const finish=deathFinish(body);
@@ -102,7 +102,12 @@ export function yetiArt() {
       orb.position.set(shot.position.x+shot.velocity.x*acc,shot.position.y+shot.velocity.y*acc,1.75);
       orb.rotation.z=shot.age*8;
     } else if(windup) {
-      orb.position.set(boss.x+arms[0].hand.position.x*22*unit,boss.y+arms[0].hand.position.y*22*unit+.42,1.75);
+      // Follow the rotating wrist and meet the physics launch point.
+      const hand=arms[0].hand.position,angle=body.rotation.z;
+      const x=boss.x+body.scale.x*(hand.x*Math.cos(angle)-hand.y*Math.sin(angle));
+      const y=boss.y+body.scale.y*(hand.y*Math.cos(angle)+hand.x*Math.sin(angle))+.42;
+      const release=fight.release,blend=smooth(windup,.76,1);
+      orb.position.set(T.MathUtils.lerp(x,release.x,blend),T.MathUtils.lerp(y,release.y,blend),1.75);
       orb.rotation.z=-raise;
     }
     for(const mat of materials) if(mat!==orb.material) mat.color.setScalar(1+boss.hitFlash*3.5);

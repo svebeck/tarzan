@@ -1,3 +1,4 @@
+import {beastPart,PHARAOH_SCALE} from './beast-sprites.ts';
 import * as T from 'three';
 import { pixelRig } from './forest-enemies.ts';
 import { deathFinish, topple } from './death-art.ts';
@@ -33,6 +34,8 @@ function cactus({piece,body}:Rig) {
     const brace=enemy.guardPose;
     const sway=Math.sin(time*3+enemy.x);
     body.rotation.z=.042*sway+.15*wind-.16*hit;
+    front.material.color.r+=wind*1.6;
+    front.material.color.g+=wind*.35;
     back.position.y=(17-sway*1.6+5*wind-3*hit)/22;
     back.rotation.z=.2+sway*.12;
     const x=11-5*wind+15*hit-4*brace;
@@ -44,7 +47,7 @@ function cactus({piece,body}:Rig) {
   };
 }
 
-function mummy({piece,body}:Rig) {
+function mummy({piece,body,materials}:Rig,pharaoh:boolean) {
   const leg=['.kkkkkk','.khlhmk','.kmllhk','.khhlmk','.kmmllk','.klhhmk',
     '.klmlhk','.khhllk','.kmmhlkkk','.klhhhhhkk','.kmmllmmbk','..kkkkkkkk'];
   const arm=['..kkkkkk','..khhhlk','..klmmhk','..kllhlk','..khhlmk','..kmlhlk',
@@ -53,18 +56,26 @@ function mummy({piece,body}:Rig) {
   const shade=(rows:string[])=>rows.map(row=>row.replaceAll('m','b').replaceAll('l','m').replaceAll('h','l'));
   const legs=[piece(shade(leg),2,12,-.04,4),piece(leg,-3,12,-.01,4)];
   const arms=[piece(shade(arm),4,22,-.03,5,2),piece(arm,-4,21,.04,5,2)];
-  piece([
+  if(pharaoh){
+    const wraps=beastPart('wraps',0,27,0);
+    body.add(wraps);
+    materials.push(wraps.material);
+  } else piece([
     '..kkkkkkkkkk','..koyyyyyyok','.ktoyyoooyyok','katooyyyyooytk',
     'kltatooiooatlk','kmhlttkykttlhk','.klhhhkkkhhhmk','.kmmlhhllmmhk',
     '..khmmllhhhlk','..klhhhhllmk','..kmmllmhhhk','..kooyyyyook',
     '..kytkaiktyk','..kooyyyyook','..klhhllmmhk','..kmllhhhhlk','...kkkkkkkk'
   ],-7,25,0);
-  const head=piece([
+  const head=pharaoh ? beastPart('crown',1,25,.03) : piece([
     '....kkkkkkkk','..kkhwhhhhlmkk','.khwlhhhllmmhlk','.klmmllhhhhhmlk',
     'khhhhhlmmllhhhlk','kmllhhhhhhllmmhk','klhmmllhhhhhhlkk',
     'kmhhhlkkkkkkkkvk','klmmhkviikviikkk','kmhhhkwiikwiitk','kmmllkttkkttvkk',
     '.klhhllmmlhhhhk','..kmllhhhhhmlk','...khhllmmlllk','....kkmllhhkk','......kkkkk'
   ],1,24,.02,8,13);
+  if(pharaoh){
+    body.add(head);
+    materials.push(head.material);
+  }
   const strip=piece(['kkk.....kkkkkkk','khhkkkkklhhhllk','.kllhhhhlmmkkk','..kkllmmkkk','....kkkk'],
     -4,29,-.02,14,1);
   return (enemy:PatrolMonster,time:number,wind:number,hit:number)=>{
@@ -73,7 +84,8 @@ function mummy({piece,body}:Rig) {
     const step=enemy.canAttack ? Math.sin(phase) : 0;
     const bob=Math.sin(time*3.1)*.025;
     body.rotation.z=-.065+bob+.19*wind-.29*hit+.065*enemy.collapse;
-    head.rotation.z=-.14+step*.08+.18*wind-.13*brace;
+    head.rotation.z=(pharaoh ? .03 : -.14)+step*.08+.18*wind-.13*brace;
+    head.position.y=((pharaoh ? 25 : 24)+.42*Math.sin(time*3.1)+wind-hit)/22;
     strip.rotation.z=.18*Math.sin(time*6)+.28*hit;
     for(let i=0;i<2;i++) {
       const side=i ? -1 : 1;
@@ -81,6 +93,11 @@ function mummy({piece,body}:Rig) {
       legs[i].rotation.z=side*(step*.33+.4*hit+.21*wind)-.1;
       legs[i].position.y=(12+lift*(i ? 1 : 2))/22;
       arms[i].rotation.z=1.28+side*(.21+step*.1)+bob+1.01*wind+.51*hit+.82*brace-.86*enemy.collapse;
+      if(pharaoh){
+        // Draw both hands overhead, then reach with the near hand first.
+        arms[i].rotation.z+=side*(.41+.24*wind)-.34*hit;
+        arms[i].position.y=(21+1.8*wind+side*Math.sin(time*3.1))/22;
+      }
       arms[i].position.x=(side*4+5*hit)/22;
     }
   };
@@ -117,28 +134,25 @@ function scorpion({piece,body}:Rig) {
     let x=-11,y=7;
     const sway=.09*Math.sin(time*4);
     tail.forEach((part,i)=>{
-      const a=T.MathUtils.lerp(2.52-i*.44+sway+wind*.22,.68-i*.21,hit);
-      x+=Math.cos(a)*5.1;y+=Math.sin(a)*5.1;
+      const a=T.MathUtils.lerp(2.52-i*.44+sway+wind*.22,1.08-i*.29,hit);
+      const length=4.8+.76*hit;
+      x+=Math.cos(a)*length;y+=Math.sin(a)*length;
       part.position.set(x/22,y/22,part.position.z);
       part.rotation.z=a;
+      part.scale.x=1+.22*hit;
     });
     barb.position.x=x/22;barb.position.y=y/22;
     barb.rotation.z=.25+wind*.36-hit*.72;
-    barb.scale.setScalar(1+wind*.35);
+    barb.scale.setScalar(1+wind*.55);
+    barb.material.color.r+=wind*2;
+    barb.material.color.g+=wind*.9;
   };
 }
 
 export function desertEnemy(kind:'cactus'|'mummy'|'scorpion',pharaoh=false) {
   const rig=pixelRig();
   const {group,materials}=rig;
-  const pose=kind==='scorpion' ? scorpion(rig) : kind==='cactus' ? cactus(rig) : mummy(rig);
-  if(pharaoh) {
-    rig.piece(['........kkk','.......kyoyk','...kkkkkoyokkkkk','..kyyyyooyoooyyyk','.kttttttkykttttttk',
-      '.kyyyyyyoyoyyyyyyk','kyoooooooooooooooyk','ktta...........attk','kyyo...........oyyk',
-      'ktta...........attk','kyyo...........oyyk','ktta...........attk','kyyo...........oyyk',
-      'ktta...........attk','kyyo...........oyyk','ktta...........attk','kyyo...........oyyk','kkkk...........kkkk'],-9,42,.06);
-    rig.piece(['kyyttttttttyyk','.kyyyyyyyyyyk','..ktttyytttk','...kkoyyokk','.....kkkk'],-7,24,.065);
-  }
+  const pose=kind==='scorpion' ? scorpion(rig) : kind==='cactus' ? cactus(rig) : mummy(rig,pharaoh);
   const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
     group.visible=!!enemy?.visible;
@@ -149,15 +163,15 @@ export function desertEnemy(kind:'cactus'|'mummy'|'scorpion',pharaoh=false) {
     const wind=T.MathUtils.smoothstep(t,0,impact-.15)-thrust;
     const hit=thrust*(1-T.MathUtils.smoothstep(t,impact+.1,impact+.48));
     group.position.set(enemy.x,enemy.y,1.04);
-    const size=pharaoh?1.54:1;
+    const size=pharaoh ? PHARAOH_SCALE : 1;
     group.scale.set(enemy.facing*size,size,1);
     group.rotation.z=enemy.facing*enemy.stagger*.65;
-    pose(enemy,time,wind,hit);
     if(!enemy.hearts) {
       if(kind==='scorpion') topple(group,enemy,.38,.16);
       else topple(group,enemy,.76,.38);
     }
     for(const material of materials) material.color.setScalar(1+enemy.hitFlash*5);
+    pose(enemy,time,wind,hit);
     finish.enemy(enemy);
   }};
 }

@@ -14,6 +14,7 @@ import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
 import { palette } from './pixel-palette.ts';
+import { loadBeasts } from './beast-sprites.ts';
 import { loadRaiders } from './raider-sprites.ts';
 import { climbingMiner } from './climber.ts';
 
@@ -45,7 +46,7 @@ export async function loadEmberArt(environment?:Environment) {
   const scenery=Object.entries(urls).map(async ([name,url])=>{
     art[name]=pixelMap(await loader.loadAsync(url.href));
   });
-  await Promise.all([loadRaiders(),...scenery]);
+  await Promise.all([loadRaiders(),loadBeasts(),...scenery]);
   art.basalt.wrapS=art.basalt.wrapT=T.RepeatWrapping;
   art.earth=packedEarth();
   pixelHud();

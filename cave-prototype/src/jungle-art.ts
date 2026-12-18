@@ -33,14 +33,24 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
       '.kkkk','koccck','kccddk','kccddk','kccdk','kcpdk','kpppk','khppk','.kkk'
     ],-4,12,.06,2,2);
     const coconut=piece(nut,0,-7,.01,4,4);
-    arm.add(coconut);
+    coconut.name='held-coconut';
     animate=(walk,time,wind,bite,recover)=>{
       const raise=wind*(1-bite);
-      head.rotation.z=-.12+.05*Math.sin(time*6)-bite*.17;
-      arm.position.x=(-4+9*bite*recover)/22;
-      arm.rotation.z=-.38-2.27*raise-3.85*bite*recover;
-      coconut.visible=wind>.06 && bite<.88;
-      tail.rotation.z=.15*Math.sin(time*5);
+      // Show the nut clear of the head, arc it over the shoulder, and
+      // meet the projectile origin at release. The hand follows through.
+      const throwWeight=wind*recover;
+      const reach=T.MathUtils.smoothstep(bite,0,.96)*recover;
+      const arc=Math.sin(bite*Math.PI);
+      const x=-6-6*raise+18.76*reach;
+      const y=6+14*raise+17.1*reach+6*arc;
+      head.rotation.z=-.12+.05*Math.sin(time*6)-reach*.17;
+      arm.position.set((-4+7*reach)/22,(12+4*throwWeight)/22,.06);
+      const dx=x/22-arm.position.x,dy=y/22-arm.position.y;
+      arm.rotation.z=Math.atan2(dx,-dy);
+      arm.scale.y=Math.hypot(dx,dy)*22/7;
+      coconut.position.set(x/22,y/22,.09);
+      coconut.visible=wind>.06 && bite<.96;
+      tail.rotation.z=.15*Math.sin(time*5)+.46*raise-.36*reach;
       feet[0].rotation.z=walk*.38;feet[1].rotation.z=-walk*.38;
       body.position.y=.045*Math.abs(walk)-.07*raise+.1*bite*recover;
     };
@@ -131,7 +141,9 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
     const jaw=piece(['.kk.k.kk','krwhwhhk','kRooork','.kkkkk'],1,5,.02);
     animate=(walk,time,wind,bite,recover)=>{
       fin.scale.x=.8+.24*Math.cos(time*18);
-      body.rotation.z=.09*walk+.26*wind*recover;
+      const flare=wind*(1-bite);
+      fin.rotation.z=.14*Math.sin(time*12)+.48*flare;
+      body.rotation.z=.09*walk+.31*flare-.14*bite*recover;
       jaw.rotation.z=-.16-.62*wind*(1-bite);
     };
   } else {
@@ -166,7 +178,10 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
       '.kGFLYLLYLLYLLYLLYLLYLLk','kBGGBFFLFFLFFLFFLFFLFFk','.kkkkkkkkkkkkkkkkkkkkk'
     ],11,9,.03,2,2);
     animate=(walk,time,wind,bite,recover,fall)=>{
-      tail.rotation.z=.09*walk+.13*fall;
+      const coil=wind*(1-bite);
+      tail.rotation.z=.09*walk+.13*fall-.16*coil+.12*bite*recover;
+      jaw.position.x=(11+3*bite*recover)/22;
+      head.position.x=(12+3*bite*recover)/22;
       head.rotation.z=.035+.66*wind*(1-bite)-.1*bite*recover-.23*fall;
       jaw.rotation.z=-.045-.22*wind*(1-bite);
     };

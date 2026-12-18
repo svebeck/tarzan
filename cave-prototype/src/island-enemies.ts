@@ -191,12 +191,19 @@ function pirateRig(piece:Piece,gunner:boolean,captain:CaptainSprites|null,group:
       'kcdkoockdck','kccdkkkddck','.kccdddcdk','..kddcddk','...kkkkk'
     ],x,11,.09,5);
     piece(['kkk','kckk','.kpk','.kckk','..kdk'],-4,20,.075);
+    const glove=piece(['.kkkk','kppphk','kccppk','.kcck','..kk'],-4,16,.095,3,2);
     const spark=piece(['...y','..oho','.oywyy','yywwhoy','.ohyo','..y.o'],-4,20,.1,3,3);
     const flash=piece(['....o.....o','....yo..oy','oyyoyhoyy....o','yywhwwhyyyyyo',
       'hwwwwwwwhyyoooo','yywhwwhyyy','ooyoyhyyoyoo','....oy.o','....o'],MUZZLE_X*22,MUZZLE_Y*22-.5,.11,1,4);
     return (_walk:number,t:number,hit:number,time:number,_guard:number,enemy:PatrolMonster)=>{
       const recoil=smooth(t,hit-.01,hit+.04)*(1-smooth(t,hit+.04,hit+.36));
       barrel.position.x=(-3-recoil*5)/22;
+      const brace=smooth(t,0,hit*.67)*(1-smooth(t,hit,hit+.38));
+      shirt.rotation.z=.13*brace+.24*recoil;
+      head.position.x=(-2*brace-3*recoil)/22;
+      glove.position.set((-3-4*recoil)/22,(15+3*brace)/22,.095);
+      if(scarf)scarf.rotation.z=.12*Math.sin(time*5)-.43*recoil;
+      flash.position.x=MUZZLE_X-recoil*5/22;
       head.rotation.z=enemy.hearts ? .05*Math.sin(time*3)+.26*recoil : -.32*enemy.collapse;
       spark.visible=t>=0 && t<hit;
       spark.scale.setScalar(.6+.65*t/hit+.25*Math.sin(time*39));
