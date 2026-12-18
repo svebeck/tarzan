@@ -5,7 +5,9 @@ import {Game} from '../src/game.ts';
 import {WIDTH,Material as M} from '../src/generator.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {STORY_ORDER,storyChapter,completeStoryMap,newStorySave,readStorySave,LAST_CHAPTER} from '../src/story.ts';
+import {valve} from '../src/flood.ts';
 import {routes,forests,deserts,islands,swamps,castles,caves} from '../src/expedition.ts';
+import {stormPhase,thunderDue} from '../src/canopy.ts';
 import {cableY} from '../src/woodlands.ts';
 
 await RAPIER.init();
@@ -23,7 +25,7 @@ test('seven full worlds and unique saved IDs, including the original maps',()=>{
   assert.equal(new Set(STORY_ORDER).size,STORY_ORDER.length);
   assert.equal(new Set(maps.map(m=>m.name)).size,maps.length);
   for(const name of ['Caves','Mountains','Jungle','Forest','Desert','Island','Castle'])
-    assert.equal(maps.filter(m=>m.world===name).length,name==='Desert'?27:20,name);
+    assert.equal(maps.filter(m=>m.world===name).length,name==='Desert'?27:name==='Jungle'?22:name==='Forest'?22:name==='Castle'?21:20,name);
   for(const {id,name} of routes.values()) {
     const {level,portal}=storyChapter(id);
     const {solid,water,lava}=level.layout;
@@ -56,7 +58,7 @@ test('old completed saves play the inserted maps once without replaying the resc
 });
 
 test('equipment losses affect real progression, with recovery and consistent debug inventories',()=>{
-  for(const [id,lost] of [[swamps[0],['jet']],[27,['jet','drill']],[28,['jet','gravityBoots']]]) {
+  for(const [id,lost] of [[25,['jet']],[27,['jet','drill']],[28,['jet','gravityBoots']]]) {
     const chapter=STORY_ORDER[STORY_ORDER.indexOf(id)-1];
     const start=completeStoryMap({...newStorySave(),chapter,gear:['pickaxe','jet','drill','gravityBoots'],equippedTool:'drill'});
     assert.equal(start.chapter,id);
@@ -158,11 +160,29 @@ test('living bosses gate exits and reset after death, defeated bosses stay down'
       place(game,b.x-6,b.y+.82);
       assert.equal(game.activeBoss,b);
       assert.ok(game.trailLocked);
-      b.hit(1,'grapple');
+      function waitForOpening() {
+        if(name!=='serpent')return;
+        if(!b.exposed && b.attackTime===null)b.beginAttack(-1);
+        for(let i=0;i<180 && (!b.exposed || !b.ready);i++) {
+          b.step(game.physics,1/60,game.cave);
+          if(b.canAttack)b.beginAttack(-1);
+        }
+        assert.ok(b.exposed && b.ready);
+      }
+      if(name==='serpent'){
+        b.hit(1,'grapple');
+        assert.equal(b.hearts,b.rules.hearts);
+      }
+      waitForOpening();
+      b.hit(name==='bear' ? b.facing : 1,'grapple');
       assert.ok(b.hearts<b.rules.hearts);
       game.respawn('fall');
       assert.equal(b.hearts,b.rules.hearts);
-      while(b.hearts) assert.ok(b.hit(1,'grapple'));
+      for(let i=0;i<30 && b.hearts;i++) {
+        waitForOpening();
+        if(name==='bear') for(let f=0;f<25 && !b.ready;f++) game.step(0);
+        assert.ok(b.hit(name==='bear' ? b.facing : 1,'grapple'));
+      }
       assert.ok(!game.trailLocked);
       game.respawn('fall');
       assert.equal(b.hearts,0);
@@ -229,8 +249,83 @@ test('desert chapters have distinct terrain and objectives and use no room templ
 
 test('every new castle gate has a key on its near side',()=>{
   for(const id of castles) {
-    const {upper,layout}=storyChapter(id).level;
+    const {upper,layout,flood,key}=storyChapter(id).level;
+    if(flood){assert.ok(key.x<valve.x && flood.locked);continue;}
     assert.ok(upper.map.key<upper.map.gate);
     assert.equal(layout.solid[Math.floor(upper.map.key)+Math.floor(upper.map.keyY)*WIDTH],M.Air);
   }
+});
+
+test('a frontal attack cannot stop a mauling charge, and the player gets back up',()=>{
+  const game=play(forests.at(-1)),bear=game.worldBoss;
+  try {
+    place(game,bear.x-6,bear.y+.81);
+    for(let i=0;i<100 && !game.knockdown;i++) {
+      game.step(0);
+      assert.equal(bear.facing,-1);
+      assert.ok(bear.hit(1,i%2 ? 'drill' : 'grapple'));
+      assert.equal(bear.hearts,10);
+    }
+    assert.ok(game.knockdown && game.stunned);
+    assert.equal(game.facing,1);
+    assert.ok(game.player.linvel().x<-10);
+    assert.equal(game.hearts,2);
+    for(let i=0;i<15;i++) {game.jump();game.step(1,{jet:true});}
+    assert.equal(game.knockdown,1);
+    assert.ok(!game.jetting && !game.jumped);
+    for(let i=0;i<55;i++) game.step(0);
+    assert.equal(game.hearts,2);
+    assert.ok(!game.stunned && !game.knockdown);
+    for(const x of [61,62]) assert.equal(game.cave.solid[x+26*WIDTH],M.Air);
+  } finally {game.dispose();}
+});
+
+test('jumping the bear exposes the rear for a pickaxe counter before it can turn',()=>{
+  const game=play(forests.at(-1)),bear=game.worldBoss;
+  try {
+    place(game,bear.x-8,bear.y+.81);
+    for(let i=0;i<45;i++) game.step(0);
+    game.jump();
+    for(let i=0;i<130;i++) {
+      const dx=bear.x-game.player.translation().x;
+      game.step(dx>0?1:dx<-1.8?-1:0);
+    }
+    assert.equal(game.hearts,3);
+    assert.ok(game.player.translation().x>bear.x);
+    assert.equal(bear.facing,-1);
+    assert.ok(game.strikeMonster({x:-1,y:0},'pickaxe',true));
+    assert.equal(bear.hearts,8);
+  } finally {game.dispose();}
+});
+
+test('the forest race restarts on a solid runway with room to accelerate',()=>{
+  const game=play(162);
+  try {
+    assert.equal(game.course.length,4);
+    for(const leap of game.course) {
+      const x=Math.floor(leap.restart),top=leap.restartY ?? leap.top;
+      assert.ok(game.cave.solid[x+(top-1)*WIDTH]);
+      assert.equal(game.cave.solid[x+top*WIDTH],M.Air);
+      assert.ok((leap.lip-leap.restart)*leap.direction>=10);
+    }
+  } finally {game.dispose();}
+});
+
+test('Lightning Oak sounds one thunderclap shortly after each live strike',()=>{
+  const game=play(168);
+  try {
+    assert.equal(game.grove.kind,'storm');
+    const strikes=[],claps=[];
+    for(let i=0;i<60*18;i++) {
+      const before=game.simulationTime;
+      game.step(0);
+      const now=game.simulationTime;
+      if(stormPhase(before)<=0 && stormPhase(now)>0) strikes.push(now);
+      if(thunderDue(before,now)) claps.push(now);
+    }
+    assert.equal(strikes.length,4);
+    assert.equal(claps.length,4);
+    claps.forEach((time,i)=>assert.ok(time-strikes[i]>.09 && time-strikes[i]<.15));
+    assert.equal(game.hearts,3);
+  } finally {game.dispose();}
 });

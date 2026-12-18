@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import * as T from 'three';
+import {stoneEgg} from './river-art.ts';
 import { mapPicker } from './debug-maps.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, DEATH_FADE_TICKS, HURT_TICKS, MAX_HEARTS, MAX_SNOWBALLS, OXYGEN_SECONDS, SNOWBALL_RADIUS, STEP } from './game.ts';
@@ -13,6 +14,8 @@ import { WaterBubbles } from './water-bubbles.ts';
 import { Decorations } from './decorations.ts';
 import { caveLight } from './cave-light.ts';
 import { CAMERA_DISTANCE, CAMERA_LIFT, resizePixelCamera, positionPixelCamera } from './render-scale.ts';
+import {watercourseHint} from './watercourses.ts';
+import { Weather } from './weather.ts';
 import { mountainWeather } from './mountain-weather.ts';
 import { yetiArt } from './yeti-art.ts';
 import { MOUNTAIN_GEAR_LOSS, MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START, mountainInteriorCeiling, mountainInteriorShade } from './mountain-levels.ts';
@@ -42,6 +45,7 @@ import { TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
 import { trollModel } from './troll-art.ts';
 import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
+import { thunderDue } from './canopy.ts';
 import { GameAudio } from './audio.ts';
 import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, guardMarker, pixelJetpack } from './emberdeep.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
@@ -269,6 +273,7 @@ async function start() {
   const snowOrigin=new T.Vector3();
   let playerSnow=0;
   const crateMeshes=new Map<Crate,CrateVisual>();
+  const egg=stoneEgg();
   const woodenCrate=crateGeometry(CRATE_HALF);
   const unburnedWood=new T.Color(0xffffff),charredWood=new T.Color(0x302a31);
   function removeCrateVisual({mesh,fire}:CrateVisual) {
@@ -324,6 +329,9 @@ async function start() {
   const jetpack=pixelJetpack(texture),jetOrigin=new T.Vector3();
   let jetSparks=0;
   avatar.torso.add(jetpack.pack);
+  const snaggedPack=jetpack.pack.clone();
+  snaggedPack.visible=false;
+  scene.add(snaggedPack);
   const shovel=shovelModel();
   const snowballGeometry=new T.IcosahedronGeometry(SNOWBALL_RADIUS,1);
   const snowballMaterial=new T.MeshStandardMaterial({color:0xe9f7ff,roughness:.96});
@@ -991,6 +999,7 @@ async function start() {
     rafts.set(game.driftwood);
     playerSnow=0;
     storyVisuals.lostGear.clear();
+    snaggedPack.visible=false;
     // Use the authored rock for the rear wall, since mining changes only the foreground.
     weather.activate(chapter?.level.mountain,chapter?.level.layout.solid);
     stage.toggleAttribute('data-mountain',chapter?.mountain!==undefined);
@@ -1045,6 +1054,7 @@ async function start() {
   function updateSceneAudio() {
     if(!hasStarted) return;
     if(game.duel) audio.setScene(game.duel.boss.hearts ? 'duel' : 'woodland');
+    else if(game.weather.kind==='thunderstorm') audio.setScene('rain');
     else if(game.castle) audio.setScene(introTime!==null ? 'raid' : 'cave');
     else if(!chapter?.outdoors || chapter.mountain!==undefined) audio.setScene('cave');
     else if(introTime!==null && introTime>=INTRO_QUIET_SECONDS) audio.setScene('raid');
@@ -1079,6 +1089,7 @@ async function start() {
       storyMap.level.patrols=[];
     }
     storyGame=new Game(undefined,storyMap.level);
+    storyGame.weather=new Weather(storyMap,save);
     dialogue.enter(save.chapter,save.elapsedMs===0 && (introTime!==null || !hasStoryIntro(save.chapter)));
     demoCleared=false;
     if(standalone) storyGame.facing=1;
@@ -1086,6 +1097,10 @@ async function start() {
     activateGame(storyGame,storyMap);
     const loss=setbacks.get(save.chapter);
     if(loss && !save.elapsedMs && previous && loss.items.some(item=>previous.owned.has(item))) {
+      if(save.chapter===25){
+        snaggedPack.visible=true;
+        dialogue.say('snagged');
+      }
       status.textContent=loss.message;messageUntil=time+3.8;
     }
     saveStory();
@@ -1816,18 +1831,20 @@ async function start() {
       const hallHint=!finale && game.castle?.hint(x,p.y,game.owned.has('spin'));
       const jungle=game.jungle?.plan;
       const hintIndex=jungle?.hints.reduce((last,[from],i)=>x>=from ? i : last,-1) ?? -1;
-      const jungleHint=game.hasKey ? jungle?.afterKey : jungle?.hints[hintIndex]?.[1];
+      const jungleHint=game.hasKey ? jungle?.slug==='temple' && ready ? 'Roll left to the portal.' : jungle?.afterKey : jungle?.hints[hintIndex]?.[1];
       const cable=game.zipline ?? game.ziplines.find(line=>
         p.x>line.left-6 && p.x<line.left+2 && Math.abs(p.y-line.start+2.6)<2);
       const missed=game.nextSignal && p.x>game.nextSignal.right && !game.zipline;
-      const race=game.desert?.jumps;
-      const raceHint=race && !ready ? `${game.landings}/${race.length} · ${chapter.objective}` : '';
-      const cableHint=chapter.forest && ready ? 'Cross to the open portal.' :
+      const race=game.course;
+      const raceHint=jungle?.slug==='temple' ? (game.hasKey && p.y>48 && !ready ? `${game.landings}/2 · Roll left. Jump at each gold arrow to cross the broken aqueduct.` : '') : race && !ready ? `${game.landings}/${race.length} · ${chapter.objective}` : '';
+      const showExit=game.hasKey || game.worldBoss || game.grove?.open || game.course ||
+        (game.ziplines.length && !chapter.level.pickups.some(p=>p.kind==='jet'));
+      const cableHint=game.flood?.hint(game.hasKey,p.y) || game.river?.hint || watercourseHint(game,x,p.y) || (chapter.forest && ready && showExit ? 'Cross to the open portal.' :
         chapter.forest?.slug==='skyhook' ? chapter.objective :
         missed ? 'The portal needs the unlit lantern. Go back and ride from the gold arrows.' :
         cable?.signalX ? 'Hold Up at the arrows. Ride past the lantern to light it.' :
         cable ? 'Hold Up to grab the cable. Jump to leap off or press Down to drop.' :
-        '';
+        '');
       const practicing=lesson && game.owned.has(lesson.ability) && x>=lesson.startX;
       const crossed=practicing && x>=lesson.endX;
       const phase=raceHint ? 50+game.landings : cableHint ? 20 : jungleHint ? (game.hasKey ? 10 : 11+hintIndex) : duel && finale ? (ready ? 9 : duel.rescue ? 8 : !duel.boss.hearts ? 7 : 6) :
@@ -1909,6 +1926,7 @@ async function start() {
     updateMapClock(elapsed);
     followPortal(dt);
     updateIntro(dt);acc=portalTravel ? 0 : acc+dt;
+    game.weather.sync(storySave?.elapsedMs ?? 0);
     const respawns=game.respawns,drillWasCooling=game.drillCoolingDown;
     let pickupsThisFrame:Upgrade[]|undefined;
     while(acc>=STEP) {
@@ -1951,13 +1969,15 @@ async function start() {
       const wasStunned=game.stunned;
       const wasThrown=game.yeti?.thrown;
       const wasStolen=game.stolenPickup;
+      const releasing=game.flood?.released,quenched=game.flood?.stopped;
       const cooled=game.cave.cooled,hadCrateOnPlate=game.crateOnPlate;
       const plateWasPressed=game.cratePlatePressed;
       const ridingCable=game.zipline;
-      const litBefore=game.litCables;
+      const litBefore=game.litCables,wheelsBefore=game.wheelsLit;
       const hadKey=game.hasKey,sealOpen=game.sealOpen,landings=game.landings;
       const engaged=game.duel?.engaged,rescue=game.duel?.rescue ?? 0;
       const jumpHeld=jumping();
+      const previousTime=game.simulationTime;
       game.step(axis,{
         facing,
         swing:swing && (tool==='pickaxe' || tool==='shovel') ? {
@@ -1968,11 +1988,23 @@ async function start() {
         swim:jumpHeld || !onRope && vertical>0,stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
+      if(game.weather.kind==='thunderstorm' && thunderDue(previousTime,game.simulationTime)) {
+        const strength=game.jungle ? .44 : Math.max(.45,1-Math.abs(priorPosition.x-54.5)/70);
+        audio.playEffect('thunder',strength);
+      }
+      if(game.flood?.released && !releasing)playWorldEffect('plateClick');
+      if(game.flood?.stopped && !quenched) {
+        playWorldEffect('steamHiss');
+        playWorldEffect('hookHit',undefined,.65);
+        for(let x=43.5;x<48;x++)burst(x,49,'steam');
+        status.textContent='Lava stopped · Drawbridge lowered';
+        messageUntil=time+2;
+      }
       if(!sealOpen && game.sealOpen) playWorldEffect('plateClick');
       if(landings!==game.landings) playWorldEffect('portalBlink',undefined,.5);
       if(!plateWasPressed && game.cratePlatePressed) playWorldEffect('plateClick',game.crateGate?.plate);
       if(!ridingCable && game.zipline) playWorldEffect('hookHit',game.player.translation(),.45);
-      if(game.litCables>litBefore) playWorldEffect('portalBlink',game.player.translation(),.7);
+      if(game.litCables>litBefore || game.wheelsLit>wheelsBefore) playWorldEffect('portalBlink',game.player.translation(),.7);
       if(game===storyGame) {
         if(storySave?.chapter===2 && !cooled && game.cave.cooled) dialogue.say('bridge');
         if(!hadCrateOnPlate && game.crateOnPlate) dialogue.say('plate');
@@ -1991,15 +2023,16 @@ async function start() {
       }
       if(!hadKey && game.hasKey) {
         playWorldEffect('portalBlink',game.key);
-        status.textContent=game.nextSignal ? 'Brass key found. Light the next cable lantern!' : game.worldBoss?.hearts ? 'Key found. Defeat the guardian!' : 'Brass key found. The portal is open!';
+        status.textContent=game.flood?.locked ? 'Cistern key found. Press Up at the brass wheel!' : game.grove?.kind==='sluice' && !game.grove.open ? 'Key found. Break the striped sluice on the right!' :
+          game.nextWheel ? 'Key found. Ride the slide through the wheel!' : game.nextSignal ? 'Brass key found. Light the next cable lantern!' : game.worldBoss?.hearts ? 'Key found. Defeat the guardian!' : 'Brass key found. The portal is open!';
         messageUntil=time+2;
       }
       if(game.pickedUp.length) (pickupsThisFrame ??= []).push(...game.pickedUp);
       const lostHeart=game.hearts<heartsBefore;
       const drowning=lostHeart && game.lastDamage==='oxygen';
       if(lostHeart && !drowning) playWorldEffect('hurt');
-      if(lostHeart && (game.lastDamage==='sabre' || game.lastDamage==='stab')) {
-        const heavy=game.lastDamage==='sabre';
+      if(lostHeart && (game.knockdown || game.lastDamage==='sabre' || game.lastDamage==='stab')) {
+        const heavy=game.lastDamage!=='stab';
         hitStop=heavy ? 4 : 2;
         flashImpact(priorPosition.x,priorPosition.y,heavy ? .95 : .65);
         playWorldEffect(heavy ? 'enemyThump' : 'enemySlap');
@@ -2140,11 +2173,15 @@ async function start() {
         }
       }
       if(!wasStunned && game.stunned) {
+        if(game.knockdown) {
+          const {x,y}=game.player.translation();
+          burst(x,y-.55,'earth');
+        }
         swing=queuedAim=undefined;
         drillSpinUntil=0;
         lastDownTap=-Infinity;
         clearToolInput();
-        status.textContent=game.yeti?.grabbing ? 'Caught!' : 'Stunned!';
+        status.textContent=game.knockdown ? 'Bowled over! Jump the charge and hit his back.' : game.yeti?.grabbing ? 'Caught!' : 'Stunned!';
         messageUntil=time+.7;
       }
       const ranOutOfAir=oxygenBefore>0 && game.oxygen===0;
@@ -2153,6 +2190,10 @@ async function start() {
         nextDrownCue=time+.5;
       }
       const flow=game.cave.nearbyFlow;
+      if(game.flood && !game.flood.stopped && game.flood.surface<game.flood.high) {
+        const distance=Math.abs(game.flood.surface-game.player.translation().y);
+        flow[game.flood.kind]+=.25*Math.max(0,1-distance/12);
+      }
       const waterVolume=Math.sqrt(T.MathUtils.clamp((flow.water-.012)/1.1,0,1));
       const lavaVolume=Math.sqrt(T.MathUtils.clamp((flow.lava-.008)/.38,0,1));
       waterFlowVolume+=(waterVolume-waterFlowVolume)*FLOW_VOLUME_BLEND;
@@ -2258,14 +2299,14 @@ async function start() {
     if(respawns!==game.respawns){
       pickupEffects.clear();
       updateToolHud();
-      if(chapter?.mountain!==undefined || game.castle || game.desert?.jumps) {
+      if(chapter?.mountain!==undefined || game.castle || game.course || game.flood) {
         const point=game.player.translation();
         focus=point.x+1;focusY=point.y+1.5;
       }
       status.textContent={
         sand:'You sank into quicksand. Hold Up to climb out.',oxygen:'You ran out of oxygen.',lava:'You burned up.',poison:'You succumbed to the poison.',
         fall:'The fall was fatal.',club:'The troll knocked you out.',web:'You were caught in the spider’s web.',
-        icicle:'The falling ice knocked you out.',magic:'The wizard’s spell struck you down.',
+        icicle:'The falling ice knocked you out.',magic:game.grove?.kind==='storm'?'Struck by lightning. Take cover on a branch.':'The wizard’s spell struck you down.',
         snowball:'The yeti buried you in snow.',
         bite:game.defeatedByBoss && game.worldBoss?.boss==='bear' ? 'The bear caught you. Jump over its charge!' : game.jungle ? 'You were bitten in the swamp.' : chapter?.environment==='island' ? 'A shark caught you.' :
           chapter?.environment==='forest' ? 'A wolf caught you.' : 'A cave bat caught you.',
@@ -2277,7 +2318,7 @@ async function start() {
         thorns:'You fell into the thorns.',coconut:'A coconut knocked you out.',
         pinch:'A giant crab caught you.',sabre:'A pirate cut you down.',cannon:'A cannonball knocked you out.',
         stab:'A pirate ran you through.',
-        hazard:game.desert?.jumps ? 'Missed the landing. Build speed and jump at the arrows.' : chapter?.mountain!==undefined ? 'You fell from the mountain.' : 'Back at the start.'
+        hazard:game.course ? 'Missed the landing. Build speed and jump at the arrows.' : chapter?.mountain!==undefined ? 'You fell from the mountain.' : 'Back at the start.'
       }[game.respawnReason];
       messageUntil=time+1.4;
     }
@@ -2296,6 +2337,10 @@ async function start() {
     } else if(rollNotice.parentNode && !messageUntil) rollNotice.remove();
     const p=game.player.translation(),v=game.player.linvel();
     audio.setUnderwater(game.isHeadUnderwater(p));
+    const {intensity,kind}=game.weather;
+    const snowfallChange=kind==='snow' ? intensity : 0;
+    // Map switches clear active effects. Permanent storms have their own scene audio.
+    if(kind==='rain' || kind==='sandstorm') audio.setEffectActive(kind,intensity>.01,intensity);
     if(!portalTravel && chapter?.mountain===undefined) audio.updateCaveAmbience(dt);
     // Interpolate the visible avatar between fixed physics ticks. Foot and
     // body height are sampled separately because changing stance moves the capsule center.
@@ -2375,7 +2420,7 @@ async function start() {
       if(changed || waterRevision!==game.cave.waterRevision) {
         const patches=fluidPatches(game.cave.water,game.cave.solid,WIDTH,HEIGHT,0,false,undefined,game.cave.swamp);
         waterSurfaces=patches.flatMap(patch=>patch.surface ? [patch.surface] : []);
-        decorations.rebuildWater(game.cave,waterSurfaces);
+        decorations.rebuildWater(game.cave,waterSurfaces,!game.flood);
         const icy=chapter?.mountain!==undefined;
         water.geometry.dispose();water.geometry=liquidGeometry(patches,false,false,icy);
         waterTint.geometry.dispose();waterTint.geometry=liquidGeometry(patches,false,true,icy,chapter?.environment==='swamp');
@@ -2411,13 +2456,13 @@ async function start() {
     for(const crate of game.crates.active.values()){
       let visual=crateMeshes.get(crate);
       if(!visual) {
-        visual={mesh:new T.Mesh(woodenCrate,facetMaterial)};
+        visual={mesh:game.river?.id===154 ? egg.clone() : new T.Mesh(woodenCrate,facetMaterial)};
         scene.add(visual.mesh);crateMeshes.set(crate,visual);
       }
       const {mesh}=visual;
       const carried=game.crates.carried===crate;
       const position=carried && carryPosition ? carryPosition : crate.body.translation();
-      mesh.position.set(position.x,position.y,carried ? 1.20 : .99);
+      mesh.position.set(position.x,position.y+(game.river?.id===154 ? .15 : 0),carried ? 1.20 : .99);
       mesh.rotation.z=carried ? 0 : crate.body.rotation();
       if(crate.burnRemaining>0) {
         const nearby=Math.hypot(position.x-p.x,position.y-p.y)<8;
@@ -2491,12 +2536,13 @@ async function start() {
     const summitLook=game.yeti?.boss.hearts && !game.yeti.thrown ?
       T.MathUtils.smoothstep(renderX,71,79)*Math.min(4,Math.max(0,halfWidth-3)) : 0;
     const cableLook=game.zipline ? Math.min(halfWidth*.28,2.8) : 0;
-    const follow=Math.max(Math.min(halfWidth-1,WIDTH/2),Math.min(Math.max(WIDTH-halfWidth+1,WIDTH/2),cameraTarget+summitLook+cableLook+(game.desert?.jumps ? Math.max(-1,Math.min(1,v.x/13))*Math.min(halfWidth*.42,6)-1 : 0)));
+    const ridingSlide=game.wetSlide>0 && game.cave.chutes.length>0;
+    const follow=Math.max(Math.min(halfWidth-1,WIDTH/2),Math.min(Math.max(WIDTH-halfWidth+1,WIDTH/2),cameraTarget+summitLook+cableLook+(game.course || ridingSlide ? Math.max(-1,Math.min(1,v.x/13))*Math.min(halfWidth*.42,6)-1 : 0)));
     const ease=1-Math.exp(-dt*5);
     const drop=game.mountainDropAt(renderX);
     const cameraFloor=drop ? drop.bottom+(drop.kind==='cloud' ? 6.4 : 4.5) : -Infinity;
     const followY=packExit ? Math.min(packExit.y+1.5,renderY+halfHeight-2) :
-      game.zipline ? renderY+Math.min(0,v.y)*.21 : renderY+1.5;
+      game.zipline || ridingSlide ? renderY+Math.min(0,v.y)*.21 : renderY+1.5;
     if(followY>=cameraFloor) focus+=(follow-focus)*ease;
     focusY+=(Math.max(followY,cameraFloor)-focusY)*ease;
     if(court!==null) {
@@ -2583,7 +2629,7 @@ async function start() {
     const hurtFlash=portalTravel ? 0 : T.MathUtils.smoothstep(game.hurtTicks-acc/STEP,HURT_TICKS-10,HURT_TICKS-2);
     const riding=dead ? undefined : game.zipline;
     updatePulley(riding,renderX);
-    const facing=riding ? 1 : carrying || dead ? game.facing : swing?.facing ??
+    const facing=riding ? 1 : carrying || dead || game.knockdown ? game.facing : swing?.facing ??
       (stroke!==null && axis && !toolHeld ? Math.sign(axis) : isAiming && Math.abs(direction.x)>.06 ? Math.sign(direction.x) : game.facing);
     const pitch=carrying || dead ? 0 : swing?.angle ?? (isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : 0);
     const poseEase=1-Math.exp(-dt*19);
@@ -2628,6 +2674,15 @@ async function start() {
         snowFootPlanted[index]=onSnow && step.planted;
         if(floor && onSnow && moving && time>=nextSnowPowder && (slideDirection ? leading : justPlanted)) {
           snowPowder(x,floor.y,v.x);
+        } else if(floor && slideDirection && leading && game.wetSlide && moving && time>=nextSkidDust) {
+          const speed=Math.abs(v.x);
+          for(let j=0;j<Math.ceil(speed*.45) && bursts.length<fragments.instanceMatrix.count;j++) {
+            const vx=-slideDirection*(.3+Math.random()*1.8);
+            bursts.push({x,y:floor.y+.27,z:1.35,vx,vy:vx*Math.tan(floor.angle)+1.4+Math.random()*2.6,
+              color:j%2 ? splashColor : steamColor,angle:slideDirection*.6,gravity:14,
+              size:.72+Math.random()*.65,stretch:1.5,life:.18+Math.random()*.20});
+          }
+          nextSkidDust=time+.045;
         } else if(floor && !onSnow && leading && Math.abs(game.slideSpeed)>.85 && time>=nextSkidDust && !game.cave.isWaterAt(x,floor.y+.09)) {
           skidDust(x,floor.y,floor.angle,game.slideSpeed);
           nextSkidDust=time+.045;
@@ -2652,16 +2707,17 @@ async function start() {
     }
     hipAdjustment=T.MathUtils.lerp(hipAdjustment,targetHipAdjustment,1-Math.exp(-dt*11));
     hipY=T.MathUtils.lerp(hipY+hipAdjustment+walkCycle.torsoBob*(1-slideBlend),-.13,spinTuck);
+    const ropeLean=game.grove?.kind==='rope' ? -.46*game.grove.balance : 0;
     const strideRock=.075*walkCycle.strideSwing*(1-slideBlend)*(1-.5*crouchBlend);
-    avatar.group.position.set(renderX-facing*(swinging ? .29 : riding ? .06 : 0),baseY+.80-(burn!==null && game.inLava ? .38*collapse : 0),1);
+    avatar.group.position.set(renderX-facing*(swinging ? .29 : riding ? .06 : 0),baseY+.80-.41*game.knockdown-(burn!==null && game.inLava ? .38*collapse : 0),1);
     avatar.group.visible=!game.rolling;
     avatar.group.scale.set(facing,1,1);
     avatar.group.rotation.z=dead ? facing*(collapse*1.54+(burn===null ? 0 : Math.sin(burn*29)*.16*(1-soot))) :
       game.spinning ? avatar.group.rotation.z-game.facing*dt*14 :
-      game.stunned ? facing*(.17+.12*Math.sin(time*28)) : riding ? .16 : vineAngle*.72;
+      game.knockdown ? facing*1.56*game.knockdown : game.stunned ? facing*(.17+.12*Math.sin(time*28)) : riding ? .16 : vineAngle*.72+ropeLean;
     stunStars.visible=game.stunned && !dead && !portalTravel;
     if(stunStars.visible) {
-      stunStars.position.set(renderX,baseY+1.79,1.34);
+      stunStars.position.set(renderX-facing*.56*game.knockdown,baseY+1.79-.78*game.knockdown,1.34);
       stunStars.children.forEach((star,i)=>{
         const angle=time*8+i*2*Math.PI/3;
         star.position.set(Math.cos(angle)*.40,Math.sin(angle)*.115,Math.sin(angle)*.08);
@@ -2708,6 +2764,11 @@ async function start() {
       }
     } else trailDistance=0;
     jetpack.pack.visible=!dead && game.owned.has('jet') && !game.rolling && !game.spinning;
+    if(snaggedPack.visible) {
+      const snag=T.MathUtils.smoothstep(game.simulationTime,.3,1.15);
+      snaggedPack.position.set(16.1-1.6*snag,26.6+3*snag,.65);
+      snaggedPack.rotation.z=snag*(.45+.13*Math.sin(time*4));
+    }
     const thrust=jetpack.pack.visible && game.jetting && !portalTravel;
     let clearance=2;
     if(thrust) {
@@ -2990,7 +3051,7 @@ async function start() {
     const depth=(surface-renderY)*(interior ? mountainInteriorShade(interior,renderX) : 1);
     const viewY=camera.position.y-CAMERA_LIFT;
     scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible,
-      game.hasKey,game.litCables,game.trailLocked,game.simulationTime);
+      game.hasKey,game.litCables,game.trailLocked,game.simulationTime,game.weather,game.wheelsLit);
     pixelHero.update(time,dt,v.x,game.grounded ? 0 : v.y,game.inWater,
       lamp.visible && (!chapter?.outdoors || chapter.mountain!==undefined ||
         !!chapter.forest && renderY<chapter.forest.surface[Math.floor(renderX)]),spinTuck,
@@ -3000,7 +3061,7 @@ async function start() {
     if(standalone || chapter?.environment) headlamp.mesh.visible=false;
     else headlamp.update(camera,renderX,renderY+(game.rolling ? .2 : .58),1,depth,outdoorSurface);
     if(dt || changed) decorations.animate(time,camera.position.x,halfWidth,viewY,halfHeight,game.cave);
-    weather.update(time,dt,game.wind,camera,viewY);
+    weather.update(time,dt,game.wind,camera,viewY,snowfallChange);
     ripples.update(time);
     moltenSurface.update(time);
     lavaInView=false;

@@ -136,7 +136,7 @@ test('Story saves record one split per cleared map and sum them in route order',
     level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'2297:05.0');
+  assert.equal(formatMapTime(result.total),'2454:22.5');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
@@ -553,7 +553,7 @@ test('completed mountain saves continue through the new environments and stay co
   assert.deepEqual(save.gear,previous.gear);
   assert.equal(save.equippedTool,'pickaxe');
   assert.deepEqual(save.mapTimes,previous.mapTimes);
-  for(const name of ['swamp','forest','desert','island'].flatMap(name=>Array(name==='desert'?27:20).fill(name))) {
+  for(const name of ['swamp','forest','desert','island'].flatMap(name=>Array(name==='desert'?27:name==='swamp'?22:name==='forest'?22:20).fill(name))) {
     const map=storyChapter(save.chapter,save.gear);
     assert.equal(map.environment,name);
     assert.deepEqual(map.level.startingGear,save.gear);
@@ -732,15 +732,21 @@ for(const [name,reward,route] of [
   ['The Hollow Oak','shovel',[[15],[38,'up'],[19],[52,'up'],[43,'zip'],[41.2,'left'],[33,'descend'],[45],[26,'down'],[60],[29,'up'],[74],[55,'up'],[93,'zip'],[96.1]]],
   ['Wolfroot Den','grapple',[[18],[31,'up'],[31],[25,'down'],[21.6,'left'],[48,'cut'],[33,'up'],[55],[54,'up'],[78,'zip'],[95.3]]],
   ['Bandit Lookout','drill',[[21],[33,'up'],[36,'cut'],[27,'down'],[65,'cut'],[40,'up'],[71],[54,'up'],[93,'zip'],[96.1]]],
-  ['The Crown Relay','pickaxe',[[32,'zip'],[47],[48,'up'],[68,'zip'],[71],[50,'up'],[75],[55,'up'],[94,'zip'],[96.8]]],
-  ['The Windbreak','pickaxe',[[43,'zip'],[61,'cut'],[55,'up'],[88,'zip'],[91],[43,'up'],[96.5]]],
-  ['The Root Vault','pickaxe',[[36,'zip'],[41],[25,'down'],[66,'cut'],[49,'up'],[93,'zip'],[96.5]]]
+  ['The Crown Relay','pickaxe',[[32,'zip'],[47],[48,'up'],[68,'zip'],[71,'cut'],[50,'up'],[75],[55,'up'],[94,'zip'],[96.8]]],
+  ['The Windbreak','pickaxe',[[43,'zip'],[59.2,'cut'],[65,'jump'],[55,'up'],[88,'zip'],[91],[43,'up'],[96.5]]],
+  ['The Root Vault','pickaxe',[[36,'zip'],[41],[25,'down'],[66.4,'cut'],[49,'up'],[93,'zip'],[96.5]]]
 ]) test(name+' can be cleared from spawn without inherited gear',()=>{
   const chapter=chapterNamed(name),game=new Game(undefined,chapter.level);
   try {
     assert.equal(game.needsKey,name!=='Lantern Forest');
     for(const [target,mode] of route) {
       let rode=false;
+      if(mode==='jump') {for(let f=0;f<45;f++) game.step(0);game.jump();}
+      if(mode==='up' && name==='The Root Vault' && target===49) {
+        advanceUntil(game,()=>game.grove.open,400,0,{},()=>{
+          if(!game.digCooldown) useDigger(game,{x:1,y:0},'pickaxe');
+        });
+      }
       const up=mode==='up',down=mode==='down' || mode==='descend',axis=mode==='left' ? -1 : 1;
       const direction=down ? {x:0,y:-1} : {x:axis,y:0};
       advanceUntil(game,()=>{

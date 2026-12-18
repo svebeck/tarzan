@@ -182,13 +182,14 @@ export class Decorations {
     }
   }
 
-  rebuildWater(cave:Cave,surfaces:readonly FluidSurface[]) {
+  rebuildWater(cave:Cave,surfaces:readonly FluidSurface[],allowFish=true) {
     for(const drop of this.drips) {
       const impact=waterCrossing(surfaces,drop,{x:drop.x,y:drop.floor});
       drop.end=impact?.y ?? drop.floor;
       drop.pool=!!impact;
     }
     this.lanes.length=0;
+    if(!allowFish)return;
     for(let row=1;row<HEIGHT-1;row+=2) {
       let start=0;
       for(let x=1;x<WIDTH;x++) {

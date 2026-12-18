@@ -5,7 +5,12 @@ import { snapPixel as snap } from './render-scale.ts';
 import { LAGOON_Y, trails, type Environment } from './environments.ts';
 import type { StoryChapter } from './story.ts';
 import { cableArt, trailMarkers, woodlandArt, panel } from './woodland-art.ts';
-import {desertArt} from './desert-art.ts';
+import {canopyArt} from './canopy-art.ts';
+import type {Chute} from './watercourses.ts';
+import type {Weather} from './weather.ts';
+import {furnaceArt} from './flood-art.ts';
+import {riverArt,jungleLandmarks} from './river-art.ts';
+import {desertArt,jumpMarkers} from './desert-art.ts';
 import {galleon} from './world-boss-art.ts';
 import { palmFronds, submergedPile } from './lagoon.ts';
 
@@ -145,6 +150,43 @@ function paint(kind:Prop,theme:Environment) {
   return new T.MeshBasicMaterial({map,alphaTest:.5,side:T.DoubleSide});
 }
 
+function waterWheel(root:T.Group,texture:T.Texture,{wheel,drain}:Chute,jungle:boolean) {
+  const {x,y,direction}=wheel;
+  const ink='#211425',gold='#ffd46b',rim=jungle ? '#51bf8b' : '#dc7837';
+  const shadow=jungle ? '#0d5046' : '#733226';
+  const {rect,mesh}=panel(root,x,y+.55,-.24,2.25,2.25,20);
+  // Eight paddle blades, an open spoked hub and a riveted double rim.
+  for(let u=0;u<45;u++) for(let v=0;v<45;v++) {
+    const r=Math.hypot(u-22,v-22);
+    const a=Math.atan2(v-22,u-22)*4;
+    const spoke=Math.abs(Math.sin(a)),rivet=Math.abs(Math.cos(a));
+    if(r>22 || r>18 && spoke>.56 || r<12 && r>6 && spoke*r>8) continue;
+    const color=r<4 ? gold : r<6 || r>21 || r>17 && (r<18 || spoke>.43) ? ink :
+      r>=12 && r<17 ? (r<13 || r>16 ? ink : rivet<.27 ? gold : rim) :
+      r>18 || spoke*r>4 ? shadow : rim;
+    rect(u,v,1,1,color);
+  }
+  const hub=panel(root,x,y+1.225,-.16,.9,.9,20);
+  for(let i=7;i>=0;i--) hub.rect(8-i,8-i,2+i*2,2+i*2,i<4?'#fffbd0':i<6?'#5affef':ink);
+  hub.mesh.rotation.z=Math.PI/4;
+  const aura=glow(texture,0x33ffea,3.8,3.8,x,y+1.675,-.12,.85);
+  root.add(aura);
+  // Mark the last safe jump on both launches, not the turn onto the lower shelf.
+  if(direction>0) {
+    const launch=drain.x-(jungle ? 1 : .5);
+    const cue=panel(root,launch,y-(launch-x)+1.55,-.18,1.4,1.4,20);
+    for(const [w,color] of [[5,ink],[3,gold],[1,'#fffada']] as const) {
+      for(let j=6;j<=21;j++) cue.rect(j-w,j-w,2*w,2*w,color);
+      cue.rect(9,21-w,12+w,w*2,color);
+      cue.rect(21-w,9,w*2,12+w,color);
+    }
+  }
+  return (time:number,lit:boolean)=>{
+    hub.mesh.visible=aura.visible=lit;
+    mesh.rotation.z=lit ? -direction*Math.floor(time*18)*Math.PI/24 : 0;
+  };
+}
+
 export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,brazier:Brazier,chapter:StoryChapter) {
   const flames:ReturnType<typeof brazier>[]=[];
   const materials=new Map<Prop,T.MeshBasicMaterial>();
@@ -152,11 +194,12 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const jungle=chapter.level.jungle;
   const lines=chapter.level.ziplines ?? [];
   if(chapter.forest) woodlandArt(root,chapter.forest,anchors,lines);
+  const wheels=chapter.level.layout.chutes?.map(c=>waterWheel(root,texture,c,!!jungle));
   const signals=lines.map((line,i)=>cableArt(root,texture,line,lines[i-1]?.transfer));
   const markers=trailMarkers(root,texture,chapter.level,anchors,chapter.forest?.arrows ?? jungle?.arrows ?? chapter.level.upper?.arrows ?? []);
   const shape=new T.PlaneGeometry(128/22,144/22).translate(0,72/22,0);
   let palmShape:T.PlaneGeometry|undefined;
-  const breeze={value:0};
+  const breeze={value:new T.Vector2()};
   const lights:T.Sprite[]=[];
   function prop(kind:Prop,x:number,y:number,scale=1,parent=root) {
     if(!materials.has(kind)) materials.set(kind,paint(kind,theme));
@@ -210,6 +253,10 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   }
   const dunes=chapter.level.desert;
   const animateDesert=dunes && desertArt(root,dunes);
+  const landmark=jungle && jungleLandmarks(root,jungle.id);
+  const animateRiver=chapter.level.river && riverArt(root,chapter.level.river);
+  const animateGrove=chapter.level.grove && canopyArt(root,chapter.level.grove);
+  if(chapter.level.course) jumpMarkers(root,chapter.level.course);
   if(dunes && !chapter.level.patrols?.some(p=>p.boss==='pharaoh')) {
     if(dunes.seal) {
       const {x,y}=dunes.seal;
@@ -275,7 +322,9 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     plant('obelisk',[[10.3,27,1.3],[30,27],[41,26,1.1],[49,26,.8],[56,26,1.25]]);
     plant('cactus',[[11.5,27,.6],[13,26],[19.5,26,.48],[26,25,-.75],[35,25],[48,26,.56]]);
   }
-  if(theme==='castle') plant('torch',chapter.level.upper?.lights ?? [[9,27],[18,27],[26,27],[35,27],[42,27],[47,27],[56,27],[68,27],[76,27],[86,27]]);
+  const furnace=chapter.level.flood?.kind==='lava' && furnaceArt(root,texture,chapter.level.flood);
+  if(furnace)plant('torch',[[13,18],[38,26],[31,31],[9,39],[17,44],[31,49],[51,49]]);
+  else if(theme==='castle') plant('torch',chapter.level.upper?.lights ?? [[9,27],[18,27],[26,27],[35,27],[42,27],[47,27],[56,27],[68,27],[76,27],[86,27]]);
   // Pier posts stay on the original ends. Don't plant new ones on a cut plank.
   for(const [a,b,top] of chapter.forest || chapter.level.driftwood ? [] : trails[theme].bridges ?? []) {
     for(const x of [a+.5,b-.5]){
@@ -298,10 +347,10 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     // Mirrored trees should still lean in the same gust.
     palmMaterial.onBeforeCompile=shader=>{
       shader.uniforms.breezeTime=breeze;
-      shader.vertexShader='uniform float breezeTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.vertexShader='uniform vec2 breezeTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        float phase=breezeTime*1.35-modelMatrix[3].x*.24;
-        float wind=.105*sin(phase)+.04*sin(phase*1.74+.8);
+        float phase=breezeTime.x*1.35-modelMatrix[3].x*.24;
+        float wind=breezeTime.y*.044+.105*sin(phase)+.04*sin(phase*1.74+.8);
         float heightRatio=clamp(position.y*22./85.,0.,1.);
         float tip=(position.x-16./22.)*sign(modelMatrix[0].x);
         float crown=smoothstep(1.65,3.55,position.y);
@@ -329,7 +378,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     island:[0xfffaff,0xb7ffff],castle:[0xffc530,0xff582a]
   }[theme];
   // The island shader places its glints directly on the projected surface.
-  const flecks=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial(),theme==='island' ? 0 : 56);
+  const flecks=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial(),theme==='island' || chapter.rain ? 0 : 56);
   flecks.frustumCulled=false;
   root.add(flecks);
   const matrix=new T.Matrix4();
@@ -339,11 +388,16 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     terrainChanged(solid:Uint8Array){
       for(const {group,cell} of anchors) group.visible=!!solid[cell];
     },
-    update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean,litCables:number,liveLines=lines,simulationTime=time) {
+    update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean,litCables:number,liveLines=lines,simulationTime=time,weather?:Weather,wheelsLit=0) {
+      wheels?.forEach((animate,i)=>animate(simulationTime,i<wheelsLit));
       animateDesert?.(simulationTime,cx,hw);
+      animateGrove?.(simulationTime);
+      animateRiver?.(simulationTime);
+      if(furnace)furnace(simulationTime,hasKey);
+      landmark?.(simulationTime);
       signals.forEach((signal,i)=>signal(i<litCables,liveLines[i]));
       markers?.update(time,hasKey);
-      breeze.value=time;
+      breeze.value.set(time,weather?.wind ?? 0);
       palms?.(cx,cy,hw,hh,time);
       hangers.position.set(cx-snap((cx-17.5)*.62),cy+hh-5/7-snap(Math.tanh((cy-28)*.2)),-5);
       for(const flame of flames) flame.update(Math.floor(time*12));
@@ -351,7 +405,8 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
       const tick=Math.floor(time*15)/15,span=2*hw+2;
       for(let i=0;i<flecks.count;i++){
         const phase=noise(i,72),t=tick*(.48+phase)+i*4.7;
-        const drift=sand ? 5*t : leaf ? t : Math.sin(t)*.5;
+        const calm=sand ? 5*t : leaf ? t : Math.sin(t)*.5;
+        const drift=calm+(weather?.drift ?? 0)*(.42+phase*.28);
         const lift=theme==='castle' ? t : leaf ? -t : Math.sin(t*1.6)*.23;
         const x=(100+noise(i,84)*span+drift-cx*.73)%span;
         const y=sand ? 25+noise(i,48)*3+lift :

@@ -55,6 +55,11 @@ const lines={
     wayfarer:"Too close. I'll keep a gap and throw snow.",
     tinkerer:"Long arms. Longer grappling hook. Round two!"
   },
+  snagged:{
+    hearthkeeper:"Those vines tore off my pack! Hold tight, little one.",
+    wayfarer:"Lost my pack to the canopy. Time to swing.",
+    tinkerer:"My jet pack! Those vines pulled the bolts clean out."
+  },
   swamp:{
     hearthkeeper:"Snow in my boots and now a swamp? Pass me a vine.",
     wayfarer:"That log blinked. I'll take the vines.",

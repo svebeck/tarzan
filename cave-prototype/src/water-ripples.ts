@@ -47,7 +47,8 @@ export class WaterRipples {
           diffuseColor.rgb = glint>.62 ? vec3(.78,1.,1.) : glint>-.7 ? vec3(.01,.81,.94) : vec3(.005,.4,.52);
         vec3 silt = vColor.rgb*(.58+.42*depth+.18*light);
         diffuseColor.rgb = mix(diffuseColor.rgb,silt,water.y);
-        if (projected) {
+        // Fresh runoff high above the swamp has no horizon reflection.
+        if (projected && (!marsh || vWaterPoint.y < nearEdge(vWaterPoint.x)+.75)) {
           if (abs(vWaterPoint.z-${LIQUID_FRONT})>.0005) {
             diffuseColor.rgb=lagoonSurface(projectSea(vWaterPoint));
             if (vWaterPoint.z > ${LIQUID_FRONT}) diffuseColor.rgb+=marsh ? vec3(.075,.21,.05) : vec3(.2,.48,.41);

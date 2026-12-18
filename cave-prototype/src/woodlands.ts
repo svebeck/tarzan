@@ -1,3 +1,4 @@
+import { Grove } from './canopy.ts';
 import { HEIGHT, WIDTH, Material as M } from './generator.ts';
 import type { StoryChapter } from './story.ts';
 import type { AuthoredLevel } from './game.ts';
@@ -9,9 +10,9 @@ export const woods=[
   {id:30,slug:'oak',name:'The Hollow Oak',objective:'Ride across the first ravine. Climb down by the oak and dig for the key.'},
   {id:31,slug:'den',name:'Wolfroot Den',objective:'Dig down and turn left for the brass key. Watch for wolves.'},
   {id:32,slug:'camp',name:'Bandit Lookout',objective:'Climb the ridge. Dig under the camp and find the key between the roots.'},
-  {id:40,slug:'relay',name:'The Crown Relay',objective:'Ride the three cables. Climb to the brass key above the second landing.'},
-  {id:41,slug:'windbreak',name:'The Windbreak',objective:'Ride the long cable, cross the guarded bridge and cut through the oak.'},
-  {id:42,slug:'vault',name:'The Root Vault',objective:'Ride down into the gorge. Dig below the arrow for the key buried among the roots.'},
+  {id:40,slug:'relay',name:'The Crown Relay',objective:'Ride the three cables. Cut the striped post on the second landing to lower the key.'},
+  {id:41,slug:'windbreak',name:'The Windbreak',objective:'Cross the guarded bridge. Cut the striped oak at its base to drop a ramp.'},
+  {id:42,slug:'vault',name:'The Root Vault',objective:'Ride down into the gorge. Free the key. Cut the wooden sluice to float the log up to the ladder.'},
   {id:43,slug:'skyhook',name:'Skyhook Run',objective:'Hold Right and Up. Jump just after each lantern lights to catch the next cable.'}
 ] as const;
 export type Woodland=typeof woods[number] | typeof lanternForest;
@@ -44,6 +45,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
   const surface=new Uint8Array(WIDTH);
   const forest:ForestPlan={id:map.id,slug:map.slug,surface,trees:[],decks:[],arrows:[],lights:[],afterKey:''};
   const ziplines:Zipline[]=[];
+  let grove:Grove|undefined;
   const water=new Float32Array(solid.length);
   let spawn={x:11.5,y:26.81};
   const ladders:Ladder[]=[],pickups:Pickup[]=[];
@@ -126,6 +128,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     forest.lights=[[12,26],[17,38],[42,25],[57,25],[69,29]];
     key={x:71.5,y:29.88};
     fill(72,75,29,38,M.Air);surface.fill(29,72,75);
+    grove=new Grove('oak');fill(72,75,35,37,M.Bedrock);
     ladder(75,29,55);deck(75,81,55);
     zip(79,55,93,43,'signal');deck(91,99,43);
     forest.lights.push([21,52],[47,46],[76,55],[95,43]);
@@ -215,21 +218,25 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     zip(52,48,68,44);deck(66,74,44);
     ladder(72,44,50);deck(72,78,50);
     ladder(76,50,55);deck(76,82,55);
-    key={x:78.5,y:55.9};
+    grove=new Grove('cage');
+    fill(69,70,44,47,M.Wood);
+    key={x:71,y:52};
     zip(80,55,94,48);deck(92,99,48);
     forest.lights=[[7,51],[34,43],[46,43],[49,52],[70,44],[73,50],[96,48]];
     forest.afterKey='Take the last zip line to the portal.';
     portal={x:97,y:48.88};
   } else if(map.slug==='windbreak') {
-    bank(0,17,26);bank(41,69,25);bank(86,WIDTH,20);
+    bank(0,17,26);bank(39,69,25);bank(86,WIDTH,20);
     spawn={x:8.5,y:49.81};
     deck(6,17,49);gear('pickaxe',11,49);
     zip(15,49,43,45,'signal');deck(41,47,45);
     deck(47,56,45,true);deck(56,63,45);
     patrol('bandit',49,54,45);
     oak(57,3,45,54);
-    ladder(62,45,55);deck(62,69,55);
-    key={x:64,y:55.9};
+    grove=new Grove('branch');fill(60,63,44,45,M.Air);
+    ladder(41,25,45); // Return to the stump if the runner misses the falling trunk.
+    ladder(66,48,55);deck(66,71,55);
+    key={x:66.7,y:55.9};
     zip(67,55,88,36,'signal');deck(86,93,36);
     ladder(92,36,43);deck(92,99,43);
     forest.lights=[[7,49],[45,45],[55,45],[68,55],[90,36],[94,43]];
@@ -243,12 +250,17 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     fill(38,67,24,30,M.Air);shaft(41,33,30);
     fill(47,50,24,30,M.Wood);fill(46,52,29,30,M.Wood);
     patrol('wolf',52,57,24);
-    key={x:60.5,y:24.9};
+    key={x:65.5,y:24.9};
     fill(64,67,30,41,M.Air);surface.fill(24,64,67);
+    grove=new Grove('sluice');
+    fill(63,64,24,30,M.Wood);
+    fill(67,72,24,41,M.Air);fill(67,68,24,41,M.Wood);fill(63,72,21,24,M.Bedrock);
+    for(let row=24;row<41;row++) water.fill(1,row*WIDTH+68,row*WIDTH+72);
+    fill(72,73,24,41,M.Bedrock);
     ladder(67,24,49);deck(67,72,49);
     zip(70,49,93,43,'signal');deck(91,99,43);
     forest.lights=[[8,54],[38,33],[43,24],[58,24],[68,49],[95,43]];
-    forest.afterKey='Climb the shaft beyond the key. Take the high line out of the gorge.';
+    forest.afterKey='Break the wooden sluice on the right. Ride the log to the ladder.';
     portal={x:96.5,y:43.88};
   } else {
     // No landing decks between the lines. Each catch sits above the
@@ -264,5 +276,5 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
   }
   return {name:map.name,objective:map.objective,portal,forest,outdoors:true,environment:'forest',
     level:{layout:{solid,water,swamp:water.slice(),lava:new Float32Array(solid.length)},
-      spawn,leftBoundary:5,startingGear,pickups,crates:[],patrols,ladders,key,ziplines}};
+      spawn,leftBoundary:5,grove,startingGear,pickups,crates:[],patrols,ladders,key,ziplines}};
 }

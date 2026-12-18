@@ -1,4 +1,5 @@
 export const effectSounds={
+  thunder:{url:new URL('./assets/audio/effects/thunder.wav',import.meta.url),gain:.69},
   pickaxeSwing:{url:new URL('./assets/audio/effects/pickaxe-swing.mp3',import.meta.url),gain:.42},
   pickaxeDirt:{url:new URL('./assets/audio/effects/pickaxe-dirt.mp3',import.meta.url),gain:1.75},
   pickaxeHard:{url:new URL('./assets/audio/effects/pickaxe-hard.mp3',import.meta.url),gain:.54},
@@ -46,4 +47,4 @@ export const effectSounds={
 };
 
 export type EffectSound=keyof typeof effectSounds;
-export type ActiveEffect='drillMotor'|'drillCut'|'jetThrust'|'idleWhistle'|'burnCrackle'|'waterFlow'|'lavaFlow'|'sandFall';
+export type ActiveEffect='rain'|'sandstorm'|'drillMotor'|'drillCut'|'jetThrust'|'idleWhistle'|'burnCrackle'|'waterFlow'|'lavaFlow'|'sandFall';

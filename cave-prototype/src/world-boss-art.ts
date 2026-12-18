@@ -36,14 +36,32 @@ export function worldBossArt(kind:WorldBoss) {
     'kFBBGGFBkReykk','kBBGBFBGkkkFFkk','kBGGBFFccoyyyyk','.kGBGkkhkkkkkk',
     '..kGBkwrrrhwk','..kGBkwkrpwk','...kGkrrRRrk','....koyyyyk','.....kkkkk'
   ],bear?10:0,bear?12:14,.05,6,6);
+  const scar=bear ? piece(['..k..k..k','.kw.kw.kw','kypkypkyp','ko.ko.ko.','k..k..k..'],-13,15,.07) : null;
+  const claws=bear ? piece(['....www','..hh...','....www','..hh...','....www'],14,9,.09) : null;
+  const bubbles=bear ? [] : Array.from({length:11},()=>piece(['.ww.','w..L','L..G','.GG.'],0,0,.1,2));
   const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
     group.visible=!!enemy?.visible;
     if(!enemy?.visible) return;
+    head.visible=!enemy.dive;
+    for(const coil of coils)coil.visible=head.visible;
+    bubbles.forEach((b,i)=>{
+      b.visible=!!enemy.dive;
+      const rise=(time*2+i*.27)%1;
+      b.position.set(.56*Math.sin(13*i+rise),.08+.68*rise,.1);
+      b.scale.setScalar(1-.7*rise);
+    });
     const t=enemy.attackTime===null?-1:enemy.attackTime+acc*enemy.attackRate;
     const wind=t<0?0:Math.min(1,t/enemy.rules.windup)*(1-T.MathUtils.smoothstep(t,enemy.rules.windup-.06,enemy.rules.windup+.08));
     const rushing=t>=enemy.rules.windup && t<enemy.rules.windup+enemy.rush;
     const walk=Math.sin(enemy.stride*.39);
+    if(scar && claws) {
+      const exposed=t>=enemy.rules.windup+enemy.rush;
+      scar.material.color.setScalar(exposed ? 1.8+.6*Math.sin(time*16) : 1);
+      claws.visible=rushing;
+      claws.position.y=.38+.1*walk;
+      head.position.x=.46+.11*wind+.12*Number(rushing);
+    }
     group.position.set(enemy.x,enemy.y,1.05);
     group.scale.set(2.1*enemy.facing,2.1,1);
     body.position.y=bear?.035*Math.abs(walk)-.09*wind:0;
@@ -57,7 +75,9 @@ export function worldBossArt(kind:WorldBoss) {
     head.position.y=bear?.54+.03*walk:.57+.31*wind+.06*Math.sin(time*6);
     head.rotation.z=wind*.43-(rushing?.18:0);
     if(!enemy.hearts) topple(group,enemy,.8,.42);
-    for(const mat of materials) mat.color.setScalar(1+enemy.hitFlash*5);
+    for(const mat of materials) if(mat!==scar?.material) mat.color.setScalar(1+enemy.hitFlash*5);
+    if(enemy.exposed)head.material.color.setRGB(3.2,2,.48);
+    if(bear && enemy.blockFlash) head.material.color.setRGB(1+enemy.blockFlash,1+2*enemy.blockFlash,1+4*enemy.blockFlash);
     finish.enemy(enemy);
   }};
 }

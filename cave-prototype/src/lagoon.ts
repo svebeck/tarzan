@@ -2,6 +2,7 @@ import * as T from 'three';
 import { LAGOON_Y } from './environments.ts';
 import { CAMERA_DISTANCE, CAMERA_LIFT, snapPixel } from './render-scale.ts';
 import { LIQUID_FRONT, noise } from './art.ts';
+import { stormFlash } from './storm-art.ts';
 import { swampBanks, type JunglePlan } from './jungle-levels.ts';
 
 // Painted shorelines below the waterfall spray, in pixels from the top.
@@ -15,10 +16,14 @@ export class Lagoon {
   readonly seaMap={value:null as T.Texture|null};
   readonly seaTime={value:0};
   readonly marsh={value:false};
+  readonly monsoonLight={value:-1};
+  readonly rainMix={value:0};
   readonly shoreUV={value:SEA_UV};
   readonly banks={value:new T.Vector4(0,1,WATER_EDGE,WATER_EDGE)};
 
-  setSwamp(jungle?:JunglePlan) {
+  setSwamp(jungle?:JunglePlan,rain=false) {
+    this.monsoonLight.value=jungle && rain ? 0 : -1;
+    this.rainMix.value=rain ? 1 : 0;
     this.marsh.value=!!jungle;
     this.shoreUV.value=this.marsh.value ? SWAMP_UV : SEA_UV;
     // Both swamp basins share one painted horizon. Change elevation only
@@ -37,9 +42,11 @@ export class Lagoon {
     return snapPixel(Math.max(cy+offset,minimum));
   }
 
-  update(time:number,cx:number,cy:number,width:number,height:number,map:T.Texture|null) {
+  update(time:number,cx:number,cy:number,width:number,height:number,map:T.Texture|null,shade=this.rainMix.value) {
+    this.rainMix.value=shade;
     // Use the final snapped panorama transform for both materials. The
     // visible panorama can be a cached view from an earlier chapter.
+    if(this.monsoonLight.value>=0) this.monsoonLight.value=stormFlash(time);
     this.seaMap.value=map;
     this.seaView.value.set(cx,width,cy+height*(this.shoreUV.value-.5));
     this.seaTime.value=Math.floor(time*9)/9;
@@ -62,6 +69,7 @@ export class Lagoon {
           diffuseColor.rgb=seaPoint.y>=edge ? lagoonSurface(seaPoint) : seaSpill(seaPoint,edge);
         } else {
           #include <map_fragment>
+          if (rainMix>0.) diffuseColor.rgb=stormTint(diffuseColor.rgb);
         }
       `);
     };
@@ -78,6 +86,24 @@ export const lagoonShader=/* glsl */`
   uniform sampler2D seaMap;
   uniform float seaTime;
   uniform bool marsh;
+  uniform float monsoonLight,rainMix;
+  vec3 stormTint(vec3 rgb) {
+    float lightness=dot(rgb,vec3(.24,.62,.14));
+    vec3 dusk=vec3(.005,.019,.04)+rgb*vec3(.046,.108,.13)
+      +lightness*vec3(.035,.081,.155)+max(0.,monsoonLight)*(lightness+.045)*vec3(.26,.41,.58);
+    return mix(rgb,dusk,rainMix);
+  }
+  // Draw small expanding rain rings in projected water coordinates so
+  // the sky reflection and the near edge agree while jumping or diving.
+  float rainRings(vec2 p) {
+    vec2 grid=p/vec2(23.,10.);
+    vec2 cell=floor(grid);
+    float seed=fract(sin(dot(cell,vec2(17.31,23.13)))*4153.18);
+    float age=fract(seaTime*.86+seed);
+    vec2 offset=fract(grid)-.5+.25*sin(vec2(31.,46.)*seed+floor(seaTime*.86+seed));
+    float ring=abs(length(offset)-age*.61);
+    return (1.-smoothstep(.025,.083,ring))*(1.-smoothstep(.12,.6,age));
+  }
   uniform float shoreUV;
   uniform vec4 banks;
   float nearEdge(float x) {return mix(banks.z,banks.w,smoothstep(banks.x,banks.y,x));}
@@ -89,10 +115,12 @@ export const lagoonShader=/* glsl */`
     if (marsh) {
       vec3 sheet=mix(vec3(.006,.12,.064),vec3(.012,.29,.12),step(.12,stream));
       if (foam>.76 && stream>.37) sheet=vec3(.26,.64,.28);
+      if(rainMix>0.) sheet=stormTint(sheet);
       return mix(sheet,vec3(.003,.034,.027),smoothstep(.0,4.,fall));
     }
     vec3 sheet=mix(vec3(.002,.25,.37),vec3(.002,.59,.65),step(.12,stream));
     if (foam>.76 && stream>.37) sheet=vec3(.24,.91,.94);
+    if(rainMix>0.) sheet=stormTint(sheet);
     return mix(sheet,vec3(.004,.07,.14),smoothstep(.0,4.,fall));
   }
   vec3 lagoonSurface(vec2 point) {
@@ -106,16 +134,23 @@ export const lagoonShader=/* glsl */`
     float x=floor((point.x-depth*(seaView.x-32.))*22.);
     float wave=sin(x*.19+row*2.7+seaTime*2.3)+sin(x*.061-row*1.1-seaTime*1.4);
     float crest=sin(x*.095+row*4.22+sin(row)*3.+seaTime*1.8);
+    vec3 water;
     if (marsh) {
-      vec3 water=mix(vec3(.012,.29,.12),reflection,.42+.58*smoothstep(.0,.75,depth));
+      water=mix(vec3(.012,.29,.12),reflection,.42+.58*smoothstep(.0,.75,depth));
       water+=vec3(.003,.022,.009)*floor(wave*1.35)*(1.-depth);
       float glimmer=smoothstep(1.7,2.7,wave+crest)*(1.-smoothstep(.15,.88,depth));
-      return mix(water,vec3(.44,.89,.38),glimmer*.58);
+      water=mix(water,vec3(.44,.89,.38),glimmer*.58);
+    } else {
+      water=mix(vec3(.002,.68,.67),reflection,.48+.52*smoothstep(0.,.84,depth));
+      water+=vec3(.0,.053,.05)*floor(wave*1.45)*(1.-depth);
+      float shine=smoothstep(1.48,2.4,wave+crest)*(1.-smoothstep(.38,1.,depth));
+      water=mix(water,vec3(.82,1.,1.),shine);
     }
-    vec3 water=mix(vec3(.002,.68,.67),reflection,.48+.52*smoothstep(0.,.84,depth));
-    water+=vec3(.0,.053,.05)*floor(wave*1.45)*(1.-depth);
-    float shine=smoothstep(1.48,2.4,wave+crest)*(1.-smoothstep(.38,1.,depth));
-    return mix(water,vec3(.82,1.,1.),shine);
+    if(rainMix>0.) {
+      water=stormTint(water);
+      water+=vec3(.09,.24,.25)*rainRings(floor(point*22.))*(1.-depth)*rainMix;
+    }
+    return water;
   }
 `;
 

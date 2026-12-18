@@ -13,7 +13,7 @@ export type JunglePlan={
   riseFrom?:number;
   // Rooms are cut before filling the pools. The original ground stays as the back wall.
   rooms?:[left:number,right:number,bottom:number,top:number][];
-  vines:(Point & {length:number})[];
+  vines:(Point & {length:number;ceiling?:boolean})[];
   walls:{x:number;bottom:number;top:number}[];
   thorns:Point[];
   patrols:readonly Patrol[];
@@ -68,13 +68,11 @@ export const swamp:JunglePlan={
   walls:[{x:47,bottom:26,top:35},{x:74,bottom:26,top:40}],
   thorns:[{x:42,y:26},{x:43,y:26},{x:52,y:27},{x:78,y:27},{x:79,y:27}],
   patrols:[
-    {kind:'piranha',x:23,y:23.8,left:22,right:29.9},
-    {kind:'crocodile',x:28,y:24.5,left:24.5,right:29.8},
-    {kind:'shark',x:25,y:22,left:23.35,right:28.65},
+    {kind:'shark',x:64,y:22,left:60,right:67},
     {kind:'monkey',x:34,y:30,left:32.5,right:35.5},
     {kind:'snake',x:38,y:26,left:36.4,right:41},
     {kind:'monkey',x:54,y:31,left:52.5,right:55.5},
-    {kind:'crocodile',x:60,y:24.5,left:58,right:63},
+    {kind:'crocodile',x:60,y:24.5,left:57.3,right:63},
     {kind:'piranha',x:62,y:23.8,left:58,right:64},
     {kind:'piranha',x:67,y:23.8,left:64,right:69},
     {kind:'crocodile',x:67,y:24.5,left:64,right:69},
@@ -85,10 +83,11 @@ export const swamp:JunglePlan={
 export const jungleLevels:JunglePlan[]=[
   {
     id:33,slug:'heights',name:'Howler Heights',
-    objective:'Chain the vines above the crocodiles. Find the brass key on the high ridge.',
+    objective:'Chain the vines above the crocodiles. Find the brass key inside the first ridge.',
     ground:[[20,26,M.Grass],[21,25,M.Dirt],[22,24,M.Dirt],[32,21,M.Clay],[33,22,M.Clay],
       [34,23,M.Clay],[35,24,M.Clay],[37,25,M.Stone],[52,33,M.Grass],[53,29,M.Stone],
       [64,24,M.Clay],[65,25,M.Clay],[66,26,M.Clay],[67,27,M.Clay],[68,28,M.Clay],[70,29,M.Stone],[WIDTH,37,M.Grass]],
+    rooms:[[37,42,29,32],[41,43,29,33]],
     pools:[[20,35,25],[53,68,29]],
     vines:[vine(24.6,35,26.4),vine(32.4,39,26),vine(56.7,42,30),vine(64.5,46,30)],
     walls:[{x:46,bottom:33,top:44}],
@@ -96,11 +95,11 @@ export const jungleLevels:JunglePlan[]=[
     patrols:[fish(22,28,25),croc(23,28,25),croc(30,34,25),monkey(30,32),
       monkey(44,37),snake(47.5,51.3,33),fish(54,61,29),croc(55,61,29),fish(62,67,29),
       croc(63,66.8,29),monkey(62,37),snake(75,79,37),monkey(82,41)],
-    ladders:[ladder(37,25,33),ladder(70,29,37)],
-    key:{x:43.5,y:33.9},exit:88.5,
+    ladders:[ladder(37,25,33),ladder(43,29,33),ladder(70,29,37)],
+    key:{x:39.6,y:29.9},exit:88.5,
     pickups:[gear('grapple',13),gear('spin',15),gear('pickaxe',17.6)],
     hints:[[21,'Hold Up for the next vine. If you fall, hook the hanging logs or climb the ladder on the far bank.'],
-      [36,'Find the key on the first ridge, just left of the vine wall.']],
+      [36,'Look inside the ridge. Climb down through the gap if you missed the key.']],
     afterKey:'Cut the vines. Swing to the upper bank or reel up with the hook. Jump the thorns.',
     props:{reeds:[[19,26],[36,25],[52.6,29],[69,29]],fern:[[9,26],[38,33],[51,33],[71,37],[82,37],[91,37]],
       obelisk:[[12,26,.8],[42,33,.8],[84,37,.9]]}
@@ -114,7 +113,7 @@ export const jungleLevels:JunglePlan[]=[
       [56,21,M.Clay],[58,23,M.Foundation],[62,21,M.Clay],[71,31,M.Foundation],[76,21,M.Clay],[77,22,M.Clay],[78,23,M.Dirt],
       [79,24,M.Dirt],[80,25,M.Dirt],[WIDTH,26,M.Grass]],
     pools:[[20,41,25],[51,80,25]],
-    rooms:[[62,71,21,24]],
+    rooms:[[62,71,21,24],[65,69,24,26],[69,71,25,26]],
     vines:[vine(29.5,35,26.1),vine(56.5,35,26.2)],
     walls:[{x:62,bottom:21,top:24}],
     thorns:[{x:44,y:26},{x:45,y:26},{x:82,y:26},{x:83,y:26}],
@@ -149,13 +148,41 @@ export const jungleLevels:JunglePlan[]=[
       snake(52,55,30),monkey(56,34),monkey(61,44),snake(65,68.6,30),monkey(74,44),
       croc(77,81,32),fish(78,83,32),{kind:'shark',x:81,y:28.2,left:77.4,right:82.6},
       fish(83,87,32),croc(83,87,32),monkey(84,36)],
-    ladders:[ladder(46,25,30),ladder(73,30,40),ladder(90,32,35)],
-    key:{x:66.5,y:30.9},exit:96,
+    ladders:[ladder(46,25,30),ladder(73,30,40),ladder(90,32,35),ladder(95,35,50)],
+    key:{x:66.5,y:30.9},exit:9,
     pickups:[gear('spin',12),gear('pickaxe',14.5),gear('roll',16.5)],
     hints:[[35,'Roll under the temple door. Press Up to stand in the chamber.'],
       [61,'Stand up and hack through the roots. The snake guards the brass key.']],
-    afterKey:'Climb the shaft on the right. Swing past the monkeys and land beyond the thorns.',
+    afterKey:'Climb the shaft and swing right. Take the last ladder to the high aqueduct.',
     props:{reeds:[[33.5,26],[45,25],[76,32],[89,32]],fern:[[9,26],[30,26],[48.6,30],[64,40],[74,40],[94.5,35]],
       obelisk:[[11,26,.6],[47,30,.65],[57,30,.7],[67,40],[97.8,35,.68]]}
   }
 ];
+
+export const monsoon:JunglePlan={
+  id:156,slug:'monsoon',name:'Monsoon Crossing',
+  objective:'Chain three vines across the flooded river. Find the brass key inside the ruins.',
+  ground:[[19,26,M.Grass],[20,25,M.Dirt],[21,23,M.Clay],[38,20,M.Clay],
+    [39,22,M.Clay],[40,23,M.Dirt],[41,24,M.Dirt],[43,25,M.Stone],
+    [46,32,M.Grass],[60,32,M.Foundation],[64,32,M.Grass],
+    [65,30,M.Stone],[71,24,M.Clay],[74,30,M.Stone],[82,24,M.Clay],
+    [83,26,M.Clay],[84,28,M.Dirt],[86,30,M.Stone],[WIDTH,34,M.Grass]],
+  pools:[[19,41,25],[64,86,30]],riseFrom:60,
+  // Swing over the vault, then double back under the stone roof for its key.
+  rooms:[[47,59,28,31],[56,59,31,32]],
+  walls:[{x:52,bottom:28,top:31}],
+  ladders:[ladder(43,25,32),ladder(59,28,32),ladder(71,24,30),ladder(86,30,34)],
+  arrows:[{x:55.5,y:32}],
+  vines:[vine(23.6,36,26.4),vine(31.3,38,26),vine(38.4,39,26.4),
+    vine(67.8,43,31.1),vine(78.9,42,30.8)],
+  thorns:[],
+  patrols:[croc(21,27,25),fish(27,34,25),croc(33,38,25),monkey(48,36),
+    fish(65,70,30),croc(75,81,30),snake(87,91,34)],
+  pickups:[gear('spin',13),gear('pickaxe',16)],
+  key:{x:48.6,y:28.85},exit:95,
+  hints:[[39,'Drop down by the arrow. Cut left through the roots under the temple.']],
+  afterKey:'Climb back out. Use the stone islet to reach the last vine.',
+  props:{reeds:[[18.6,26],[42,25],[63.5,32],[72,30],[84.8,30]],
+    fern:[[9,26],[17,26],[46,32],[60.4,32],[86.6,34],[97,34]],
+    obelisk:[[12,26,.68],[44,32],[54,32,.6],[61.8,32],[93,34,.78]]}
+};

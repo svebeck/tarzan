@@ -1,5 +1,6 @@
 import { WIDTH, HEIGHT, SHELF, SANDBOX_SWAMP, Material, generate } from './generator.ts';
 import { CHUNK_SIZE, contour, type Chunk } from './contour.ts';
+import type {Chute} from './watercourses.ts';
 import { pickaxeAim } from './tool-aim.ts';
 export { WIDTH, HEIGHT, SHELF, SPAWN, Material } from './generator.ts';
 export const PICKAXE_REACH = 1;
@@ -31,7 +32,7 @@ type SandOccupancy = (x:number,y:number)=>boolean;
 const FLOW_SOUND_RADIUS=12;
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
 // Swamp is the muddy portion of the water volume, so it moves and mixes with it.
-export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; waterline?:Uint8Array};
+export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; waterline?:Uint8Array; chutes?:readonly Chute[]};
 
 export function inPickaxeReach(x:number,y:number,px:number,py:number) {
   return Math.max(Math.abs(x-Math.floor(px)),Math.abs(y-Math.floor(py)))<=PICKAXE_REACH;
@@ -49,9 +50,13 @@ export class Cave {
   revision = 0;
   waterRevision = 0;
   lavaRevision = 0;
+  // Signed water crossing a downhill tile edge in the latest liquid step.
+  private readonly runoff=new Float32Array(WIDTH*HEIGHT);
   readonly nearbyFlow={water:0,lava:0};
   nearbySand=0;
   private settled = false;
+  readonly chutes:readonly Chute[];
+  private readonly spillways?:Uint8Array;
   private readonly waterline?:Uint8Array;
   private readonly muddyInflow:boolean;
   private sandColumns?:Set<number>;
@@ -62,6 +67,13 @@ export class Cave {
   private odd = false;
 
   constructor(seed = 1479,layout?:CaveLayout) {
+    this.chutes=layout?.chutes ?? [];
+    if(this.chutes.length) {
+      this.spillways=new Uint8Array(WIDTH*HEIGHT);
+      for(const {drain,source} of this.chutes) {
+        for(let y=drain.y;y<=source.y;y++) this.spillways[drain.x+y*WIDTH]=1;
+      }
+    }
     this.waterline=layout?.waterline;
     this.muddyInflow=!!layout?.swamp;
     this.solid=layout ? layout.solid.slice() : generate(seed);
@@ -154,6 +166,19 @@ export class Cave {
   isWaterAt(x:number,y:number) {
     const surface=this.waterSurfaceAt(x,y);
     return surface>=0 && y<surface;
+  }
+
+  slopeFlow(x:number,footY:number,downhill:number) {
+    // A diagonal joins the high and low tile centres. Probe the high lip
+    // even when the rounded foot is on the low half of the same bevel.
+    const column=Math.round(x)-1;
+    if(column<0 || column>=WIDTH) return 0;
+    const row=Math.floor(footY);
+    let flow=0;
+    for(let y=row;y<=row+1;y++) {
+      if(y>=1 && y<HEIGHT) flow=Math.max(flow,downhill*this.runoff[column+y*WIDTH]);
+    }
+    return flow;
   }
 
   swampAt(x:number,y:number) {
@@ -263,9 +288,17 @@ export class Cave {
     // A full sweep without a transfer leaves both sweep directions at rest.
     // Digging, drilling and cooling all invalidate this through change().
     if(!this.settled) {
+      this.runoff.fill(0);
       this.liquidsReacted=false;
       const inflow=this.waterline && this.floodFromBehind(this.waterline,listener);
-      const waterMoved=this.sweep('water',1,.48,listener) || inflow;
+      let supplied=false;
+      for(const {source:{x,y}} of this.chutes) {
+        const i=x+y*WIDTH;
+        if(this.solid[i] || this.water[i]>=1) continue;
+        this.water[i]=Math.min(1,this.water[i]+.21);
+        supplied=true;
+      }
+      const waterMoved=this.sweep('water',1,.48,listener) || inflow || supplied;
       const lavaMoved=this.sweep('lava',.18,.08,listener);
       if(waterMoved || this.liquidsReacted || displaced?.water) this.waterRevision++;
       if(lavaMoved || this.liquidsReacted || displaced?.lava) this.lavaRevision++;
@@ -419,7 +452,19 @@ export class Cave {
     }
     const amount=Math.min(requested,1-mass[to]);
     if(amount<=0) return false;
-    if(liquid==='water') this.moveSwamp(from,amount,to);
+    if(liquid==='water') {
+      if(amount>=VISIBLE_FLUID && Math.abs(to-from)===1 && this.solid[from-WIDTH] && !this.solid[to-WIDTH]) {
+        this.runoff[Math.min(from,to)]=(to-from)*amount*(1-this.swamp[from]/mass[from]);
+      }
+      // Catch runoff on entry. A lateral sweep can move water past the
+      // spillway in a single tick if we wait until the end of the sweep.
+      if(this.spillways?.[to]) {
+        this.moveSwamp(from,amount);
+        mass[from]-=amount;
+        return true;
+      }
+      this.moveSwamp(from,amount,to);
+    }
     mass[from]-=amount;
     mass[to]+=amount;
     if(listener && amount>=VISIBLE_FLUID) this.recordFlow(liquid,to,amount*(from-to===WIDTH ? 1 : .45),listener);

@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { Game } from '../src/game.ts';
 import { Cave, Material, WIDTH } from '../src/cave.ts';
 import { environmentLevel } from '../src/environments.ts';
-import { jungleLevels } from '../src/jungle-levels.ts';
+import { jungleLevels, monsoon } from '../src/jungle-levels.ts';
 import { atStoryPortal, completeStoryMap, LAST_CHAPTER, newStorySave, readStorySave, STORY_ORDER, storyChapter, storyResults } from '../src/story.ts';
 
 await RAPIER.init();
@@ -83,8 +83,8 @@ for(const map of jungleLevels) {
     const jumps={heights:[19,47.4,71,79.8],lock:[26.8,43,54.95,81],temple:[33,74]}[map.slug];
     const caught=new Set();
     const right={x:1,y:0};
-    const finished=()=>!game.needsKey && atStoryPortal(chapter,game.player.translation());
-    for(let i=0;i<1100 && !finished();i++) {
+    const finished=()=>!game.trailLocked && atStoryPortal(chapter,game.player.translation());
+    for(let i=0;i<1900 && !finished();i++) {
       const {x,y}=game.player.translation();
       const vine=game.jungle.held;
       if(vine) {
@@ -97,7 +97,27 @@ for(const map of jungleLevels) {
       }
       const vertical=map.slug==='lock' || x>37 && x<50 || x>70 && x<71 ? 0 : 1;
       let axis=x>chapter.portal.x-.12 ? 0 : 1;
+      if(map.slug==='heights' && !game.hasKey && x>41 && y>31) {
+        game.step(0,{vertical:-1});
+        continue;
+      }
+      if(map.slug==='heights' && !game.hasKey && y<=31 && x>39.8)axis=-1;
+      if(map.slug==='heights' && game.hasKey && x>41 && x<43 && y<33.85){
+        game.step(1,{vertical:1});
+        continue;
+      }
+      if(map.slug==='temple' && x>93 && y<50.8 && !game.rolling){
+        game.step(1,{vertical:1});
+        continue;
+      }
+      if(map.slug==='temple' && y>=48){
+        game.requestStance('roll');
+        if(game.grounded && (game.landings===0 && x<78 || game.landings===1 && x<44))game.jump();
+        game.step(-1);
+        continue;
+      }
       if(map.slug==='temple') {
+        axis=1;
         if(x>=18 && x<46 || x>=56 && x<61.2) game.requestStance('roll');
         else game.requestStance('stand');
         if(x>71.8 && x<73 && y<40.87) axis=0;
@@ -113,6 +133,7 @@ for(const map of jungleLevels) {
     assert.equal(game.respawns,0);
     for(const pickup of map.pickups) assert.ok(game.owned.has(pickup.kind));
     if(map.slug==='heights') assert.equal(caught.size,4);
+    if(map.slug==='temple') assert.equal(game.landings,2);
     if(map.slug==='lock') assert.ok(game.cave.isWaterAt(map.key.x,map.key.y));
   });
 }
@@ -154,13 +175,13 @@ test('Down drops the vine and prevents a quick accidental re-grab',t=>{
 });
 
 test('a miner can land, ride, and jump off the back of a swimming crocodile',t=>{
-  const game=swamp(t,27.6,26.8,'crocodile');
+  const game=swamp(t,59.6,26.8,'crocodile');
   for(let i=0;i<30;i++) game.step(0);
   assert.ok(game.grounded && !game.inWater);
   const offset=game.player.translation().x-game.monster.x;
   for(let i=0;i<90;i++) game.step(0);
   assert.ok(Math.abs(game.player.translation().x-game.monster.x-offset)<.01);
-  assert.ok(game.player.translation().x<26);
+  assert.ok(game.player.translation().x<58);
   assert.equal(game.hearts,3);
   game.jump();
   game.step(1);
@@ -168,7 +189,7 @@ test('a miner can land, ride, and jump off the back of a swimming crocodile',t=>
 });
 
 for(const [kind,x,y,cause] of [
-  ['crocodile',26.6,25,'bite'],['piranha',22.4,24,'bite'],['snake',37,26.8,'poison'],
+  ['crocodile',58.6,25,'bite'],['piranha',61.4,24,'bite'],['snake',37,26.8,'poison'],
   ['monkey',38,26.8,'coconut'],['thorns',42.5,26.8,'thorns']
 ]) test(`swamp hazard / ${kind} causes ${cause} damage`,t=>{
   const game=swamp(t,x,y,kind);
@@ -245,3 +266,36 @@ test('each vine curtain stops movement until cut, and a fresh arrival can get th
     assert.ok(game.player.translation().x>wall.x+1);
   }
 });
+
+for(const gear of [[],['pickaxe','gravityBoots','spin','roll','drill','grapple']]) {
+  test('Monsoon Crossing via five vines and the vault '+(gear.length?'with gear':'from scratch'),t=>{
+    const chapter=storyChapter(monsoon.id,gear);
+    const game=new Game(undefined,chapter.level);
+    t.after(()=>game.dispose());
+    assert.ok(chapter.rain && game.trailLocked);
+    const caught=new Set(),jumps=[18.4,62.9,73.6,86.2];
+    let route='river';
+    for(let i=0;i<1200;i++) {
+      const p=game.player.translation(),{x,y}=p,vine=game.jungle.held;
+      if(!game.trailLocked && atStoryPortal(chapter,p)) break;
+      if(vine) {
+        caught.add(vine.x);
+        if(x>vine.x+1.95) game.jump();
+      }
+      if(game.grounded && x>=jumps[0]) {game.jump();jumps.shift();}
+      if(route==='river' && x>56.8) route='drop';
+      if(route==='drop' && y<29) route='vault';
+      if(game.hasKey) route='exit';
+      if(route==='vault' && x>52 && x<54.6 && !game.digCooldown) {
+        const tile=game.digTarget(-1,0,'pickaxe',true);
+        if(tile) game.dig(tile.x,tile.y,'pickaxe',{x:-1,y:0},true);
+      }
+      const axis=route==='vault' ? -1 : route==='drop' || x>94.75 ? 0 : 1;
+      game.step(axis,{vertical:route==='drop'?0:1});
+    }
+    assert.equal(caught.size,5);
+    assert.ok(game.hasKey && !game.trailLocked && atStoryPortal(chapter,game.player.translation()));
+    assert.equal(game.respawns,0);
+    assert.equal(game.hearts,3);
+  });
+}

@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import type { Pickup } from './upgrades.ts';
-import type { Cave } from './cave.ts';
+import { Material, WIDTH, type Cave } from './cave.ts';
 import { Cannon } from './cannon.ts';
 import { CeilingAmbush, type Roost } from './ceiling.ts';
 
@@ -92,10 +92,10 @@ export type MonsterAttack = keyof typeof KNOCKBACK;
 export type MonsterWeapon = Exclude<MonsterAttack,'snowball'|'grapple'>;
 
 const bosses={
-  bear:{...monsters.wolf,hearts:10,speed:2.1,height:1.75,contact:1.12,trigger:12,reach:1.95,attackHeight:1.42,
-    windup:.72,duration:2.65,halfWidth:1.25,halfHeight:.88,strikeY:.93,centerY:.95},
+  bear:{...monsters.wolf,hearts:10,speed:2.1,height:1.75,contact:1.12,trigger:12,reach:2.12,attackHeight:1.42,
+    windup:.72,duration:3.18,halfWidth:1.25,halfHeight:.88,strikeY:.93,centerY:.95},
   serpent:{...monsters.snake,hearts:9,speed:3.3,height:1.75,contact:.84,trigger:7,reach:1.54,attackHeight:1.38,
-    windup:.53,duration:1.85,halfWidth:.85,halfHeight:.9,strikeY:.92,centerY:.95},
+    windup:.53,duration:2.85,halfWidth:.85,halfHeight:.9,strikeY:.92,centerY:.95},
   pharaoh:{...monsters.mummy,hearts:10,speed:1.45,height:2.6,contact:.85,trigger:2.6,reach:2.1,attackHeight:2,
     halfWidth:.72,halfHeight:1.34,strikeY:1.32,centerY:1.34},
   captain:{...overhead,hearts:11,speed:2.3,height:2.05,contact:.78,trigger:2.75,reach:2.45,attackHeight:1.88,
@@ -127,6 +127,10 @@ export class PatrolMonster {
   readonly kind:keyof typeof monsters;
   private nextStab=false;
   private drillHits=0;
+  dive=0;
+  get exposed() {
+    return this.boss==='serpent' && this.attackElapsed!==null && this.attackElapsed>=this.rules.windup+this.rush;
+  }
   private sabreMove:typeof overhead | typeof stab=overhead;
   get sabre() { return this.kind==='pirate' ? this.sabreMove : undefined; }
   get boss() {return this.area.boss;}
@@ -197,7 +201,7 @@ export class PatrolMonster {
     // A won fight stays won even if the player dies on the way to the portal.
     if(!this.hearts) return;
     this.hearts=this.rules.hearts;
-    this.drillHits=0;
+    this.drillHits=this.dive=0;
     this.x=this.area.x;
     this.y=this.area.y;
     this.facing=-1;
@@ -239,6 +243,29 @@ export class PatrolMonster {
 
   hit(direction:number,weapon:MonsterAttack) {
     if(!this.hearts || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
+    if(this.boss==='serpent') {
+      // The plated snout deflects even the grapple until the lunge is over.
+      if(this.dive) return false;
+      if(!this.exposed) {this.blockedTime=.16;return true;}
+      if(!this.ready) return false;
+      this.hearts=Math.max(0,this.hearts-(weapon==='pickaxe'?2:1));
+      this.stagger=STAGGER_SECONDS;
+      if(!this.hearts)this.attackElapsed=null;
+      return true;
+    }
+    if(this.boss==='bear') {
+      // Neither a blocked hit nor a rear hit turns the bear mid-charge.
+      if(direction!==this.facing) {
+        this.blockedTime=.16;
+        return true;
+      }
+      if(!this.ready) return false;
+      this.blockedTime=0;
+      this.hearts=Math.max(0,this.hearts-(weapon==='pickaxe' ? 2 : 1));
+      this.stagger=STAGGER_SECONDS;
+      if(!this.hearts) this.attackElapsed=null;
+      return true;
+    }
     if(this.boss==='pharaoh' && weapon==='drill') {
       if(this.counter && this.attackElapsed!==null) return false;
       if(++this.drillHits===3) {
@@ -310,6 +337,21 @@ export class PatrolMonster {
   step(world:RAPIER.World,dt:number,cave?:Cave,player?:RAPIER.Vector) {
     this.justFading=false;
     if(!this.visible) return;
+    if(this.boss==='serpent' && this.hearts && player) {
+      // Pin the breach point before surfacing so a runner can evade it.
+      if(this.dive>0) {
+        this.dive=Math.max(0,this.dive-dt);
+        if(!this.dive)this.beginAttack(Math.sign(player.x-this.x)||this.facing);
+        return;
+      }
+      if(this.canAttack && player.x>=this.area.left-5 && Math.abs(player.x-this.x)>this.rules.trigger) {
+        this.x=Math.min(this.area.right-1,Math.max(this.area.left+1,player.x));
+        this.y=this.area.y;
+        this.vx=this.vy=0;
+        this.dive=.85;
+        return;
+      }
+    }
     const terrain=RAPIER.QueryFilterFlags.ONLY_FIXED;
     if(this.ceiling && cave) {
       if(this.ceiling.step(this,world,cave,dt,player)) return;
@@ -345,6 +387,10 @@ export class PatrolMonster {
       this.vx=t>=0 && t<this.rush ? this.facing*(this.boss==='bear'?14:11) : 0;
       const next=this.x+this.vx*dt;
       if(next<this.area.left || next>this.area.right || !supported(next)) this.vx=0;
+      if(this.boss==='bear' && this.vx && cave) {
+        const x=Math.floor(next+this.facing*1.35),y=Math.floor(this.y+.2);
+        if(cave.solid[x+y*WIDTH]===Material.Wood) cave.openGate(x,y,3);
+      }
     } else if(this.attackElapsed!==null) {
       // Accelerate into the impact and stop on the planted front foot.
       // The web boss only needs a small step to launch its shot.

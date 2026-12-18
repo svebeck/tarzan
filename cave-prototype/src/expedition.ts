@@ -3,9 +3,13 @@ import {HEIGHT,WIDTH,Material as M} from './generator.ts';
 import {environmentLevel} from './environments.ts';
 import type {StoryChapter} from './story.ts';
 import type {AuthoredLevel} from './game.ts';
-import type {JunglePlan} from './jungle-levels.ts';
+import {pines,furnace,floodLevel} from './flood.ts';
+import {riverLevel} from './river-levels.ts';
+import {monsoon} from './jungle-levels.ts';
 import type {Upgrade} from './upgrades.ts';
-import type {Ladder,Zipline} from './woodlands.ts';
+import {millrace,millraceLevel,switchback,switchbackLevel} from './watercourses.ts';
+import {canopyLevel,canopyNames} from './canopy.ts';
+import type {Ladder} from './woodlands.ts';
 
 type World='cave'|'snow'|'swamp'|'forest'|'desert'|'island'|'castle';
 type Route={id:number;world:World;name:string;rooms:string;index:number;desert?:DesertMap};
@@ -26,17 +30,30 @@ export const snows=series('snow',120,[
   'wti Cold Snap','pst The Hanging Drift','ikp Frozen Beacon','twk Bearskin Tarn',
   'spt Knife Ridge','wip Glasswater','tks Whiteout Watch','tip The North Face'
 ]);
-export const swamps=series('swamp',140,[
-  'mvs Reed Crossing','pcv Lily Narrows','tpm Thorn Ferry','vsc Mossback Lagoon',
-  'cmt The Green Teeth','psp Fishbone Run','vtm The Hanging Garden','mpc Monkey Court',
-  'ctv The Sunken Causeway','tsp Coiled Roots','pvm Flooded Idols','sct Mangrove Maze',
-  'mvc Orchid Falls','ptc The Crooked Banks','cpm Temple of Scales','vbB The River Coil'
-]);
-export const forests=series('forest',160,[
-  'hbl Birch Bells','lth The Fox Trail','bhh Pine Needle Ridge','thb The Watch Platforms',
-  'hlt The Timber Lift','btl Old Crow Bridge','llb Mossy Crossings','tbh The Night Watch',
-  'hth Lightning Oak','blt Ropewalk Ridge','tht The Sentry Pines','lbB Grizzly Clearing'
-]);
+export const swamps=[
+  'Reed Crossing','Lily Narrows','Thorn Ferry','Mossback Lagoon','The Green Teeth','Fishbone Run',
+  'The Hanging Garden','Monkey Court','The Sunken Causeway','Coiled Roots','Flooded Idols',
+  'Mangrove Maze','Orchid Falls','The Crooked Banks','Temple of Scales','The River Coil'
+].map((name,index)=>{
+  const id=140+index;
+  routes.set(id,{id,name,index,rooms:'',world:'swamp'});
+  return id;
+});
+// Insert after Orchid Falls without renumbering saved chapters.
+const crossing=swamps.indexOf(152)+1;
+swamps.splice(crossing,0,monsoon.id);
+routes.set(monsoon.id,{id:monsoon.id,name:monsoon.name,world:'swamp',rooms:'',index:crossing});
+export const forests=canopyNames.map((name,index)=>{
+  const id=160+index;
+  routes.set(id,{id,name,index,rooms:'',world:'forest'});
+  return id;
+});
+// Insert the two watercourses between existing stops, preserving save IDs.
+for(const [map,world,order,after] of [[switchback,'swamp',swamps,148],[millrace,'forest',forests,165]] as const) {
+  const index=order.indexOf(after)+1;
+  order.splice(index,0,map.id);
+  routes.set(map.id,{...map,world,rooms:'',index});
+}
 export const deserts:number[]=duneChapters.map(map=>map.id);
 duneChapters.forEach((map,index)=>{
   routes.set(map.id,{id:map.id,name:map.name,world:'desert',rooms:'',index,desert:map});
@@ -60,8 +77,13 @@ export const castles=series('castle',220,[
   'ksw The Armour Vault','wlk The Red Arcade','shk The Watchtower','lhk The Iron Choir',
   'kls The Inner Ward','hkw The Black Library','lsk The Execution Hall','khw The Wizard’s Stair'
 ]);
+for(const [map,world,order,after] of [[pines,'forest',forests,166],[furnace,'castle',castles,225]] as const) {
+  const index=order.indexOf(after)+1;
+  order.splice(index,0,map.id);
+  routes.set(map.id,{...map,world,rooms:'',index});
+}
 export const setbacks=new Map<number,{items:Upgrade[];message:string}>([
-  [swamps[0],{items:['jet'],message:'The vines tore off my jet pack! I’ll have to swing across.'}],
+  [25,{items:['jet'],message:'The vines tore off my jet pack! I’ll have to swing across.'}],
   [27,{items:['drill','jet'],message:'Sand in the motors! I’ll have to dig with my shovel.'}],
   [28,{items:['jet','gravityBoots'],message:'The tide took my gear! I’ll have to swim or use the driftwood.'}]
 ]);
@@ -70,43 +92,15 @@ export function entryGear(id:number,gear:readonly Upgrade[]) {
   return gear.filter(item=>!loss?.items.includes(item));
 }
 
-function marsh({id,name,rooms,index}:Route,gear:readonly Upgrade[]) {
-  const boss=rooms.endsWith('B');
-  const plan:JunglePlan={id,name,slug:'marsh-'+id,ground:[],pools:[],vines:[],walls:[],thorns:[],
-    objective:boss?'Dodge the river serpent’s rush. Strike its head to free the portal.':
-      'Swing over the pools. Cut the tangles and find the brass key.',
-    props:{reeds:[],fern:[],obelisk:[]},exit:92.5,hints:[],patrols:[],
-    pickups:[{kind:'pickaxe',x:12,y:26.8},{kind:'spin',x:15,y:26.8}]};
-  const patrols:JunglePlan['patrols'][number][]=[];
-  for(let i=0;i<(boss?1:3);i++) {
-    const code=rooms[i],a=19+i*24+(index+i)%3,b=a+(code==='v'?15:code==='p'?13:10);
-    plan.ground.push([a,26,M.Grass],[b,19,M.Dirt]);
-    // The summit can leave the player wearing gravity boots. Provide a dry way out.
-    (plan.ladders??=[]).push({x:b-.7,bottom:19,top:26});
-    plan.pools.push([a,b,25]);
-    plan.vines.push({x:a+4,y:35+i%2,length:8.6+i%2});
-    if(b-a>11) plan.vines.push({x:b-4,y:37,length:10.4});
-    plan.props.reeds.push([a-1,26]);
-    plan.props.fern.push([b+1,26]);
-    if(code==='p'||code==='c') patrols.push({kind:code==='p'?'piranha':'crocodile',x:a+5,y:code==='p'?23.4:24.6,left:a+1,right:b-1});
-    if(code==='m') patrols.push({kind:'monkey',x:b+3,y:31,left:b+2,right:b+4});
-    if(code==='s') patrols.push({kind:'snake',x:b+4,y:26,left:b+1,right:b+7});
-    if(code==='t') plan.thorns.push({x:b+2,y:26},{x:b+3,y:26});
-    if(code==='v'||code==='t') plan.walls.push({x:b+5,bottom:26,top:34});
-  }
-  if(boss) {
-    patrols.push({kind:'snake',boss:'serpent',x:76,left:48,right:89,y:26});
-    plan.props.obelisk.push([46,26],[90,26]);
-  } else plan.key={x:85.5,y:26.85};
-  plan.ground.push([WIDTH,26,M.Grass]);
-  plan.patrols=patrols;
-  return environmentLevel(plan,gear);
-}
-
 export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   const {world,name,rooms,index,id}=route;
+  if(id===pines.id || id===furnace.id)return floodLevel(id,gear);
+  if(id===millrace.id) return millraceLevel(gear);
+  if(id===switchback.id) return switchbackLevel(gear);
+  if(world==='forest') return canopyLevel(id,name,gear);
   if(route.desert) return desertMap(route.desert,gear);
-  if(world==='swamp') return marsh(route,gear);
+  if(id===monsoon.id) return {...environmentLevel(monsoon,gear),rain:true};
+  if(world==='swamp') return riverLevel(id,name,gear);
   const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length),lava=water.slice();
   function fill(a:number,b:number,low:number,high:number,m:number=M.Bedrock) {
     for(let y=low;y<high;y++) {
@@ -141,37 +135,7 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   fill(97,WIDTH,base,HEIGHT);
   fill(0,4,base,HEIGHT);
   if(boss) item('pickaxe',12);
-  if(world==='forest') {
-    const ziplines:Zipline[]=[],surface=new Uint8Array(WIDTH).fill(base);
-    level.ziplines=ziplines;
-    const forest:NonNullable<StoryChapter['forest']>={id,slug:'canopy',surface,trees:[],decks:[],arrows:[],lights:[],afterKey:''};
-    chapter.forest=forest;
-    chapter.objective=boss?'Ride to the clearing. Jump the bear’s charge and hit it as it stops.':
-      'Climb the marked ladders. Hold Up to ride each cable through its lantern.';
-    fill(0,97,23,26,M.Dirt);fill(0,97,25,26,M.Grass);
-    function deck(left:number,right:number,y:number,bridge=false) {
-      forest.decks.push({left,right,y,bridge});
-      fill(left,right,y-1,y,M.Wood);
-    }
-    chambers((code,x,i)=>{
-      const high=(code==='h'?44:code==='l'?36:40)+(index+i)%3;
-      const low=(code==='h'?32:code==='t'?35:30)+(index*2+i)%3;
-      const start=x+2,end=x+(code==='b'?15:18);
-      ladder(x,base,high);
-      forest.arrows.push({x:x-.7,y:base+2});
-      ladder(end+(code==='b'?8:3)+1,base,low);
-      deck(x,x+5,high);
-      deck(end-2,end+3,low);
-      if(code==='b') deck(end+3,end+8,low,true);
-      if(code==='t') guard('bandit',end+1,low,1);
-      if(code==='l') guard('wolf',x+11);
-      if(code==='b' && !boss) guard('spider',end+5,low,1.4);
-      forest.lights.push([start,high+1],[end,low+1]);
-      ziplines.push({left:start,right:end,start:high+3.45,end:low+3.45,signalX:end-1.6});
-    });
-    if(boss) patrols.push({kind:'wolf',boss:'bear',x:77,y:26,left:46,right:90});
-    if(index===7) item('jet',87);
-  } else if(world==='island') {
+  if(world==='island') {
     chapter.objective=boss?'Leap past the cannons and defeat the captain aboard the Black Gale.':
       'Jump before the driftwood sinks. Watch for sharks and cannon fire.';
     level.layout.waterline=new Uint8Array(WIDTH).fill(25);

@@ -2,6 +2,8 @@ import { effectSounds, type ActiveEffect, type EffectSound } from './effect-soun
 
 const sounds={
   ...effectSounds,
+  sandstorm:{url:new URL('./assets/audio/sandstorm.wav',import.meta.url),gain:.24},
+  rain:{url:new URL('./assets/audio/rain.wav',import.meta.url),gain:.20},
   woodland:{url:new URL('./assets/audio/woodland.mp3',import.meta.url),gain:2.6},
   woodlandBirds:{url:new URL('./assets/audio/woodland-birds.mp3',import.meta.url),gain:.22},
   cave:{url:new URL('./assets/audio/cave.mp3',import.meta.url),gain:.22},
@@ -10,7 +12,7 @@ const sounds={
   dad:{url:new URL('./assets/audio/dad.mp3',import.meta.url),gain:.42},
   mum:{url:new URL('./assets/audio/mum.mp3',import.meta.url),gain:.53},
 };
-type SceneSound='woodland'|'cave'|'raid'|'duel';
+type SceneSound='rain'|'woodland'|'cave'|'raid'|'duel';
 type RaidVoice='trolls'|'help'|'dad'|'mum'|'wizard';
 type Sound=keyof typeof sounds;
 type PlayingSound={source:AudioBufferSourceNode;gain:GainNode};
@@ -139,7 +141,7 @@ export class GameAudio {
       this.play('woodlandBirds',true);
       this.play('woodland',true);
     } else if(scene==='duel') this.play('raid',true);
-    else this.play(scene,scene==='cave');
+    else this.play(scene,scene==='cave' || scene==='rain');
   }
 
   updateCaveAmbience(dt:number) {
@@ -270,6 +272,7 @@ export class GameAudio {
     const source=context.createBufferSource(),gain=context.createGain();
     source.buffer=buffer;
     source.loop=loop;
+    if(sound==='thunder') source.playbackRate.value=.91+.18*Math.random();
     gain.gain.setValueAtTime(0,now);
     gain.gain.linearRampToValueAtTime(sounds[sound].gain*strength,now+fade);
     source.connect(gain).connect(destination);

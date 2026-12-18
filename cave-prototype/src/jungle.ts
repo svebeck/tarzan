@@ -19,6 +19,7 @@ export class Jungle {
   readonly coconuts:Coconut[]=[];
   readonly impacts:Point[]=[];
   private readonly targets=new Map<PatrolMonster,Point>();
+  growth=1;
   held?:Vine;
   private radius=0;
   private slack=0;
@@ -29,6 +30,7 @@ export class Jungle {
 
   constructor(plan:JunglePlan) {
     this.plan=plan;
+    if(plan.id===146)this.growth=0;
     this.thorns=new Set(plan.thorns);
   }
 
@@ -51,12 +53,12 @@ export class Jungle {
 
   // The grip can catch anywhere along the hanging vine. Keep the tangential
   // component of the jump and let Rapier resolve the motion against terrain.
-  swing(p:Point,v:Point,axis:number,vertical:number,free:boolean,dt:number) {
+  swing(p:Point,v:Point,axis:number,vertical:number,free:boolean,dt:number,wind=0) {
     this.cooldown=Math.max(0,this.cooldown-dt);
     if(!free || vertical<0) { this.release();return; }
     if(!this.held && vertical>0) {
       this.held=this.plan.vines.find(vine=>!(this.cooldown && vine===this.released) &&
-        Math.abs(p.x-vine.x)<.69 && p.y<vine.y-1.6 && p.y+.65>=vine.y-vine.length);
+        Math.abs(p.x-vine.x)<.69 && p.y<vine.y-1.6 && p.y+.65>=vine.y-vine.length*this.growth);
       if(this.held) {
         this.radius=Math.hypot(p.x-this.held.x,p.y-this.held.y);
         this.slack=0;this.recoil=Math.min(3,Math.max(0,-v.y*.3));
@@ -66,7 +68,7 @@ export class Jungle {
     if(!vine) return;
     const angle=Math.atan2(p.x-vine.x,vine.y-p.y);
     const sin=Math.sin(angle),cos=Math.cos(angle);
-    const speed=(v.x*cos+v.y*sin+(axis*18*cos-25*sin)*dt)*Math.exp(-.32*dt);
+    const speed=(v.x*cos+v.y*sin+((axis*18+wind*.32)*cos-25*sin)*dt)*Math.exp(-.32*dt);
     const load=Math.min(.38,speed*speed*.0028);
     this.recoil+=((load-this.slack)*115-this.recoil*14)*dt;
     this.slack+=this.recoil*dt;
@@ -77,6 +79,10 @@ export class Jungle {
 
   updateMonkey(monkey:PatrolMonster,player:Point) {
     if(!monkey.ready) return;
+    // Leave the tutorial grip and the court's recovery ladder safe until
+    // the player has actually reached the monkey's bank.
+    if(monkey.canAttack && ((this.plan.id===25 && player.x<32) ||
+        (this.plan.id===147 && player.x<25.5)))return;
     // Commit to the target when the monkey raises its arm, so a player
     // who sees the windup can dodge the throw even in mid-swing.
     if(monkey.canAttack && Math.abs(player.x-monkey.x)<=monkey.rules.trigger && Math.abs(player.y-monkey.y)<8) {

@@ -8,7 +8,7 @@ type Basin={left:number;right:number;y:number};
 export type DustDevil={x:number;y:number;height:number;sway:number};
 export type Oil=Basin & {phase:number};
 export type Seal={trigger:'weight'|'drain'|'cool'|'west';x:number;y:number};
-export type Leap={direction:1|-1;lip:number;top:number;left:number;right:number;y:number;restart:number;takeoff:number};
+export type Leap={direction:1|-1;lip:number;top:number;left:number;right:number;y:number;restart:number;restartY?:number;takeoff:number};
 export type DesertPlan={
   jumps?:Leap[];
   seal?:Seal;

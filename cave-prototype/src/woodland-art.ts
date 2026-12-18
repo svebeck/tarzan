@@ -221,8 +221,10 @@ export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=fa
   fill(10,15,13,16,'#ffb11a');fill(12,16,9,14,'#fff797');fill(14,17,5,12,'#ffffff');
   const aura=glow(texture,0xffbb27,4,4,x,y+1,.32,.82);
   root.add(aura);
+  let launch:T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>|undefined;
   if(line.transfer) {
-    const {rect:arrow}=panel(root,x+1.35,y+.5,-.08,1.4,1.4,22);
+    const {rect:arrow,mesh:cue}=panel(root,x+1.35,y+.5,-.08,1.4,1.4,22);
+    launch=cue;
     for(const [w,color] of [[5,ink],[3,shine]] as const) for(let j=0;j<15;j++){
       arrow(8+j-w,7+j-w,2*w,2*w,color);
       arrow(22-w,21-j-w,2*w,2*w,color);
@@ -234,6 +236,12 @@ export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=fa
     draw(state);
     for(const a of anchors) a.obj.position.y=a.y-cableDeflection(state,x);
     mesh.visible=aura.visible=lit;
+    if(launch) {
+      const approach=x-(state.loadX ?? left);
+      const ready=!!state.bend && approach<3 && approach>-.8;
+      launch.scale.setScalar(ready ? 1.32 : 1);
+      launch.material.color.setScalar(ready ? 2 : lit ? .5 : 1);
+    }
   };
 }
 
@@ -294,7 +302,7 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
   }
   for(const {x,bottom,top} of level.ladders ?? []) {
     const height=top-bottom+1;
-    const flooded=!!level.layout.water[Math.floor(x)+bottom*WIDTH];
+    const flooded=level.flood?.kind==='water' || !!level.layout.water[Math.floor(x)+bottom*WIDTH];
     // The lagoon is opaque behind the cutaway. Put the rungs inside its
     // translucent front layer so players can see the climb back to shore.
     const {rect:r}=panel(root,x,bottom,flooded?LIQUID_FRONT+.03:-.24,1.36,height,22);
@@ -328,7 +336,8 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
   root.add(light);
   return {update(time:number,taken:boolean) {
     mesh.visible=light.visible=!taken;
-    mesh.position.y=y+.08+.12*Math.sin(time*3);
+    light.position.y=level.key!.y;
+    mesh.position.y=light.position.y+.08+.12*Math.sin(time*3);
     light.material.opacity=.65+.22*Math.sin(time*5);
   }};
 }

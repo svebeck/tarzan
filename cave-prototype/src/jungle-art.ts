@@ -245,8 +245,8 @@ export function jungleArt(junglePlan:JunglePlan) {
     'kFFBGGGFLYLLLFFBGBBBGGk','kGBGkkFLFFBBBFLFFGkkGGk','kkk..kFFGkooydkBFGk..kk',
     '.....kFGkkpyydkkBGk','.....kk.kpocook..kk','........koyyydk','.........kkkkk'
   ];
-  for(const {x,y} of junglePlan.vines) {
-    piece(canopy,x*22,y*22,.75,2,canopy.length);
+  for(const {x,y,ceiling} of junglePlan.vines) {
+    if(!ceiling) piece(canopy,x*22,y*22,.75,2,canopy.length);
     piece(knot,x*22,y*22,.88,11,5);
   }
   for(const perch of junglePlan.patrols) {
@@ -300,7 +300,7 @@ export function jungleArt(junglePlan:JunglePlan) {
       const positions=mesh.geometry.attributes.position;
       const grip=held ? Math.max(1,Math.hypot(x-vine.x,y-vine.y)-state.stretch) : vine.length;
       for(let j=0;j<positions.count;j++) {
-        const d=-rest.getY(j),u=Math.min(1,d/grip);
+        const d=-rest.getY(j)*state.growth,u=Math.min(1,d/grip);
         const bow=Math.sin(u*Math.PI)*((strand.lag-mesh.rotation.z)*1.5+.09*Math.sin(time*2+i-u*3));
         const tail=Math.max(0,d-grip)*Math.sin(strand.lag-mesh.rotation.z);
         positions.setXY(j,rest.getX(j)+bow+tail,-d-(held?state.stretch*u:0));

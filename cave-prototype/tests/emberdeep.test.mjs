@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CAVE_BACK, LIQUID_FRONT, geology, liquidGeometry } from '../src/art.ts';
+import { Group } from 'three';
+import { stormParticles } from '../src/storm-art.ts';
+import { Weather } from '../src/weather.ts';
+import { monsoon } from '../src/jungle-levels.ts';
 import { portalFrame } from '../src/emberdeep.ts';
 import { Lagoon, WATER_EDGE } from '../src/lagoon.ts';
 import { environmentLevel } from '../src/environments.ts';
@@ -204,4 +208,23 @@ test('water shading uses local depth and fluid type regardless of elevation',()=
   assert.ok(Math.max(...shallow)>2);
   assert.deepEqual(shallow,pool(38,false,0));
   pool(8,false,1);
+});
+
+test('Monsoon rain stops at the river and the vault roof, and the next lagoon clears',()=>{
+  const sea=new Lagoon(),root=new Group();
+  const rain=stormParticles(root),storm=new Weather(storyChapter(monsoon.id)),drops=root.children[0];
+  sea.setSwamp(monsoon,true);
+  sea.update(4.23,30,27,24,16,null);
+  assert.ok(sea.monsoonLight.value>0);
+  for(const [x,y,top] of [[30,24,25-LIQUID_FRONT/7],[51,30,32]]) {
+    rain(4.23,x,y,2,6,storm);
+    assert.ok(drops.count>0);
+    for(let i=0;i<drops.count;i++) {
+      const m=drops.instanceMatrix.array,j=i*16;
+      assert.ok(m[j+13]-m[j+14]/7-m[j+5]/2>=top-1/22);
+    }
+  }
+  sea.setSwamp(storyChapter(25).level.jungle);
+  sea.update(4.23,30,27,24,16,null);
+  assert.equal(sea.monsoonLight.value,-1);
 });

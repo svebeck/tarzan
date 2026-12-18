@@ -7,6 +7,8 @@ import type { PatrolMonster } from './patrol-monster.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { trails, type Environment } from './environments.ts';
 import {trailMarkers} from './woodland-art.ts';
+import { stormParticles, stormSky, sandstormSky } from './storm-art.ts';
+import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
 import { climbingMiner } from './climber.ts';
@@ -1025,8 +1027,11 @@ function brazier(texture:T.Texture,x:number,seed=x) {
   }};
 }
 
-function panorama(root:T.Group,scene:EmberScene,sea?:Lagoon) {
+function panorama(root:T.Group,scene:EmberScene,sea?:Lagoon,storm=false) {
   const sky=plane(art[scene],1,1,0,0,-12);
+  // The lagoon shader handles its own sky and reflection together.
+  const skyWeather=scene==='desert' ? sandstormSky(sky.material) :
+    !sea && scene!=='cave' && scene!=='castle' ? stormSky(sky.material) : undefined;
   sea?.bind(sky.material);
   const jumps=scene==='island' && sea ? dolphins(root,sea) : undefined;
   root.add(sky);
@@ -1038,7 +1043,8 @@ function panorama(root:T.Group,scene:EmberScene,sea?:Lagoon) {
   // Leave room to pan even in landscape. Keep the eclipse and moon near
   // the top when cropping a wider slice of the illustration.
   const margin=trail ? 1.95 : cave ? 1.65 : 3.25;
-  return (cx:number,cy:number,halfWidth:number,halfHeight:number,time:number)=>{
+  return (cx:number,cy:number,halfWidth:number,halfHeight:number,time:number,intensity:number,drift=0)=>{
+    skyWeather?.(scene==='desert' ? drift : time,intensity,storm);
     const rise=trail ? .16 : cave ? .18 : .52;
     const height=2*Math.max(halfHeight+rise+.12,(halfWidth+margin)*9/16);
     const travel=height*8/9-halfWidth-.08;
@@ -1048,7 +1054,7 @@ function panorama(root:T.Group,scene:EmberScene,sea?:Lagoon) {
     const centerY=sea ? sea.centerY(cx,cy,offset,height) : cy+snap(offset);
     sky.scale.set(height*16/9,height,1);
     sky.position.set(cx-snap(x),centerY-12/7,-12);
-    sea?.update(time,sky.position.x,centerY,sky.scale.x,height,sky.material.map);
+    sea?.update(time,sky.position.x,centerY,sky.scale.x,height,sky.material.map,intensity);
     jumps?.(time,cx,halfWidth);
   };
 }
@@ -1277,16 +1283,17 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
   const layers={start:new T.Group(),cave:new T.Group(),snow:new T.Group()};
   root.add(layers.start,layers.cave,layers.snow);
   const winter=winterForest(layers.snow,texture);
+  const particles=stormParticles(root);
   function makeTrail(theme:Environment,chapter:StoryChapter) {
     const group=new T.Group();
     root.add(group);
     art[theme] ??= pixelMap(new T.TextureLoader().load(trailUrl(theme).href));
     const water=theme==='island' || theme==='swamp' ? lagoon : undefined;
-    return {group,sky:panorama(group,theme,water),...trailScenery(group,theme,texture,brazier,chapter)};
+    return {group,sky:panorama(group,theme,water,chapter.rain),...trailScenery(group,theme,texture,brazier,chapter)};
   }
   // A canopy map alone has a full-width canvas and dozens of deck pieces.
   // Keep the most recent maps warm without retaining a whole campaign on the GPU.
-  const trailViews=new Map<string|number,ReturnType<typeof makeTrail>>();
+  const trailViews=new Map<string|number|NonNullable<StoryChapter['level']['river'|'grove'|'flood']>,ReturnType<typeof makeTrail>>();
   function trimTrailCache() {
     if(trailViews.size<=3) return;
     const [id,stale]=trailViews.entries().next().value!;
@@ -1373,7 +1380,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
   function reset(chapter:StoryChapter|null,portal:T.Group) {
     current=chapter;
     scene=emberSceneFor(chapter);
-    lagoon.setSwamp(chapter?.level.jungle);
+    lagoon.setSwamp(chapter?.level.jungle,chapter?.rain);
     if(passage) passage.group.visible=false;
     passage=undefined;
     if(chapter && !chapter.environment && (chapter.level.key || chapter.level.ladders?.length)) {
@@ -1390,7 +1397,8 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     trail=undefined;
     if(chapter?.environment) {
       const theme=chapter.environment;
-      const id=chapter.forest?.id ?? chapter.level.jungle?.id ?? chapter.level.upper?.map.id ?? chapter.name;
+      // Moving scenery is bound to the current puzzle instance, including on restart.
+      const id=chapter.level.flood ?? chapter.level.river ?? chapter.level.grove ?? chapter.forest?.id ?? chapter.level.jungle?.id ?? chapter.level.upper?.map.id ?? chapter.name;
       trail=trailViews.get(id) ?? makeTrail(theme,chapter);
       trailViews.delete(id);
       trailViews.set(id,trail);
@@ -1409,16 +1417,21 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     for(const wisp of wisps) {wisp.start=-10;wisp.puff.visible=false;}
     lastTick=-1;
   }
-  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litCables:number,trailLocked:boolean,simulationTime:number) {
+  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litCables:number,trailLocked:boolean,simulationTime:number,weather:Weather,wheelsLit:number) {
+    const {kind,intensity,drift}=weather;
+    const storm=kind==='thunderstorm';
+    // Keep passing clouds lighter than the two permanent thunderstorms.
+    const shade=storm ? 1 : Math.max(0,intensity)*(scene==='snow' ? .55 : .8);
+    particles(simulationTime,cx,cy,halfWidth,halfHeight,weather);
     passage?.markers?.update(time,hasKey);
     gateway.visible=!!current?.portal && showPortal;
     lock.visible=trailLocked;
     if(scene==='cave' || scene==='snow' || scene==='start') {
-      views[scene].sky(cx,cy,halfWidth,halfHeight,time);
+      views[scene].sky(cx,cy,halfWidth,halfHeight,time,shade);
       views[scene].middle(time,cx,cy);
     } else {
-      trail?.sky(cx,cy,halfWidth,halfHeight,time);
-      trail?.update(time,cx,cy,halfWidth,halfHeight,hasKey,litCables,current?.level.ziplines,simulationTime);
+      trail?.sky(cx,cy,halfWidth,halfHeight,storm ? simulationTime : time,shade,drift);
+      trail?.update(time,cx,cy,halfWidth,halfHeight,hasKey,litCables,current?.level.ziplines,simulationTime,weather,wheelsLit);
     }
     const tick=Math.floor(time*15);
     if(tick===lastTick) return;

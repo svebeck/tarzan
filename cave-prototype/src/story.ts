@@ -12,6 +12,7 @@ import { ENTRY, THRONE, upperCastle, upperMaps } from './upper-castle.ts';
 export type GameMode = 'sandbox' | 'story';
 export type StorySave = {
   chapter:number;introSeen:boolean;gear:Upgrade[];equippedTool:Tool|null;
+  weatherSeed?:number;
   elapsedMs:number;mapTimes:Partial<Record<number,number>>;
 };
 export type StoryChapter = {
@@ -20,6 +21,7 @@ export type StoryChapter = {
   portal:{x:number;y:number}|null;
   level:AuthoredLevel;
   outdoors?:boolean;
+  rain?:boolean;
   environment?:Environment;
   forest?:ForestPlan;
   mountain?:number;
@@ -169,6 +171,7 @@ export function readStorySave(value:string|null):StorySave|null {
     const resumesAtNewAct=chapter!==saved.chapter;
     const sealed=chapter===ENTRY.id && resumesAtNewAct;
     return {chapter,introSeen:!hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,
+      ...(Number.isFinite(saved.weatherSeed) && saved.weatherSeed>=0 && saved.weatherSeed<1 ? {weatherSeed:saved.weatherSeed} : {}),
       gear:sealed ? [] : gear,equippedTool:sealed ? 'hands' : equippedTool,
       elapsedMs:resumesAtNewAct ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
@@ -682,7 +685,22 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
   if(wing) return upperCastle(wing,startingGear);
   if(index===0 || index===LAST_CHAPTER) return outside(index===LAST_CHAPTER,startingGear);
   const jungle=jungleLevels.find(map=>map.id===index);
-  if(jungle) return environmentLevel(jungle,startingGear);
+  if(jungle) {
+    const chapter=environmentLevel(jungle,startingGear);
+    if(jungle.slug==='temple') {
+      // The temple doubles back above the first route once the player has the key.
+      const level=chapter.level;
+      for(const [a,b,y] of [[74,94,50],[37,58,51],[4,21,49]]) {
+        for(let row=y-2;row<y;row++)level.layout.solid.fill(Material.Foundation,a+row*WIDTH,b+row*WIDTH);
+      }
+      level.course=[
+        {direction:-1,lip:74,top:50,left:37,right:58,y:51,restart:92,takeoff:78},
+        {direction:-1,lip:37,top:51,left:4,right:21,y:49,restart:55,takeoff:44}
+      ];
+      chapter.portal={x:jungle.exit,y:49.88};
+    }
+    return chapter;
+  }
   const forest=woods.find(map=>map.id===index);
   if(forest) return woodlandLevel(forest,startingGear);
   const trail=TRAIL_CHAPTERS[index];

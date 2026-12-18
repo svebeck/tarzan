@@ -1,0 +1,324 @@
+import {WIDTH,HEIGHT,Material as M} from './generator.ts';
+import type {Game,AuthoredLevel} from './game.ts';
+import type {StoryChapter} from './story.ts';
+import type {Upgrade} from './upgrades.ts';
+import type {ForestPlan,Ladder,Zipline} from './woodlands.ts';
+
+export const canopyNames=[
+  'Birch Bells','The Fox Trail','Pine Needle Ridge','The Watch Platforms',
+  'The Timber Lift','Old Crow Bridge','Mossy Crossings','The Night Watch',
+  'Lightning Oak','Ropewalk Ridge','The Sentry Pines','Grizzly Clearing'
+];
+
+export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[]):StoryChapter {
+  const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
+  const surface=new Uint8Array(WIDTH).fill(26);
+  const forest:ForestPlan={id,slug:'canopy',surface,trees:[],decks:[],arrows:[],lights:[],afterKey:''};
+  const ladders:Ladder[]=[],ziplines:Zipline[]=[],patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[];
+  const level:AuthoredLevel={layout:{solid,water,lava:water.slice()},spawn:{x:8.5,y:26.81},
+    leftBoundary:5,startingGear,pickups:[],crates:[],patrols,ladders,ziplines};
+  const portal={x:92.5,y:26.88};
+  let objective='';
+  function fill(a:number,b:number,y:number,top:number,m:number=M.Bedrock) {
+    for(let row=y;row<top;row++) solid.fill(m,row*WIDTH+a,row*WIDTH+b);
+  }
+  function bank(a:number,b:number,y:number) {
+    surface.fill(y,a,b);fill(a,b,0,y);fill(a,b,y-3,y-1,M.Dirt);fill(a,b,y-1,y,M.Grass);
+    fill(a,b,y,HEIGHT,M.Air);
+  }
+  function lake(a:number,b:number,bottom:number,y:number){
+    bank(a,b,bottom);
+    for(let row=bottom;row<y;row++) water.fill(1,row*WIDTH+a,row*WIDTH+b);
+  }
+  function deck(left:number,right:number,y:number,bridge=false) {
+    forest.decks.push({left,right,y,bridge});fill(left,right,y-1,y,M.Wood);
+  }
+  function ladder(edge:number,bottom:number,top:number,side:'left'|'right'='left') {
+    ladders.push({x:edge+(side==='left'?-.68:.68),bottom,top});forest.lights.push([edge,top]);
+  }
+  function line(left:number,top:number,right:number,low:number) {
+    ziplines.push({left,right,start:top+3.45,end:low+3.45,signalX:right-1.6});
+    forest.lights.push([left,top+1],[right,low+1]);
+  }
+  function gear(kind:Upgrade,x:number,y:number){
+    if(!startingGear.includes(kind)) level.pickups.push({kind,x,y:y+.85});
+  }
+  function guard(kind:'bandit'|'wolf'|'spider',left:number,right:number,y:number) {
+    patrols.push({kind,x:(left+right)/2,left,right,y});
+  }
+  bank(0,WIDTH,26);
+  switch(id) {
+    case 160:
+      objective='Light all three birch lanterns. Hold Up at each pulley.';
+      ladder(16,26,34);deck(16,21,34);line(18,34,32,30);
+      deck(30,38,30);ladder(37,30,44);deck(37,44,44);line(42,44,57,35);
+      deck(55,61,35);deck(61,68,35,true);guard('spider',62,66,35);
+      ladder(68,35,42);deck(68,73,42);line(70,42,89,31);
+      deck(87,97,31);portal.y=31.88;
+      // Recovery ladders for a missed landing.
+      ladder(30,26,30);ladder(55,26,35);ladder(87,26,31);
+      break;
+    case 161:
+      objective='Step on the leaves to spring the trap. Drop the wolf onto the switch, or press it yourself.';
+      level.grove=new Grove('fox');
+      fill(22,57,23,26);fill(31,40,20,26,M.Air);
+      fill(31,40,25,26,M.Wood);ladder(40,20,26);
+      guard('wolf',26,44,26);
+      fill(51,53,26,HEIGHT);fill(53,76,33,HEIGHT);
+      guard('spider',59,69,26);portal.x=81;
+      break;
+    case 162:
+      objective='Double-tap Down to roll. Jump at the arrows, drop left, then race downhill to the right.';
+      surface.fill(2);fill(4,97,2,HEIGHT,M.Air);
+      level.spawn={x:startingGear.includes('roll') && startingGear.includes('spin') ? 91 : 94,y:51.81};
+      gear('spin',92.5,51);gear('roll',90.5,51);
+      fill(76,97,48,51);fill(40,54,47,50);fill(10,21,46,49);
+      fill(4,30,33,41);fill(4,9,41,44);fill(51,64,32,35);fill(85,97,29,32);
+      for(let x=14;x<30;x++) fill(x,x+1,41-Math.min(5,Math.floor((x-14)/2)),41,M.Air);
+      // The lower run restarts uphill so there is room to rebuild speed.
+      level.course=[
+        {direction:-1,lip:76,top:51,left:40,right:54,y:50,restart:94,takeoff:82},
+        {direction:-1,lip:40,top:50,left:10,right:21,y:49,restart:52,takeoff:47},
+        {direction:1,lip:30,top:36,left:51,right:64,y:35,restart:10,restartY:41,takeoff:25},
+        {direction:1,lip:64,top:35,left:85,right:97,y:32,restart:52,takeoff:58}
+      ];
+      portal.y=32.88;
+      break;
+    case 163:
+      objective='Avoid the sweeping beams. Hide behind the moving screens and climb the watchtower.';
+      level.grove=new Grove('watch');
+      fill(15,57,24,26);fill(15,56,33,HEIGHT);
+      deck(23,30,32);deck(43,50,32);
+      guard('bandit',24,29,32);guard('bandit',44,49,32);
+      ladder(57,26,41);deck(57,66,41);line(64,41,83,34);deck(81,97,34);
+      ladder(81,26,34);portal.y=34.88;
+      break;
+    case 164:
+      objective='Carry the crate to the brass basket. Drop it in and ride the lift beside it.';
+      level.grove=new Grove('lift');
+      level.crates=[{x:19.5,y:26.45}];
+      fill(13,49,22,26);fill(39,46,25,26,M.Air);bank(46,66,44);deck(66,77,44,true);deck(78,95,44);
+      guard('bandit',68,75,44);portal.y=44.88;
+      ladder(78,26,44);
+      break;
+    case 165:
+      objective='Cut the striped support at the far end. Climb down the fallen bridge into the cliff.';
+      level.grove=new Grove('bridge');gear('pickaxe',12,26);
+      bank(0,30,44);level.spawn.y=44.81;
+      for(const p of level.pickups) p.y=44.85;
+      bank(30,48,25);bank(48,97,55);
+      fill(30,48,43,44,M.Wood);fill(48,84,25,32,M.Air);
+      fill(48,50,25,32);fill(46,48,44,46,M.Wood);
+      ladder(30,25,44,'right');guard('wolf',62,73,25);
+      portal.x=80;portal.y=25.88;
+      break;
+    case 166:
+      objective='Jump across the rolling moss logs. Stand on the last one to wake the lantern.';
+      level.grove=new Grove('logs');gear('spin',12,26);lake(18,76,20,26);ladder(18,20,26,'right');
+      bank(76,97,31);ladder(76,20,31);portal.y=31.88;
+      break;
+    case 167:
+      objective='Ride into the lantern house. Use the jet pack to fly to the high branch.';
+      ladder(15,26,43);deck(15,25,43);line(23,43,49,34);
+      deck(47,62,34);ladder(47,26,34);
+      gear('jet',54,34);forest.lights.push([54,34],[73,45]);
+      deck(70,82,45);deck(82,96,45,true);portal.y=45.88;
+      break;
+    case 168:
+      objective='Climb inside the split oak. Move onto a side branch when the ladder sparks.';
+      level.grove=new Grove('storm');
+      bank(0,97,15);level.spawn.y=15.81;
+      fill(18,48,22,HEIGHT);fill(61,97,15,51);
+      forest.trees.push({x:45,width:3,y:15,top:58},{x:61,width:4,y:15,top:58});
+      for(let i=0;i<5;i++){
+        const right=i%2===0,edge=right?56:48,y=21+i*6;
+        deck(edge,edge+5,y);
+        forest.lights.push([edge+2,y]);
+      }
+      ladders.push({x:54.5,bottom:15,top:51});deck(56,61,51,true);ladder(61,45,51);portal.y=51.88;
+      break;
+    case 169:
+      objective='Balance on the high rope. Lean against the sway. Hold Up near the rope to catch a slip.';
+      level.grove=new Grove('rope');
+      ladder(17,26,39);deck(17,29,39);deck(69,81,39);
+      ladder(82,26,39);deck(82,96,39,true);portal.y=39.88;
+      break;
+    case 170:
+      objective='Jump off as the lantern lights. Land beyond the sentry and climb the narrow ladder.';
+      ladder(15,26,50);deck(15,23,50);line(21,50,56,37);
+      deck(54,60,37);guard('bandit',55,59,37);
+      deck(61,65,37);ladder(65,37,48);deck(65,71,48);
+      deck(41,67,32,true);ladder(61,32,37);ladder(41,26,32);
+      deck(71,86,48,true);deck(86,97,48);
+      guard('spider',74,81,48);portal.y=48.88;
+      level.key={x:63,y:37.85};forest.afterKey='Climb the ladder and cross the high bridge.';
+      break;
+    case 171:
+      objective='Jump the bear’s charge. Hit the scars on his back before he turns.';
+      gear('pickaxe',12,26);gear('spin',14,26);
+      ladder(16,26,38);deck(16,23,38);line(20,38,36,30);deck(34,40,30);
+      fill(40,97,20,26);fill(61,63,26,29,M.Wood);
+      patrols.push({kind:'wolf',boss:'bear',x:77,y:26,left:46,right:90});
+      break;
+  }
+  fill(0,4,0,HEIGHT);fill(97,WIDTH,0,HEIGHT);
+  return {level,name,portal,forest,outdoors:true,rain:level.grove?.kind==='storm',environment:'forest',objective};
+}
+
+type Challenge='oak'|'cage'|'branch'|'sluice'|'fox'|'lift'|'bridge'|'logs'|'watch'|'storm'|'rope';
+export const beams=[26,46];
+export function beamX(x:number,t:number){return x+8*Math.sin(t*1.35+x);}
+export function screenX(x:number,t:number){return x+4*Math.sin(t*.91+x*.36);}
+// Leave time to climb two ladder sections and step off before the next bolt.
+// Negative during the approach, positive for the 300 ms live strike.
+export function stormPhase(t:number){return t%4.5-4.2;}
+export function thunderDue(previous:number,current:number){
+  return stormPhase(previous)<.12 && stormPhase(current)>=.12;
+}
+export function ropeHeight(t:number,x:number){
+  return 39-Math.sin(Math.PI*(x-29)/40)*(1.4+.55*Math.sin(t*2));
+}
+
+export class Grove {
+  readonly kind:Challenge;
+  readonly supports:{x:number;y:number;hearts:number;width:number;angle:number}[]=[];
+  get locked() {return !this.open && this.kind!=='watch' && this.kind!=='storm';}
+  open=false;
+  progress=0;
+  balance=0;
+  slipping=0;
+  constructor(kind:Challenge) {
+    this.kind=kind;
+    const floor=(x:number,y:number,width:number)=>this.supports.push({x,y,width,hearts:1,angle:0});
+    if(kind==='lift') floor(42,26.05,5);
+    if(kind==='sluice') floor(65.5,24.04,3.8);
+    if(kind==='logs') for(let i=0;i<7;i++) floor(22+8*i,26.5+i*.44,3.8);
+    if(kind==='rope') floor(29,39,2);
+  }
+
+  update(g:Game,ride:{x:number;y:number}|undefined,axis:number,vertical:number) {
+    const {x,y}=g.player.translation(),t=g.simulationTime,foot=y-g.footOffset;
+    const {cave}=g,tile=(u:number,v:number)=>cave.solid[u+v*WIDTH];
+    const [platform]=this.supports;
+    switch(this.kind) {
+      case 'oak':
+        if(!this.open && x>41 && x<58 && y<30) {
+          this.open=true;
+          for(let u=72;u<75;u++) cave.openGate(u,35,2);
+        }
+        break;
+      case 'cage':
+        if(!tile(69,44) || !tile(69,45)) this.open=true;
+        if(this.open && g.key) {
+          g.key.y=Math.max(44.9,g.key.y-.14);
+          this.progress=52-g.key.y;
+        }
+        break;
+      case 'branch':
+        if(!this.open && ![57,58,59].some(u=>tile(u,45)&&tile(u,46))) {
+          this.open=true;
+          for(let u=57;u<60;u++) cave.openGate(u,45,9);
+        }
+        if(this.open && this.progress<1) {
+          this.progress=Math.min(1,this.progress+.036);
+          if(this.progress===1) {
+            for(let u=60;u<66;u++) cave.closeGate(u,45+Math.floor((u-60)/2),1);
+            // A runner can reach the hinge just as the trunk lands.
+            if(x>59.7 && x<66 && foot>=43 && foot<48) {
+              const top=46+Math.max(0,Math.floor((x-60)/2));
+              if(foot<top) g.player.setTranslation({x,y:top+g.footOffset},true);
+            }
+          }
+        }
+        break;
+      case 'sluice': {
+        // On a return trip after drowning, leave a way back into the flooded shaft.
+        if(this.progress && x<63 && tile(63,24)) cave.openGate(63,24,3);
+        if(!this.progress && x>64.5 && x<67 && y<30) {
+          this.progress=1;
+          cave.closeGate(63,24,6);
+        }
+        if(this.progress===1 && [24,25,26,27].some(row=>!tile(67,row))) {
+          this.progress=2;
+          cave.openGate(67,24,17);
+        }
+        const surface=cave.waterSurfaceAt(65,24.1);
+        if(surface>24) platform.y=Math.min(surface+.16,platform.y+.067);
+        if(this.progress===2 && x>64 && x<67.5 && foot<platform.y && platform.y<25 && y>24)
+          g.player.setTranslation({x,y:platform.y+g.footOffset},true);
+        if(platform.y>29) this.open=true;
+        break;
+      }
+      case 'fox':
+        if(!this.progress && x>23 && x<40 && (g.monsters[0].x>31.5 && g.monsters[0].x<39.5 || !g.monsters[0].hearts || x>30)) {
+          this.progress=1;
+          for(let u=31;u<40;u++) cave.openGate(u,25,1);
+        }
+        if(!this.open && ((x>31 && x<40 && foot<20.5) || g.monsters[0].y<20.5)) {
+          this.open=true;
+          for(const u of [51,52]) cave.openGate(u,26,7);
+        }
+        break;
+      case 'lift': {
+        if(!g.crates.active.size && Math.abs(x-19.5)>1.5) g.crates.spawn({x:19.5,y:26.45});
+        for(const box of g.crates.active.values()) {
+          const p=box.body.translation();
+          if(box!==g.crates.carried && Math.abs(p.x-36)<1.7 && Math.abs(p.y-26.35)<.2 &&
+            Math.abs(box.body.linvel().x)<.4) this.open=true;
+        }
+        if(this.open) {
+          // Wait for boarding at the bottom. Return automatically for a missed ride.
+          if(this.progress || ride===platform) this.progress=(this.progress+1)%570;
+          platform.y=26.05+18*Math.min(1,this.progress/225,(570-this.progress)/225);
+        }
+        break;
+      }
+      case 'bridge':
+        if(!this.progress && (!tile(46,44)||!tile(47,44)||!tile(46,43))) {
+          for(let u=30;u<48;u++) cave.openGate(u,43,3);
+          this.progress=.01;
+        }
+        if(this.progress && !this.open) {
+          this.progress=Math.min(1,this.progress+.023);
+          if(this.progress===1) {
+            this.open=true;
+            for(const u of [48,49]) cave.openGate(u,25,7);
+            g.ladders.push({x:47.35,bottom:25,top:44});
+          }
+        }
+        break;
+      case 'logs':
+        this.supports.forEach((s,i)=>{
+          const loaded=ride===s;
+          s.angle+=(loaded?-.095:.015);
+          s.y=26.5+i*.44+.23*Math.sin(t*2+i);
+          if(loaded && i===6) this.open=true;
+        });
+        break;
+      case 'watch':
+        if(foot<29 && beams.some(u=>Math.abs(x-beamX(u,t))<1.6 && Math.abs(x-screenX(u,t))>1.5))
+          return 'blade';
+        break;
+      case 'storm':
+        if(stormPhase(t)>0 && Math.abs(x-54.5)<1.5 && foot<51) return 'magic';
+        break;
+      case 'rope': {
+        platform.x=x;platform.y=ropeHeight(t,x);
+        const over=x>28.8 && x<69.2;
+        if(!over || foot<platform.y-2) {this.slipping=this.balance=0;}
+        if(ride===platform && !this.slipping) {
+          this.balance+=.016*(axis+Math.sin(2*t)*1.45);
+          if(Math.abs(this.balance)>1) this.slipping=1;
+        }
+        if(this.slipping && vertical>0 && foot>=platform.y-1.6) {
+          this.slipping=this.balance=0;
+          g.player.setTranslation({x,y:platform.y+g.footOffset},true);
+          g.player.setLinvel({x:0,y:0},true);
+        }
+        platform.hearts=over && !this.slipping ? 1 : 0;
+        if(ride===platform && x>66) this.open=true;
+        break;
+      }
+    }
+  }
+}
