@@ -1838,10 +1838,15 @@ async function start() {
         p.x>line.left-6 && p.x<line.left+2 && Math.abs(p.y-line.start+2.6)<2);
       const missed=game.nextSignal && p.x>game.nextSignal.right && !game.zipline;
       const race=game.course;
-      const raceHint=jungle?.slug==='temple' ? (game.hasKey && p.y>48 && !ready ? `${game.landings}/2 · Roll left. Jump at each gold arrow to cross the broken aqueduct.` : '') : race && !ready ? `${game.landings}/${race.length} · ${chapter.objective}` : '';
+      const raceHint=game.trial?.kind==='vault' && game.landings>=2 ?
+        (ready ? 'The portal is open. Head left.' : '2/3 · Ride the bend. Hold left on the lower track and jump at the arrows.') :
+        jungle?.slug==='temple' ? (game.hasKey && p.y>48 && !ready ? `${game.landings}/2 · Roll left. Jump at each gold arrow to cross the broken aqueduct.` : '') : race && !ready ? `${game.landings}/${race.length} · ${chapter.objective}` : '';
       const showExit=game.hasKey || game.worldBoss || game.grove?.open || game.course ||
         (game.ziplines.length && !chapter.level.pickups.some(p=>p.kind==='jet'));
-      const cableHint=game.flood?.hint(game.hasKey,p.y) || game.island?.hint || game.river?.hint || watercourseHint(game,x,p.y) || (chapter.forest && ready && showExit ? 'Cross to the open portal.' :
+      const cableHint=game.trial?.hint || (game.webs && (game.stolenPickup ? 'Recover the webbed tool from the floor, or dodge past the spider.' :
+        game.trial?.shield ? 'The blue ward blocks webs. Fire the hook from inside or dodge past the spider.' :
+        game.owned.has('drill') ? 'Drill through the final seal to power a web shield.' :
+        game.owned.has('pickaxe') ? 'Hook across. Defeat the carrier for a fast breach, or pick through the seals slowly.' : '')) || game.flood?.hint(game.hasKey,p.y) || game.island?.hint || game.river?.hint || watercourseHint(game,x,p.y) || (chapter.forest && ready && showExit ? 'Cross to the open portal.' :
         chapter.forest?.slug==='skyhook' ? chapter.objective :
         missed ? 'The portal needs the unlit lantern. Go back and ride from the gold arrows.' :
         cable?.signalX ? 'Hold Up at the arrows. Ride past the lantern to light it.' :
@@ -1977,6 +1982,7 @@ async function start() {
       const plateWasPressed=game.cratePlatePressed;
       const ridingCable=game.zipline;
       const litBefore=game.litCables,wheelsBefore=game.wheelsLit;
+      const trial=game.trial,wasOpen=trial?.open,wasReleased=trial?.released,wasShielded=trial?.shield;
       const hadKey=game.hasKey,sealOpen=game.sealOpen,landings=game.landings;
       const engaged=game.duel?.engaged,rescue=game.duel?.rescue ?? 0;
       const jumpHeld=jumping();
@@ -2021,6 +2027,14 @@ async function start() {
         for(let x=43.5;x<48;x++)burst(x,49,'steam');
         status.textContent='Lava stopped · Drawbridge lowered';
         messageUntil=time+2;
+      }
+      if(trial){
+        if(trial.open && !wasOpen && (trial.kind==='quarry' || trial.kind==='fault')){
+          const x=trial.kind==='quarry'?26:27,y=trial.kind==='quarry'?32:46;
+          playWorldEffect('landHard',{x,y});
+          for(let offset=-4;offset<=4;offset+=2)burst(x+offset,y,'earth');
+        } else if((trial.open && !wasOpen) || (trial.released && !wasReleased))playWorldEffect('plateClick');
+        if(trial.shield && !wasShielded)playWorldEffect('portalBlink',undefined,.5);
       }
       if(!sealOpen && game.sealOpen) playWorldEffect('plateClick');
       if(landings!==game.landings) playWorldEffect('portalBlink',undefined,.5);

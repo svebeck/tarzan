@@ -1,3 +1,4 @@
+import {caveLevel,CaveTrial} from './cave-trials.ts';
 import {expedition,routes,caves,snows,forests,swamps,deserts,islands,castles,entryGear} from './expedition.ts';
 import { HEIGHT, Material, WIDTH } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
@@ -363,7 +364,14 @@ function floodedMine(startingGear:readonly Upgrade[]):StoryChapter {
   rect(26,24,29,29,Material.Air);
   rect(33,24,45,31,Material.Air);
   rect(9,28,12,31,Material.Stone);
+  // A buried diagonal seam ends in the deep pool. A longer straight
+  // cut through two ribs opens an air pocket between them.
+  rect(20,24,32,25,Material.Bedrock);
+  rect(25,23,28,28,Material.Air);
   rect(23,18,25,24,Material.Obsidian);
+  rect(28,21,30,25,Material.Obsidian);
+  rect(25,21,27,22,Material.Obsidian);
+  rect(25,20,26,21,Material.Obsidian);
   rect(33,18,35,21,Material.Stone);
   rect(35,18,36,22,Material.Stone);
   rect(36,18,37,23,Material.Stone);
@@ -371,11 +379,12 @@ function floodedMine(startingGear:readonly Upgrade[]):StoryChapter {
   rect(25,18,33,23,1,layout.water);
   rect(33,21,35,23,1,layout.water);
   rect(35,22,36,23,1,layout.water);
+  for(let i=0;i<layout.solid.length;i++) if(layout.solid[i])layout.water[i]=0;
   rect(40,29,45,31,Material.Stone);
   return {
     name:storyChapterName(FLOODED_MINE_CHAPTER),objective:'Drill through the submerged obsidian, then swim up to the far bank',
     portal:{x:42.5,y:24.88},preferredTool:'drill',
-    level:{layout,spawn:{x:12.5,y:24.81},crates:[],startingGear,
+    level:{layout,trial:new CaveTrial('mine'),spawn:{x:12.5,y:24.81},crates:[],startingGear,
       pickups:startingGear.includes('drill') ? [] : [{kind:'drill',x:14.5,y:24.83}]}
   };
 }
@@ -423,30 +432,6 @@ function unityTiles(scene:UnityScene,origin:{x:number;y:number},fluidCeiling=HEI
   return {layout,point,paint};
 }
 
-function oldQuarry(startingGear:readonly Upgrade[]):StoryChapter {
-  const {layout,point,paint}=unityTiles(4,{x:14,y:12});
-  // The original exit sits below the surface on the east side. Step the
-  // galleries down to it through the old pockets so each drop is walkable.
-  paint(-5,28,0,30,Material.Stone);
-  paint(-5,30,3,36,Material.Air);
-  paint(3,32,14,34,Material.Air);
-  paint(12,26,17,32,Material.Air);
-  paint(16,22,23,29,Material.Air);
-  paint(21,18,27,25,Material.Air);
-  paint(25,14,32,21,Material.Air);
-  paint(29,10,37,18,Material.Air);
-  paint(19,30,32,32,Material.Stone);
-  paint(10,30,12,34,Material.Clay);
-  paint(23,18,24,25,Material.Clay);
-  const spider={...point(32.5,10),left:point(31,10).x,right:point(35,10).x};
-  return {
-    name:storyChapterName(OLD_QUARRY_CHAPTER),objective:'Dig through the seams and follow the quarry steps down to the portal',
-    portal:point(35.5,10.88),
-    level:{layout,spawn:point(-2.5,30.81),crates:[],pickups:[],startingGear,spider,
-      roosts:[{kind:'bat',x:21.5,roof:46},{kind:'spider',x:32.5,roof:41}]}
-  };
-}
-
 function sandfallCavern(startingGear:readonly Upgrade[]):StoryChapter {
   const {layout,point,paint}=unityTiles(7,{x:14,y:10});
   // Rock ledges carry the high sand banks. The bedrock under them keeps
@@ -486,12 +471,33 @@ function splitBasin(startingGear:readonly Upgrade[]):StoryChapter {
   paint(37,22,43,25,Material.Stone);
   paint(12,48,21,54,Material.Air);
   paint(12,47,18,48,Material.Stone);
+  // The west exit lies behind a sluice powered by the draining cistern.
+  const box=(x:number,y:number,w:number,h:number,m:number)=>{
+    for(let row=y;row<y+h;row++)layout.solid.fill(m,row*WIDTH+x,row*WIDTH+x+w);
+  };
+  box(41,35,1,21,Material.Bedrock);
+  box(42,43,8,1,Material.Bedrock);
+  box(42,32,1,12,Material.Air);
+  box(42,30,7,5,Material.Air);
+  box(42,41,5,2,Material.Bedrock);
+  box(42,42,5,1,Material.Air);
+  box(46,34,1,8,Material.Air);
+  box(43,44,1,4,Material.Bedrock);
+  box(43,44,1,1,Material.Obsidian);
+  box(42,45,1,3,Material.Bedrock);
+  box(49,44,1,4,Material.Bedrock);
+  box(44,44,5,4,Material.Air);
+  for(let row=44;row<48;row++)layout.water.fill(1,row*WIDTH+44,row*WIDTH+49);
+  box(31,54,19,HEIGHT-54,Material.Bedrock);
+  box(33,45,8,5,Material.Air);
+  box(32,50,9,4,Material.Air);
+  for(let i=0;i<layout.solid.length;i++)if(layout.solid[i])layout.water[i]=layout.lava[i]=0;
   return {
     name:storyChapterName(SPLIT_BASIN_CHAPTER),objective:'Head left over the split basin. Use the dry ridges to refuel',
     portal:point(16.5,48.88),
-    level:{layout,spawn:point(53.5,28.81),crates:[],startingGear,
-      roosts:[{kind:'bat',x:52.5,roof:56}],
-      pickups:startingGear.includes('jet') ? [] : [{kind:'jet',...point(51.5,28.83)}]}
+    level:{layout,trial:new CaveTrial('basin'),spawn:point(53.5,28.81),crates:[],startingGear,
+      pickups:[...(!startingGear.includes('jet') ? [{kind:'jet' as const,...point(51.5,28.83)}] : []),
+        ...(!startingGear.includes('drill') ? [{kind:'drill' as const,...point(48.5,27.83)}] : [])]}
   };
 }
 
@@ -511,9 +517,15 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
     paint(12,14,14,19,Material.Clay);
     paint(36,14,38,20,Material.Stone);
     paint(53,14,55,19,Material.Clay);
+    // Mine up through the thin cap for a high passage above the patrol.
+    paint(39,20,55,24,Material.Air);
+    paint(40,17,43,20,Material.Stone);
+    paint(40,14,42,19,Material.Air);
+    paint(51,17,54,20,Material.Clay);
+    paint(51,14,54,19,Material.Air);
     spawn=point(4.5,14.81);
     portal=point(66.5,14.88);
-    objective='Use the pickaxe to break through the stone seams. Strike the spider or jump over it';
+    objective='Pick through the seams. Climb and dig at the arrow or face the spider below.';
   } else if(scene===5) {
     paint(-4,13,5,18,Material.Air);
     paint(-4,10,2,13,Material.Stone);
@@ -545,6 +557,8 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
   return {
     name:storyChapterName(index),objective,portal,
     level:{layout,spawn,pickups:[],crates:[],startingGear,spider,
+      trial:scene===3 ? new CaveTrial('seam') : undefined,
+      ladders:scene===3 ? [{x:54.5,bottom:30,top:36},{x:66.5,bottom:30,top:36}] : undefined,
       roosts:scene===3 ? [{kind:'bat',x:39.5,roof:36},{kind:'spider',x:74.5,roof:36}] :
         scene===5 ? [{kind:'bat',x:30.5,roof:35}] : [{kind:'bat',x:33.5,roof:34}]}
   };
@@ -627,7 +641,7 @@ function twinSluices(startingGear:readonly Upgrade[]):StoryChapter {
     name:storyChapterName(TWIN_SLUICES_CHAPTER),objective:'Open the upper sluice. Below the sand, find a second reservoir to cool the lower basin',
     movementLesson:{ability:'spin',startX:73,endX:89,cue:{x:79.4,y:28},
       instruction:'Run right to the green mark, then press Jump while still moving to spin across. Swim left if you fall.',
-      after:'Follow the portal to the Wizard’s Lock.'},
+      after:'Follow the portal to Lantern Drift.'},
     preferredTool:'shovel',portal:{x:93.5,y:28.88},
     level:{layout,spawn:{x:8.1,y:34.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
       roosts:[{kind:'spider',x:36.5,roof:39},{kind:'bat',x:46.5,roof:42}]}
@@ -662,15 +676,15 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
   rect(arenaLeft,41,97,43,Material.Bedrock);
   const hasDrill=startingGear.includes('drill');
   const pickups:Pickup[]=[{kind:'grapple',x:16.5,y:22.83}];
-  if(!hasDrill && !startingGear.includes('shovel') && !startingGear.includes('pickaxe')) {
+  if(!hasDrill && !startingGear.includes('pickaxe')) {
     pickups.push({kind:'pickaxe',x:12.5,y:22.83});
   }
   return {
     name:storyChapterName(WIZARDS_LOCK_CHAPTER),objective:hasDrill ?
       'Cross the lava, cut the seals, and climb to the lock. Fight or dodge the giant spider.' :
-      'Cross the lava with the hook. Take the drill from the patrol spider and cut through the seals to reach the giant spider.',
+      'Hook across. Take the spider’s drill to power a web shield or pick through the seals.',
     preferredTool:'grapple',portal:{x:94.5,y:43.88},
-    level:{layout,spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
+    level:{layout,trial:new CaveTrial('lock'),spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
       roosts:[{kind:'bat',x:49.5,roof:38},{kind:'spider',x:70.5,roof:41}],
       patrols:[{kind:'spider',x:38.7,y:26,left:36.1,right:40.2,
         carriedPickup:{kind:'drill',x:37.5,y:26.83}}],
@@ -731,7 +745,7 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
   if(index===LONG_SEAM_CHAPTER) return unityChapter(index,3,startingGear);
   if(index===DROWNED_GROTTO_CHAPTER) return unityChapter(index,5,startingGear);
   if(index===EMBER_CROSSING_CHAPTER) return unityChapter(index,6,startingGear);
-  if(index===OLD_QUARRY_CHAPTER) return oldQuarry(startingGear);
+  if(index===OLD_QUARRY_CHAPTER) return caveLevel(index,storyChapterName(index),startingGear);
   if(index===SANDFALL_CAVERN_CHAPTER) return sandfallCavern(startingGear);
   if(index===SPLIT_BASIN_CHAPTER) return splitBasin(startingGear);
   if(index===HANGING_GALLERY_CHAPTER) return hangingGallery(startingGear);

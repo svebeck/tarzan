@@ -4,6 +4,7 @@ import {environmentLevel} from './environments.ts';
 import type {StoryChapter} from './story.ts';
 import type {AuthoredLevel} from './game.ts';
 import {pines,furnace,floodLevel} from './flood.ts';
+import {caveLevel,lateCaves} from './cave-trials.ts';
 import {islandLevel,islandNames} from './island-levels.ts';
 import {riverLevel} from './river-levels.ts';
 import {monsoon} from './jungle-levels.ts';
@@ -23,9 +24,10 @@ function series(world:World,base:number,rows:string[]) {
     return id;
   });
 }
-export const caves=series('cave',100,[
-  'wkl Lantern Drift','swh The Drowned Bell','lks The Ember Vault','hlw The Last Fault'
-]);
+export const caves=lateCaves.map(([id,name],index)=>{
+  routes.set(id,{id,name,index,rooms:'',world:'cave'});
+  return id;
+});
 export const snows=series('snow',120,[
   'ipi Needle Pass','swp The Meltwater Shelf','pit Cracked Glacier','ksi The Blue Quarry',
   'wti Cold Snap','pst The Hanging Drift','ikp Frozen Beacon','twk Bearskin Tarn',
@@ -96,6 +98,7 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   if(id===pines.id || id===furnace.id)return floodLevel(id,gear);
   if(id===millrace.id) return millraceLevel(gear);
   if(id===switchback.id) return switchbackLevel(gear);
+  if(world==='cave') return caveLevel(id,name,gear);
   if(world==='forest') return canopyLevel(id,name,gear);
   if(route.desert) return desertMap(route.desert,gear);
   if(id===monsoon.id) return {...environmentLevel(monsoon,gear),rain:true};
@@ -117,8 +120,8 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   const level:AuthoredLevel={layout:{solid,water,lava},spawn:{x:8.5,y:base+.81},leftBoundary:5,
     startingGear:gear,crates:[],pickups:[],patrols,ladders};
   const portal={x:92.5,y:base+.88},boss=rooms.endsWith('B');
-  const chapter:StoryChapter={level,name,portal,outdoors:world!=='cave',objective:'',
-    environment:world==='cave'||world==='snow'?undefined:world};
+  const chapter:StoryChapter={level,name,portal,outdoors:true,objective:'',
+    environment:world==='snow'?undefined:world};
   function item(kind:Upgrade,x:number,y=base) {
     if(!gear.includes(kind)) level.pickups.push({kind,x,y:y+.85});
   }
@@ -161,39 +164,32 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
       }
     });
   } else {
-    const castle=world==='castle';
     const y=base;
     fill(0,WIDTH,y+11,HEIGHT);
     item('pickaxe',11);
-    chapter.objective=castle?'Find the brass key and unlock the stair gate. Strike cracked bricks with the pickaxe.':
-      'Breach the seams and cross the flooded shafts. Look for keys on upper ledges.';
+    chapter.objective='Find the brass key and unlock the stair gate. Strike cracked bricks with the pickaxe.';
     let key={x:84.5,y:y+.86};
     let wall:NonNullable<AuthoredLevel['upper']>['crackedWall'];
     chambers((code,x)=>{
       if(code==='k') {
         fill(x+6,x+16,y+5,y+6);ladder(x+6,y,y+6);
-        key={x:x+14,y:y+6.85};guard(castle?'swordsman':'spider',x+10,y+6);
-      } else if(code==='w'&&!castle) {
-        pool(x+1,x+18,y-5,y);fill(x+6,x+13,y-1,y+11);
-        ladder(x+18,y-5,y);
+        key={x:x+14,y:y+6.85};guard('swordsman',x+10,y+6);
       } else if(code==='l') {
         for(const dx of [2,8,14]) pool(x+dx,x+dx+3,y-3,y,lava);
-        if(castle) guard('archer',x+19,y,0);
+        guard('archer',x+19,y,0);
       } else if(code==='s'||code==='w') {
-        if(castle) wall={x:x+8,y,w:3,h:4};
+        wall={x:x+8,y,w:3,h:4};
         fill(x+8,x+11,y,y+11,M.Stone);
         fill(x+8,x+11,y+4,y+11);
-        guard(castle?'axeman':'spider',x+15);
+        guard('axeman',x+15);
       } else {
         fill(x+5,x+15,y,y+4);ladder(x+5,y,y+4);ladder(x+15.99,y,y+4);
-        guard(castle?'vampire':'spider',x+10,y+4);
+        guard('vampire',x+10,y+4);
       }
     });
-    if(castle) {
-      fill(86,89,31,38);
-      level.upper={crackedWall:wall,map:{id,gate:87.5,key:key.x,keyY:key.y},bars:[],arrows:[],
+    fill(86,89,31,38);
+    level.upper={crackedWall:wall,map:{id,gate:87.5,key:key.x,keyY:key.y},bars:[],arrows:[],
         lights:[[10,31],[35,31],[59,31],[83,31]],hints:[[0,chapter.objective]]};
-    } else if(rooms.includes('k')) level.key=key;
   }
   return chapter;
 }

@@ -1042,10 +1042,10 @@ test('the Flooded Mine can be drilled underwater and surfaced without overheatin
   const game=new Game(undefined,chapter.level);
   const position=()=>game.player.translation();
   try {
-    advanceUntil(game,()=>position().x>=20.8,180,1);
+    advanceUntil(game,()=>position().x>=21.3,180,1);
     assert.ok(game.inWater && game.owned.has('drill'));
-    advanceUntil(game,()=>position().y<=21.5,170);
-    advanceUntil(game,()=>position().x>=26,100,1,{drill:true,drillAim:right});
+    advanceUntil(game,()=>position().x>=24.8,140,1,{vertical:-1,drill:true,drillAim:{x:1,y:-1}});
+    advanceUntil(game,()=>position().x>=31,140,1,{drill:true,drillAim:right});
     assert.ok(game.inWater && game.cave.mined>=4);
     assert.equal(game.drillHeat,0);
     assert.ok(game.oxygen>8);
@@ -1152,16 +1152,28 @@ test('the Ember Crossing can be cleared with three regular jumps and lava stays 
   } finally { retry.dispose(); }
 });
 
-test('the Old Quarry can be mined down to its original eastern exit', () => {
+test('the Old Quarry needs both braces cut before the block lands and opens the east exit', () => {
   const chapter=chapterNamed('The Old Quarry',['pickaxe','shovel']);
   const game=new Game(undefined,chapter.level);
   try {
     assert.ok(chapter.portal.x>chapter.level.spawn.x && chapter.portal.y<chapter.level.spawn.y);
-    for(let i=0;i<600 && !reachedPortal(game,chapter);i++) {
-      if(!game.strikeMonster(right,'pickaxe',true)) digAhead(game);
-      game.step(1);
-    }
-    assert.ok(game.cave.mined>0);
+    const pos=()=>game.player.translation();
+    advanceUntil(game,()=>pos().x>=12.55,40,1);
+    game.jump();
+    advanceUntil(game,()=>pos().x>=18.5,100,1);
+    advanceUntil(game,()=>game.trial.lights[0],100,1,{},()=>digAhead(game));
+    assert.ok(game.trailLocked && !game.trial.released);
+    advanceUntil(game,()=>pos().x<=16.8,60,-1);
+    advanceUntil(game,()=>pos().y<=33,220,0,{vertical:-1});
+    advanceUntil(game,()=>pos().x>=18.5,80,1);
+    advanceUntil(game,()=>game.trial.open,150,0,{},()=>digAhead(game));
+    assert.equal(game.trailLocked,false);
+    for(let x=21;x<32;x++)assert.equal(game.cave.solid[x+31*WIDTH],Material.Bedrock);
+    advanceUntil(game,()=>pos().x>=44,330,1);
+    advanceUntil(game,()=>game.grounded && pos().y<25,100);
+    advanceUntil(game,()=>reachedPortal(game,chapter),300,-1,{},()=>{
+      game.strikeMonster({x:-1,y:0},'pickaxe',true);
+    });
     assert.equal(game.monster.hearts,0);
     assert.ok(reachedPortal(game,chapter));
     assert.equal(game.hearts,3);
@@ -1235,12 +1247,16 @@ test('the Split Basin keeps both fluids and can be crossed from east to west wit
     assert.ok(layout.water.some(amount=>amount>0) && layout.lava.some(amount=>amount>0));
     assert.ok(chapter.portal.x<chapter.level.spawn.x);
     advanceUntil(game,()=>position().x<=52.2,270,-1);
-    advanceUntil(game,()=>position().y>=44.5,165,0,{jet:true});
-    advanceUntil(game,()=>position().x<=48,65,-1);
-    advanceUntil(game,()=>game.grounded,60);
-    assert.ok(game.fuel<FUEL_SECONDS*.5);
-    advanceUntil(game,()=>game.fuel===FUEL_SECONDS,150);
-    advanceUntil(game,()=>position().x<=33,160,-1,{jet:true});
+    advanceUntil(game,()=>position().y>=48.2,220,0,{jet:true});
+    advanceUntil(game,()=>position().x<=47.8,85,-1);
+    advanceUntil(game,()=>position().y<=45.4,220);
+    assert.ok(game.trailLocked && game.inWater && game.fuel<FUEL_SECONDS*.5);
+    advanceUntil(game,()=>game.trial.open,340,-1,{drill:true,drillAim:{x:-1,y:0}});
+    advanceUntil(game,()=>position().x>=46,60,1);
+    advanceUntil(game,()=>game.grounded && game.fuel===FUEL_SECONDS,160);
+    assert.ok(!game.inWater && !game.trailLocked);
+    advanceUntil(game,()=>position().y>=50.5,100,0,{jet:true});
+    advanceUntil(game,()=>position().x<=31,210,-1,{jet:true});
     advanceUntil(game,()=>reachedPortal(game,chapter),150,-1);
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,0);
@@ -1435,7 +1451,97 @@ test('the Twin Sluices cools two basins and teaches a spin jump with a safe swim
   } finally { game.dispose(); }
 });
 
-test('the Wizard’s Lock patrol drops the drill needed for the seals and the giant spider', () => {
+test('Lantern Drift needs both skylights and the rock where their beams meet',()=>{
+  const chapter=chapterNamed('Lantern Drift',['shovel','roll','spin']);
+  const game=new Game(undefined,chapter.level);
+  const p=()=>game.player.translation();
+  const cut=()=>useDigger(game,{x:0,y:-1},'pickaxe');
+  try {
+    for(const [index,x] of [20,44].entries()){
+      advanceUntil(game,()=>p().x>=x,290,1);
+      advanceUntil(game,()=>game.trial.lights[index],100,0,{vertical:-1},cut);
+      assert.ok(game.trailLocked);
+    }
+    advanceUntil(game,()=>p().x>=48.1,100,1);
+    advanceUntil(game,()=>p().y<=28,240,0,{vertical:-1});
+    advanceUntil(game,()=>p().x<=32.9,200,-1);
+    advanceUntil(game,()=>!game.trailLocked,100,0,{vertical:-1},cut);
+    advanceUntil(game,()=>reachedPortal(game,chapter),350,1);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('the Drowned Bell replenishes air during the lift and opens the side exit',()=>{
+  const chapter=chapterNamed('The Drowned Bell',[]);
+  const game=new Game(undefined,chapter.level);
+  const p=()=>game.player.translation();
+  try {
+    advanceUntil(game,()=>p().x>=16,110,1);
+    advanceUntil(game,()=>p().y<=17.4,330);
+    const air=game.oxygen;
+    advanceUntil(game,()=>p().x>=30,320,1);
+    assert.ok(game.trailLocked && !game.isHeadUnderwater());
+    advanceUntil(game,()=>game.trial.released,100,1,{},()=>useDigger(game,right,'shovel'));
+    advanceUntil(game,()=>!game.trailLocked,400);
+    assert.ok(p().y>=34 && game.oxygen>air);
+    advanceUntil(game,()=>p().x>=44,320,1);
+    advanceUntil(game,()=>reachedPortal(game,chapter),240,1,{swim:true});
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('the Ember Vault banks back after two rolling landings and resets a missed third jump',()=>{
+  const chapter=chapterNamed('The Ember Vault',[]);
+  const game=new Game(undefined,chapter.level);
+  const p=()=>game.player.translation();
+  try {
+    advanceUntil(game,()=>p().x>=12,70,1);
+    game.requestStance('roll');
+    advanceUntil(game,()=>p().x>=20,100,1);
+    game.jump();
+    advanceUntil(game,()=>p().x>=52,190,1);
+    assert.equal(game.landings,1);
+    game.jump();
+    advanceUntil(game,()=>p().x>=95,240,1);
+    advanceUntil(game,()=>game.grounded && p().y<11,180,-1);
+    assert.ok(game.trailLocked && game.landings===2);
+    advanceUntil(game,()=>game.respawns===1,260,-1);
+    assert.ok(p().x>75 && p().y<11 && game.landings===2);
+    game.requestStance('roll');
+    advanceUntil(game,()=>p().x<=66,150,-1);
+    game.jump();
+    advanceUntil(game,()=>p().x<=14,300,-1);
+    game.requestStance('stand');
+    advanceUntil(game,()=>reachedPortal(game,chapter),60,-1);
+    assert.equal(game.landings,3);
+    assert.ok(!game.trailLocked && game.respawns===1);
+  } finally { game.dispose(); }
+});
+
+test('the Last Fault collapses, restores the bridge and preserves both gaps on retry',()=>{
+  const chapter=chapterNamed('The Last Fault',['roll','spin','pickaxe']);
+  const game=new Game(undefined,chapter.level);
+  const p=()=>game.player.translation();
+  try {
+    advanceUntil(game,()=>p().x>=17,120,1);
+    advanceUntil(game,()=>game.trial.open,140,0,{},()=>digAhead(game));
+    advanceUntil(game,()=>p().x>=38,250,1);
+    game.jump();
+    advanceUntil(game,()=>p().x>46,140,1);
+    advanceUntil(game,()=>game.respawns===1,300);
+    assert.equal(game.cave.solid[22+45*WIDTH],Material.Bedrock);
+    assert.equal(game.cave.solid[40+40*WIDTH],Material.Air);
+    assert.equal(game.cave.solid[71+30*WIDTH],Material.Air);
+    for(const x of [38,68]){
+      advanceUntil(game,()=>p().x>=x,370,1);
+      game.jump();
+    }
+    advanceUntil(game,()=>reachedPortal(game,chapter),340,1);
+    assert.ok(!game.trailLocked && game.respawns===1);
+  } finally { game.dispose(); }
+});
+
+test('the Wizard’s Lock patrol drops the drill that powers the web shield at the final seal', () => {
   const chapter=chapterNamed('The Wizard’s Lock',['shovel','roll','spin']);
   const game=new Game(undefined,chapter.level);
   const p=()=>game.player.translation(),diagonal={x:1,y:1};
@@ -1461,6 +1567,7 @@ test('the Wizard’s Lock patrol drops the drill needed for the seals and the gi
     advanceUntil(game,()=>game.owned.has('drill'),100,1);
     advanceUntil(game,()=>p().x>=47,180,1,drill);
     assert.ok(game.cave.mined>=4);
+    assert.equal(game.trial.shield,false);
     advanceUntil(game,()=>p().x>=54.4,120,1);
     game.useGrapple(diagonal);
     advanceUntil(game,()=>p().x>=61 && p().y>=33.5,180,1,reel);
@@ -1475,6 +1582,7 @@ test('the Wizard’s Lock patrol drops the drill needed for the seals and the gi
     for(let i=0;i<55;i++) game.step(1);
     advanceUntil(game,()=>game.grounded,60);
     advanceUntil(game,()=>game.grounded && game.webs.shot && game.webs.shot.position.x-p().x<3.6,180,1,drill);
+    assert.equal(game.trial.shield,true);
     assert.equal(game.activeBoss,game.monster);
     game.jump();
     for(let i=0;i<42;i++) game.step(0);

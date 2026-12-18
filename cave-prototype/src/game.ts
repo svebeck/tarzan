@@ -6,6 +6,7 @@ import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
 import type {Flood} from './flood.ts';
+import type {CaveTrial} from './cave-trials.ts';
 import type {IslandTrial} from './island-trial.ts';
 import type {RiverTrial} from './river-trial.ts';
 import type {Grove} from './canopy.ts';
@@ -103,6 +104,7 @@ export type AuthoredLevel = {
   grove?:Grove;
   flood?:Flood;
   river?:RiverTrial;
+  trial?:CaveTrial;
   island?:IslandTrial;
   course?:DesertPlan['jumps'];
   desert?:DesertPlan;
@@ -142,6 +144,7 @@ export class Game {
   readonly grove?:Grove;
   readonly flood?:Flood;
   readonly river?:RiverTrial;
+  readonly trial?:CaveTrial;
   readonly island?:IslandTrial;
   readonly course?:DesertPlan['jumps'];
   readonly desert?:DesertPlan;
@@ -165,7 +168,7 @@ export class Game {
     const line=this.ziplines[this.litCables];
     return line?.signalX!==undefined ? line : undefined;
   }
-  get trailLocked() { return this.needsKey || !!this.nextWheel || !!this.nextSignal || !!this.worldBoss?.hearts ||
+  get trailLocked() { return !!this.trial?.locked || this.needsKey || !!this.nextWheel || !!this.nextSignal || !!this.worldBoss?.hearts ||
     !!this.course?.[this.landings] || !!this.flood?.locked || !!this.island?.locked || !!this.river?.locked || !!this.grove?.locked || !!this.desert?.seal && !this.sealOpen; }
   readonly key: RAPIER.Vector|undefined;
   hasKey=false;
@@ -212,7 +215,7 @@ export class Game {
   private get headCenterOffset() { return this.footOffset-PLAYER_RADIUS; }
   private get bodyWaterOffset() { return this.stance==='stand' ? .35 : .25; }
   isHeadUnderwater(p=this.player.translation()) {
-    return this.cave.isWaterAt(p.x,p.y+(this.stance==='stand' ? .58 : .31));
+    return !this.trial?.breathes(p) && this.cave.isWaterAt(p.x,p.y+(this.stance==='stand' ? .58 : .31));
   }
   private isBodyInWater(p=this.player.translation()) {
     const probe=p.y-this.bodyWaterOffset;
@@ -318,6 +321,7 @@ export class Game {
     this.desert=level?.desert;
     this.course=level?.course ?? this.desert?.jumps;
     this.flood=level?.flood;
+    this.trial=level?.trial;
     this.island=level?.island;
     for(const s of this.island?.pads ?? []) this.platforms.push({monster:s,height:0,halfWidth:s.width/2});
     this.river=level?.river;
@@ -787,6 +791,7 @@ export class Game {
     const removed=this.cave.drillAhead(p.x,p.y,dir.x,dir.y,material=>{
       if(MATERIAL_HARDNESS[material]>MATERIAL_HARDNESS[cutMaterial]) cutMaterial=material;
       if(!submerged) this.heatDrill(material);
+      if(this.trial?.kind==='lock' && p.x>71 && p.y>42 && material===Material.Obsidian)this.trial.shield=true;
     });
     this.drillImpact=face ?? (removed ? {x:p.x+dir.x*1.05,y:p.y+dir.y*1.05,material:cutMaterial} : null);
     // Bridge the small spaces between terrain samples, then release the
@@ -877,7 +882,8 @@ export class Game {
     this.island?.resetRace(this.landings);
     this.island?.resetRaft();
     this.flood?.reset(this.cave);
-    this.player.setTranslation(this.flood?.checkpoint ?? this.castle?.checkpoint ?? this.runStart ?? this.spawn,true);
+    this.trial?.reset(this.cave);
+    this.player.setTranslation(this.trial?.checkpoint ?? this.flood?.checkpoint ?? this.castle?.checkpoint ?? this.runStart ?? this.spawn,true);
     if(this.castle) this.castle.arrows.length=0;
     this.setPlayerCollider(this.capsule);
     this.player.setGravityScale(1,true);
@@ -1135,7 +1141,7 @@ export class Game {
     const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
     this.webs.step(this.physics,this.monster,player,shape,STEP,gear.length>0);
     const impact=this.webs.impact;
-    if(!impact?.hitPlayer) return;
+    if(!impact?.hitPlayer || (this.trial?.shield && player.x>=77 && player.x<80)) return;
     this.webSlowTicks=WEB_SLOW_TICKS;
     if(impact.snare && gear.length) {
       let spot:RAPIER.Vector|undefined,best=Infinity;
@@ -1306,6 +1312,10 @@ export class Game {
       this.drillDirection=null;
       this.drillCoast=0;
     }
+    if(this.trial?.step(this.cave,this.player.translation(),STEP)){
+      this.respawn('hazard');
+      return;
+    }
     this.updateDrill(!!input.drill,axis,input.vertical ?? 0,input.drillAim);
     if (this.revision !== this.cave.revision) this.rebuild();
     const grappleJump=this.grappleJumpPending;
@@ -1456,11 +1466,14 @@ export class Game {
         this.spinning=this.rollFlight=false;
       }
     }
+    if(this.trial && inWater)vy=this.trial.lift(start,vy);
     if(this.island) ({vx,vy}=this.island.current(start,inWater,input.vertical ?? 0,STEP,vx,vy));
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
       this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*1.5);
     }
-    const gravity=swingVelocity || this.ladder || this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
+    const bank=this.trial?.bank(start,this.rolling,this.landings,STEP);
+    if(bank)({vx,vy}=bank);
+    const gravity=bank || swingVelocity || this.ladder || this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
     this.player.setGravityScale(gravity,true);
     const climb=this.grounded ? -vx*this.normal.x/this.normal.y : 0;
     if(this.worldBoss?.arsenal?.parry) {
