@@ -129,6 +129,10 @@ export class Cave {
     for(let row=y;row<y+height;row++) this.change(x,row,Material.Air);
   }
 
+  closeGate(x:number,y:number,height:number) {
+    for(let row=y;row<y+height;row++) this.change(x,row,Material.Bedrock);
+  }
+
   inside(x: number, y: number) {
     return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
   }

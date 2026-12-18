@@ -1,6 +1,7 @@
 import { AMBUSH_CHAPTER, FIRST_MOUNTAIN_CHAPTER, LAST_CHAPTER, STORY_ORDER, emberSceneFor,
   hasStoryIntro, newStorySave, storyChapter, storyLevelNumber, type StorySave } from './story.ts';
 import type { Upgrade } from './upgrades.ts';
+import {entryGear} from './expedition.ts';
 import { ENTRY } from './upper-castle.ts';
 
 const worlds={
@@ -14,7 +15,7 @@ export function debugMaps() {
   const gear=new Set<Upgrade>();
   const maps=STORY_ORDER.map(id=>{
     if(id===ENTRY.id) gear.clear();
-    const map=storyChapter(id,[...gear],hasStoryIntro(id));
+    const map=storyChapter(id,entryGear(id,[...gear]),hasStoryIntro(id));
     const entry=[...map.level.startingGear];
     gear.clear();
     if(id!==AMBUSH_CHAPTER && id!==FIRST_MOUNTAIN_CHAPTER)

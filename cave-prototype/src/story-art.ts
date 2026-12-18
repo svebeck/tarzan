@@ -228,7 +228,6 @@ export function storyArt(texture:T.Texture) {
   const plateLight=glow(texture,0xf5c071,2.4,.61,0,.11,.31,.52);plate.add(plateLight);
   const gateBars=[-.32,0,.32].map(x=>part(gateDoor,0x564f55,x,0,0,.19,1,.42));
   const gateStraps=Array.from({length:3},()=>part(gateDoor,0x987551,0,0,.20,.89,.16,.12));
-  let gateOpenedAt:number|null=null;
   const lessonCue=new T.Group();root.add(lessonCue);
   const cueShape=new T.Shape().moveTo(-.22,-.045).lineTo(.06,.14).lineTo(-.22,.325).lineTo(-.07,.325)
     .lineTo(.24,.14).lineTo(-.07,-.045).closePath();
@@ -468,7 +467,7 @@ export function storyArt(texture:T.Texture) {
       trollWarps[i].update(warp,KEEP.portal,portal.group.position.y,.8);
     }
   }
-  return {root,lostGear,speech,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateOpen:boolean,duel:WizardDuel|null) {
+  return {root,lostGear,speech,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null) {
     speech.text='';
     root.visible=!!chapter;
     if(court) court.group.visible=false;
@@ -487,12 +486,11 @@ export function storyArt(texture:T.Texture) {
     }
     const mechanism=chapter.level.crateGate;
     gate.visible=!!mechanism;
-    gateOpenedAt=mechanism && gateOpen ? gateOpenedAt ?? time : null;
     if(mechanism) {
       const {x,y,height}=mechanism.tiles;
-      const lift=gateOpenedAt===null ? 0 : T.MathUtils.smoothstep(time-gateOpenedAt,0,.32);
+      const lift=T.MathUtils.smoothstep(gateLift,0,1);
       plate.position.set(mechanism.plate.x,mechanism.plate.y-.048*lift,1.16);
-      plateLight.material.color.setHex(gateOpen ? 0x8feb87 : 0xf5c071);
+      plateLight.material.color.setHex(gateLift>0 ? 0x8feb87 : 0xf5c071);
       const remaining=height*(1-lift);
       gateDoor.visible=remaining>.14;
       gateDoor.position.set(x+.5,y+height-remaining/2,1.06);

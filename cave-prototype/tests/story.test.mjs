@@ -1,9 +1,11 @@
+import {caves,snows,forests,swamps,deserts,islands,castles} from '../src/expedition.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, STEP } from '../src/game.ts';
 import { atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave, portalPackInView } from '../src/story.ts';
 import { KEEP } from '../src/wizard-duel.ts';
+import { cableY } from '../src/woodlands.ts';
 import { environments, LAGOON_Y } from '../src/environments.ts';
 import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
 import { touchesLava } from '../src/fluid-surface.ts';
@@ -60,11 +62,12 @@ test('the cottage scene, saved chapters, and portal requirements have consistent
   let chapter=BURIED_STEPS_CHAPTER;
   for(const name of ['The Long Seam','The Old Quarry','The Drowned Grotto','The Ember Crossing',
     'Sandfall Cavern','The Troll Den','The Hanging Gallery','The Flooded Mine','The Cinder Shaft','The Split Basin',
-    'The Tollworks','The Twin Sluices','The Wizard’s Lock','Whitecap Pass','Gale Ridge','The Frozen Divide',
-    'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing','Frostbite Summit',
-    'Jungle Swamp','Howler Heights','Blackwater Lock','Thorncoil Temple','Lantern Forest','The Hollow Oak',
-    'Wolfroot Den','Bandit Lookout','Sunken Desert','Beach Island','The Gatehouse','The Shattered Armoury',
-    'The Old Throne Room','The Hollow Keep']) {
+    'The Tollworks','The Twin Sluices',...caves.map(storyChapterName),'The Wizard’s Lock','Whitecap Pass','Gale Ridge','The Frozen Divide',
+    'Frostfang Hollow','The Avalanche Run','The Icicle Vault','Cloudspire Crossing',...snows.map(storyChapterName),'Frostbite Summit',
+    'Jungle Swamp','Howler Heights','Blackwater Lock','Thorncoil Temple',...swamps.map(storyChapterName),'Lantern Forest','The Hollow Oak',
+    'Wolfroot Den','Bandit Lookout','The Crown Relay','The Windbreak','The Root Vault','Skyhook Run',...forests.map(storyChapterName),
+    'Sunken Desert',...deserts.map(storyChapterName),'Beach Island',...islands.map(storyChapterName),'The Gatehouse','The Shattered Armoury',
+    'The Old Throne Room',...castles.map(storyChapterName),'The Hollow Keep']) {
     chapter=nextStoryChapter(chapter);
     assert.equal(storyChapter(chapter).name,name);
   }
@@ -133,7 +136,7 @@ test('Story saves record one split per cleared map and sum them in route order',
     level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
-  assert.equal(formatMapTime(result.total),'162:30.0');
+  assert.equal(formatMapTime(result.total),'2297:05.0');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
@@ -550,11 +553,11 @@ test('completed mountain saves continue through the new environments and stay co
   assert.deepEqual(save.gear,previous.gear);
   assert.equal(save.equippedTool,'pickaxe');
   assert.deepEqual(save.mapTimes,previous.mapTimes);
-  for(const name of ['swamp','swamp','swamp','swamp','forest','forest','forest','forest','desert','island']) {
+  for(const name of ['swamp','forest','desert','island'].flatMap(name=>Array(name==='desert'?27:20).fill(name))) {
     const map=storyChapter(save.chapter,save.gear);
     assert.equal(map.environment,name);
-    assert.deepEqual(map.level.startingGear,previous.gear);
-    assert.equal(map.level.pickups.some(p=>previous.gear.includes(p.kind)),false);
+    assert.deepEqual(map.level.startingGear,save.gear);
+    assert.equal(map.level.pickups.some(p=>save.gear.includes(p.kind)),false);
     save=completeStoryMap({...save,elapsedMs:1800});
   }
   assert.deepEqual(save.gear,[]);
@@ -564,6 +567,10 @@ test('completed mountain saves continue through the new environments and stay co
     assert.deepEqual(map.level.startingGear,save.gear);
     assert.deepEqual(map.level.pickups.map(p=>p.kind),[reward]);
     save=completeStoryMap({...save,gear:[...save.gear,reward],elapsedMs:1800});
+  }
+  for(const id of castles) {
+    assert.equal(save.chapter,id);
+    save=completeStoryMap({...save,elapsedMs:1800});
   }
   assert.equal(storyChapterName(save.chapter),'The Hollow Keep');
   save=completeStoryMap({...save,elapsedMs:1800});
@@ -603,7 +610,7 @@ test('a hole at the same depth in the desert stays dry',()=>{
   assert.equal(cave.water.some(Boolean),false);
 });
 
-for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${name} can be crossed with the starting gear`,()=>{
+for(const name of environments.filter(name=>name!=='castle' && name!=='forest')) test(`Emberdeep ${name} can be crossed with the starting gear`,()=>{
   const chapter=emberdeepLevel(name),save=emberdeepSave(name);
   assert.equal(chapter.environment,name);
   assert.deepEqual(chapter.level.startingGear,save.gear);
@@ -611,7 +618,7 @@ for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${
   const game=new Game(undefined,chapter.level);
   try {
     const jumps={
-      swamp:[19,36,50.4,55,76],forest:[19,24.5,28.5,34,38,41],
+      swamp:[19,36,50.4,55,76],
       desert:[20,27,36,45],island:[18.1,26,34,43,50,57]
     }[name];
     const controls=game.jungle ? {vertical:1} : {swim:true,stroke:true};
@@ -632,16 +639,16 @@ for(const name of environments.filter(name=>name!=='castle')) test(`Emberdeep ${
   } finally { game.dispose(); }
 });
 
-test('completed saves can play the three forest additions without losing their ending times',()=>{
-  const mapTimes=Object.fromEntries(STORY_ORDER.slice(0,-1).filter(id=>id<30 || id>32).map(id=>[id,1000]));
+test('completed saves can play the forest additions without losing their ending times',()=>{
+  const mapTimes=Object.fromEntries(STORY_ORDER.slice(0,-1).filter(id=>![30,31,32,40,41,42,43].includes(id)).map(id=>[id,1000]));
   let save=readStorySave(JSON.stringify({...newStorySave(),chapter:LAST_CHAPTER,mapTimes,gear:['jet','pickaxe']}));
-  for(const name of ['The Hollow Oak','Wolfroot Den','Bandit Lookout']) {
+  for(const name of ['The Hollow Oak','Wolfroot Den','Bandit Lookout','The Crown Relay','The Windbreak','The Root Vault','Skyhook Run']) {
     assert.equal(storyChapterName(save.chapter),name);
     assert.deepEqual(save.gear,['jet','pickaxe']);
     save=completeStoryMap({...save,elapsedMs:500});
   }
   assert.equal(save.chapter,LAST_CHAPTER);
-  assert.equal(storyResults(save).total,Object.keys(mapTimes).length*1000+1500);
+  assert.equal(storyResults(save).total,Object.keys(mapTimes).length*1000+3500);
   assert.equal(storyResults(save).complete,true);
   assert.equal(readStorySave(JSON.stringify(save)).chapter,LAST_CHAPTER);
 });
@@ -664,6 +671,49 @@ test('ladders let the miner rest, descend from the rim and jump clear without re
   } finally { game.dispose(); }
 });
 
+test('holding Up across Lantern Forest climbs consecutive ladders and crosses the first bridge',()=>{
+  const game=new Game(undefined,chapterNamed('Lantern Forest').level);
+  try {
+    advanceUntil(game,()=>game.player.translation().x>=36,470,1,{vertical:1});
+    assert.ok(game.player.translation().y>38);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+for(const name of ['The Hollow Oak','Wolfroot Den','Bandit Lookout']) {
+  test(name+' has a high route to the dig marker with a ladder back down',()=>{
+    const chapter=chapterNamed(name),game=new Game(undefined,chapter.level);
+    try {
+      const [line]=game.ziplines;
+      advanceUntil(game,()=>!!game.zipline,700,1,{vertical:1});
+      assert.equal(game.zipline,line);
+      advanceUntil(game,()=>game.grounded && !game.zipline,220);
+      const descent=chapter.level.ladders.find(l=>l.x<line.right && l.x>line.right-4 && l.top<line.end);
+      advanceUntil(game,()=>game.player.translation().x<descent.x+1,140,-1);
+      advanceUntil(game,()=>game.climbing,20,0,{vertical:-1});
+      advanceUntil(game,()=>game.grounded && !game.climbing,280,0,{vertical:-1});
+      assert.ok(Math.abs(game.player.translation().y-descent.bottom-.81)<.6);
+      assert.equal(game.respawns,0);
+    } finally { game.dispose(); }
+  });
+}
+
+for(const jump of [false,true]) test('zip line supports '+(jump ? 'jumping clear while holding Up' : 'dropping off with Down'),()=>{
+  const game=new Game(undefined,chapterNamed('The Crown Relay').level);
+  try {
+    advanceUntil(game,()=>game.player.translation().x>19,140,1,{vertical:1});
+    assert.ok(game.zipline);
+    const speed=game.player.linvel().x;
+    assert.ok(speed>8);
+    if(jump) game.jump();
+    for(let i=0;i<6;i++) {
+      game.step(1,{vertical:jump ? 1 : -1});
+      assert.ok(!game.zipline);
+    }
+    assert.equal(game.player.linvel().y>0,jump);
+  } finally { game.dispose(); }
+});
+
 test('ball roll can take the low passage under the first bandit from the ladder',()=>{
   const chapter=chapterNamed('Bandit Lookout',['roll']),game=new Game(undefined,chapter.level);
   try {
@@ -678,30 +728,110 @@ test('ball roll can take the low passage under the first bandit from the ladder'
 });
 
 for(const [name,reward,route] of [
-  ['The Hollow Oak','shovel',[[20],[32,'up'],[45,'cut'],[26,'down'],[60],[29,'up'],[71.1]]],
-  ['Wolfroot Den','grapple',[[18],[31,'up'],[31],[25,'down'],[21.6,'left'],[48,'cut'],[33,'up'],[61],[39,'up'],[69,'cut']]],
-  ['Bandit Lookout','drill',[[21],[33,'up'],[36,'cut'],[27,'down'],[65,'cut'],[40,'up'],[76],[45,'up'],[86.6]]]
+  ['Lantern Forest','spin',[[16],[32,'up'],[21],[38,'up'],[38],[44,'up'],[58],[50,'up'],[63],[54,'up'],[84,'zip'],[96.1]]],
+  ['The Hollow Oak','shovel',[[15],[38,'up'],[19],[52,'up'],[43,'zip'],[41.2,'left'],[33,'descend'],[45],[26,'down'],[60],[29,'up'],[74],[55,'up'],[93,'zip'],[96.1]]],
+  ['Wolfroot Den','grapple',[[18],[31,'up'],[31],[25,'down'],[21.6,'left'],[48,'cut'],[33,'up'],[55],[54,'up'],[78,'zip'],[95.3]]],
+  ['Bandit Lookout','drill',[[21],[33,'up'],[36,'cut'],[27,'down'],[65,'cut'],[40,'up'],[71],[54,'up'],[93,'zip'],[96.1]]],
+  ['The Crown Relay','pickaxe',[[32,'zip'],[47],[48,'up'],[68,'zip'],[71],[50,'up'],[75],[55,'up'],[94,'zip'],[96.8]]],
+  ['The Windbreak','pickaxe',[[43,'zip'],[61,'cut'],[55,'up'],[88,'zip'],[91],[43,'up'],[96.5]]],
+  ['The Root Vault','pickaxe',[[36,'zip'],[41],[25,'down'],[66,'cut'],[49,'up'],[93,'zip'],[96.5]]]
 ]) test(name+' can be cleared from spawn without inherited gear',()=>{
   const chapter=chapterNamed(name),game=new Game(undefined,chapter.level);
   try {
-    assert.equal(game.needsKey,name!=='The Hollow Oak');
+    assert.equal(game.needsKey,name!=='Lantern Forest');
     for(const [target,mode] of route) {
-      const up=mode==='up',down=mode==='down',axis=mode==='left' ? -1 : 1;
+      let rode=false;
+      const up=mode==='up',down=mode==='down' || mode==='descend',axis=mode==='left' ? -1 : 1;
       const direction=down ? {x:0,y:-1} : {x:axis,y:0};
       advanceUntil(game,()=>{
         const {x,y}=game.player.translation();
         return down ? y<target : up ? y>target+.87 : x*axis>=target*axis;
-      },650,up || down ? 0 : axis,{vertical:up ? 1 : down ? -1 : 0},()=>{
-        if(up || game.digCooldown || !game.owned.has('pickaxe')) return;
+      },650,up || down ? 0 : axis,{vertical:up || mode==='zip' ? 1 : down ? -1 : 0},()=>{
+        if(game.zipline) { rode=true;return; }
+        if(up || mode==='descend' || game.digCooldown || !game.owned.has('pickaxe')) return;
         if(!game.strikeMonster(direction,'pickaxe',true) && (mode==='cut' || down))
           useDigger(game,direction,'pickaxe');
       });
+      if(mode==='zip') assert.ok(rode,'rode the cable to '+target);
     }
     assert.ok(game.owned.has(reward));
-    assert.equal(game.needsKey,false);
+    assert.equal(game.trailLocked,false);
     assert.ok(reachedPortal(game,chapter));
     assert.equal(game.respawns,0);
     assert.deepEqual(chapterNamed(name,['pickaxe',reward]).level.pickups,[]);
+  } finally { game.dispose(); }
+});
+
+for(const name of ['Lantern Forest','The Hollow Oak','The Windbreak','The Root Vault','Skyhook Run']) {
+  test(name+' cannot be skipped by flying to the landing or grabbing the end of a cable',()=>{
+    const chapter=chapterNamed(name,['jet','spin','grapple','drill']),game=new Game(undefined,chapter.level);
+    try {
+      if(game.key) {
+        game.player.setTranslation(game.key,true);
+        game.step(0);
+        assert.ok(game.hasKey);
+      }
+      assert.equal(game.needsKey,false);
+      assert.ok(game.trailLocked);
+      for(const line of game.ziplines) {
+        game.player.setTranslation({x:line.right-2,y:line.end-.7},true);
+        game.step(1,{vertical:1});
+        assert.ok(!game.zipline);
+      }
+      game.player.setTranslation(chapter.portal,true);
+      game.step(0,{jet:true});
+      assert.ok(reachedPortal(game,chapter));
+      assert.ok(game.trailLocked);
+      assert.equal(game.litCables,0);
+    } finally { game.dispose(); }
+  });
+}
+
+for(const gear of [[],['spin','jet','grapple']]) test('Skyhook Run requires two airborne transfers '+(gear.length ? 'with spin' : 'without gear'),()=>{
+  const chapter=chapterNamed('Skyhook Run',gear);
+  for(const delay of [0,8,16]) {
+    const game=new Game(undefined,chapter.level);
+    try {
+      let jumped=0,wait=0;
+      const ridden=new Set();
+      advanceUntil(game,()=>reachedPortal(game,chapter),670,1,{vertical:1},()=>{
+        if(game.zipline) ridden.add(game.zipline);
+        if(game.zipline?.transfer && game.litCables>jumped && wait++>=delay) {
+          game.jump();
+          jumped++;
+          wait=0;
+        }
+      });
+      assert.equal(jumped,2);
+      assert.equal(ridden.size,3);
+      assert.equal(game.trailLocked,false);
+      assert.equal(game.respawns,0);
+    } finally { game.dispose(); }
+  }
+});
+
+test('the rider stays beneath the pulley through the Root Vault drop and lands safely',()=>{
+  const game=new Game(undefined,chapterNamed('The Root Vault').level);
+  try {
+    const [line]=game.ziplines;
+    advanceUntil(game,()=>game.player.translation().x>=line.left+3,180,1,{vertical:1});
+    advanceUntil(game,()=>game.player.translation().x>=line.right,180,1,{vertical:1},()=>{
+      const {x,y}=game.player.translation();
+      assert.equal(game.zipline,line);
+      assert.ok(Math.abs(cableY(line,x)-y-1.26)<.04);
+    });
+    advanceUntil(game,()=>game.grounded,60);
+    assert.equal(game.hearts,3);
+  } finally { game.dispose(); }
+});
+
+test('missing a Skyhook transfer drops you back at the start with a fresh chain',()=>{
+  const game=new Game(undefined,chapterNamed('Skyhook Run').level);
+  try {
+    advanceUntil(game,()=>game.litCables===1,220,1,{vertical:1});
+    advanceUntil(game,()=>game.respawns===1,250,1,{vertical:1});
+    assert.ok(game.trailLocked && !game.zipline);
+    assert.equal(game.litCables,0);
   } finally { game.dispose(); }
 });
 
@@ -934,6 +1064,8 @@ test('the Cinder Shaft can be flown in two climbs with a refuel stop', () => {
   const game=new Game(undefined,chapter.level);
   const position=()=>game.player.translation();
   try {
+    advanceUntil(game,()=>position().x>=chapter.level.spawn.x+4,80,1);
+    assert.ok(!game.owned.has('jet'),'give the player room to spot the jet pack on the approach');
     advanceUntil(game,()=>position().x>=23.5,120,1);
     assert.ok(game.owned.has('jet'));
     advanceUntil(game,()=>position().y>=25.9,190,0,{jet:true});
@@ -1109,6 +1241,56 @@ test('the Split Basin keeps both fluids and can be crossed from east to west wit
   } finally { game.dispose(); }
 });
 
+test('the Tollworks plate opens underfoot but the miner cannot outrun the closing door', () => {
+  const chapter=storyChapter(AMBUSH_CHAPTER);
+  const game=new Game(undefined,chapter.level);
+  const {plate,tiles}=chapter.level.crateGate;
+  try {
+    advanceUntil(game,()=>game.crateGateOpen,150,1);
+    for(let i=0;i<30;i++) {
+      game.step(0);
+      assert.equal(game.cratePlatePressed,true);
+    }
+    assert.equal(game.crateGateLift,1);
+    assert.equal(game.crateOnPlate,false);
+    assert.equal(game.cave.solid[tiles.x+tiles.y*WIDTH],Material.Air);
+    advanceUntil(game,()=>!game.crateGateOpen,45,1);
+    assert.equal(game.cratePlatePressed,false);
+    assert.ok(game.player.translation().x<tiles.x-1);
+    for(let i=0;i<90;i++) game.step(1);
+    assert.ok(game.player.translation().x<tiles.x);
+    for(let row=tiles.y;row<tiles.y+tiles.height;row++)
+      assert.equal(game.cave.solid[tiles.x+row*WIDTH],Material.Bedrock);
+    advanceUntil(game,()=>game.crateGateOpen,100,-1);
+    assert.equal(game.cratePlatePressed,true);
+    assert.ok(Math.abs(game.player.translation().x-plate.x)<1);
+  } finally { game.dispose(); }
+});
+
+test('lifting or breaking a crate on the Tollworks plate releases the gate', () => {
+  const chapter=storyChapter(AMBUSH_CHAPTER);
+  const game=new Game(undefined,chapter.level);
+  const {plate,tiles}=chapter.level.crateGate;
+  try {
+    const [crate]=game.crates.active.values();
+    crate.body.setTranslation({x:plate.x,y:plate.y+.4},true);
+    game.player.setTranslation({x:plate.x-1.1,y:plate.y+.81},true);
+    advanceUntil(game,()=>game.crateGateLift===1,60);
+    assert.equal(game.cratePlatePressed,true);
+    assert.ok(game.crates.grab(crate));
+    game.step(0);
+    assert.equal(game.cratePlatePressed,false);
+    advanceUntil(game,()=>!game.crateGateOpen,25);
+    assert.equal(game.cave.solid[tiles.x+tiles.y*WIDTH],Material.Bedrock);
+    assert.ok(game.crates.drop(game.player,1));
+    advanceUntil(game,()=>game.crateGateLift===1,60);
+    game.crates.smash(crate);
+    advanceUntil(game,()=>!game.crateGateOpen,25);
+    assert.equal(game.crates.active.size,1);
+    assert.equal(game.crateOnPlate,false);
+  } finally { game.dispose(); }
+});
+
 test('the Tollworks crate and ball launch lead to the shovel and the small troll behind the dirt seal', () => {
   const chapter=storyChapter(AMBUSH_CHAPTER);
   const game=new Game(undefined,chapter.level);
@@ -1132,13 +1314,16 @@ test('the Tollworks crate and ball launch lead to the shovel and the small troll
     const crate=game.crates.target(game.player,left,'hands');
     assert.ok(crate && game.crates.grab(crate));
     advanceUntil(game,()=>p().x>=13,150,1,{vertical:-1});
-    advanceUntil(game,()=>p().x>=26.32,200,1);
+    advanceUntil(game,()=>p().x>=chapter.level.crateGate.plate.x-1.18,200,1);
     for(let i=0;i<18;i++) game.step(0);
-    assert.equal(game.crateGateOpen,false);
+    assert.equal(game.crateOnPlate,false);
     assert.ok(game.crates.drop(game.player,1));
-    advanceUntil(game,()=>game.crateGateOpen,90);
+    advanceUntil(game,()=>game.crateOnPlate,90);
     assert.equal(game.cave.solid[tiles.x+tiles.y*WIDTH],Material.Air);
-    advanceUntil(game,()=>p().x>=38,160,1);
+    game.jump(); // Clear the crate without pushing it off the plate.
+    for(let i=0;i<5;i++) game.step(0);
+    advanceUntil(game,()=>p().x>=chapter.movementLesson.cue.x,255,1);
+    assert.ok(game.crateOnPlate);
     assert.deepEqual([...game.owned],['roll']);
     for(let i=0;i<18;i++) game.step(0);
     game.step(0,{vertical:-1});

@@ -6,6 +6,7 @@ import type { FluidPatch } from './fluid-surface.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { trails, type Environment } from './environments.ts';
+import {trailMarkers} from './woodland-art.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
 import { climbingMiner } from './climber.ts';
@@ -1283,8 +1284,30 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     const water=theme==='island' || theme==='swamp' ? lagoon : undefined;
     return {group,sky:panorama(group,theme,water),...trailScenery(group,theme,texture,brazier,chapter)};
   }
+  // A canopy map alone has a full-width canvas and dozens of deck pieces.
+  // Keep the most recent maps warm without retaining a whole campaign on the GPU.
   const trailViews=new Map<string|number,ReturnType<typeof makeTrail>>();
+  function trimTrailCache() {
+    if(trailViews.size<=3) return;
+    const [id,stale]=trailViews.entries().next().value!;
+    trailViews.delete(id);
+    root.remove(stale.group);
+    const shared=new Set([texture,...Object.values(art)]);
+    const resources=new Set<{dispose():void}>();
+    stale.group.traverse(obj=>{
+      if(!(obj instanceof T.Mesh || obj instanceof T.Sprite)) return;
+      if(obj instanceof T.Mesh) resources.add(obj.geometry);
+      if(obj instanceof T.InstancedMesh) resources.add(obj);
+      for(const mat of Array.isArray(obj.material)?obj.material:[obj.material]) {
+        resources.add(mat);
+        if(mat.map && !shared.has(mat.map)) resources.add(mat.map);
+      }
+    });
+    resources.forEach(item=>item.dispose());
+  }
   let trail:ReturnType<typeof makeTrail>|undefined;
+  const passages=new Map<string,{group:T.Group;markers:ReturnType<typeof trailMarkers>}>();
+  let passage:ReturnType<typeof passages.get>;
   const views={
     start:{sky:panorama(layers.start,'start'),middle:homestead(layers.start,texture)},
     snow:{sky:panorama(layers.snow,'snow'),middle:winter.update},
@@ -1351,13 +1374,27 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     current=chapter;
     scene=emberSceneFor(chapter);
     lagoon.setSwamp(chapter?.level.jungle);
+    if(passage) passage.group.visible=false;
+    passage=undefined;
+    if(chapter && !chapter.environment && (chapter.level.key || chapter.level.ladders?.length)) {
+      passage=passages.get(chapter.name);
+      if(!passage) {
+        const group=new T.Group();
+        root.add(group);
+        passage={group,markers:trailMarkers(group,texture,chapter.level,[],[])};
+        passages.set(chapter.name,passage);
+      }
+      passage.group.visible=true;
+    }
     if(trail) trail.group.visible=false;
     trail=undefined;
     if(chapter?.environment) {
       const theme=chapter.environment;
-      const id=chapter.forest?.id ?? chapter.level.jungle?.id ?? chapter.level.upper?.map.id ?? theme;
+      const id=chapter.forest?.id ?? chapter.level.jungle?.id ?? chapter.level.upper?.map.id ?? chapter.name;
       trail=trailViews.get(id) ?? makeTrail(theme,chapter);
+      trailViews.delete(id);
       trailViews.set(id,trail);
+      trimTrailCache();
       trail.group.visible=true;
     }
     for(const [name,group] of Object.entries(layers)) group.visible=name===scene;
@@ -1372,15 +1409,16 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     for(const wisp of wisps) {wisp.start=-10;wisp.puff.visible=false;}
     lastTick=-1;
   }
-  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean) {
+  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litCables:number,trailLocked:boolean,simulationTime:number) {
+    passage?.markers?.update(time,hasKey);
     gateway.visible=!!current?.portal && showPortal;
-    lock.visible=!!current?.level.key && !hasKey;
+    lock.visible=trailLocked;
     if(scene==='cave' || scene==='snow' || scene==='start') {
       views[scene].sky(cx,cy,halfWidth,halfHeight,time);
       views[scene].middle(time,cx,cy);
     } else {
       trail?.sky(cx,cy,halfWidth,halfHeight,time);
-      trail?.update(time,cx,cy,halfWidth,halfHeight,hasKey);
+      trail?.update(time,cx,cy,halfWidth,halfHeight,hasKey,litCables,current?.level.ziplines,simulationTime);
     }
     const tick=Math.floor(time*15);
     if(tick===lastTick) return;

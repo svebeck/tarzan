@@ -21,6 +21,9 @@ export class Jungle {
   private readonly targets=new Map<PatrolMonster,Point>();
   held?:Vine;
   private radius=0;
+  private slack=0;
+  private recoil=0;
+  get stretch() {return this.held ? this.slack : 0;}
   private released?:Vine;
   private cooldown=0;
 
@@ -54,15 +57,22 @@ export class Jungle {
     if(!this.held && vertical>0) {
       this.held=this.plan.vines.find(vine=>!(this.cooldown && vine===this.released) &&
         Math.abs(p.x-vine.x)<.69 && p.y<vine.y-1.6 && p.y+.65>=vine.y-vine.length);
-      if(this.held) this.radius=Math.hypot(p.x-this.held.x,p.y-this.held.y);
+      if(this.held) {
+        this.radius=Math.hypot(p.x-this.held.x,p.y-this.held.y);
+        this.slack=0;this.recoil=Math.min(3,Math.max(0,-v.y*.3));
+      }
     }
     const vine=this.held;
     if(!vine) return;
     const angle=Math.atan2(p.x-vine.x,vine.y-p.y);
     const sin=Math.sin(angle),cos=Math.cos(angle);
     const speed=(v.x*cos+v.y*sin+(axis*18*cos-25*sin)*dt)*Math.exp(-.32*dt);
-    const next=Math.max(-1.22,Math.min(1.22,angle+Math.max(-11,Math.min(11,speed))*dt/this.radius));
-    return {x:(vine.x+this.radius*Math.sin(next)-p.x)/dt,y:(vine.y-this.radius*Math.cos(next)-p.y)/dt};
+    const load=Math.min(.38,speed*speed*.0028);
+    this.recoil+=((load-this.slack)*115-this.recoil*14)*dt;
+    this.slack+=this.recoil*dt;
+    const length=this.radius+this.slack;
+    const next=Math.max(-1.22,Math.min(1.22,angle+Math.max(-11,Math.min(11,speed))*dt/length));
+    return {x:(vine.x+length*Math.sin(next)-p.x)/dt,y:(vine.y-length*Math.cos(next)-p.y)/dt};
   }
 
   updateMonkey(monkey:PatrolMonster,player:Point) {

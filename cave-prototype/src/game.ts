@@ -5,6 +5,7 @@ import { CRATE_HALF, Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
+import {oilState,windCenter,within,type DesertPlan} from './desert-maps.ts';
 import { PatrolMonster, type PatrolArea, type MonsterAttack, type MonsterWeapon } from './patrol-monster.ts';
 import { mountainGust, type MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
@@ -12,7 +13,7 @@ import { WizardDuel } from './wizard-duel.ts';
 import { YetiFight, type Summit } from './yeti.ts';
 import { CastleHall } from './castle.ts';
 import { LIFT, THRONE, type UpperPlan } from './upper-castle.ts';
-import type { Ladder } from './woodlands.ts';
+import { cableY, type Ladder, type Zipline } from './woodlands.ts';
 import { Jungle, CROC_BACK, CROC_WIDTH } from './jungle.ts';
 import type { JunglePlan } from './jungle-levels.ts';
 import { FallingIcicle, type IciclePlacement } from './icicles.ts';
@@ -58,7 +59,8 @@ const FOOT_RADIUS = .29;
 // The shell sits below the crab's eyes. Leave both outer claws exposed.
 const CRAB_SHELL={height:.85,halfWidth:.5};
 const CROC_PLATFORM={height:CROC_BACK,halfWidth:CROC_WIDTH};
-type MovingPlatform={monster:PatrolMonster;height:number;halfWidth:number};
+type Driftwood={x:number;y:number;rest:number;load:number;hearts:number};
+type MovingPlatform={monster:Pick<PatrolMonster,'x'|'y'|'hearts'>;height:number;halfWidth:number};
 const WATER_SINK_SPEED = 1.15;
 const DROWNED_RISE_SPEED = 1.2;
 const SWIM_STROKE_TICKS=26;
@@ -68,7 +70,7 @@ const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
-type DamageCause = 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
+type DamageCause = 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
   | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'cactus' | 'mummy' | 'snowball'
   | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'skeleton' | 'vampire';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number};
@@ -92,7 +94,10 @@ export type AuthoredLevel = {
   troll?:PatrolArea;
   patrols?:readonly (PatrolArea & {kind:Exclude<PatrolMonster['kind'],'wizard'|'webSpider'|'yeti'>})[];
   jungle?:JunglePlan;
+  desert?:DesertPlan;
   ladders?:readonly Ladder[];
+  driftwood?:{x:number;y:number}[];
+  ziplines?:readonly Zipline[];
   key?:RAPIER.Vector;
   webSpider?:PatrolArea & {arenaLeft:number;dropSpots:readonly RAPIER.Vector[]};
   crateGate?:CrateGate;
@@ -109,25 +114,52 @@ export class Game {
   readonly castle?:CastleHall;
   readonly crates: Crates;
   readonly crateGate:CrateGate|undefined;
-  crateGateOpen=false;
+  crateOnPlate=false;
+  cratePlatePressed=false;
+  crateGateLift=0;
+  get crateGateOpen() { return this.crateGateLift>0; }
   readonly grapple:Grapple;
   readonly monsters:readonly PatrolMonster[];
+  readonly worldBoss?:PatrolMonster;
+  readonly driftwood:Driftwood[]=[];
+  private readonly army:PatrolMonster[];
+  private waveTime=0;
+  private summoned=0;
   readonly duel:WizardDuel|null;
   readonly yeti:YetiFight|null;
   readonly jungle:Jungle|null;
+  readonly desert?:DesertPlan;
+  private springTicks=0;
+  sealOpen=false;
+  landings=0;
+  private launched=false;
+  private runStart?:RAPIER.Vector;
+  get simulationTime() {return this.frame*STEP;}
   private readonly platforms:MovingPlatform[]=[];
   private riding?:MovingPlatform;
   readonly ladders:readonly Ladder[];
+  readonly ziplines:readonly Zipline[];
+  zipline?:Zipline;
+  private releasedZipline?:Zipline;
+  private transferTarget?:Zipline;
+  litCables=0;
+  get nextSignal() {
+    const line=this.ziplines[this.litCables];
+    return line?.signalX!==undefined ? line : undefined;
+  }
+  get trailLocked() { return this.needsKey || !!this.nextSignal || !!this.worldBoss?.hearts ||
+    !!this.desert?.jumps?.[this.landings] || !!this.desert?.seal && !this.sealOpen; }
   readonly key: RAPIER.Vector|undefined;
   hasKey=false;
   get needsKey() { return !!this.key && !this.hasKey; }
   private ladder?:Ladder;
-  private releasedLadder=0;
+  private releasedLadder?:{rung:Ladder;vertical:number};
   get climbing() { return !!this.ladder; }
   onMonsterHit?:(monster:PatrolMonster,weapon:MonsterAttack)=>void;
   readonly icicles:readonly FallingIcicle[];
   get monster() { return this.monsters[0] ?? null; }
   get activeBoss() {
+    if(this.worldBoss?.hearts && this.player.translation().x>=this.worldBoss.arenaLeft-7) return this.worldBoss;
     if(this.yeti?.boss.hearts && this.yeti.inArena(this.player.translation())) return this.yeti.boss;
     if(this.duel?.engaged && this.duel.boss.hearts>0) return this.duel.boss;
     if(this.monster?.kind==='webSpider' && this.monster.hearts>0 && this.player.translation().x>=this.spiderArenaLeft)
@@ -150,7 +182,7 @@ export class Game {
   private readonly ball = new RAPIER.Ball(BALL_RADIUS);
   private readonly snowballShape=new RAPIER.Ball(SNOWBALL_RADIUS);
   private readonly hookShape=new RAPIER.Ball(.13);
-  private readonly fallingSandShape=new RAPIER.Cuboid(.5,.5);
+  private readonly tileShape=new RAPIER.Cuboid(.5,.5);
   holdingSnowball=false;
   readonly snowballs:Snowball[]=[];
   readonly snowballImpacts:(RAPIER.Vector & {vx:number;monster?:PatrolMonster})[]=[];
@@ -228,6 +260,7 @@ export class Game {
   facing = -1;
   respawns = 0;
   respawnReason:DamageCause='hazard';
+  defeatedByBoss=false;
   hearts=MAX_HEARTS;
   deathTicks=0;
   private fallingTicks=0;
@@ -250,8 +283,10 @@ export class Game {
 
   constructor(seed?:number,level?:AuthoredLevel) {
     this.spawn=level?.spawn ?? SPAWN;
+    this.desert=level?.desert;
     this.jungle=level?.jungle ? new Jungle(level.jungle) : null;
     this.ladders=level?.ladders ?? [];
+    this.ziplines=level?.ziplines ?? [];
     this.key=level?.key;
     this.mountain=level?.mountain;
     this.icicles=level?.icicles?.map(placement=>new FallingIcicle(placement)) ?? [];
@@ -266,6 +301,13 @@ export class Game {
     const roosts=level ? level.roosts : sandboxRoosts(this.cave);
     if(roosts) patrols.push(...roosts.map(PatrolMonster.fromRoof));
     this.monsters=level?.webSpider ? [new PatrolMonster('webSpider',level.webSpider),...patrols] : patrols;
+    this.worldBoss=this.monsters.find(monster=>monster.boss);
+    this.army=this.monsters.filter(monster=>monster.summoned);
+    for(const log of level?.driftwood ?? []) {
+      const raft={...log,rest:log.y,load:0,hearts:1};
+      this.driftwood.push(raft);
+      this.platforms.push({monster:raft,height:0,halfWidth:1.25});
+    }
     for(const monster of this.monsters) {
       if(monster.kind==='crab') this.platforms.push({monster,...CRAB_SHELL});
       if(monster.kind==='crocodile') this.platforms.push({monster,...CROC_PLATFORM});
@@ -296,19 +338,30 @@ export class Game {
 
   private updateCrateGate() {
     const gate=this.crateGate;
-    if(!gate || this.crateGateOpen) return;
+    if(!gate) return;
+    const player=this.player.translation();
     if(!this.crates.active.size) {
-      const p=this.player.translation();
-      if(Math.hypot(p.x-gate.crateHome.x,p.y-gate.crateHome.y)>1.1) this.crates.spawn(gate.crateHome);
-      return;
+      if(Math.hypot(player.x-gate.crateHome.x,player.y-gate.crateHome.y)>1.1) this.crates.spawn(gate.crateHome);
     }
+    this.crateOnPlate=false;
     for(const crate of this.crates.active.values()) {
       if(crate===this.crates.carried || crate.burnRemaining>0) continue;
       const p=crate.body.translation(),v=crate.body.linvel();
       if(Math.abs(p.x-gate.plate.x)>.85 || Math.abs(p.y-gate.plate.y-CRATE_HALF)>.18 || Math.hypot(v.x,v.y)>.7) continue;
-      this.crateGateOpen=true;
-      this.cave.openGate(gate.tiles.x,gate.tiles.y,gate.tiles.height);
-      return;
+      this.crateOnPlate=true;
+      break;
+    }
+    const standing=Math.abs(player.x-gate.plate.x)<=.85 && Math.abs(player.y-this.footOffset-gate.plate.y)<.1;
+    const {x,y,height}=gate.tiles;
+    this.cratePlatePressed=standing || this.crateOnPlate;
+    if(this.cratePlatePressed) {
+      if(!this.crateGateOpen) this.cave.openGate(x,y,height);
+      this.crateGateLift=Math.min(1,this.crateGateLift+STEP/.3);
+    } else if(this.crateGateOpen) {
+      // Never restore solid terrain around a body already in the doorway.
+      for(let row=y;row<y+height;row++) if(this.tileOccupied(x+.5,row+.5)) return;
+      this.crateGateLift=Math.max(0,this.crateGateLift-STEP/.25);
+      if(!this.crateGateOpen) this.cave.closeGate(x,y,height);
     }
   }
 
@@ -457,7 +510,11 @@ export class Game {
   jump() {
     if(this.dead || this.stunned) return;
     this.jumpBuffer=.12;
-    if(this.grapple.attached || this.jungle?.held) {
+    if(this.grapple.attached || this.jungle?.held || this.zipline) {
+      if(this.zipline?.transfer && this.zipline===this.ziplines[this.litCables-1])
+        this.transferTarget=this.nextSignal;
+      this.releasedZipline=this.zipline;
+      this.zipline=undefined;
       this.jungle?.release();
       this.grapple.release();
       this.grappleJumpPending=true;
@@ -539,6 +596,7 @@ export class Game {
   }
 
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
+    if(monster.boss==='captain' && this.player.translation().x<54) return false;
     if(!monster.hit(away,attack)) return false;
     if(!monster.blockFlash) this.onMonsterHit?.(monster,attack);
     if(!monster.hearts && monster.carriedPickup) {
@@ -615,8 +673,8 @@ export class Game {
     this.physics.createCollider(new RAPIER.ColliderDesc(shape).setFriction(0).setRestitution(0),this.player);
   }
 
-  private readonly sandCellOccupied=(x:number,y:number)=>
-    !!this.physics.intersectionWithShape({x,y},0,this.fallingSandShape,RAPIER.QueryFilterFlags.ONLY_DYNAMIC) ||
+  private readonly tileOccupied=(x:number,y:number)=>
+    !!this.physics.intersectionWithShape({x,y},0,this.tileShape,RAPIER.QueryFilterFlags.ONLY_DYNAMIC) ||
     this.monsters.some(monster=>monster.hearts>0 && Math.abs(monster.x-x)<.5+monster.rules.halfWidth &&
       Math.abs(monster.y+monster.rules.centerY-y)<.5+monster.rules.halfHeight);
 
@@ -744,7 +802,10 @@ export class Game {
     for(const monster of this.monsters) monster.cannon?.clear();
     this.riding=undefined;
     this.ladder=undefined;
-    this.releasedLadder=0;
+    this.zipline=this.releasedZipline=this.transferTarget=undefined;
+    for(const line of this.ziplines) line.bend=0;
+    if(this.ziplines[0]?.transfer) this.litCables=0;
+    this.releasedLadder=undefined;
     this.grapple.release();
     this.grappleImpact=null;
     this.grappleJumpPending=false;
@@ -765,9 +826,11 @@ export class Game {
 
   private respawn(reason:Game['respawnReason']) {
     this.respawnReason=reason;
+    this.defeatedByBoss=!!this.worldBoss && Math.abs(this.worldBoss.x-this.player.translation().x)<4;
     this.dropCarriedCrate();
     this.stopPlayer();
-    this.player.setTranslation(this.castle?.checkpoint ?? this.spawn,true);
+    this.launched=false;
+    this.player.setTranslation(this.castle?.checkpoint ?? this.runStart ?? this.spawn,true);
     if(this.castle) this.castle.arrows.length=0;
     this.setPlayerCollider(this.capsule);
     this.player.setGravityScale(1,true);
@@ -776,6 +839,7 @@ export class Game {
     this.oxygen=OXYGEN_SECONDS;
     this.hearts=MAX_HEARTS;
     this.deathCause=this.lastDamage=null;
+    this.springTicks=0;
     this.hurtTicks=this.drowningTicks=0;
     this.chilledUntil=this.muddyUntil=this.dampUntil=0;
     this.inLava=false;
@@ -783,6 +847,10 @@ export class Game {
     if(this.monster?.kind==='webSpider') this.monster.resetBoss();
     this.yeti?.clear();
     this.yeti?.boss.resetBoss();
+    this.worldBoss?.resetBoss();
+    this.summoned=this.waveTime=0;
+    for(const soldier of this.army) soldier.setSummoned(false);
+    for(const log of this.driftwood) {log.load=0;log.y=log.rest;}
     this.duel?.reset();
     for(const icicle of this.icicles) icicle.reset(this.icicleSupported(icicle));
     if(this.stolenPickup) this.owned.add(this.stolenPickup.kind);
@@ -822,11 +890,68 @@ export class Game {
     this.lavaSinkFloor=standingY-Math.max(0,lavaDepth-.02);
   }
 
+  private updateDesert(p:RAPIER.Vector) {
+    const {seal,jumps}=this.desert!;
+    if(seal && !this.sealOpen) {
+      const {solid,water}=this.cave;
+      const triggered=seal.trigger==='weight' ? [22,23].some(x=>solid[x+22*WIDTH]===Material.Sand) :
+        seal.trigger==='drain' ? water[35+15*WIDTH]>.45 :
+        seal.trigger==='cool' ? this.cave.cooled>=3 : p.x<41 && p.y<19;
+      if(triggered) {
+        this.sealOpen=true;
+        this.cave.openGate(seal.x,seal.y,7);
+        if(seal.trigger==='west') for(let x=76;x<81;x++) this.cave.openGate(x,24,2);
+      }
+    }
+    const leap=jumps?.[this.landings];
+    if(!leap) {
+      if(jumps && this.runStart && p.y<this.runStart.y-3) {
+        this.respawn('hazard');
+        return true;
+      }
+      return false;
+    }
+    const foot=p.y-this.footOffset;
+    const onRunway=(p.x-leap.lip)*leap.direction<.6 && Math.abs(foot-leap.top)<.75;
+    if(this.grounded && onRunway) {
+      this.runStart={x:leap.restart,y:leap.top+.81};
+    }
+    // Require a running takeoff and a landing, not just passing through
+    // the right x coordinate on a different storey of the course.
+    if(this.jumped && this.rollFlight && onRunway) this.launched=true;
+    if(this.grounded && !this.jumped && this.launched) {
+      this.launched=false;
+      if(p.x>=leap.left-.25 && p.x<=leap.right+.25 && Math.abs(foot-leap.y)<.8) {
+        this.landings++;
+        this.runStart={x:leap.direction>0 ? leap.left+1 : leap.right-1,y:leap.y+.81};
+        return false;
+      }
+    }
+    // On an uphill transfer the rider is still below the new runway
+    // until the dust devil carries them up to it.
+    const bottom=Math.min(leap.y,leap.top,this.runStart?.y ?? this.spawn.y);
+    const missed=(p.x-leap.lip)*leap.direction>1 && this.grounded && !this.launched &&
+      Math.abs(foot-leap.y)<.8 && p.x>=leap.left && p.x<=leap.right;
+    if(foot<bottom-3 || missed) {
+      this.respawn('hazard');
+      return true;
+    }
+    return false;
+  }
+
   private updateHazards(p:RAPIER.Vector,v:RAPIER.Vector,headUnderwater:boolean,lavaDepth:number|null,startX:number) {
     this.inLava=lavaDepth!==null;
-    const outOfAir=headUnderwater && this.oxygen===0;
-    this.oxygen=headUnderwater ? Math.max(0,this.oxygen-STEP) : Math.min(OXYGEN_SECONDS,this.oxygen+STEP*5);
+    const foot=p.y-this.footOffset,desert=this.desert;
+    const buried=desert?.sand.some(b=>within(b,p.x,foot,4) && p.y+this.headCenterOffset<b.y);
+    const outOfAir=(headUnderwater || buried) && this.oxygen===0;
+    this.oxygen=headUnderwater || buried ? Math.max(0,this.oxygen-STEP) : Math.min(OXYGEN_SECONDS,this.oxygen+STEP*5);
     const wet=this.inWater || this.cave.isWaterAt(p.x,p.y-this.footOffset+.03);
+    if(desert) {
+      if(desert.oil.some(b=>within(b,p.x,foot,0,1.1) && oilState(b,this.simulationTime)==='fire')) this.onFire=true;
+      if(this.inWater && desert.springs.some(b=>within(b,p.x,foot,6)) && this.hearts<MAX_HEARTS) {
+        if(++this.springTicks>=TICKS_PER_SECOND) {this.hearts++;this.springTicks=0;}
+      } else this.springTicks=0;
+    }
     if(!this.inLava && Math.hypot(v.x,v.y)>=FIRE_EXTINGUISH_SPEED) this.fastFireTicks++;
     else this.fastFireTicks=0;
     this.onFire=!wet && this.fastFireTicks<FIRE_EXTINGUISH_TICKS && (this.inLava || this.onFire);
@@ -840,7 +965,7 @@ export class Game {
     if(!outOfAir) this.drowningTicks=0;
     else if(++this.drowningTicks>=TICKS_PER_SECOND) {
       this.drowningTicks=0;
-      this.takeDamage(1,'oxygen');
+      this.takeDamage(1,buried?'sand':'oxygen');
     }
 
     for(const monster of this.monsters) this.updateMonsterContact(monster,p,v,startX);
@@ -917,7 +1042,7 @@ export class Game {
     this.knockBack(monster.kind==='cactus' || monster.kind==='mummy' ? monster.kind :
       club ? 'club' : monster.kind==='bandit' ? 'blade' :
       monster.kind==='crab' ? 'pinch' : monster.sabre ? (monster.sabre.move==='stab' ? 'stab' : 'sabre') :
-      monster.kind==='snake' || monster.kind==='spider' ? 'poison' : 'bite',away);
+      monster.kind==='snake' || monster.kind==='spider' || monster.kind==='scorpion' ? 'poison' : 'bite',away);
   }
 
   private knockBack(cause:DamageCause,away:number) {
@@ -992,19 +1117,60 @@ export class Game {
     }
   }
 
+  private rideCable(p:RAPIER.Vector,vertical:number,free:boolean) {
+    for(const line of this.ziplines) {
+      const loaded=this.zipline===line;
+      if(loaded) line.loadX=Math.max(line.left,Math.min(p.x,line.right));
+      const target=loaded ? Math.min(.95,(line.right-line.left)*.038) : 0;
+      const bend=(line.bend ?? 0)+(target-(line.bend ?? 0))*STEP*10;
+      line.bend=bend>.001?bend:0;
+    }
+    if(vertical<=0) this.releasedZipline=undefined;
+    if(this.transferTarget && (this.grounded || this.jetting || this.grapple.deployed ||
+      p.x>this.transferTarget.left+4)) this.transferTarget=undefined;
+    if(!free || vertical<0 || (this.zipline && p.x>=this.zipline.right)) {
+      this.zipline=undefined;
+      return;
+    }
+    // Signal lines engage at the launch pulley. Crossing the last few
+    // metres with a jet pack must not count as a ride from the other bank.
+    const hang=1.26;
+    if(!this.zipline && vertical>0 && !this.jumpBuffer) {
+      this.zipline=this.ziplines.find((line,i)=>{
+        if(line===this.releasedZipline || p.x<line.left-.65 || p.x>=line.right-1.5) return false;
+        const height=p.y-(cableY(line,p.x)-hang);
+        if(this.ziplines[i-1]?.transfer) return line===this.transferTarget && height>=-1.65 && height<3.6;
+        if(line.signalX!==undefined && p.x>line.left+2.5) return false;
+        return Math.abs(height)<1.65;
+      });
+      if(this.zipline) this.transferTarget=undefined;
+    }
+    if(!this.zipline) return;
+    const line=this.zipline;
+    const grade=(line.start-line.end)/(line.right-line.left);
+    // Limit speed along the slope. Clamping vertical speed independently
+    // lets the pulley outrun the rider on the steepest descents.
+    const vx=Math.min(13,15/Math.hypot(1,grade),Math.max(3,this.player.linvel().x)+25*grade*STEP);
+    const here=cableY(line,p.x);
+    const descent=(cableY(line,p.x+vx*STEP)-here)/STEP;
+    const correction=Math.max(-18,Math.min(11,(here-hang-p.y)/STEP));
+    return {x:vx,y:descent+correction};
+  }
+
   private updateLadder(axis:number,vertical:number,free:boolean) {
-    if(vertical!==this.releasedLadder) this.releasedLadder=0;
+    if(vertical!==this.releasedLadder?.vertical) this.releasedLadder=undefined;
     const p=this.player.translation(),foot=p.y-this.footOffset;
     const jumping=!!this.ladder && this.jumpBuffer>0;
     if(jumping) this.grace=.09;
     const steppingOff=this.ladder && axis && (!vertical || vertical>0 && foot>=this.ladder.top+.08);
     if(!free || jumping || steppingOff || this.attackRecovery>ATTACK_RECOVERY_TICKS-12) {
-      if(this.ladder) this.releasedLadder=vertical;
+      if(this.ladder && vertical) this.releasedLadder={rung:this.ladder,vertical};
       this.ladder=undefined;
       return;
     }
-    if(!this.ladder && vertical && !this.releasedLadder && !this.jumpBuffer) {
+    if(!this.ladder && vertical && !this.jumpBuffer) {
       this.ladder=this.ladders.find(rung=>{
+        if(rung===this.releasedLadder?.rung) return false;
         const fromLedge=vertical<0 && foot>=rung.top-.2 && p.x>rung.x;
         return Math.abs(p.x-rung.x)<(fromLedge ? 1.24 : .75) &&
           foot>=rung.bottom-.35 && foot<=rung.top+.24 && (vertical>0 || foot>rung.bottom+.08);
@@ -1029,7 +1195,7 @@ export class Game {
       axis=0;input={};
     }
     this.digCooldown = Math.max(0, this.digCooldown - STEP);
-    if (this.frame % 2 === 0) this.cave.flow(this.player.translation(),this.sandCellOccupied);
+    if (this.frame % 2 === 0) this.cave.flow(this.player.translation(),this.tileOccupied);
     const time=this.frame*STEP;
     if(this.dead) {
       if(this.revision!==this.cave.revision) this.rebuild();
@@ -1044,6 +1210,7 @@ export class Game {
         }
       }
       this.crates.step(this.player,time);
+      this.updateCrateGate();
       for(const monster of this.monsters) monster.step(this.physics,STEP,this.cave);
       this.updateIcicles();
       if(this.inLava && this.deathCause==='lava' && this.deathTicks<=DEATH_TICKS-LAVA_SINK_DELAY_TICKS) {
@@ -1095,7 +1262,10 @@ export class Game {
     const stroke=waterDrag && !lavaDrag ? this.swimStrokeProgress : null;
     const strokePower=stroke===null ? 0 : Math.sin(Math.PI*stroke);
     const velocity = this.player.linvel();
-    const swingVelocity=this.jungle?.swing(start,velocity,axis,input.vertical ?? 0,
+    const cableVelocity=this.ziplines.length ? this.rideCable(start,input.vertical ?? 0,
+      !this.ladder && !this.rolling && !this.drilling && !this.jetting && !this.grapple.deployed &&
+      !grappleJump && !inWater && !this.stunned && !this.crates.carried && !input.swing) : undefined;
+    const swingVelocity=cableVelocity ?? this.jungle?.swing(start,velocity,axis,input.vertical ?? 0,
       !this.grounded && !this.rolling && !this.drilling && !this.jetting && !this.grapple.deployed &&
       !grappleJump && !inWater && !this.stunned && this.attackRecovery<ATTACK_RECOVERY_TICKS-10,STEP);
     const fast=this.rolling || this.rollFlight;
@@ -1104,7 +1274,10 @@ export class Game {
     const wasGrounded=this.grounded;
     const walking=!this.ladder && !this.rolling && !jumping && !swimming && !this.drilling && !this.jetting;
     const followingGround=this.grounded && walking && !fast && !this.grapple.attached;
-    const onIce=wasGrounded && this.groundMaterial===Material.Ice;
+    const footY=start.y-this.footOffset;
+    const quicksand=this.desert?.sand.find(b=>within(b,start.x,footY,4,.03));
+    const slick=this.desert?.oil.some(b=>within(b,start.x,footY,0,.24));
+    const onIce=wasGrounded && (this.groundMaterial===Material.Ice || !!slick);
     const onGravel=wasGrounded && this.groundMaterial===Material.Gravel;
     const inSnow=wasGrounded && this.groundMaterial===Material.Snow;
     const traction=onIce ? (axis ? .22 : .075) : onGravel ? (axis ? .63 : .32) : 1;
@@ -1118,6 +1291,7 @@ export class Game {
     let target = axis * (fast ? 17 : this.crouching ? 3.1 : 6.2) * stride * (lavaDrag ? .52 : waterDrag ? .65+.13*strokePower : 1) *
       (inSnow ? .58 : 1) * (1-.46*mud) * chillSpeed * (this.webbed ? .63 : 1) +
       wind*(wasGrounded ? onIce ? .17 : axis ? .04 : 0 : .18);
+    if(quicksand) target=axis*2.35;
     // Drive the step through the normal ground controller so walls, slopes and
     // braking still work. Never use repeated swings as midair propulsion.
     const swing=input.swing;
@@ -1127,7 +1301,7 @@ export class Game {
       target+=x*drive*(swing.tool==='pickaxe' ? 3.6 : 2.8)*(this.crouching ? .45 : 1);
     }
     const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
-    const change=grappleJump || this.yeti?.thrown || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
+    const change=grappleJump || (this.transferTarget && axis>0) || this.yeti?.thrown || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
       ? 0 : acceleration*STEP*traction*(waterDrag ? .72 : 1);
     let vx=velocity.x + Math.max(-change,Math.min(change,target-velocity.x));
     if(onIce && followingGround && !axis && Math.abs(this.normal.x)>.1) vx+=this.normal.x*9*STEP;
@@ -1179,6 +1353,23 @@ export class Game {
         Math.max(lavaDrag ? -LAVA_SINK_SPEED : -WATER_SINK_SPEED*(1-.45*mud),velocity.y*Math.exp(-STEP*4));
       if(rising) this.spinning=this.rollFlight=false;
     }
+    if(this.desert && !this.jetting && !this.drilling && !this.ladder && !this.grapple.attached) {
+      if(quicksand) {
+        // Resist entry without cancelling the upward impulse as the feet clear the sand.
+        const rising=(input.vertical ?? 0)>0 || input.swim || input.stroke || this.jumpBuffer>0;
+        vx+=(target-vx)*.19;
+        if(!jumping && vy<4) vy=rising ? (footY>quicksand.y-.45 ? 8.6 : 3.8) : Math.max(-.55,vy*.92);
+        if(this.jumpBuffer>0) {this.jumpBuffer=0;vy=8.6;this.jumped=true;}
+        this.spinning=this.rollFlight=false;
+      }
+      for(const w of this.desert.winds) {
+        const offset=windCenter(w,time)-start.x;
+        if(Math.abs(offset)>1.65 || footY<w.y-.3 || footY>w.y+w.height) continue;
+        vy=Math.min(9,Math.max(-2,vy)+STEP*54);
+        if(!axis) vx+=offset*.35;
+        this.spinning=this.rollFlight=false;
+      }
+    }
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
       this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*1.5);
     }
@@ -1189,6 +1380,23 @@ export class Game {
     this.player.setLinvel(incoming,true);
     this.crates.step(this.player,time);
     this.updateCrateGate();
+    if(this.army.length && this.worldBoss) {
+      if(!this.worldBoss.hearts) {
+        for(const soldier of this.army) soldier.hearts=0;
+      } else if(start.x>=45 && this.summoned<this.army.length && (this.waveTime-=STEP)<=0) {
+        this.army[this.summoned++].setSummoned(true);
+        this.waveTime=this.summoned%2 ? .55 : 3.2;
+      }
+    }
+    for(const log of this.driftwood) {
+      if(this.riding?.monster===log) {
+        log.load+=STEP;
+        if(log.load>.18) log.y=Math.max(log.rest-1.6,log.y-STEP*1.35);
+      } else {
+        log.load=0;
+        log.y=Math.min(log.rest,log.y+STEP*.84);
+      }
+    }
     const rideX=this.riding?.monster.x;
     for(const monster of this.monsters) monster.step(this.physics,STEP,this.cave,start);
     this.updateSnowballs();
@@ -1251,6 +1459,8 @@ export class Game {
       }
     }
     this.grace = this.grounded ? 0.09 : Math.max(0, this.grace - STEP);
+    if(this.zipline?.signalX!==undefined && this.zipline===this.nextSignal && p.x>=this.zipline.signalX) this.litCables++;
+    if(this.desert && this.updateDesert(p)) return;
     if(this.key && !this.hasKey && Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) this.hasKey=true;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);
     for (const pickup of this.pickups) {

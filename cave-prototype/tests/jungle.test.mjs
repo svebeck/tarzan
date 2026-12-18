@@ -125,7 +125,7 @@ function swamp(t,x,y,kind) {
   return game;
 }
 
-test('swinging preserves the radius and a jump releases without immediately recatching',t=>{
+test('swinging stretches the vine under load and a jump releases without immediately recatching',t=>{
   const game=swamp(t,24.6,28);
   const {player,jungle}=game;
   game.step(1,{vertical:1});
@@ -134,7 +134,8 @@ test('swinging preserves the radius and a jump releases without immediately reca
   for(let i=0;i<32;i++) game.step(1);
   const p=player.translation();
   assert.ok(p.x>26 && p.y>28);
-  assert.ok(Math.abs(Math.hypot(p.x-vine.x,p.y-vine.y)-7)<.015);
+  assert.ok(jungle.stretch>0 && jungle.stretch<.4);
+  assert.ok(Math.abs(Math.hypot(p.x-vine.x,p.y-vine.y)-7-jungle.stretch)<.015);
   game.jump();
   game.step(1,{vertical:1});
   assert.equal(jungle.held,undefined);

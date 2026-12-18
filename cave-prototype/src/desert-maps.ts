@@ -1,0 +1,483 @@
+import {HEIGHT,WIDTH,Material as M} from './generator.ts';
+import type {AuthoredLevel} from './game.ts';
+import type {StoryChapter} from './story.ts';
+import type {Upgrade} from './upgrades.ts';
+import type {Ladder} from './woodlands.ts';
+
+type Basin={left:number;right:number;y:number};
+export type DustDevil={x:number;y:number;height:number;sway:number};
+export type Oil=Basin & {phase:number};
+export type Seal={trigger:'weight'|'drain'|'cool'|'west';x:number;y:number};
+export type Leap={direction:1|-1;lip:number;top:number;left:number;right:number;y:number;restart:number;takeoff:number};
+export type DesertPlan={
+  jumps?:Leap[];
+  seal?:Seal;
+  markers?:[number,number,'down'][];
+  sand:Basin[];
+  oil:Oil[];
+  winds:DustDevil[];
+  springs:Basin[];
+  ruins:{left:number;right:number;y:number;height:number;enclosed:boolean}[];
+};
+
+// IDs belong to save files. Story order is independent of the layout.
+export const duneChapters=[
+  {id:180,name:'The Lost Caravan',objective:'Find the key beneath the caravan. Follow the buried ladder back up.'},
+  {id:181,name:'The Sand Clock',objective:'Dig up through the clay in the middle of the hourglass. Let sand weigh down the brass floor.'},
+  {id:182,name:'Buried Cistern',objective:'Drain the cistern into the vault below. Look for clay on the pool floor.'},
+  {id:183,name:'The Grain Vault',objective:'Crouch under the low shelves. Cut through the grain from the side.'},
+  {id:184,name:'The Hidden Well',objective:'Climb down the dry well. The way out is behind the water on the left.'},
+  {id:185,name:'Under the Sphinx',objective:'Follow the torchlit passage under the paws. Dig through the nose from inside.'},
+  {id:186,name:'Palmwater',objective:'Cross the lagoon on the palm stumps. Watch the water for teeth.'},
+  {id:187,name:'Fallen Columns',objective:'Leap down the broken colonnade. Catch the key between the pillars.'},
+  {id:188,name:'The Sealed Spring',objective:'Break the clay dam to cool the lava. Cross on the new obsidian.'},
+  {id:189,name:'Dune Passage',objective:'Double-tap Down to roll. Jump at the gold arrows. Drop into each pool, hold Up and turn back.'},
+  {id:190,name:'The Scarab Key',objective:'Sink to the scarab key under the arrow. Hold Up to escape.'},
+  {id:191,name:'The Sand Engines',objective:'Ride the dust devil. Shovel through the sand cap above you to reach the upper gallery.'},
+  {id:192,name:'The Hollow Obelisk',objective:'Climb inside the obelisk. Find the side opening and jump to the eastern balcony.'},
+  {id:193,name:'The Three Hoppers',objective:'Recover the drill in the middle hopper. Bore east through the obsidian for the key.'},
+  {id:194,name:'The Sunken Court',objective:'Swim through the flooded court. Surface in the air pocket before the last dive.'},
+  {id:195,name:'The Dry Canal',objective:'Double-tap Down to roll. Jump uphill at the arrows. Ride the wind and race back over the oil.'},
+  {id:196,name:'The Last Offering',objective:'Lower the offering onto the buried plate. Dig the sand out from under the crate.'},
+  {id:197,name:'Valley of Kings',objective:'Drop through the royal terraces. Catch the wind at the valley floor to reach the crown.'},
+  {id:198,name:'Tomb of the Sun',objective:'Defeat the pharaoh. Dodge his counterattack when he guards against the drill.'}
+] as const;
+
+export const desertMaps=[
+  {id:240,after:181,name:'The Whispering Sands',objective:'Jump between the stone ribs. Hold Up or tap Jump to escape quicksand.'},
+  {id:241,after:184,name:'Scorpion Pass',objective:'Watch the raised stingers. Dig under the guard tower for the key.'},
+  {id:242,after:187,name:'The Wind Steps',objective:'Ride the whirlwinds up. Steer out near the top to reach the next ledge.'},
+  {id:243,after:190,name:'The Black Wells',objective:'Watch for sparks. Snatch the key between flare-ups and drop into the spring if you catch fire.'},
+  {id:244,after:192,name:'The Hidden Oasis',objective:'Bathe in the oasis to restore hearts. Dive under the arch to find the key.'},
+  {id:245,after:195,name:'Tomb of the Twins',objective:'Descend into the west tomb. Open the sand seal and recover the key from the east tomb.'},
+  {id:246,after:197,name:'Temple of the Four Winds',objective:'Climb the temple on four winds. Turn left at the second gust, then cross the high gallery.'}
+] as const;
+export type DesertMap=typeof desertMaps[number]|typeof duneChapters[number];
+
+export function windCenter(w:DustDevil,seconds:number) {
+  return w.x+w.sway*Math.sin(seconds*1.35+w.x);
+}
+export function oilState(oil:Oil,seconds:number) {
+  const phase=(seconds+oil.phase)%5.5;
+  return phase<2.8?'cool':phase<3.8?'sparks':'fire';
+}
+export function within(b:Basin,x:number,foot:number,depth:number,above=0) {
+  return x>=b.left && x<b.right && foot>=b.y-depth-.15 && foot<=b.y+above;
+}
+
+export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryChapter {
+  const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
+  const desert:DesertPlan={sand:[],oil:[],winds:[],springs:[],ruins:[]};
+  const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[],ladders:Ladder[]=[];
+  const level:AuthoredLevel={layout:{solid,water,lava:water.slice()},spawn:{x:8.5,y:26.81},
+    leftBoundary:5,startingGear,pickups:[],crates:[],desert,patrols,ladders};
+  const portal={x:92.5,y:26.88};
+  function rect(left:number,right:number,bottom:number,top:number,material:number=M.Bedrock) {
+    for(let y=bottom;y<top;y++) solid.fill(material,y*WIDTH+left,y*WIDTH+right);
+    if(material) for(let y=bottom;y<top;y++) water.fill(0,y*WIDTH+left,y*WIDTH+right);
+  }
+  function guard(kind:'scorpion'|'mummy'|'cactus',left:number,right:number,y=26) {
+    patrols.push({kind,x:(left+right)/2,left,right,y});
+  }
+  function key(x:number,y:number) {level.key={x,y:y+.85};}
+  function climb(x:number,bottom:number,top:number) {ladders.push({x,bottom,top});}
+  function ruin(left:number,right:number,y:number,height:number,enclosed=false) {
+    desert.ruins.push({left,right,y,height,enclosed});
+  }
+  function sand(left:number,right:number,y=26) {
+    // Line the entire pit, including its lips, so a dug bank can't leave a floating surface.
+    rect(left-1,right+1,y-5,y);
+    rect(left,right,y-4,y,M.Air);
+    desert.sand.push({left,right,y});
+  }
+  function oil(left:number,right:number,phase:number,y=26) {
+    rect(left-1,right+1,y-2,y);
+    desert.oil.push({left,right,y,phase});
+  }
+  function spring(left:number,right:number,depth:number) {
+    rect(left-1,right+1,25-depth,26);
+    rect(left,right,26-depth,26,M.Air);
+    for(let y=26-depth;y<26;y++) water.fill(1,y*WIDTH+left,y*WIDTH+right);
+    desert.springs.push({left,right,y:26});
+    climb(right-.7,26-depth,26);
+    climb(left+.7,26-depth,26);
+  }
+  function wind(x:number,y:number,height:number,sway=1) {desert.winds.push({x,y,height,sway});}
+  function supply(kind:Upgrade,x:number) {
+    if(!startingGear.includes(kind)) level.pickups.push({kind,x,y:26.85});
+  }
+  function pool(left:number,right:number,bottom:number,top:number) {
+    rect(left,right,bottom,top,M.Air);
+    for(let y=bottom;y<top;y++) water.fill(1,y*WIDTH+left,y*WIDTH+right);
+  }
+  function seal(trigger:Seal['trigger'],x:number,y:number) {
+    desert.seal={trigger,x,y};
+    rect(x,x+1,y-6,HEIGHT);
+    rect(x-1,x+2,y-3,y);
+  }
+  function buildRun(kind:'descent'|'ascent') {
+    rect(4,97,3,HEIGHT,M.Air);
+    level.pickups=[];
+    const descent=kind==='descent';
+    level.spawn.y=(descent?49:12)+.81;
+    if(!startingGear.includes('roll')) level.pickups.push({kind:'roll',x:10,y:level.spawn.y});
+    const jumps:Leap[]=[];
+    desert.jumps=jumps;
+    function lane(direction:1|-1,platforms:[number,number,number][]) {
+      for(const [i,[left,right,y]] of platforms.entries()) {
+        rect(left,right,y-3,y);
+        if(!i) continue;
+        const [l,r,top]=platforms[i-1];
+        const lip=direction>0?r:l;
+        // Distances from the lip are tuned for full rolling speed and the change in height.
+        const lead=descent ? [7,4,4,5.75,4,5][jumps.length] : [3.5,3.5,5,6][jumps.length];
+        jumps.push({direction,left,right,y,lip,top,restart:direction>0?l+1.5:r-1.5,takeoff:lip-direction*lead});
+      }
+    }
+    if(descent) {
+      lane(1,[[4,23,49],[47,58,48],[82,92,47]]);
+      rect(92,97,29,32);
+      lane(-1,[[75,91,32],[40,52,32],[10,20,31]]);
+      rect(4,10,11,14);
+      lane(1,[[11,25,14],[47,61,14],[82,97,13]]);
+      pool(92,97,32,34);pool(4,10,14,16);
+      rect(91,92,29,34);rect(10,11,11,16);
+      climb(92.7,32,34);climb(9.3,14,16);
+      portal.y=13.88;
+    } else {
+      lane(1,[[4,24,12],[42,56,15],[74,97,18]]);
+      wind(91,18,26,.6);
+      lane(-1,[[72,87,42],[38,50,39],[4,16,35]]);
+      oil(39,42,1,39);
+      portal.x=8.5;portal.y=35.88;
+    }
+  }
+  rect(0,WIDTH,0,22);rect(0,WIDTH,22,26,M.Sand);
+  rect(0,4,26,HEIGHT);rect(97,WIDTH,26,HEIGHT);
+  supply('shovel',11);supply('spin',13);
+  switch(map.id) {
+    case 180:
+      // A single, shallow archaeology lesson. The last wagon spans the dig.
+      ruin(12,46,26,6);
+      rect(22,39,18,26);
+      rect(24,37,20,24,M.Air);
+      rect(26,29,20,26,M.Air);
+      rect(26,29,24,26,M.Sand);
+      climb(27.5,20,26);
+      key(35,20);
+      ruin(23,38,20,4,true);
+      rect(48,55,26,28,M.Wood);
+      guard('cactus',58,59);
+      guard('mummy',65,72);
+      portal.x=78;
+      break;
+    case 181:
+      rect(15,35,20,26);
+      rect(16,31,22,26,M.Air);
+      climb(16.7,22,26);climb(30.3,22,26);
+      rect(20,26,25,26,M.Clay);
+      rect(20,26,26,33,M.Sand);
+      rect(19,20,26,34);rect(26,27,26,34);
+      // The centre grains have no side support when the stopper breaks.
+      ruin(15,32,22,12);
+      seal('weight',36,26);
+      rect(38,47,26,28);
+      guard('scorpion',41,45,28);
+      portal.x=54;
+      break;
+    case 182:
+      rect(23,51,13,26);
+      rect(25,49,15,21,M.Air);
+      pool(27,45,22,26);
+      rect(33,38,21,22,M.Clay);
+      climb(27.7,22,26);climb(44.3,22,26);
+      // The dry right chimney is an escape if the miner falls through the drain.
+      rect(47,49,21,26,M.Air);climb(48.3,15,26);
+      ruin(24,50,15,6,true);
+      seal('drain',52,26);
+      guard('mummy',58,65);
+      portal.x=68;
+      break;
+    case 183:
+      rect(16,71,26,HEIGHT);
+      rect(16,71,26,33,M.Air);
+      rect(17,70,23,26);
+      rect(21,29,27,33);rect(25,27,26,27,M.Sand);
+      rect(32,42,26,28);
+      rect(36,39,28,33,M.Sand);
+      rect(45,53,29,33);
+      rect(55,63,27,33);rect(59,60,26,27,M.Clay);
+      ruin(16,71,26,7,true);
+      guard('scorpion',66,71);
+      portal.x=75;
+      break;
+    case 184:
+      // The well is a U. Enter on the right, surface on the left.
+      rect(5,66,8,26);
+      rect(47,55,12,26,M.Air);
+      rect(13,50,12,18,M.Air);
+      rect(13,20,18,23,M.Air);
+      rect(35,38,12,18,M.Sand);
+      pool(14,32,12,16);
+      climb(47.7,12,26);climb(53,12,26);climb(15.5,12,21);
+      ruin(12,45,12,6,true);
+      rect(17,19,20,21);
+      guard('cactus',27,28);
+      guard('scorpion',40,46,12);
+      desert.markers=[[53,26,'down']];
+      portal.x=18;portal.y=21.88;
+      break;
+    case 185:
+      rect(18,79,10,HEIGHT);
+      rect(18,29,21,31,M.Air);
+      rect(23,42,16,23,M.Air);
+      rect(39,45,16,26,M.Air);
+      rect(44,63,22,26,M.Air);
+      rect(47,54,16,23,M.Air);climb(49.5,16,22);
+      rect(45,50,21,22);
+      rect(59,66,22,34,M.Air);
+      rect(66,79,30,35,M.Air);
+      rect(73,76,30,35,M.Clay);
+      rect(79,97,26,30);
+      climb(26.5,16,26);climb(42,16,22);climb(62,22,30);
+      ruin(22,44,16,7,true);ruin(43,65,22,4,true);
+      guard('mummy',30,37,16);guard('scorpion',48,53,16);
+      portal.y=30.88;
+      break;
+    case 186:
+      spring(19,79,5);
+      for(const [x,w,h] of [[25,4,27],[35,3,28],[44,6,26],[56,4,27],[67,5,28]]) {
+        rect(x,x+w,21,h,M.Wood);
+      }
+      for(const x of [30,39,51,61,73]) patrols.push({kind:'piranha',x:x+2,y:24,left:x,right:x+4});
+      guard('cactus',83,84);
+      break;
+    case 187:
+      rect(5,22,26,41);
+      level.spawn.y=41.81;
+      for(const [x,w,y] of [[26,4,38],[36,4,34],[46,5,30],[57,4,33],[67,3,29]]) rect(x,x+w,26,y);
+      sand(30,36);sand(51,56);sand(70,78);
+      climb(25.3,26,38);climb(35.3,22,34);climb(45.3,26,30);
+      ruin(19,78,26,10);
+      key(56.5,26);
+      climb(56.4,26,33);climb(61.7,26,33);
+      guard('scorpion',80,88);
+      break;
+    case 188:
+      rect(15,75,18,26);
+      // Upstream reservoir and a breakable two-tile wall. The two fluids
+      // actually meet in the channel, so the resulting bridge is mineable.
+      rect(19,35,26,32);
+      pool(21,33,26,32);
+      rect(33,35,26,32,M.Clay);
+      climb(18.3,26,32);climb(21.7,26,32);
+      rect(35,63,22,26,M.Air);
+      for(let y=22;y<26;y++) level.layout.lava.fill(1,y*WIDTH+35,y*WIDTH+63);
+      seal('cool',68,26);
+      ruin(65,84,26,7);
+      portal.x=81;
+      break;
+    case 189:
+      buildRun('descent');
+      break;
+    case 190:
+      sand(16,20);sand(31,40);sand(55,62);
+      desert.markers=[[37,26,'down']];
+      key(37,22);
+      guard('scorpion',24,29);
+      rect(43,51,26,28);guard('mummy',44,50,28);
+      portal.x=70;
+      break;
+    case 191:
+      rect(21,38,31,34);
+      rect(27,31,31,34,M.Sand);
+      rect(38,53,26,34);
+      wind(29,26,11,.4);
+      ruin(22,53,26,10);
+      // The cap is wedged between stone ribs until cut from underneath.
+      guard('mummy',39,48,34);
+      rect(58,74,26,36);climb(53.7,26,34);
+      portal.x=70;portal.y=36.88;
+      break;
+    case 192:
+      rect(25,55,26,55);
+      rect(25,52,26,31,M.Air);
+      rect(47,52,31,39,M.Air);
+      rect(28,48,35,39,M.Air);
+      rect(28,32,39,48,M.Air);
+      rect(32,55,44,48,M.Air);
+      rect(38,41,44,48,M.Sand);
+      climb(50,26,35);climb(29.5,35,44);
+      ruin(28,52,35,4,true);ruin(28,54,44,4,true);
+      guard('scorpion',35,42,35);
+      climb(55.7,26,44);
+      rect(61,74,26,42);guard('mummy',62,68,42);
+      portal.x=72;portal.y=42.88;
+      break;
+    case 193:
+      rect(12,77,12,26);
+      rect(14,75,15,21,M.Air);
+      for(const x of [18,39,62]) {
+        rect(x,x+4,21,26,M.Air);
+        rect(x,x+4,24,26,M.Sand);
+        climb(x+2.5,15,26);
+      }
+      ruin(14,75,15,6,true);
+      guard('mummy',17,31,15);guard('scorpion',61,70,15);
+      rect(36,38,15,21,M.Clay);rect(46,48,15,21,M.Obsidian);rect(58,60,15,21);
+      if(!startingGear.includes('drill')) level.pickups.push({kind:'drill',x:41.5,y:18.25});
+      key(54,15);
+      portal.x=82;
+      break;
+    case 194:
+      rect(15,84,9,HEIGHT);
+      rect(15,22,25,31,M.Air);
+      rect(18,24,14,30,M.Air);
+      pool(18,80,14,20);
+      rect(40,52,20,26,M.Air);
+      rect(75,81,20,31,M.Air);
+      rect(80,84,26,31,M.Air);
+      rect(29,32,14,17);rect(34,37,17,20);climb(28.3,14,17);
+      rect(55,57,14,20,M.Clay);rect(65,70,17,20);
+      ruin(18,80,14,6,true);
+      climb(20,14,26);climb(46,14,21);climb(78,14,26);
+      rect(41,45,20,21);
+      break;
+    case 195:
+      buildRun('ascent');
+      break;
+    case 196: {
+      // The box survives one step down, but shatters if thrown at the altar.
+      const crateHome={x:29.5,y:27.45};
+      level.crates=[crateHome];
+      rect(15,59,22,26);rect(15,59,34,HEIGHT);
+      rect(26,33,26,27,M.Sand);
+      rect(27,32,29,34);
+      rect(43,44,26,34);
+      level.crateGate={plate:{x:29.5,y:26},crateHome,tiles:{x:43,y:26,height:8}};
+      ruin(15,59,26,8,true);
+      guard('mummy',48,56);
+      portal.x=65;
+      break;
+    }
+    case 197:
+      rect(5,24,26,46);level.spawn.y=46.81;
+      rect(24,34,26,42);rect(34,44,26,38);rect(44,53,26,34);rect(53,56,26,30);
+      guard('mummy',26,32,42);guard('scorpion',45,52,34);
+      oil(57,63,2);
+      wind(69,26,22,1.35);
+      rect(73,97,26,45);
+      ruin(62,81,26,19);
+      key(69,44);
+      portal.y=45.88;
+      break;
+    case 198:
+      // Keep the original painted throne hall and wave triggers.
+      rect(15,97,36,HEIGHT);rect(15,97,0,26);rect(27,32,26,29);
+      rect(39,43,31,36);
+      supply('pickaxe',12);
+      patrols.push({kind:'mummy',boss:'pharaoh',x:78,y:26,left:63,right:90});
+      for(let i=0;i<8;i++) patrols.push({kind:'mummy',summon:true,x:54+i*4,y:26,left:43,right:92});
+      break;
+    case 240:
+      sand(16,21);sand(25,31);sand(35,40);
+      guard('scorpion',42,49);
+      ruin(45,76,26,8);
+      for(const x of [51,61,71]) {
+        sand(x,x+6);
+        rect(x+7,x+10,26,27);
+      }
+      key(69.5,27);
+      guard('scorpion',81,88);
+      break;
+    case 241:
+      ruin(16,36,26,9);
+      guard('scorpion',17,24);
+      rect(27,32,26,28);
+      guard('scorpion',28,31,28);
+      rect(37,66,15,26);
+      rect(38,44,17,26,M.Air);
+      rect(38,44,23,26,M.Clay);
+      rect(44,63,17,22,M.Air);
+      rect(52,55,17,22,M.Sand);
+      rect(62,65,17,26,M.Air);climb(63.5,17,26);
+      climb(40.5,17,26);
+      ruin(38,64,17,5,true);
+      guard('scorpion',55.8,61,17);
+      key(61.5,17);
+      rect(46,57,26,HEIGHT);
+      ruin(46,57,26,14);
+      sand(68,74);
+      guard('scorpion',81,88);
+      break;
+    case 242:
+      wind(19,26,9,.7);rect(23,36,26,33);
+      wind(32,33,10);rect(36,47,26,41);
+      ruin(23,47,33,10);
+      guard('scorpion',38,44,41);
+      key(45,41);
+      // A stepped descent makes a missed landing recoverable without a jet pack.
+      rect(47,54,26,37);rect(54,61,26,32);
+      sand(62,68);wind(74,26,10);
+      rect(78,97,26,34);
+      portal.y=34.88;
+      break;
+    case 243:
+      oil(16,24,0);
+      rect(28,38,26,32);climb(27.3,26,32);
+      oil(30,37,2.7,32);
+      spring(42,49,3);
+      ruin(53,91,26,9);
+      guard('scorpion',52,58);
+      // The key hangs low over the middle burner. Cover prevents a high jump
+      // from clearing both wells, with a dry refuge between their cycles.
+      rect(59,83,29,HEIGHT);
+      oil(60,69,.9);oil(72,81,3.8);
+      key(65,26);spring(83,89,2);
+      break;
+    case 244:
+      sand(16,21);
+      guard('scorpion',24,31);
+      spring(35,62,6);
+      rect(44,52,24,29);
+      for(let y=24;y<26;y++) water.fill(0,y*WIDTH+44,y*WIDTH+52);
+      key(48,20);
+      ruin(42,54,20,7,true);
+      guard('mummy',65,71);
+      oil(74,81,1);
+      spring(84,89,2);
+      break;
+    case 245:
+      rect(16,85,11,26);
+      rect(18,23,14,26,M.Air);
+      climb(22.3,14,26);
+      rect(23,81,14,21,M.Air);
+      ruin(18,45,14,7,true);ruin(45,81,14,7,true);
+      rect(41,44,14,21,M.Sand);
+      guard('mummy',27,39,14);
+      oil(49,56,1.8,14);
+      guard('scorpion',59,67,14);
+      key(70,14);
+      rect(76,81,21,26,M.Air);climb(80.3,14,26);
+      // A sealed roof separates the chambers from the upper patrol.
+      rect(76,81,24,26);
+      desert.seal={trigger:'west',x:74,y:14};rect(74,75,14,21);
+      guard('mummy',31,65);
+      break;
+    case 246:
+      // Stagger the galleries so each new gust rises past the preceding balcony.
+      ruin(23,66,26,28,true);
+      rect(23,26,26,55);rect(23,26,26,31,M.Air);
+      rect(65,97,26,53);
+      wind(31,26,8,.7);rect(35,55,31,32);
+      wind(51,32,9,.65);rect(30,47,38,39);
+      wind(34,39,9,.8);rect(38,65,45,46);
+      guard('scorpion',46,53,46);
+      wind(60,46,9,.7);
+      key(76,53);
+      portal.x=85;portal.y=53.88;
+      break;
+  }
+  for(const pickup of level.pickups) if(pickup.x<=13) pickup.y=level.spawn.y;
+  return {name:map.name,objective:map.objective,portal,level,environment:'desert',outdoors:true};
+}

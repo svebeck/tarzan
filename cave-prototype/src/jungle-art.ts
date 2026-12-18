@@ -212,7 +212,13 @@ function hangingVine(height:number) {
 
 export function jungleArt(junglePlan:JunglePlan) {
   const {group,piece}=pixelRig();
-  const vines=junglePlan.vines.map(vine=>piece(hangingVine(Math.round(vine.length*22)),vine.x*22,vine.y*22,.83,12));
+  const vines=junglePlan.vines.map(vine=>{
+    const mesh=piece(hangingVine(Math.round(vine.length*22)),vine.x*22,vine.y*22,.83,12);
+    const {width,height}=mesh.geometry.parameters;
+    mesh.geometry.dispose();
+    mesh.geometry=new T.PlaneGeometry(width,height,1,32).translate(width/2-12/22,-height/2,0);
+    return {mesh,rest:mesh.geometry.attributes.position.clone(),lag:0};
+  });
   const roots=[
     '..kkFLFk.BGkk.LFkk.LFGk','..kYFFkkkGLLBkLFk.kFLFk','..kLFkkkFLFBBGFLkkkFFBk',
     '.kFBBGGFLFBkGGFFLBkFLGk','kFLLLBBFFGkkBBFGFLFFBGk','kYLLFGBFGkLFBFFkGFLLFk',
@@ -284,10 +290,22 @@ export function jungleArt(junglePlan:JunglePlan) {
       const heat=.5+.5*Math.sin(time*4-plant.x*.55);
       mesh.material.color.setRGB(1+.85*heat,1+.28*heat,1);
     }
-    vines.forEach((mesh,i)=>{
+    vines.forEach((strand,i)=>{
+      const {mesh,rest}=strand;
       const vine=state.plan.vines[i];
       const angle=state.held===vine ? Math.atan2(x-vine.x,vine.y-y) : .029*Math.sin(time*1.7+i);
-      mesh.rotation.z=state.held===vine ? angle : T.MathUtils.lerp(mesh.rotation.z,angle,.15);
+      const held=state.held===vine;
+      mesh.rotation.z=held ? angle : T.MathUtils.lerp(mesh.rotation.z,angle,.15);
+      strand.lag=T.MathUtils.lerp(strand.lag,mesh.rotation.z,.09);
+      const positions=mesh.geometry.attributes.position;
+      const grip=held ? Math.max(1,Math.hypot(x-vine.x,y-vine.y)-state.stretch) : vine.length;
+      for(let j=0;j<positions.count;j++) {
+        const d=-rest.getY(j),u=Math.min(1,d/grip);
+        const bow=Math.sin(u*Math.PI)*((strand.lag-mesh.rotation.z)*1.5+.09*Math.sin(time*2+i-u*3));
+        const tail=Math.max(0,d-grip)*Math.sin(strand.lag-mesh.rotation.z);
+        positions.setXY(j,rest.getX(j)+bow+tail,-d-(held?state.stretch*u:0));
+      }
+      positions.needsUpdate=true;
     });
     while(nuts.length<state.coconuts.length) nuts.push(piece(nut,0,0,1.31,4,4));
     nuts.forEach((mesh,i)=>{

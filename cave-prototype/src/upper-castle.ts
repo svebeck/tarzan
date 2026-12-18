@@ -15,7 +15,7 @@ export const COURT_SECONDS=10.6;
 export const spinGaps=[[34,40],[48,55],[62,69]] as const;
 type Wing=typeof upperMaps[number];
 export type UpperPlan={
-  map:Wing;
+  map:Wing|{id:number;gate:number;key:number;keyY:number};
   bars:{x:number;y:number;h:number}[];
   crackedWall?:{x:number;y:number;w:number;h:number};
   arrows:{x:number;y:number}[];

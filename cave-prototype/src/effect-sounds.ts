@@ -8,6 +8,7 @@ export const effectSounds={
   hookFire:{url:new URL('./assets/audio/effects/hook-fire.mp3',import.meta.url),gain:.58},
   hookHit:{url:new URL('./assets/audio/effects/hook-hit.mp3',import.meta.url),gain:.53},
   hookPlink:{url:new URL('./assets/audio/effects/hook-plink.wav',import.meta.url),gain:.68},
+  plateClick:{url:new URL('./assets/audio/effects/plate-click.wav',import.meta.url),gain:.72},
   jetThrust:{url:new URL('./assets/audio/effects/jet-thrust.mp3',import.meta.url),gain:.32},
   shovelSwing:{url:new URL('./assets/audio/effects/shovel-swing.mp3',import.meta.url),gain:.35},
   shovelDirt:{url:new URL('./assets/audio/effects/shovel-dirt.mp3',import.meta.url),gain:.55},

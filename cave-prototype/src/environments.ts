@@ -2,6 +2,7 @@ import { HEIGHT, Material as M, WIDTH } from './generator.ts';
 import type { StoryChapter } from './story.ts';
 import type { Pickup, Upgrade } from './upgrades.ts';
 import { KEEP } from './wizard-duel.ts';
+import { lanternForest, woodlandLevel } from './woodlands.ts';
 import { buildKeep } from './castle.ts';
 import { swamp as firstSwamp, swampWaterline, type JunglePlan } from './jungle-levels.ts';
 
@@ -22,13 +23,7 @@ type Trail = {
 };
 export const trails:Record<Environment,Trail>={
   swamp:firstSwamp,
-  forest:{
-    name:'Lantern Forest',objective:'Climb the mossy banks and cross the creek.',
-    ground:[[10,28,M.Grass],[12,27,M.Grass],[20,26,M.Grass],[23,27,M.Grass],[26,28,M.Grass],
-      [27,26,M.Dirt],[34,23,M.Stone],[35,25,M.Dirt],[39,28,M.Grass],[42,29,M.Grass],
-      [45,30,M.Grass],[47,29,M.Grass],[WIDTH,28,M.Grass]],
-    pools:[[26,35,26]],bridges:[[26,29,28],[31,35,29]]
-  },
+  forest:{...lanternForest,ground:[]},
   desert:{
     name:'Sunken Desert',objective:'Dodge the spiny fists and leap past the mummies on your way to the portal.',
     ground:[[9,28,M.Sand],[12,27,M.Sand],[20,26,M.Sand],[22,25,M.Sand],[25,24,M.Sand],
@@ -50,6 +45,7 @@ export const trails:Record<Environment,Trail>={
 };
 
 export function environmentLevel(map:Environment|JunglePlan,startingGear:readonly Upgrade[]=trailGear):StoryChapter {
+  if(map==='forest') return woodlandLevel(lanternForest,startingGear);
   const environment=typeof map==='string' ? map : 'swamp';
   const jungle=typeof map!=='string' ? map : map==='swamp' ? firstSwamp : undefined;
   const {name,objective,ground,pools=[],bridges=[]}:Trail=jungle ?? trails[environment];
@@ -75,7 +71,7 @@ export function environmentLevel(map:Environment|JunglePlan,startingGear:readonl
     }
   }
   for(const [left,right,top] of bridges) solid.fill(M.Wood,left+(top-1)*WIDTH,right+(top-1)*WIDTH);
-  const swamp=environment==='swamp' || environment==='forest' ? water.slice() : undefined;
+  const swamp=environment==='swamp' ? water.slice() : undefined;
   const waterline=jungle ? swampWaterline(jungle) :
     environment==='island' ? new Uint8Array(WIDTH).fill(LAGOON_Y) : undefined;
   const exit=ground[ground.length-1][1];
@@ -98,8 +94,7 @@ export function environmentLevel(map:Environment|JunglePlan,startingGear:readonl
     buildKeep(solid);
     if(!startingGear.includes('pickaxe')) pickups.push({kind:'pickaxe',x:8.5,y:exit+.85});
   }
-  const patrols:StoryChapter['level']['patrols']=jungle ? jungle.patrols : environment==='forest' ?
-    [{kind:'troll',caveTroll:true,x:37.5,y:28,left:35.6,right:38.4}] : environment==='desert' ?
+  const patrols:StoryChapter['level']['patrols']=jungle ? jungle.patrols : environment==='desert' ?
     [{kind:'cactus',x:23.5,y:24,left:23.5,right:23.5},
      {kind:'mummy',x:30.5,y:27,left:27.5,right:33.5},
      {kind:'cactus',x:37.5,y:24,left:37.5,right:37.5},

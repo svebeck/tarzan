@@ -39,7 +39,7 @@ test('swamp reflections span each pool to the temple waterline, including the ra
     for(const [i,[left,right,surface]] of pools.entries()) {
       const cx=(left+right)/2,height=19;
       const edge=surface-LIQUID_FRONT*CAMERA_LIFT/CAMERA_DISTANCE;
-      assert.equal(sea.banks.value.getComponent(i+2),edge);
+      assert.equal(sea.banks.value.getComponent(Math.min(i,1)+2),edge);
       const [dive,standing,jump]=[-4,4,7].map(offset=>{
         const center=sea.centerY(cx,surface+offset,-.65,height);
         sea.update(1,cx,center,height*16/9,height,null);
@@ -83,7 +83,7 @@ test('every story map has a backdrop and its portal fits the passage',()=>{
   for(const id of STORY_ORDER) {
     const chapter=storyChapter(id);
     const home=id===0 || id===LAST_CHAPTER;
-    assert.equal(emberSceneFor(chapter),chapter.environment ?? (home ? 'start' : MOUNTAIN_CHAPTERS.includes(id) ? 'snow' : 'cave'),chapter.name);
+    assert.equal(emberSceneFor(chapter),chapter.environment ?? (home ? 'start' : chapter.mountain!==undefined ? 'snow' : 'cave'),chapter.name);
     const frame=portalFrame(chapter);
     if(id===LAST_CHAPTER) {
       assert.equal(frame,null);

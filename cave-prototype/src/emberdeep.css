@@ -45,6 +45,11 @@
 #emberdeep-scenes a:hover,#emberdeep-scenes a[aria-current] { color:#291026;background:#ffc064 }
 [data-emberdeep] #skip-intro { color:#ffe8b4;background:var(--frame);border:1px solid #d59d70;border-radius:0 }
 [data-emberdeep] .mission #objective { max-width:min(410px,84vw) }
+[data-emberdeep] :is(#status,#objective) kbd {
+  display:inline-block;white-space:nowrap;vertical-align:baseline;
+  padding:1px 5px;border:1px solid #fff1ae;border-bottom:3px solid #ba5b21;border-radius:0;
+  background:#ffbe50;color:#281225;font:700 1em/1.1 Consolas,monospace;
+}
 [data-emberdeep] #aim-mode span,[data-demo] :is(#game-mode,.progress,#controls-help),
 #stage[data-demo] #tool-select button::after { display:none }
 [data-emberdeep] .tools #new-cave span { display:none }
@@ -53,8 +58,8 @@
 [data-emberdeep] #tool-select button[aria-keyshortcuts]::after {
   border-radius:0;background:#271729;border-color:#97664f;color:#ffdbaa;font-family:Consolas,monospace;
 }
-[data-emberdeep] .progress {margin-top:7px;gap:3px}
-[data-emberdeep][data-story] .progress b {width:12px;flex:1 1 12px}
+[data-emberdeep] .progress {margin-top:7px;gap:1px}
+[data-emberdeep][data-story] .progress b {width:0;flex:1 1 0}
 [data-emberdeep] .progress b {background:#624150}
 [data-emberdeep] .progress b.on {background:#ffc064}
 #controls-help {float:left;font-size:13px;line-height:24px;color:#ffe9bf}
@@ -186,8 +191,8 @@
   color:#ffdda0;
 }
 [data-emberdeep] .tools button { width:var(--unit,38px);height:var(--unit,38px) }
-[data-emberdeep] #tool-select button:disabled { opacity:.9 }
-[data-emberdeep] #tool-select button:disabled canvas { opacity:.6;filter:grayscale(.4) }
+[data-emberdeep] #tool-select button:disabled { opacity:1;filter:grayscale(1) brightness(.66) }
+[data-emberdeep] #tool-select button:disabled canvas { opacity:.7 }
 [data-emberdeep] #tool-select button canvas { width:74%;height:auto;max-height:78%;pointer-events:none }
 [data-emberdeep] #tool-select button[aria-pressed=true] {
   --tool-size-boost:2px;

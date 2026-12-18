@@ -14,6 +14,9 @@ export class Cannon {
   fired=false;
   impact:Point|null=null;
 
+  private readonly bowGun:boolean;
+  constructor(bowGun=false) {this.bowGun=bowGun;}
+
   clear() {
     this.shot=this.impact=null;
     this.fired=false;
@@ -23,11 +26,14 @@ export class Cannon {
     this.fired=false;
     this.impact=null;
     const dx=player.x-gunner.x,y=gunner.y+MUZZLE_Y;
-    if(gunner.canAttack && !this.shot && Math.abs(dx)<=gunner.rules.trigger && Math.abs(player.y-y)<3.5 &&
+    const boarding=this.bowGun && dx<0 && player.y<y-1.6;
+    if(gunner.canAttack && !this.shot && Math.abs(dx)<=(boarding?15:gunner.rules.trigger) && Math.abs(player.y-y)<(boarding?7:3.5) &&
       !cave.isWaterAt(gunner.x,y)) gunner.beginAttack(Math.sign(dx) || gunner.facing);
     if(gunner.strike()) {
       this.fired=true;
-      this.shot={x:gunner.x,y,vx:gunner.facing*11,vy:1.75};
+      // Clear the bow before dropping onto the rafts. The firing direction
+      // is fixed when the fuse lights, so a jump can still dodge the shot.
+      this.shot={x:gunner.x,y,vx:gunner.facing*11,vy:boarding?-.85:1.75};
     }
     const shot=this.shot;
     if(!shot) return 0;

@@ -233,6 +233,7 @@ function gravityBootsEffect() {
 
 export class PickupEffects {
   readonly group=new T.Group();
+  private readonly flights=new Set<Animation>();
   private readonly effects={roll:rollEffect(),spin:spinEffect(),jet:jetEffect(),pickaxe:pickaxeEffect(),shovel:shovelEffect(),
     drill:drillEffect(),grapple:grappleEffect(),gravityBoots:gravityBootsEffect()};
   private readonly all=Object.values(this.effects);
@@ -248,6 +249,43 @@ export class PickupEffects {
     effect.root.visible=true;
   }
 
+  flyToSlot(kind:Upgrade,slot:HTMLElement,x:number,y:number) {
+    const icon=slot.querySelector('canvas,svg');
+    if(!icon) return;
+    const bounds=icon.getBoundingClientRect();
+    if(!bounds.width) return;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration=reduced ? 400 : 560;
+    // Move the actual slot artwork so it lands precisely even if the HUD reflows.
+    const dx=x-bounds.left-bounds.width/2,dy=y-bounds.top-bounds.height/2;
+    const lift=Math.min(64,Math.abs(dy)*.28);
+    const size=reduced ? 1 : T.MathUtils.clamp(40/bounds.width,1.15,2.4);
+    const frames=Array.from({length:25},(_,i)=>{
+      const t=i/24,remaining=1-T.MathUtils.smoothstep(t,.12,1);
+      const arc=reduced ? 0 : Math.sin(t*Math.PI);
+      const scale=1+(size-1)*remaining+.25*arc;
+      const turn=Math.sign(dx)*arc*24;
+      return {
+        transform:`translate(${dx*remaining}px,${dy*remaining-lift*arc}px) rotate(${turn}deg) scale(${scale})`,
+        filter:`brightness(${1+.45*arc}) drop-shadow(0 0 ${4*remaining}px ${upgrades[kind].color})`
+      };
+    });
+    icon.classList.add('pickup-flight');
+    const flight=icon.animate(frames,duration);
+    this.flights.add(flight);
+    flight.onfinish=flight.oncancel=()=>{
+      icon.classList.remove('pickup-flight');
+      this.flights.delete(flight);
+    };
+    const pulse=slot.animate([
+      {filter:'brightness(1)'},
+      {filter:'brightness(1.9)',offset:.25},
+      {filter:'brightness(1)'}
+    ],{delay:duration,duration:240});
+    this.flights.add(pulse);
+    pulse.onfinish=pulse.oncancel=()=>{this.flights.delete(pulse);};
+  }
+
   update(time:number,x:number,y:number) {
     this.group.position.set(x,y,1.17);
     for(const effect of this.all) {
@@ -260,6 +298,8 @@ export class PickupEffects {
   }
 
   clear() {
+    for(const animation of this.flights) animation.cancel();
+    this.flights.clear();
     for(const effect of this.all) effect.root.visible=false;
   }
 }

@@ -20,7 +20,7 @@ const UNDERWATER_CUTOFF=1100;
 const UNDERWATER_GAIN=.72;
 const CAVE_ECHO_GAIN=.10;
 const CAVE_ECHO_EFFECTS=new Set<Sound>([
-  'pickaxeHard','shovelHard','hookFire','hookHit','hookPlink','drillOverheat','spinJump','landHard','idleWhistle',
+  'pickaxeHard','shovelHard','hookFire','hookHit','hookPlink','plateClick','drillOverheat','spinJump','landHard','idleWhistle',
   'steamHiss','spiderHiss','portalWarp','portalBlink','wizardTap','wizardLaugh','caveDripPool','caveDripStone',
 ]);
 

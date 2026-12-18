@@ -4,7 +4,8 @@ import type { Cave } from './cave.ts';
 import { Cannon } from './cannon.ts';
 import { CeilingAmbush, type Roost } from './ceiling.ts';
 
-export type PatrolArea = {x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean};
+export type WorldBoss='bear'|'serpent'|'captain'|'pharaoh';
+export type PatrolArea = {boss?:WorldBoss;summon?:boolean;bowGun?:boolean;x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean};
 const STAGGER_SECONDS=.32;
 // Recover, plant the feet, then brace against a repeated frontal swing.
 const GUARD_SECONDS=.42;
@@ -40,6 +41,8 @@ const monsters={
     windup:.81,duration:2.28,halfWidth:.46,halfHeight:.81,strikeY:.82,centerY:.82},
   vampire:{hearts:2,speed:1.65,height:1.55,contact:.67,trigger:2.58,reach:1.36,attackHeight:1.39,
     windup:.56,duration:1.74,halfWidth:.5,halfHeight:.83,strikeY:.83,centerY:.83},
+  scorpion:{hearts:2,speed:2.08,height:.95,contact:.78,trigger:2.38,reach:1.88,attackHeight:1.12,
+    windup:.51,duration:1.62,halfWidth:.88,halfHeight:.53,strikeY:.51,centerY:.45},
   cactus:{hearts:2,speed:0,height:1.39,contact:.7,trigger:1.8,reach:1.68,attackHeight:1.14,
     windup:.46,duration:1.45,halfWidth:.52,halfHeight:.72,strikeY:.72,centerY:.72},
   mummy:{hearts:2,speed:1.15,height:1.56,contact:.65,trigger:2.18,reach:1.4,attackHeight:1.28,
@@ -88,6 +91,18 @@ const KNOCKBACK={
 export type MonsterAttack = keyof typeof KNOCKBACK;
 export type MonsterWeapon = Exclude<MonsterAttack,'snowball'|'grapple'>;
 
+const bosses={
+  bear:{...monsters.wolf,hearts:10,speed:2.1,height:1.75,contact:1.12,trigger:12,reach:1.95,attackHeight:1.42,
+    windup:.72,duration:2.65,halfWidth:1.25,halfHeight:.88,strikeY:.93,centerY:.95},
+  serpent:{...monsters.snake,hearts:9,speed:3.3,height:1.75,contact:.84,trigger:7,reach:1.54,attackHeight:1.38,
+    windup:.53,duration:1.85,halfWidth:.85,halfHeight:.9,strikeY:.92,centerY:.95},
+  pharaoh:{...monsters.mummy,hearts:10,speed:1.45,height:2.6,contact:.85,trigger:2.6,reach:2.1,attackHeight:2,
+    halfWidth:.72,halfHeight:1.34,strikeY:1.32,centerY:1.34},
+  captain:{...overhead,hearts:11,speed:2.3,height:2.05,contact:.78,trigger:2.75,reach:2.45,attackHeight:1.88,
+    halfWidth:.64,halfHeight:1.08,strikeY:1.1,centerY:1.1}
+};
+const captainStab={...bosses.captain,windup:stab.windup,duration:stab.duration,reach:2.95,attackHeight:1.6};
+
 export class PatrolMonster {
   x:number;
   y:number;
@@ -111,9 +126,16 @@ export class PatrolMonster {
   private readonly area:PatrolArea;
   readonly kind:keyof typeof monsters;
   private nextStab=false;
+  private drillHits=0;
   private sabreMove:typeof overhead | typeof stab=overhead;
   get sabre() { return this.kind==='pirate' ? this.sabreMove : undefined; }
-  get rules() { return this.sabre ?? (this.caveTroll ? caveTrollRules : monsters[this.kind]); }
+  get boss() {return this.area.boss;}
+  get summoned() {return !!this.area.summon;}
+  get arenaLeft() {return this.area.left;}
+  get rush() {return this.boss==='bear' ? 1.04 : this.boss==='serpent' ? .64 : 0;}
+  get rules() {
+    if(this.boss) return this.boss==='captain' && this.sabreMove===stab ? captainStab : bosses[this.boss];
+    return this.sabre ?? (this.caveTroll ? caveTrollRules : monsters[this.kind]); }
   readonly caveTroll:boolean;
   readonly cannon?:Cannon;
   ceiling?:CeilingAmbush;
@@ -127,7 +149,7 @@ export class PatrolMonster {
 
   constructor(kind:keyof typeof monsters,area:PatrolArea) {
     this.kind=kind;
-    if(kind==='gunner') this.cannon=new Cannon();
+    if(kind==='gunner') this.cannon=new Cannon(area.bowGun);
     this.area=area;
     this.caveTroll=kind==='troll' && area.caveTroll===true;
     this.hurtbox=new RAPIER.Cuboid(this.rules.halfWidth,this.rules.halfHeight);
@@ -135,6 +157,7 @@ export class PatrolMonster {
     this.carriedPickup=area.carriedPickup;
     this.x=area.x;
     this.y=area.y;
+    if(this.summoned) this.setSummoned(false);
   }
 
   get center() { return {x:this.x,y:this.y+this.rules.centerY}; }
@@ -143,7 +166,7 @@ export class PatrolMonster {
   get guarding() { return this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
   get canAttack() { return this.ready && !this.guardTimer && this.attackElapsed===null; }
   get countering() { return this.counter && this.attackElapsed!==null; }
-  get blockFlash() { return this.blockedTime/.13; }
+  get blockFlash() { return Math.min(1,this.blockedTime/.13); }
   get guardPose() {
     if(!this.guarding) return this.blockFlash;
     return Math.min(1,(GUARD_SECONDS-this.guardTimer)/.07,this.guardTimer/.07);
@@ -160,10 +183,21 @@ export class PatrolMonster {
   }
   get hitFlash() { return Math.max(0,1-(STAGGER_SECONDS-this.stagger)/HIT_FLASH_SECONDS); }
 
+  setSummoned(active:boolean) {
+    this.hearts=active ? this.rules.hearts : 0;
+    this.defeat=active ? 0 : 1;
+    this.defeatTime=0;
+    if(active) {
+      this.resetBoss();
+      this.stagger=.28;
+    }
+  }
+
   resetBoss() {
     // A won fight stays won even if the player dies on the way to the portal.
     if(!this.hearts) return;
     this.hearts=this.rules.hearts;
+    this.drillHits=0;
     this.x=this.area.x;
     this.y=this.area.y;
     this.facing=-1;
@@ -205,6 +239,17 @@ export class PatrolMonster {
 
   hit(direction:number,weapon:MonsterAttack) {
     if(!this.hearts || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
+    if(this.boss==='pharaoh' && weapon==='drill') {
+      if(this.counter && this.attackElapsed!==null) return false;
+      if(++this.drillHits===3) {
+        this.drillHits=0;
+        this.attackElapsed=null;
+        this.guardTimer=0;
+        this.blockedTime=.3;
+        this.beginAttack(-direction,true);
+        return true;
+      }
+    }
     if(this.kind==='yeti') {
       // Thick fur absorbs close blows. Hits flash without cancelling the throw.
       this.hearts=Math.max(0,this.hearts-(weapon==='snowball' ? 1 : .5));
@@ -232,7 +277,7 @@ export class PatrolMonster {
       this.guardTimer=GUARD_DELAY+GUARD_SECONDS;
     }
     this.stagger=STAGGER_SECONDS;
-    const weight=this.kind==='webSpider' || this.kind==='wizard' || this.kind==='gunner' ? .34 :
+    const weight=this.boss ? .2 : this.kind==='webSpider' || this.kind==='wizard' || this.kind==='gunner' ? .34 :
       this.kind==='troll' || this.kind==='crab' || this.kind==='shark' ? .68 : 1;
     this.vx=direction*speed*weight*1.22;
     this.vy=lift*weight;
@@ -257,7 +302,7 @@ export class PatrolMonster {
 
   strike() {
     const time=this.attackElapsed;
-    if(this.attackSpent || time===null || time<this.rules.windup || time>=this.rules.windup+STRIKE_WINDOW) return false;
+    if(this.attackSpent || time===null || time<this.rules.windup || time>=this.rules.windup+(this.rush || STRIKE_WINDOW)) return false;
     this.attackSpent=true;
     return true;
   }
@@ -295,12 +340,17 @@ export class PatrolMonster {
         this.fish && surface<0) && this.ready) {
       // Plant ranged attackers while casting or throwing. Stranded fish stop swimming.
       this.vx=0;
+    } else if(this.rush && this.attackElapsed!==null) {
+      const t=this.attackElapsed-this.rules.windup;
+      this.vx=t>=0 && t<this.rush ? this.facing*(this.boss==='bear'?14:11) : 0;
+      const next=this.x+this.vx*dt;
+      if(next<this.area.left || next>this.area.right || !supported(next)) this.vx=0;
     } else if(this.attackElapsed!==null) {
       // Accelerate into the impact and stop on the planted front foot.
       // The web boss only needs a small step to launch its shot.
       const duration=this.sabre?.drive ?? (this.kind==='spider' ? .14 : this.kind==='shark' ? .26 : .19);
       const phase=1+(this.attackElapsed-this.rules.windup-.035)/duration;
-      const travel=this.kind==='vampire' ? 1.32 : this.kind==='axeman' ? .65 :
+      const travel=this.kind==='scorpion' ? .64 : this.kind==='vampire' ? 1.32 : this.kind==='axeman' ? .65 :
         this.kind==='webSpider' ? .16 : this.kind==='wolf' ? 1.58 : this.kind==='mummy' ? .82 : this.kind==='piranha' ? .68 :
         this.kind==='shark' ? this.biteTravel : this.sabre ? this.sabre.travel : this.countering ? (this.kind==='spider' ? 1.06 : .68) : .37;
       this.vx=phase>0 && phase<1 ? this.facing*travel*this.attackRate*Math.sin(phase*Math.PI)*Math.PI/(2*duration) : 0;

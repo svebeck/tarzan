@@ -4,7 +4,9 @@ import { Material, WIDTH } from './generator.ts';
 import { snapPixel as snap } from './render-scale.ts';
 import { LAGOON_Y, trails, type Environment } from './environments.ts';
 import type { StoryChapter } from './story.ts';
-import { trailMarkers, woodlandArt } from './woodland-art.ts';
+import { cableArt, trailMarkers, woodlandArt, panel } from './woodland-art.ts';
+import {desertArt} from './desert-art.ts';
+import {galleon} from './world-boss-art.ts';
 import { palmFronds, submergedPile } from './lagoon.ts';
 
 type Prop='palm'|'reeds'|'fern'|'cactus'|'obelisk'|'lantern'|'mushrooms'|'torch'|'post'|'vine'|'chain'|'basket';
@@ -148,16 +150,21 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const materials=new Map<Prop,T.MeshBasicMaterial>();
   const anchors:{group:T.Object3D;cell:number}[]=[];
   const jungle=chapter.level.jungle;
-  if(chapter.forest) woodlandArt(root,chapter.forest);
+  const lines=chapter.level.ziplines ?? [];
+  if(chapter.forest) woodlandArt(root,chapter.forest,anchors,lines);
+  const signals=lines.map((line,i)=>cableArt(root,texture,line,lines[i-1]?.transfer));
   const markers=trailMarkers(root,texture,chapter.level,anchors,chapter.forest?.arrows ?? jungle?.arrows ?? chapter.level.upper?.arrows ?? []);
   const shape=new T.PlaneGeometry(128/22,144/22).translate(0,72/22,0);
-  const palmShape=theme==='island' ? new T.PlaneGeometry(128/22,144/22,10,12).translate(0,72/22,0) : null;
+  let palmShape:T.PlaneGeometry|undefined;
   const breeze={value:0};
   const lights:T.Sprite[]=[];
   function prop(kind:Prop,x:number,y:number,scale=1,parent=root) {
     if(!materials.has(kind)) materials.set(kind,paint(kind,theme));
     const group=new T.Group();
-    group.add(new T.Mesh(kind==='palm' ? palmShape! : shape,materials.get(kind)));
+    const geometry=kind==='palm'
+      ? (palmShape??=new T.PlaneGeometry(128/22,144/22,10,12).translate(0,72/22,0))
+      : shape;
+    group.add(new T.Mesh(geometry,materials.get(kind)));
     const z=-.45-noise(x,y)*.3;
     group.position.set(x,y+z/7-.1,z);
     group.scale.set(scale,Math.abs(scale),1);
@@ -180,24 +187,13 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   }
   const palms=theme==='island' ? palmFronds(root) : undefined;
   if(theme==='island'){
-    plant('palm',[[9,28,-1.2],[11,27,1.14],[13,26,-.77],[33,26,.84],[47,26,-1],[49,26,.7],[56,26,1.15],
+    if(chapter.level.driftwood) {
+      if(chapter.level.patrols?.some(p=>p.boss==='captain')) galleon(root);
+      for(let x=10;x<91;x+=4) if(chapter.level.layout.solid[x+25*WIDTH]===Material.Sand)
+        prop('palm',x+.5,26,noise(x,4)>.5?1:-.82);
+    } else plant('palm',[[9,28,-1.2],[11,27,1.14],[13,26,-.77],[33,26,.84],[47,26,-1],[49,26,.7],[56,26,1.15],
       [64,26,-.78],[70,26,1.18],[72,26,-.9]]);
-    // Bend from the roots, then let the leaf tips lag behind the crown.
-    // Mirrored trees should still lean in the same gust.
-    materials.get('palm')!.onBeforeCompile=shader=>{
-      shader.uniforms.breezeTime=breeze;
-      shader.vertexShader='uniform float breezeTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-        #include <begin_vertex>
-        float phase=breezeTime*1.35-modelMatrix[3].x*.24;
-        float wind=.105*sin(phase)+.04*sin(phase*1.74+.8);
-        float heightRatio=clamp(position.y*22./85.,0.,1.);
-        float tip=(position.x-16./22.)*sign(modelMatrix[0].x);
-        float crown=smoothstep(1.65,3.55,position.y);
-        transformed.x+=sign(modelMatrix[0].x)*wind*heightRatio*heightRatio;
-        transformed.y-=tip*crown*(wind*.29+.021*sin(phase*2.15-tip));
-      `);
-    };
-    plant('fern',[[10.5,27],[13.7,26,.7],[32.6,26,.75],[48.5,26],[56,26]]);
+    if(!chapter.level.driftwood) plant('fern',[[10.5,27],[13.7,26,.7],[32.6,26,.75],[48.5,26],[56,26]]);
   }
   if(chapter.forest) {
     plant('lantern',chapter.forest.lights);
@@ -211,18 +207,77 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     plant('reeds',jungle.props.reeds);
     plant('obelisk',jungle.props.obelisk);
     if(jungle.slug==='temple') plant('torch',[[61.7,30],[69.5,30],[73.8,40]]);
-  } else if(theme==='forest') {
-    plant('fern',[[9,28],[13,26,1.2],[18.8,26,.75],[48.6,28],[56,28]]);
-    plant('lantern',[[12,26],[23.6,28],[35.8,28,-1],[44,30],[48.5,28]]);
-    plant('mushrooms',[[14,26],[21,27,.75],[25,28],[38,28],[46,29],[55,28]]);
   }
-  if(theme==='desert'){
+  const dunes=chapter.level.desert;
+  const animateDesert=dunes && desertArt(root,dunes);
+  if(dunes && !chapter.level.patrols?.some(p=>p.boss==='pharaoh')) {
+    if(dunes.seal) {
+      const {x,y}=dunes.seal;
+      const {mesh,rect:r}=panel(root,x+.5,y,1.08,1.25,7,16);
+      anchors.push({group:mesh,cell:x+y*WIDTH});
+      r(0,0,20,112,'#241228');
+      for(const u of [2,8,14]) {
+        r(u,0,4,112,'#a55b2c');r(u,0,2,112,'#ffd06b');
+      }
+      for(const v of [3,47,101]) {
+        r(0,v,20,8,'#702e2b');r(0,v+2,20,4,'#37a2a3');r(0,v+6,20,2,'#ffd16a');
+      }
+    }
+    for(const pool of dunes.springs) {
+      plant('palm',[[pool.left-1,26,.88],[pool.right+.9,26,-.77]]);
+      plant('reeds',[[pool.left-.45,26,.7],[pool.right+.4,26,.72]]);
+    }
+    for(const ruin of dunes.ruins) {
+      if(ruin.enclosed) {
+        prop('torch',ruin.left+2,ruin.y);
+        prop('torch',ruin.right-2,ruin.y);
+      }
+    }
+    for(const slick of dunes.oil) prop('torch',slick.left-.5,slick.y);
+    for(const pit of dunes.sand) prop('obelisk',pit.left-.5,pit.y,.48);
+  } else if(theme==='desert' && chapter.portal && chapter.portal.x>80) {
+    const tomb=chapter.level.patrols?.some(p=>p.boss==='pharaoh');
+    for(const x of tomb?[9,35]:[9,35,59,83,90]) prop('obelisk',x,26,1.3);
+    if(chapter.level.key) prop('torch',chapter.level.key.x-8,26);
+    if(tomb) {
+      // Recessed sandstone courses, turquoise frieze and winged sun disks.
+      const {rect:r}=panel(root,68.5,25,-1.3,59,12,16);
+      r(0,0,944,192,'#1c1022');
+      for(let j=0;j<16;j++) for(let i=-1;i<40;i++) {
+        const u=i*24+j%2*12,v=j*12;
+        r(u,v,23,11,noise(i,j)>.6?'#442032':'#361a2b');
+        r(u,v+10,23,1,'#54283a');
+      }
+      for(const y of [16,140]) {
+        r(0,y,944,16,'#160d23');r(0,y+1,944,2,'#ae5330');r(0,y+13,944,2,'#ae5330');
+        for(let x=0;x<944;x+=12) {
+          r(x,y+4,10,8,'#154653');r(x+1,y+5,6,6,'#286366');
+          r(x+1,y+5,4,4,'#102038');
+        }
+      }
+      for(const x of [43,52,61,70,79,88]) {
+        const u=(x-39)*16;
+        r(u-10,15,20,160,'#160f20');r(u-8,20,16,150,'#662c31');
+        for(const y of [25,35,128,134]) r(u-12,y,24,4,'#b56031');
+        for(const dir of [-1,1]) for(let i=0;i<32;i++) {
+          const s=u+72+dir*i,h=102+Math.floor(i*i/90);
+          r(s,h,1,7+i%4,'#195c68');r(s,h+8,1,2,'#e49841');
+        }
+        for(let i=-10;i<=10;i++) {
+          const h=Math.round(Math.sqrt(100-i*i));
+          r(u+72+i,108-h,1,2*h+1,'#e89336');
+          if(h>4) r(u+72+i,111-h,1,2*h-6,'#a53529');
+        }
+        prop('torch',x+1,26);
+      }
+    }
+  } else if(theme==='desert'){
     plant('obelisk',[[10.3,27,1.3],[30,27],[41,26,1.1],[49,26,.8],[56,26,1.25]]);
     plant('cactus',[[11.5,27,.6],[13,26],[19.5,26,.48],[26,25,-.75],[35,25],[48,26,.56]]);
   }
   if(theme==='castle') plant('torch',chapter.level.upper?.lights ?? [[9,27],[18,27],[26,27],[35,27],[42,27],[47,27],[56,27],[68,27],[76,27],[86,27]]);
   // Pier posts stay on the original ends. Don't plant new ones on a cut plank.
-  for(const [a,b,top] of chapter.forest ? [] : trails[theme].bridges ?? []) {
+  for(const [a,b,top] of chapter.forest || chapter.level.driftwood ? [] : trails[theme].bridges ?? []) {
     for(const x of [a+.5,b-.5]){
       const group=prop('post',x,top);
       if(theme==='island') {
@@ -236,6 +291,24 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
       pile.position.set(0,-2.9,-.08);
       group.add(pile);
     }
+  }
+  const palmMaterial=materials.get('palm');
+  if(palmMaterial) {
+    // Bend from the roots, then let the leaf tips lag behind the crown.
+    // Mirrored trees should still lean in the same gust.
+    palmMaterial.onBeforeCompile=shader=>{
+      shader.uniforms.breezeTime=breeze;
+      shader.vertexShader='uniform float breezeTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        float phase=breezeTime*1.35-modelMatrix[3].x*.24;
+        float wind=.105*sin(phase)+.04*sin(phase*1.74+.8);
+        float heightRatio=clamp(position.y*22./85.,0.,1.);
+        float tip=(position.x-16./22.)*sign(modelMatrix[0].x);
+        float crown=smoothstep(1.65,3.55,position.y);
+        transformed.x+=sign(modelMatrix[0].x)*wind*heightRatio*heightRatio;
+        transformed.y-=tip*crown*(wind*.29+.021*sin(phase*2.15-tip));
+      `);
+    };
   }
   const hangers=new T.Group();
   root.add(hangers);
@@ -266,7 +339,9 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     terrainChanged(solid:Uint8Array){
       for(const {group,cell} of anchors) group.visible=!!solid[cell];
     },
-    update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean) {
+    update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean,litCables:number,liveLines=lines,simulationTime=time) {
+      animateDesert?.(simulationTime,cx,hw);
+      signals.forEach((signal,i)=>signal(i<litCables,liveLines[i]));
       markers?.update(time,hasKey);
       breeze.value=time;
       palms?.(cx,cy,hw,hh,time);
@@ -280,7 +355,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
         const lift=theme==='castle' ? t : leaf ? -t : Math.sin(t*1.6)*.23;
         const x=(100+noise(i,84)*span+drift-cx*.73)%span;
         const y=sand ? 25+noise(i,48)*3+lift :
-          21+((noise(i,48)*15+lift)%15+15)%15;
+          (leaf ? cy-7.5 : 21)+((noise(i,48)*15+lift)%15+15)%15;
         const size=Math.sin(t*3)>.15 ? (leaf ? 2 : 1) : 0;
         matrix.makeScale((sand ? 4 : leaf ? 1.6 : 1)*size/22,size/22,1);
         matrix.setPosition(cx+snap(x-span/2),snap(y),-.23);

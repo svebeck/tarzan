@@ -207,9 +207,13 @@ function pirateRig(piece:Piece,gunner:boolean) {
   };
 }
 
-export function islandEnemy(kind:'crab'|'pirate'|'gunner') {
+export function islandEnemy(kind:'crab'|'pirate'|'gunner',captain=false) {
   const {group,body,materials,piece}=pixelRig();
   const pose=kind==='crab' ? crabRig(piece) : pirateRig(piece,kind==='gunner');
+  if(captain) {
+    piece(['.kkkkkk','kwhhwkk','khhkk','khkk','khk','kRk','krk','kRk','kk'],-10,44,.04);
+    piece(['koyyyk..koyyyk','kcyyykkkkcyyyk','.kkkkyyyokkkk','.....kyyk','......kk'],-7,23,.045);
+  }
   const finish=deathFinish(body);
   // Keep the projectile independent of the facing and defeat of its owner.
   const ball=kind==='gunner' ? piece(['..kkkkk','.kgjjggk','kgwhgfusk','kjhgfuunk','kgffuunnk',
@@ -227,7 +231,8 @@ export function islandEnemy(kind:'crab'|'pirate'|'gunner') {
     const fallen=fallPose(enemy.collapse);
     const walk=enemy.canAttack && !ball ? Math.sin(enemy.stride*.48) : 0;
     body.position.set(enemy.x,enemy.y+(kind==='crab' ? Math.abs(walk)*.04-.16*fallen : 0),1.04);
-    body.scale.set(enemy.facing,1,1);
+    const size=captain?1.32:1;
+    body.scale.set(enemy.facing*size,size,1);
     body.rotation.z=enemy.facing*enemy.stagger*.58;
     if(!enemy.hearts && kind!=='crab') topple(body,enemy,.78,.42);
     const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;

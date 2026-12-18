@@ -1,3 +1,4 @@
+import {expedition,routes,caves,snows,forests,swamps,deserts,islands,castles,entryGear} from './expedition.ts';
 import { HEIGHT, Material, WIDTH } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
 import { stampUnityMap, type UnityScene } from './story-unity-maps.ts';
@@ -69,12 +70,14 @@ export const CASTLE_CHAPTER=29;
 const TRAIL_CHAPTERS:Readonly<Partial<Record<number,Environment>>>={
   25:'swamp',26:'forest',27:'desert',28:'island',[CASTLE_CHAPTER]:'castle'
 };
-const trailOrder=[25,...jungleLevels.map(map=>map.id),26,...woods.map(map=>map.id),27,28,...upperMaps.map(m=>m.id),CASTLE_CHAPTER];
+const trailOrder=[25,...jungleLevels.map(map=>map.id),...swamps,26,...woods.map(map=>map.id),...forests,
+  27,...deserts,28,...islands,...upperMaps.map(m=>m.id),...castles,CASTLE_CHAPTER];
+const backfill=[...caves,...snows,...trailOrder];
 // Chapter numbers are saved IDs. Keep existing checkpoints when inserting a map.
 export const STORY_ORDER:readonly number[]=[
   0,1,2,BURIED_STEPS_CHAPTER,LONG_SEAM_CHAPTER,OLD_QUARRY_CHAPTER,DROWNED_GROTTO_CHAPTER,EMBER_CROSSING_CHAPTER,
   SANDFALL_CAVERN_CHAPTER,3,HANGING_GALLERY_CHAPTER,FLOODED_MINE_CHAPTER,CINDER_SHAFT_CHAPTER,SPLIT_BASIN_CHAPTER,
-  AMBUSH_CHAPTER,TWIN_SLUICES_CHAPTER,WIZARDS_LOCK_CHAPTER,...MOUNTAIN_CHAPTERS,...trailOrder,LAST_CHAPTER
+  AMBUSH_CHAPTER,TWIN_SLUICES_CHAPTER,...caves,WIZARDS_LOCK_CHAPTER,...MOUNTAIN_CHAPTERS.slice(0,-1),...snows,SUMMIT_CHAPTER,...trailOrder,LAST_CHAPTER
 ];
 const TIMED_CHAPTERS=STORY_ORDER.slice(0,-1);
 const CHAPTER_NAMES:Readonly<Record<number,string>>={
@@ -112,6 +115,8 @@ export function newStorySave():StorySave {
 }
 
 export function storyChapterName(chapter:number) {
+  const extra=routes.get(chapter);
+  if(extra) return extra.name;
   const wing=upperMaps.find(map=>map.id===chapter);
   if(wing) return wing.name;
   const jungle=jungleLevels.find(map=>map.id===chapter);
@@ -153,7 +158,7 @@ export function readStorySave(value:string|null):StorySave|null {
     const nextMountain=saved.chapter===LAST_CHAPTER && mapTimes[MOUNTAIN_CHAPTERS[2]]!==undefined ?
       MOUNTAIN_CHAPTERS.slice(3).find(id=>mapTimes[id]===undefined) : undefined;
     const nextTrail=saved.chapter===LAST_CHAPTER && mapTimes[MOUNTAIN_CHAPTERS[6]]!==undefined ?
-      trailOrder.find(id=>mapTimes[id]===undefined) : undefined;
+      (mapTimes[CASTLE_CHAPTER]!==undefined && mapTimes[castles[castles.length-1]]===undefined ? backfill : trailOrder).find(id=>mapTimes[id]===undefined) : undefined;
     const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : resumesAtMountain ? FIRST_MOUNTAIN_CHAPTER : nextMountain ?? nextTrail ?? saved.chapter;
     const savedGear:unknown[]|null=Array.isArray(saved.gear) ? saved.gear : null;
     const gear=savedGear ? Array.from(new Set(savedGear.filter(
@@ -191,11 +196,13 @@ export function atStoryPortal(chapter:StoryChapter,player:{x:number;y:number}) {
 
 export function completeStoryMap(save:StorySave):StorySave|null {
   // Completed saves play only the missing trails, preserving the original rescue and times.
-  const next=(trailOrder.includes(save.chapter) || save.chapter===SUMMIT_CHAPTER) && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
-    trailOrder.find(id=>id!==save.chapter && save.mapTimes[id]===undefined) ?? LAST_CHAPTER : nextStoryChapter(save.chapter);
+  const next=(backfill.includes(save.chapter) || save.chapter===SUMMIT_CHAPTER) && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
+    backfill.find(id=>id!==save.chapter && save.mapTimes[id]===undefined) ?? LAST_CHAPTER : nextStoryChapter(save.chapter);
   if(next===undefined) return null;
-  return {...save,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,
-    gear:next===ENTRY.id ? [] : save.gear,equippedTool:next===ENTRY.id ? 'hands' : save.equippedTool,
+  const gear=next===ENTRY.id ? [] : entryGear(next,save.gear);
+  const disarmed=next===ENTRY.id || isEquipment(save.equippedTool) && !gear.includes(save.equippedTool);
+  return {...save,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,gear,
+    equippedTool:disarmed ? 'hands' : save.equippedTool,
     mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
 }
 
@@ -389,7 +396,7 @@ function cinderShaft(startingGear:readonly Upgrade[]):StoryChapter {
     portalEscape:{kind:'pack'},
     level:{layout,spawn:{x:13.5,y:12.81},crates:[],startingGear,
       roosts:[{kind:'bat',x:35.5,roof:51}],
-      pickups:startingGear.includes('jet') ? [] : [{kind:'jet',x:16.5,y:12.83}]}
+      pickups:startingGear.includes('jet') ? [] : [{kind:'jet',x:20.5,y:12.83}]}
   };
 }
 
@@ -574,7 +581,7 @@ function tollworks(startingGear:readonly Upgrade[],introPending:boolean):StoryCh
   const pickups=[{kind:'roll',x:35.5,y:32.83},{kind:'shovel',x:80.5,y:36.83}] as const;
   return {
     name:storyChapterName(AMBUSH_CHAPTER),objective:'Crouch and dig left for a crate. Carry it back to the brass plate',
-    objectiveAfterGate:'Follow the runway to the Ball Roll pickup',
+    objectiveAfterGate:'Leave the crate on the plate. Jump over it and head right for Ball Roll.',
     movementLesson:{ability:'roll',startX:34,endX:65,cue:{x:43.9,y:32},
       instruction:'Stop on the runway. Double-tap Down, then hold Right up the ramp. If you fall, press Up and swim left.',
       after:'Press Up to stand. Take the shovel, dig through the dirt seal, and fight or jump past the troll.'},
@@ -582,7 +589,7 @@ function tollworks(startingGear:readonly Upgrade[],introPending:boolean):StoryCh
       pickups:pickups.filter(pickup=>introPending || !startingGear.includes(pickup.kind)),
       troll:{x:86.25,y:36,left:84.45,right:87.45,caveTroll:true},
       roosts:[{kind:'bat',x:74.5,roof:49}],
-      crateGate:{plate:{x:27.5,y:32},crateHome,tiles:{x:31,y:32,height:7}}}
+      crateGate:{plate:{x:23.5,y:32},crateHome,tiles:{x:31,y:32,height:7}}}
   };
 }
 
@@ -669,6 +676,8 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
 }
 
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
+  const extra=routes.get(index);
+  if(extra) return expedition(extra,startingGear);
   const wing=upperMaps.find(map=>map.id===index);
   if(wing) return upperCastle(wing,startingGear);
   if(index===0 || index===LAST_CHAPTER) return outside(index===LAST_CHAPTER,startingGear);
