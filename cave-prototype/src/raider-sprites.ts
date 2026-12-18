@@ -11,6 +11,8 @@ const fighter={
 } as const;
 const parts={
   hat:[28,17,374,387,34,34,19,21],
+  looseHat:[28,17,374,387,34,34,19,21],
+  bare:[28,17,374,387,34,34,19,21],
   robe:[448,18,355,382,33,38,15,38],
   cape:[867,17,361,387,32,34,29,3],
   // Split the finial from the shaft so the crystal keeps its proportions.
@@ -31,9 +33,18 @@ function raiderSheet(){
   const ink=spriteInk(keys,1.31,-5);
   const frost=spriteInk(keys,1.31,-5,{J:'N',j:'t',f:'a',F:'l',v:'N'});
   const fur=spriteInk(keys,1.31,-5,{s:'h',c:'M',g:'h',y:'W',B:'i',b:'N',v:'N'});
+  // Split the original head along the sloping brim for the Sphinx sneeze.
+  const cropped=(hat:boolean)=>(image:ImageData)=>{
+    ink(image);
+    for(let y=1;y<=34;y++)for(let x=1;x<=34;x++){
+      const brim=Math.max(16,24-Math.floor(x*.4),x>26?17:0);
+      if((y<=brim)!==hat)image.data[4*(x+y*image.width)+3]=0;
+    }
+  };
   return pixelSheet(new URL('./assets/emberdeep/raiders.png',import.meta.url).href,parts,
     name=>name.startsWith('raid')?1.64:name in fighter?CAVE_TROLL_SCALE:1,
-    name=>name==='iceVest'?fur:name==='iceHead'||name==='iceArm'?frost:ink);
+    name=>name==='looseHat'?cropped(true):name==='bare'?cropped(false):
+      name==='iceVest'?fur:name==='iceHead'||name==='iceArm'?frost:ink);
 }
 
 let atlas:ReturnType<typeof raiderSheet>|undefined;

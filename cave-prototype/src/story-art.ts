@@ -9,6 +9,8 @@ import {
 } from './story.ts';
 import { upgrades } from './upgrades.ts';
 import { MOUNTAIN_GEAR_LOSS } from './mountain-levels.ts';
+import {familyArt} from './family-art.ts';
+import {call,reply} from './family-trail.ts';
 import { dressFamily } from './emberdeep.ts';
 import { raiderPart, raidTroll } from './raider-sprites.ts';
 import { KEEP, type WizardDuel } from './wizard-duel.ts';
@@ -421,7 +423,8 @@ export function storyArt(texture:T.Texture) {
       trollWarps[i].update(warp,KEEP.portal,portal.group.position.y,.8);
     }
   }
-  return {root,lostGear,speech,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null) {
+  const family=familyArt(root,person);
+  return {root,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1) {
     speech.text='';
     root.visible=!!chapter;
     if(court) court.group.visible=false;
@@ -519,12 +522,17 @@ export function storyArt(texture:T.Texture) {
     shirt.rotation.z=(1-hang)*.17+Math.sin(time*3.1)*.056*hang;
     towel.rotation.z=Math.sin(time*2.7+.8)*.047;
     const playing=attack===null ? 0 : 1-T.MathUtils.smoothstep(attack,.26,1.33);
-    toy.position.set(2.74+Math.sin((intro ?? 0)*5.6)*.17*playing,0,0);
+    const knocking=call(intro ?? familyTime);
+    toy.position.set(2.74+Math.sin((intro ?? 0)*5.6)*.17*playing,.1*knocking,0);
+    toy.rotation.z=.14*knocking;
     if(intro===null) {
       if(index===LAST_CHAPTER) {
         wife.group.scale.setScalar(1.02);child.group.scale.setScalar(.73);
         walk(wife,19.5,SURFACE_Y,-1,time,0);
         walk(child,18.3,SURFACE_Y,-1,time,.20);
+        toy.position.x=18-COTTAGE_X;
+        child.arms[1].rotation.z=.99-.63*knocking;
+        child.head.rotation.z=-.12*knocking;
       } else if(escape?.kind==='child' && chapter.portal) {
         const troll=trolls[1];
         const {x,y}=chapter.portal;
@@ -616,12 +624,14 @@ export function storyArt(texture:T.Texture) {
         actor.arms[0].rotation.z=T.MathUtils.lerp(.48+1.79*stretching,1.96+Math.sin(intro*14)*.35,alarm);
         actor.arms[1].rotation.z=T.MathUtils.lerp(.67+1.92*stretching,1.34+Math.sin(intro*12)*.26,alarm);
         actor.head.rotation.z=-.07+.21*stretching+.17*alarm;
+        actor.arms[1].rotation.z-=.85*reply(intro);
       } else {
         actor.legs.forEach((leg,j)=>leg.rotation.z=T.MathUtils.lerp(leg.rotation.z,1.60-j*.13,seated));
         actor.knees.forEach((knee,j)=>knee.rotation.z=T.MathUtils.lerp(knee.rotation.z,-.17+j*.18,seated));
         actor.arms[0].rotation.z=T.MathUtils.lerp(.70+Math.sin(intro*5.6)*.19,2.03+Math.sin(intro*16)*.39,alarm);
         actor.arms[1].rotation.z=T.MathUtils.lerp(.99+Math.sin(intro*5.6+.7)*.23,1.19,alarm);
         actor.head.rotation.z=-.28*seated+.21*alarm;
+        actor.arms[1].rotation.z-=.65*knocking;
       }
     }
     if(line?.speaker==='wizard') wizardSays(line.text);

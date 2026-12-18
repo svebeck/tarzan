@@ -95,6 +95,26 @@ const lines={
     wayfarer:"The spider took my {item}. Follow the silk.",
     tinkerer:"My best {item}! I'll have to peel off the silk."
   },
+  beacon:{
+    hearthkeeper:"Two flashes! That's our little one!",
+    wayfarer:"Two flashes on the ridge. They see me!",
+    tinkerer:"Two flashes! My apprentice remembered!"
+  },
+  jar:{
+    hearthkeeper:"Our cottage. All three of us.",
+    wayfarer:"That's my little scout's trail mark.",
+    tinkerer:"Still draws the chimney crooked. Just like I built it."
+  },
+  chart:{
+    hearthkeeper:"Two prisoners, bound for the keep. I'm coming!",
+    wayfarer:"Their ship made for the castle.",
+    tinkerer:"Ha! I'd know that moustache anywhere."
+  },
+  pipes:{
+    hearthkeeper:"I hear you both. Stand back from the door.",
+    wayfarer:"Two knocks. They're just below me!",
+    tinkerer:"Clever kid. The pipes carry sound for miles."
+  },
   rescue:{
     hearthkeeper:"Come on, you two. Let's get the fire going.",
     wayfarer:"Stay close. One last trail home.",

@@ -14,6 +14,7 @@ export type GameMode = 'sandbox' | 'story';
 export type StorySave = {
   chapter:number;introSeen:boolean;gear:Upgrade[];equippedTool:Tool|null;
   weatherSeed?:number;
+  familySeen?:boolean;
   elapsedMs:number;mapTimes:Partial<Record<number,number>>;
 };
 export type StoryChapter = {
@@ -173,6 +174,7 @@ export function readStorySave(value:string|null):StorySave|null {
     const sealed=chapter===ENTRY.id && resumesAtNewAct;
     return {chapter,introSeen:!hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,
       ...(Number.isFinite(saved.weatherSeed) && saved.weatherSeed>=0 && saved.weatherSeed<1 ? {weatherSeed:saved.weatherSeed} : {}),
+      ...(!resumesAtNewAct && saved.familySeen===true ? {familySeen:true} : {}),
       gear:sealed ? [] : gear,equippedTool:sealed ? 'hands' : equippedTool,
       elapsedMs:resumesAtNewAct ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
@@ -205,7 +207,8 @@ export function completeStoryMap(save:StorySave):StorySave|null {
   if(next===undefined) return null;
   const gear=next===ENTRY.id ? [] : entryGear(next,save.gear);
   const disarmed=next===ENTRY.id || isEquipment(save.equippedTool) && !gear.includes(save.equippedTool);
-  return {...save,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,gear,
+  const {familySeen:_,...progress}=save;
+  return {...progress,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,gear,
     equippedTool:disarmed ? 'hands' : save.equippedTool,
     mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
 }

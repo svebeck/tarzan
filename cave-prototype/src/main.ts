@@ -27,6 +27,7 @@ import { isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from '
 import { WalkCycle } from './walk-cycle.ts';
 import { STRIKE_TICK, SWING_TICKS, toolSwing } from './tool-swing.ts';
 import { IdleAnimation } from './idle-animation.ts';
+import {FamilyTrail,reply} from './family-trail.ts';
 import { HeroDialogue } from './hero-dialogue.ts';
 import {
   AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER,
@@ -233,6 +234,7 @@ async function start() {
   const heroSpeech=document.querySelector<HTMLElement>('#hero-speech')!;
   const speechBubble=document.querySelector<HTMLElement>('#speech-bubble')!;
   const dialogue=new HeroDialogue();
+  let trail:FamilyTrail|undefined;
   const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
   const equippedTools=new WeakMap<Game,Tool>();
   let priorPosition=game.player.translation(),priorFoot=game.footOffset;
@@ -1082,6 +1084,7 @@ async function start() {
     clearIntroCaption();
     if(trailPreview) save={...newStorySave(),chapter:trailPreview.id,introSeen:true};
     storySave=save;
+    trail=new FamilyTrail(save);
     introTime=hasStoryIntro(save.chapter) && !save.introSeen ? 0 : null;
     portalGlimpseTime=null;
     const previous=storyGame;
@@ -1122,7 +1125,7 @@ async function start() {
     }
     if(game===storyGame && storySave) {
       captureStoryGear();
-      enterStory({...storySave,elapsedMs:0});
+      enterStory({...storySave,elapsedMs:0,familySeen:undefined});
     }
     else restartSandbox();
   }
@@ -2690,6 +2693,10 @@ async function start() {
     const strokeWeight=stroke===null ? 0 : T.MathUtils.smoothstep(stroke,0,.13)*(1-T.MathUtils.smoothstep(stroke,.76,1));
     const reaction=spellTime!==null ? T.MathUtils.smoothstep(spellTime,-.08,.16)*(1-T.MathUtils.smoothstep(spellTime,.24,.92)) :
       attackTime===null ? 0 : T.MathUtils.smoothstep(attackTime,1.85,2.45)*(1-T.MathUtils.smoothstep(attackTime,5.6,7.4));
+    const family=game===storyGame && hasStarted ? trail : undefined;
+    if(family?.kind && !portalTravel && !document.hidden){
+      family.tick(game,p,dt,introTime,(sound,strength)=>playWorldEffect(sound,p,strength),cue=>dialogue.say(cue));
+    }
     const heroLine=updateDialogue(dt);
     const idle=idleAnimation.update(dt,!heroLine && !portalTravel && !watchingIntro && !holdingSnowball && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
       !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
@@ -2984,6 +2991,8 @@ async function start() {
         frontElbow:.18+.76*Math.sin(Math.PI*pull)+.55*recover,
         backElbow:.22+.69*Math.sin(Math.PI*backPull)+.40*recover,
       });
+    } else if(family?.answering && armsFree && !game.rolling){
+      avatar.poseArms(undefined,{weight:family.answering,frontArm:1.32,frontElbow:.28,backArm:.35,backElbow:.22});
     } else avatar.poseArms(idle);
     launcher.visible=!idle && tool==='grapple' && !dead && !game.rolling && !swinging && !riding;
     rope.visible=hook.visible=launcher.visible && ropePoints.length>0;
@@ -3109,7 +3118,10 @@ async function start() {
     arrivalBlink.update(arrival,renderX,renderY+.06);
     const storyIndex=game===cottagePreview?.game ? 0 : storySave?.chapter ?? 0;
     storyVisuals.update(chapter,storyIndex,chapter ? introTime : null,portalGlimpseTime,
-      portalReady(),time,Math.sin(departure*Math.PI),game.crateGateLift,game.duel);
+      portalReady(),time,Math.sin(departure*Math.PI),game.crateGateLift,game.duel,family?.elapsed);
+    const signal=family?.kind==='beacon' ? family.elapsed : -1;
+    lamp.scale.setScalar(.65+1.6*reply(signal));
+    storyVisuals.family(family,p,{x:camera.position.x,y:camera.position.y-CAMERA_LIFT},halfWidth);
     const speech=storyVisuals.speech;
     if(speech.text) drawSpeech(speech.text,speech.x,speech.y);
     else if(heroLine && !game.rolling && !game.spinning) {
