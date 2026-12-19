@@ -20,33 +20,36 @@
     <header>
       <div class="player-hud">
         <div id="tool-select" role="group" aria-label="Active tool">
-          <button type="button" data-tool="hands" aria-label="Hands" aria-pressed="true" aria-keyshortcuts="1" title="Hands (1) · Carry crates, scoop snowballs, or dig soft ground"><span class="tool-icon" aria-hidden="true"></span></button>
-          <button type="button" data-tool="shovel" aria-label="Shovel" aria-pressed="false" aria-keyshortcuts="2" title="Find the shovel pickup to unlock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 6-7 7M16.5 6.5 14 4l2-2 5 5-2 2-2.5-2.5ZM10 12l3 3-2 5c-1.5 2-4.5 2-7.5 1l-.5-.5c-1-3-1-6 1-7.5l5-2 1 1Z"/></svg></button>
-          <button type="button" data-tool="pickaxe" aria-label="Pickaxe" aria-pressed="false" aria-keyshortcuts="3" title="Find the pickaxe pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
-          <button type="button" data-tool="grapple" aria-label="Grappling hook" aria-pressed="false" aria-keyshortcuts="4" title="Find the grappling hook pickup to unlock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15.7 8.3M12.5 5.2 16.3 2l4.8 4.7-3.2 3.9m-6.2-1.6 3.5 3.5"/></svg></button>
+          <kbd class="pad-only">LB</kbd>
+          <button type="button" data-tool="hands" aria-label="Hands" aria-pressed="true" aria-keyshortcuts="1" data-tip="Hands (1) · Carry crates, scoop snowballs, or dig soft ground"><span class="tool-icon" aria-hidden="true"></span></button>
+          <button type="button" data-tool="shovel" aria-label="Shovel" aria-pressed="false" aria-keyshortcuts="2" data-tip="Find the shovel pickup to unlock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 6-7 7M16.5 6.5 14 4l2-2 5 5-2 2-2.5-2.5ZM10 12l3 3-2 5c-1.5 2-4.5 2-7.5 1l-.5-.5c-1-3-1-6 1-7.5l5-2 1 1Z"/></svg></button>
+          <button type="button" data-tool="pickaxe" aria-label="Pickaxe" aria-pressed="false" aria-keyshortcuts="3" data-tip="Find the pickaxe pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
+          <button type="button" data-tool="grapple" aria-label="Grappling hook" aria-pressed="false" aria-keyshortcuts="4" data-tip="Find the grappling hook pickup to unlock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15.7 8.3M12.5 5.2 16.3 2l4.8 4.7-3.2 3.9m-6.2-1.6 3.5 3.5"/></svg></button>
           <div class="drill-badge">
-            <button type="button" data-tool="drill" aria-label="Drill" aria-pressed="false" aria-keyshortcuts="5" title="Find the Drill pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
+            <button type="button" data-tool="drill" aria-label="Drill" aria-pressed="false" aria-keyshortcuts="5" data-tip="Find the Drill pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
             <span id="drill-heat" role="meter" aria-label="Drill heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></span>
           </div>
+          <kbd class="pad-only">RB</kbd>
         </div>
         <div id="health" role="img" aria-label="3 of 3 hearts"><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span></div>
       </div>
       <div class="tools">
-        <button type="button" id="aim-mode" aria-label="Mouse aim" aria-pressed="false" title="Keyboard aim. Click to switch to mouse aim.">
+        <button type="button" id="aim-mode" aria-label="Mouse aim" aria-pressed="false" data-tip="Keyboard aim. Click to switch to mouse aim.">
           <svg class="keyboard-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1m4 0h1m3 0h1M7 14h1m3 0h6"/></svg>
           <svg class="mouse-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></svg>
           <span>Keyboard aim</span>
         </button>
         <button id="new-cave" aria-label="New cave" title="Generate a different cave"><span>New cave</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h.1m3.9 4h.1m3.9 4h.1"/></svg></button>
-        <button id="restart" title="Restart cave (Ctrl+R)" aria-label="Restart cave" aria-keyshortcuts="Control+R"><svg viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 1.2 7M4.5 4v6H10"/></svg></button>
-        <button type="button" id="game-menu-button" aria-label="Game menu" title="Game menu (Esc)" aria-keyshortcuts="Escape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button>
+        <button id="restart" data-tip="Restart cave (Ctrl+R)" aria-label="Restart cave" aria-keyshortcuts="Control+R"><svg viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 1.2 7M4.5 4v6H10"/></svg></button>
+        <button type="button" id="game-menu-button" aria-label="Game menu" data-tip="Game menu (Esc)" aria-keyshortcuts="Escape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button>
       </div>
     </header>
     <section class="mission">
       <div class="mission-label">
         <i></i><span id="objective-label" aria-live="polite">OBJECTIVE</span>
         <time id="map-timer" role="timer" aria-label="Map time" aria-live="off">0:00.0</time>
-        <button id="toggle-hints" type="button" aria-controls="objective" aria-expanded="true" aria-keyshortcuts="H" aria-label="Hide level hints">
+        <button id="toggle-hints" type="button" data-tip="" aria-controls="objective" aria-expanded="true" aria-keyshortcuts="H" aria-label="Hide level hints">
+          <kbd class="pad-only">Y</kbd>
           <svg aria-hidden="true" viewBox="0 0 14 8"><path fill="currentColor" d="M0 0h4v2h2v2h2V2h2V0h4v2h-2v2h-2v2H8v2H6V6H4V4H2V2H0z"/></svg>
         </button>
       </div>
@@ -63,7 +66,7 @@
         <div id="story-splits-scroll" role="region" aria-label="Level times" tabindex="0">
           <dl id="story-splits"></dl>
         </div>
-        <p class="pad-only">Right stick to scroll · ☰ Menu</p>
+        <p class="pad-only"><kbd>Right stick</kbd> Scroll · <kbd>☰</kbd> Menu</p>
       </div>
     </section>
     <aside id="gear" aria-label="Gear status" hidden>
@@ -78,7 +81,7 @@
     <div id="story-speech" class="sr-only" aria-live="assertive"></div>
     <div id="hero-speech" class="sr-only" role="status" aria-atomic="true"></div>
     <div id="speech-bubble" aria-hidden="true"></div>
-    <button type="button" id="skip-intro" hidden>Skip intro</button>
+    <button type="button" id="skip-intro" hidden><kbd class="pad-only">A</kbd> Skip intro</button>
     <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Stand, aim up, or swim up">▴</button><button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked.">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Use hands</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
     <dialog id="game-menu" aria-labelledby="menu-title" aria-describedby="mode-summary">
       <h1 id="menu-title" class="wordmark">Basalt Hollow</h1>
@@ -119,12 +122,14 @@
         <summary>Controls</summary>
         <div class="controls">
           <span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump / swim</span>
-          <span><kbd>Ctrl</kbd> / <kbd>E</kbd> / Left click to use tool</span>
-          <span>Scroll or press 1–5 to switch tools</span>
+          <span><kbd>W</kbd><kbd>S</kbd> Climb / aim</span>
+          <span data-control-hint="Ctrl / E / Left click Use tool"></span>
+          <span data-control-hint="F Jet pack" data-mouse-hint="F or right-click Jet pack"></span>
+          <span>Scroll or press <kbd>1</kbd>–<kbd>5</kbd> to switch tools</span>
           <span><kbd>H</kbd> Toggle level hints</span>
         </div>
         <div class="pad-only" id="pad-help">
-          <span><kbd>Left stick</kbd> Move / climb</span>
+          <span><kbd>Left stick</kbd> / <kbd>✚</kbd> Move / climb</span>
           <span><kbd>Right stick</kbd> Aim</span>
           <span><kbd>A</kbd> Jump / swim</span>
           <span><kbd>B</kbd> Hold to crouch</span>
@@ -132,7 +137,7 @@
           <span><kbd>LB</kbd> <kbd>RB</kbd> Change tool</span>
           <span><kbd>X</kbd> Roll / stand</span>
           <span><kbd>LT</kbd> Jet pack</span>
-          <span><kbd>↑ ↓</kbd> Adjust rope</span>
+          <span><kbd>↑</kbd> <kbd>↓</kbd> Adjust rope</span>
           <span><kbd>Y</kbd> Level hints</span>
           <span><kbd>↑</kbd> Grab vine</span>
           <span><kbd>R3</kbd> Show targets</span>
@@ -144,7 +149,7 @@
         <label><input type="checkbox" id="game-sound" checked> Game audio</label>
       </div>
       <div class="pad-only" id="pad-prompt">
-        <span><b>✚</b> Navigate</span><span><b>A</b> Select</span><span><b>B</b> Back</span>
+        <span><kbd>✚</kbd> Navigate</span><span><kbd>A</kbd> Select</span><span><kbd>B</kbd> Back</span>
       </div>
     </dialog>
   </main>

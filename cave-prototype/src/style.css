@@ -73,9 +73,9 @@ button:hover,button:focus-visible { background: #364448; border-color: #e2b77f }
 #health[data-hazard="lava"] span:not(.empty) { color:#ffab52 }
 #stage:not([data-story]) .story-progress { display:none }
 footer { bottom: 0; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 22px 34px; background: linear-gradient(transparent,#0b1318bc); pointer-events: none }
-.controls,.controls span { display: flex; align-items: center }
+.controls,.controls > span { display: flex; align-items: center }
 .controls { gap: 18px; font-size: 12px; color: #cccfca }
-.controls span { gap: 5px; white-space: nowrap }
+.controls > span { gap: 5px; white-space: nowrap }
 kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-bottom-width: 2px; background: #243034; border-radius: 4px; padding: 3px 6px; color: #eeeada }
 #status { position:absolute; z-index:2; left:50%; top:18%; transform:translateX(-50%); width:max-content; max-width:min(420px,86%); padding:8px 14px; border:1px solid #71858466; border-radius:5px; background:#102027ed; font-size:13px; line-height:1.45; text-align:center; color:#fff1d2; pointer-events:none }
 #status:empty { display:none }

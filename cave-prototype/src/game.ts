@@ -7,7 +7,7 @@ import { FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup
 import { drillAim, pickaxeAim } from './tool-aim.ts';
 import type {Flood} from './flood.ts';
 import type {AlpinePass} from './alpine-pass.ts';
-import type {CaveTrial} from './cave-trials.ts';
+import { lanternRig, type CaveTrial } from './cave-trials.ts';
 import type {IslandTrial} from './island-trial.ts';
 import type {RiverTrial} from './river-trial.ts';
 import type {Grove} from './canopy.ts';
@@ -148,6 +148,7 @@ export class Game {
   readonly river?:RiverTrial;
   readonly alpine?:AlpinePass;
   readonly trial?:CaveTrial;
+  private readonly lanternDoor?:RAPIER.RigidBody;
   readonly island?:IslandTrial;
   readonly course?:DesertPlan['jumps'];
   readonly desert?:DesertPlan;
@@ -376,6 +377,12 @@ export class Game {
     for(const upgrade of level?.startingGear ?? []) this.owned.add(upgrade);
     this.physics.timestep = STEP;
     this.rebuild();
+    if(this.trial?.kind==='lantern') {
+      const {x,bottom,top,width}=lanternRig.door;
+      this.lanternDoor=this.physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+        .setTranslation(x,(bottom+top)/2));
+      this.physics.createCollider(RAPIER.ColliderDesc.cuboid(width/2,(top-bottom)/2+.08),this.lanternDoor);
+    }
     if(level?.wizard || level?.upper) this.castle=new CastleHall(this.physics,level.upper);
     if(level?.leftBoundary!==undefined) {
       this.physics.createCollider(RAPIER.ColliderDesc.cuboid(.25,HEIGHT).setTranslation(level.leftBoundary-.25,0).setFriction(0));
@@ -796,7 +803,6 @@ export class Game {
     const removed=this.cave.drillAhead(p.x,p.y,dir.x,dir.y,material=>{
       if(MATERIAL_HARDNESS[material]>MATERIAL_HARDNESS[cutMaterial]) cutMaterial=material;
       if(!submerged) this.heatDrill(material);
-      if(this.trial?.kind==='lock' && p.x>71 && p.y>42 && material===Material.Obsidian)this.trial.shield=true;
     });
     this.drillImpact=face ?? (removed ? {x:p.x+dir.x*1.05,y:p.y+dir.y*1.05,material:cutMaterial} : null);
     // Bridge the small spaces between terrain samples, then release the
@@ -1146,7 +1152,7 @@ export class Game {
     const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
     this.webs.step(this.physics,this.monster,player,shape,STEP,gear.length>0);
     const impact=this.webs.impact;
-    if(!impact?.hitPlayer || (this.trial?.shield && player.x>=77 && player.x<80)) return;
+    if(!impact?.hitPlayer) return;
     this.webSlowTicks=WEB_SLOW_TICKS;
     if(impact.snare && gear.length) {
       let spot:RAPIER.Vector|undefined,best=Infinity;
@@ -1319,9 +1325,11 @@ export class Game {
       this.drillDirection=null;
       this.drillCoast=0;
     }
-    if(this.trial?.step(this.cave,this.player.translation(),STEP)){
-      this.respawn('hazard');
-      return;
+    this.trial?.step(this.cave,this.player.translation(),STEP);
+    if(this.lanternDoor && this.trial?.released) {
+      const {x,bottom,top}=lanternRig.door;
+      const y=(bottom+top)/2+(top-bottom+.08)*this.trial.motion;
+      this.lanternDoor.setNextKinematicTranslation({x,y});
     }
     this.updateDrill(!!input.drill,axis,input.vertical ?? 0,input.drillAim);
     if (this.revision !== this.cave.revision) this.rebuild();
@@ -1479,7 +1487,7 @@ export class Game {
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
       this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*1.5);
     }
-    const bank=this.trial?.bank(start,this.rolling,this.landings,STEP);
+    const bank=this.trial?.bank(start,this.rolling,vx,STEP);
     if(bank)({vx,vy}=bank);
     const gravity=bank || swingVelocity || this.ladder || this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
     this.player.setGravityScale(gravity,true);
@@ -1595,7 +1603,7 @@ export class Game {
     if(this.zipline?.signalX!==undefined && this.zipline===this.nextSignal && p.x>=this.zipline.signalX) this.litCables++;
     if(this.island?.missedSwitch) { this.respawn('hazard');return; }
     if((this.desert || this.course) && this.updateCourse(p)) return;
-    if(this.key && !this.hasKey && !this.river?.keySuspended && (Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94 ||
+    if(this.key && !this.hasKey && !this.river?.keySuspended && !this.trial?.keyBlocked && (Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94 ||
        this.alpine?.id===123 && this.riding?.monster===this.alpine.lift && this.alpine.open)) this.hasKey=true;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);
     for (const pickup of this.pickups) {
@@ -1618,6 +1626,7 @@ export class Game {
         Math.abs(p.x-wheel.x)<.72 && Math.abs(p.y-this.footOffset-wheel.y)<1.1) this.wheelsLit++;
     const headUnderwater=this.isHeadUnderwater(p);
     const foot={x:p.x,y:p.y-this.footOffset};
+    if(this.grounded) this.trial?.rememberVaultBank(p.x,foot.y);
     const lavaDepth=lavaDepthAt(this.cave.lava,this.cave.solid,WIDTH,HEIGHT,time,foot);
     const drop=this.mountainDropAt(p.x);
     if(this.castle?.upper?.map.id===THRONE.id && p.x>LIFT.left && p.x<LIFT.right && p.y<LIFT.y-5) {
@@ -1642,7 +1651,7 @@ export class Game {
         (this.groundMaterial===Material.Snow ? .62 : 1);
       if(!jumping && incoming.y<-2) this.landingSpeed=Math.max(0,speed);
       // The bevel against a pit wall can support the capsule above the centre ray.
-      const hitRock=drop?.kind==='rock' && p.y<=drop.bottom+2.5;
+      const hitRock=(drop?.kind==='rock' && p.y<=drop.bottom+2.5) || this.trial?.isPitRock(p.y-hit.timeOfImpact);
       const damage=hitRock || speed>=32 ? MAX_HEARTS : speed>=24 ? 2 : speed>=17 ? 1 : 0;
       if(damage) this.takeDamage(damage,'fall');
     }

@@ -77,9 +77,8 @@ function flames(r:Paint,x:number,h:number,t:number) {
   }
 }
 
-export function jumpMarkers(root:T.Group,jumps:DesertPlan['jumps']) {
-  for(const leap of jumps ?? []) {
-    const {takeoff,top,direction,left,right,y}=leap;
+export function takeoffMarkers(root:T.Group,markers:readonly {takeoff:number;top:number;direction:number}[]) {
+  for(const {takeoff,top,direction} of markers) {
     const {rect:r,mesh}=panel(root,takeoff,top-.12,.75,3.2,1.3,16);
     mesh.scale.x=direction;
     r(0,0,51,3,'#562135');r(1,1,49,2,'#ffc752');
@@ -87,6 +86,12 @@ export function jumpMarkers(root:T.Group,jumps:DesertPlan['jumps']) {
       const u=i*15+10-Math.abs(j);
       r(u-2,11+j,9,1,'#37132e');r(u,11+j,5,1,j>1?'#fff39c':'#ff9b20');
     }
+  }
+}
+
+export function jumpMarkers(root:T.Group,jumps:DesertPlan['jumps']) {
+  takeoffMarkers(root,jumps ?? []);
+  for(const {left,right,y} of jumps ?? []) {
     const pad=panel(root,(left+right)/2,y-.12,.69,right-left,.25,16);
     for(let u=0;u<(right-left)*16;u+=10) pad.rect(u,0,7,3,'#7effde');
   }

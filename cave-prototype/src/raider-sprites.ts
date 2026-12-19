@@ -1,59 +1,349 @@
 import * as T from 'three';
-import {pixelSheet,spriteInk} from './pixel-sheet.ts';
-import {CAVE_TROLL_SCALE} from './patrol-monster.ts';
+import {recolor,spritePart,type SpritePart} from './pixel-sheet.ts';
 
-const fighter={
-  head:[28,454,362,338,22,20,10,11],
-  vest:[444,441,365,373,28,24,14,12],
-  arm:[933,439,199,375,11,18,5.5,5],
-  boot:[107,876,241,355,12,16,5,3],
-  club:[528,851,197,387,15,32,7.5,26],
-} as const;
+const wizard=[
+  '...........kkkkk..................',
+  '.......kkkkUUQQUkkk...............',
+  '.....kkUUQQQUUUUUUukk.............',
+  '....kUQQQQUUuuuUQuuuukk...........',
+  '...kUQUuuuuuuUUQUuuuUUk...........',
+  '..kUQUuukkdduUUUuudduukk..........',
+  '.kUQUukkkukduUuuddduukgkk.........',
+  '.kUUuk...kkduuddduukgyUygk........',
+  '.kuuk.....kdudduukgggUwUyk........',
+  '.kuukk...kddddukgcykgUQQUgk.......',
+  '..kuuk..kduukggyygBkgUQUugk.......',
+  '...kk..kdukgcyygcBuukgUugkuk......',
+  '......kukkgygcBBkUQUUkggkUUukkk...',
+  '......kkggcBkkUUQQUUUUkUUQQQUUukk.',
+  '.....kggBkkUUQUUUUggggggUUUgggggk.',
+  '...kkBBkuuUUUggggyggkkkkgyggkkkkgk',
+  '..kuuuUUgggggygkkkkkkkkkkggkk..kk.',
+  '.kUUgggyyygkkkkkkkekkkkkkkkrk.....',
+  'kgggggkkkkkkkkMkkkrerkkkkkerk.....',
+  'kkkkkkkddkkkMMhkkkkrrekkeRkk......',
+  '........kkMhhwkkMMkkkkkpskk.......',
+  '......kkMhhwkkkMhwMkkkpnpsk.......',
+  '.......kkMMkkMkhwMkkkspppnsk......',
+  '.........kkMMhkMhkMhwwhhMBBsk.....',
+  '...........kkMhkMkwhhMwwwMkBk.....',
+  '............kMkkMhwMkkMhhwMkk.....',
+  '............kkkMhwkkMhwMkhhk......',
+  '..............kMhkkMwhhMkkMk......',
+  '...............kkkMkhwwhMkk.......',
+  '.................kkMkhwhMk........',
+  '..................kMkhwhk.........',
+  '..................kkkhhMk.........',
+  '...................kMhMk..........',
+  '...................kkMk...........',
+  '....................kk............'
+];
+
+const robe=[
+  '.....kkkkkkk......kkkkkkk.........',
+  '..kkkyyyygggkk..kkgggyyyykk.......',
+  '.kgygguUUUudkkkkkduuUUuugygk......',
+  '..kgggkkuuuuddkdduuuukkggkk.......',
+  '...kuggykkuddkkdduukkygguk........',
+  '..kuuuuugykkdkkdkkgyguuuuk........',
+  '..kUUuuudggykgygkyggduUUUuk.......',
+  '..kduUuuuugkgyUygkgduuuuuuk.......',
+  '..kgggkduukgUwUQgkuuudkkggk.......',
+  '...kUgggkdukgUQUgkudkkggukk.......',
+  '...kUUuuggukgyUgkudggguuuukk...kk.',
+  '...kuUuuudgkuggukdguuUukgyk.kkkmMk',
+  '....kuuuudkgukkgkduuuukgykkkmMMmmk',
+  '....kduUudkgukkgkduudukgykmmMmmMmk',
+  '....kduuukkgukkggkuuudkgkkmdmMmmk.',
+  '....kbbgggggyyyyygggggggkkddmmkk..',
+  '....kBgygygkyUQUygBBgckggkddkk....',
+  '....kBBcgBgkyQwUygBcgBkgykkk......',
+  '....kkbbbbbkyUQUygbbbbkgyk........',
+  '....kudduukggyyyggkuudkgyk........',
+  '....kuuuudkgukkkugkuuddkggk.......',
+  '...kUUuuggygukddugyggudkkggk......',
+  '...kUuudkgygukddugygkudk.kk.......',
+  '...kuuudduggukddugguuddk..........',
+  '..kUuuuduuggukkdugguuddkk.........',
+  '..kUuuddkkggukdduggkkuddk.........',
+  '..kuuddkggygukddugyggkudk.........',
+  '.kUuudkgykggukdduggkygkudk........',
+  '.kUuudkgguggukddugguggkudk........',
+  '.kuuudduugygukduugyguuuduk........',
+  '.kuudddkgyggukduuggygkduukk.......',
+  'kuuudkkgyggukdduukggygkduuk.......',
+  'kUuukgykkgyukdduukgykkgykuuk......',
+  'kuukgygkgygukduUukgygkgygkukk.....',
+  'kukgygggygukdduUudkgygggygkuk.....',
+  'kggyygyygukdduUUuddkgyygyyggk.....',
+  '.kkkkggggkkddduudddkkggggkkk......',
+  '.....kkkk..kkkkkkkk..kkkk.........'
+];
+
+const cape=[
+  '...........................kkkk',
+  '........................kkkuUUk',
+  '....................kkkkuUQUuuk',
+  '..................kkUUUQUUuuurk',
+  '..................kUUuUUuuddRrk',
+  '...................kUUUuudduRrk',
+  '..................kuuUUuddurRrk',
+  '.................kuuUUudduRrRrk',
+  '................kuuUUuddurRrrRk',
+  '...............kuuUUuddduRrRrRk',
+  '.............kkUuUUuddduRrrRrRk',
+  '..........kkkUUUUUuddduRrrRrrRk',
+  '......kkkkuUUUQuuudddurrrRrrRrk',
+  '....kkUuUUUQQuuuddduRrrRRrrRRk.',
+  '...kUuUQQQuuuudddduRrrRRrrrRrk.',
+  '..kuUUUUuuuuddduuRrrRRRrrrRrrk.',
+  '.kUuuuuuudddddduRrrrRRrrrRrrRk.',
+  '.kuddddddddddduRrrRRRrrrRrrRrk.',
+  '.kddkkkddduuuuurrRRRrrrRRrrRrk.',
+  '..kk..kkduuUUurrrRRrrrRrrrRRk..',
+  '......kuuUUurrrRRRrrrRRrrrRrk..',
+  '....kkUUUuurrRRRrrrRRRrrrRRrk..',
+  '..kkUUUuurrRRRrrrRRRrrrrRrrRk..',
+  '.kuuUuurrRRRrrrRRRRrrrRRrrRrk..',
+  'kuUuudrrRRrrrRRRRrrrRRRrrRkRk..',
+  'kuuddrRRrrrRRRRrrrRRRkrrRk.k...',
+  'kuddrRRrrrRRRrrrRRRk.krRk......',
+  'kdkkRrrrRRRRrrrRRk...kRk.......',
+  'kk.krrRRkkRrrRRkk....kk........',
+  '..krRRkk.krrRkk................',
+  '..kRkk...krRk..................',
+  '..kk....kRk....................',
+  '........kk.....................'
+];
+
+const gem=[
+  '........k........',
+  '.......kQk.......',
+  '......kQwQk......',
+  '..k..kUQwQUk..k..',
+  '.kykkUQQwQQUkkyk.',
+  'kgykkUQQQQUUkkggk',
+  'kgykkUUQQUUukkgyk',
+  'kcgk.kUUQUuk.kgyk',
+  '.kggkkkUUukkkggk.',
+  '..kcggkkUkkgggk..',
+  '...kkgygkgygkk...',
+  '....kkgyyygkk....',
+  '......kyUyk......',
+  '.....kgUQUgk.....',
+  '......kyUyk......',
+  '......kggk.......',
+  '.......kgk.......',
+  '.......kk........'
+];
+
+const staff=[
+  '..kggk',
+  '..kyck',
+  '.kgybk',
+  '.kgbbk',
+  '.kBcbk',
+  '.kcBbk',
+  '.kBbbk',
+  '.kbbBk',
+  '.kbBck',
+  '.kBcbk',
+  '.kcBbk',
+  '.kBbbk',
+  '.kbbBk',
+  '.kbBck',
+  '.kBcbk',
+  '.kcBbk',
+  '.kBbbk',
+  '.kbbBk',
+  '.kbBck',
+  '.kBcbk',
+  '.kcBbk',
+  '.kBbbk',
+  '.kbbBk',
+  '.kbBck',
+  '.kBcbk',
+  '.kcBbk',
+  '.kBbbk',
+  '.kbbBk',
+  '.kbBck',
+  '.kBcbk',
+  '.kcBbk',
+  '.kBbbk',
+  '.kbbBk',
+  '.kbBck',
+  '.kBcbk',
+  '.kcBbk',
+  '.kbbbk',
+  'kggggk',
+  'kgyygk',
+  '.kuUk.',
+  '.kggk.',
+  '..kk..'
+];
+
+const head=[
+  '.........kk..kk.......',
+  '.....kkkkddkkdkkk.....',
+  '...kkddvvddddvvddkk...',
+  '....kkddddvvddddvvk...',
+  '..kkddvvvddvvkkkkvkk..',
+  '.kddvkkkkvvkkFffFkkk..',
+  '..kvvkFFfkkfFFFfFFfk..',
+  '.kkdvkffFffjkkkffFffk.',
+  'kdvvvkjjjjfkvgwkkkkk..',
+  '.kvvdvkfjkfkkyygkFpk..',
+  'kvvkkvkffjfjjkkkjfpsk.',
+  'kvkvkykkfjjjffjkphppsk',
+  '.kkkgkgkfjffkkwkkkBBkk',
+  '..kkgygkjffkkpwkfkfkwk',
+  '...kkgkkjffkpnwkkkwpwk',
+  '....kkkjjfkkppkkkggpnk',
+  '......kkjfffFFFFfffkk.',
+  '........kkjjffjjjffFk.',
+  '..........kkkjjfffjk..',
+  '.............kkkkkk...'
+];
+
+const vest=[
+  '.......kkk........kkk.......',
+  '...kkkkpcpkkk..kkkpppkkk....',
+  '..kppnnnppBbkkkkbBppnnppkk..',
+  '.kpnwnnppsppbvvbbpnnnwwnpk..',
+  'knwnnpmnnpsnpBBBpsnnnnppppk.',
+  '.kpppnppnnpppsBBpppppnnpppk.',
+  'kpppkkpppnkkppkbkpkppkkpkkpk',
+  'kpkffkfkpkkpkBbbBkpkffkkjkk.',
+  '.kkjjjfkkbbkBcBBbkkfffjjjk..',
+  '..kjjjfkBbbBBBBbbkbkkjjjk...',
+  '..kbbkkBBbBcBbbgygBbbkkbk...',
+  '..kbBBBBbbBBbbbkBBbBbBBbk...',
+  '..kBBbbbbbBbbbcgggBbbbbbk...',
+  '..kkvvvbbbvvvvvkvvvvvvvkk...',
+  '..kBbMbBBbbbkMhhhhhMbbMkk...',
+  '..kbkmbbbbbbkMkvvvhMbbbbk...',
+  '..kkvvvvvvvvkMhwMMMMvvvkk...',
+  '..kBBbkgyBBbbkkkkkkbBbBBbk..',
+  '.kBcBBkggBbbkBBBbBkbcBBbbk..',
+  '.kBBbkggBBbkBBbBbkbbBBBbk...',
+  '.kbBkgkBbbbkBBbbBkkbBBbkk...',
+  '..kkk.kbbkkkbBbbk..kbbk.....',
+  '......kbk...kkbk...kkk......',
+  '......kk......k.............'
+];
+
+const arm=[
+  '...kkkkk...',
+  '..kMhhhMk..',
+  '.kMhMmmMMk.',
+  'kMhmMhmhmMk',
+  'kmmggggmmmk',
+  'kggffffgggk',
+  '.kfFFffjjk.',
+  '..kfffjjk..',
+  '.kFFfFfjk..',
+  '.kFfjffjk..',
+  '.kffjfjjk..',
+  '..kfjbbbk..',
+  '..kbbhbbbk.',
+  '..kMbBBffk.',
+  '..kbfffFffk',
+  '...kfFjfjfk',
+  '...kkfjfjk.',
+  '.....kkkk..'
+];
+
+const boot=[
+  '.kkkkkk...',
+  'kmmddmdk..',
+  'kmdddmdk..',
+  'kddgdddk..',
+  '.kgggddk..',
+  '.kdgddk...',
+  'kdddvvk...',
+  'kbbBBbk...',
+  'kBcgggk...',
+  'kbkgkgk...',
+  'kbbgggkk..',
+  'kBbBBccBk.',
+  'kbbBBBBbbk',
+  'kddddddddk',
+  'kkkkkkkkkk'
+];
+
+const club=[
+  '.......kk......',
+  '....kkkppkk....',
+  '..kkBccggBBkk..',
+  '..khkcgBcckhk..',
+  '..kmkBcBcgkMk..',
+  '..kbbBcBcBbbk..',
+  '.kkMhhMMMMMMkk.',
+  'khhMhwMmmhmMhhk',
+  '.kmmMMmmmmMmmk.',
+  '..kkbbccBbbkk..',
+  '...kBBcgBBbk...',
+  '..kkbBcBbbkk...',
+  '.khmMhhMMmmhk..',
+  '..kkmmmmmMkk...',
+  '....kBcBbbk....',
+  '....kbccBbk....',
+  '.....kBcBk.....',
+  '.....kbcbk.....',
+  '.....kBBbk.....',
+  '.....kmmmk.....',
+  '.....khMMk.....',
+  '.....kBBbk.....',
+  '.....kbBbk.....',
+  '.....kbbBk.....',
+  '.....kbBbk.....',
+  '.....kBBbk.....',
+  '.....kBbbk.....',
+  '.....kbbBk.....',
+  '.....kbBbk.....',
+  '....kMMMMmk....',
+  '....kmhhMmk....',
+  '.....kkkkk.....'
+];
+
+// Keep both layers on the same grid so the brim meets the eyes until
+// the gust lifts the hat off during the Sphinx encounter.
+function wizardLayer(hat:boolean) {
+  const edge=[34,18,11,7];
+  return wizard.map((row,y)=>{
+    const end=y<16?row.length:edge[y-16]??0;
+    return hat?row.slice(0,end):'.'.repeat(end)+row.slice(end);
+  });
+}
+
+const ice={J:'N',j:'t',f:'a',F:'l',v:'N'};
+const fur={s:'h',c:'M',g:'h',y:'W',B:'i',b:'N',v:'N',p:'h',n:'W'};
 const parts={
-  hat:[28,17,374,387,34,34,19,21],
-  looseHat:[28,17,374,387,34,34,19,21],
-  bare:[28,17,374,387,34,34,19,21],
-  robe:[448,18,355,382,33,38,15,38],
-  cape:[867,17,361,387,32,34,29,3],
-  // Split the finial from the shaft so the crystal keeps its proportions.
-  gem:[978,851,134,155,17,19,8.5,7],
-  staff:[1014,998,60,242,6,42,3,17],
-  raidHead:[28,454,362,338,18,17,8,10],
-  raidVest:[444,441,365,373,19,18,9.5,9],
-  raidArm:[933,439,199,375,8,15,4,3.5],
-  raidBoot:[107,876,241,355,10,15,4,2.7],
-  raidClub:[528,851,197,387,11,24,5.5,19],
-  ...fighter,
-  iceHead:fighter.head,iceVest:fighter.vest,iceArm:fighter.arm,iceBoot:fighter.boot,iceClub:fighter.club
-} as const;
-type Part=keyof typeof parts;
+  hat:[wizard,34,34,19,21],
+  looseHat:[wizardLayer(true),34,34,19,21],
+  bare:[wizardLayer(false),34,34,19,21],
+  robe:[robe,33,38,15,38],
+  cape:[cape,32,34,29,3],
+  gem:[gem,17,19,8.5,7],
+  staff:[staff,6,42,3,17],
+  raidHead:[head,18,17,8,10],
+  raidVest:[vest,19,18,9.5,9],
+  raidArm:[arm,8,15,4,3.5],
+  raidBoot:[boot,10,15,4,2.7],
+  raidClub:[club,11,24,5.5,19],
+  head:[head,22,20,10,11],
+  vest:[vest,28,24,14,12],
+  arm:[arm,11,18,5.5,5],
+  boot:[boot,12,16,5,3],
+  club:[club,15,32,7.5,26],
+  iceHead:[recolor(head,ice),22,20,10,11],
+  iceVest:[recolor(vest,fur),28,24,14,12],
+  iceArm:[recolor(arm,ice),11,18,5.5,5],
+  iceClub:[club,15,32,7.5,26]
+} as const satisfies Record<string,SpritePart>;
 
-function raiderSheet(){
-  const keys='kvdNuUmMhwWbBcsgyrReJjfF';
-  const ink=spriteInk(keys,1.31,-5);
-  const frost=spriteInk(keys,1.31,-5,{J:'N',j:'t',f:'a',F:'l',v:'N'});
-  const fur=spriteInk(keys,1.31,-5,{s:'h',c:'M',g:'h',y:'W',B:'i',b:'N',v:'N'});
-  // Split the original head along the sloping brim for the Sphinx sneeze.
-  const cropped=(hat:boolean)=>(image:ImageData)=>{
-    ink(image);
-    for(let y=1;y<=34;y++)for(let x=1;x<=34;x++){
-      const brim=Math.max(16,24-Math.floor(x*.4),x>26?17:0);
-      if((y<=brim)!==hat)image.data[4*(x+y*image.width)+3]=0;
-    }
-  };
-  return pixelSheet(new URL('./assets/emberdeep/raiders.png',import.meta.url).href,parts,
-    name=>name.startsWith('raid')?1.64:name in fighter?CAVE_TROLL_SCALE:1,
-    name=>name==='looseHat'?cropped(true):name==='bare'?cropped(false):
-      name==='iceVest'?fur:name==='iceHead'||name==='iceArm'?frost:ink);
-}
-
-let atlas:ReturnType<typeof raiderSheet>|undefined;
-export function loadRaiders(){
-  return (atlas??=raiderSheet()).ready;
-}
-
-export function raiderPart(parent:T.Group,name:Part,x:number,y:number,z:number){
-  const mesh=(atlas??=raiderSheet()).part(name);
+export function raiderPart(parent:T.Group,name:keyof typeof parts,x:number,y:number,z:number){
+  const mesh=spritePart(parts[name]);
   mesh.position.set(x,y,z);
   parent.add(mesh);
   return mesh;

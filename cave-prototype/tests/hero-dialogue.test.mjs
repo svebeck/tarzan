@@ -41,6 +41,56 @@ test('each hero reacts to the family, the chase, the puzzles and the actual stol
   assert.equal(lines.size,heroes.length*9);
 });
 
+test('each hero spots the quarry key from below and wonders about the braces on the way back',()=>{
+  const id=chapter('The Old Quarry');
+  const {level,portal}=storyChapter(id);
+  const below={x:level.key.x-1,y:portal.y};
+  const ladder={x:level.ladders[1].x,y:portal.y};
+  const lines=new Set();
+  for(const hero of heroes) {
+    const speech=new HeroDialogue();
+    speech.character=hero;
+    speech.enter(id,true);
+    speech.observeQuarry(ladder,portal,false,true);
+    speech.observeQuarry(level.key,portal,true,true);
+    speech.observeQuarry(below,portal,false,true);
+    assert.equal(speech.text,'');
+    speech.observeQuarry(below,portal,true,true);
+    const keyLine=speech.text;
+    assert.match(keyLine,/key/i);
+    lines.add(keyLine);
+    speech.observeQuarry(ladder,portal,false,true);
+    assert.equal(speech.text,keyLine);
+    speech.tick(6);
+    speech.observeQuarry(below,portal,true,true);
+    assert.equal(speech.text,'');
+    speech.observeQuarry(ladder,portal,false,true);
+    assert.match(speech.text,/braces/i);
+    lines.add(speech.text);
+    speech.tick(6);
+    speech.observeQuarry(ladder,portal,false,true);
+    assert.equal(speech.text,'');
+  }
+  assert.equal(lines.size,6);
+  for(const line of lines) assert.ok(line.length<=64);
+});
+
+test('the quarry stays quiet when hints are off or the bridge is solved',()=>{
+  const id=chapter('The Old Quarry');
+  const {level,portal}=storyChapter(id);
+  const below={x:level.key.x,y:portal.y};
+  const speech=new HeroDialogue();
+  speech.enter(id,true);
+  speech.observeQuarry(below,portal,true,false);
+  assert.equal(speech.text,'');
+  speech.observeQuarry(below,portal,true,true);
+  assert.match(speech.text,/key/i);
+  speech.observeQuarry(below,portal,true,false);
+  assert.equal(speech.text,'');
+  speech.observeQuarry({x:22,y:25},portal,false,false);
+  assert.equal(speech.text,'');
+});
+
 test('dialogue pauses, expires and stays quiet on repeated events and continued saves',()=>{
   const dialogue=new HeroDialogue();
   const id=chapter('Jungle Swamp');

@@ -3,11 +3,11 @@ import { SHELF, WIDTH, HEIGHT, type Cave } from './cave.ts';
 export const upgrades = {
   roll: { name: 'Ball roll', color: '#f5bc63', hint: 'Double-tap Down to roll, even in the air. Press Up to stand. Carry speed over a crest to launch.' },
   spin: { name: 'Spin jump', color: '#a8df89', hint: 'Move as you jump to spin and stay airborne longer.' },
-  jet: { name: 'Jet pack', color: '#68dbef', hint: 'Hold F to fly above water. Land and release F to refuel.' },
-  pickaxe: { name: 'Pickaxe', color: '#ccd7d2', hint: 'Press Ctrl or E, or left-click to dig.' },
-  shovel: { name: 'Shovel', color: '#f0d19d', hint: 'Dig soft ground with Ctrl, E, or left-click.' },
-  drill: { name: 'Drill', color: '#d8a1f2', hint: 'Hold Ctrl, E, or the left mouse button to bore.' },
-  grapple: { name: 'Grappling hook', color: '#ffe2a8', hint: 'Press Ctrl or E, or left-click to fire. Use Up and Down to adjust the rope, or press Space to jump off.' },
+  jet: { name: 'Jet pack', color: '#68dbef', hint: 'Hold F or Fly to fly above water. Land and release to refuel.' },
+  pickaxe: { name: 'Pickaxe', color: '#ccd7d2', hint: 'E Dig' },
+  shovel: { name: 'Shovel', color: '#f0d19d', hint: 'E Dig soft ground' },
+  drill: { name: 'Drill', color: '#d8a1f2', hint: 'Hold E to bore' },
+  grapple: { name: 'Grappling hook', color: '#ffe2a8', hint: 'E Fire / release' },
   gravityBoots: { name: 'Gravity Boots', color: '#90b4ff', hint: 'Run and jump underwater with your normal controls.' },
 } as const;
 

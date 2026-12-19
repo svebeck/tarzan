@@ -29,6 +29,8 @@ test('debug starts cover the campaign in display order, the epilogue and Sandbox
 
 test('debug inventories respect earlier rewards, the drill carrier and story gear losses',()=>{
   assert.deepEqual(named('The Sluice').gear,['pickaxe']);
+  assert.deepEqual(named('The Buried Steps').gear,['pickaxe']);
+  assert.deepEqual(named('The Long Seam').gear,['pickaxe','shovel']);
   assert.ok(named('The Tollworks').gear.includes('jet'));
   assert.deepEqual(named('The Twin Sluices').gear,['roll','shovel']);
   assert.ok(!named('The Wizard’s Lock').gear.includes('drill'));

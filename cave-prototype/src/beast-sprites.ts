@@ -1,48 +1,345 @@
-import {pixelSheet,spriteInk} from './pixel-sheet.ts';
-import {PATROL_SPIDER_SCALE,SPIDER_BOSS_SCALE} from './patrol-monster.ts';
+import {recolor,spritePart,type SpritePart} from './pixel-sheet.ts';
 
-// Source bounds, then the part size and joint in the local 22 px/tile rig.
-// Re-sample the arachnid art at each final size, before the edge/ink pass.
-const mask=[848,437,384,320,31,26,15,12] as const;
-const shell=[31,808,359,396,36,33,18,16] as const;
+const smallMask=[
+  '.....kkk.kk.....',
+  '..kkkuUukUUk....',
+  '.kQUuUuuuuUmkk..',
+  '..kuuukkkukUuk..',
+  '.kUudkeerkdkrk..',
+  'kUudkkwOrkkrOek.',
+  '.kudrkkrrkkrrkk.',
+  'kdvkkdkkuUkdkdk.',
+  '.kddkwpkkdkkwpk.',
+  '.kvkpwnpk.kknwk.',
+  '..kk.kpwk...knk.',
+  '......knk....kk.',
+  '.......kk.......'
+];
+
+const smallShell=[
+  '.....kkk.kkk......',
+  '...kkUuUkkUukk....',
+  '..kUQUuuuUuuUukk..',
+  '.kQUUuuuuuududduk.',
+  '.kukkkkkkkudduUuk.',
+  'kUkreerrrRkddudduk',
+  'kukerrrrRkddduddvk',
+  'kudkrrrRkddduudvvk',
+  'kuddkrrkddduudvvvk',
+  'kddkrrrRkddduudvvk',
+  '.kdkerrrRkdduvdvk.',
+  '.kvrrrrrrRkdvdvvk.',
+  '..kvkkkkkkddvvvk..',
+  '...kvvddvvddvvk...',
+  '....kkvvvvvvkk....',
+  '......kkvvkk......',
+  '........kk........'
+];
+
+const grizzly=[
+  '.....kkkkkk.........kkk.........',
+  '....kcggggck......kkcBbk........',
+  '...kcgnccBBkkkkkkkBBbvkk........',
+  '...kgcBvvvbkBcccccBbbvkk........',
+  '..kkcBvkkvbkccccgggcccBkk.......',
+  '.kBBBbvkbbBccBccggyyggccBk......',
+  '..kccBBvbBBccBBBcccggyygcBk.....',
+  '.kkBBBBBcccccBBbvkkkccgggBkk....',
+  'kBBBcccccBBcggcBbkvgkkkkkpnkkk..',
+  '.kbBcggcBBcgcBBBbkkwyeknpwnkhMk.',
+  '..kcgccBBcgcBBbbBBkkkknpwnppkkkk',
+  '.kccBBBbcBBbbbbbBcccgnnnppsspkkk',
+  'kBBbbBBcBbbBbbBCBBcgnpsssccsBkk.',
+  'kbvbBcBBbbBcBBbBcgpsBkkkkkkBkk..',
+  '.kbBcBbbBcBBbbbBcspkkphpkhwwkpk.',
+  '.kBcBbbBcBbbbvBcsnkRkwwpkpwkkwk.',
+  'kBBbbvBcBbbvvBcspkRrknwkknwkkpk.',
+  'kbbvvBcBbbvvbBcnkRRrkpwkkpk.kk..',
+  'kvvvbBbbbvvbBcsskRerkknkkk......',
+  '.kvbBbbvvbbBcpBkrrerRkk.........',
+  '.kvBbbvvbBbcspBkRerrRk..........',
+  '.kvbbvvbbbbBcpBkprrRkk..kk......',
+  '..kvvvbbvvbbBcskwnRkk..kwk......',
+  '..kvvbbvvbbvBcskwwkkwhkwpk......',
+  '...kvbvvbbvvkBcsknnpppppk.......',
+  '...kvvvbbvkk.kBcBkkkkkkk........',
+  '....kvvbvk....kBBcgccBk.........',
+  '....kvbvk......kkcBBkk..........',
+  '.....kvk.........kkk............'
+];
+
+const paw=[
+  '.....kkkkkk......',
+  '...kkBccggckk....',
+  '..kBccggccBBbk...',
+  '.kBcgccBcbBBbk...',
+  'kBcccBbcBBbbvk...',
+  '.kcBBbcBBbbvvk...',
+  'kBBbbcBBbbvvk....',
+  'kbvbcBbbvbvvk....',
+  'kvbBBbbvbvvk.....',
+  '.kbBbbvbvvk......',
+  '.kbbbvbvvk.......',
+  '.kbbvbvvvk.......',
+  '.kbvbvvvbk.......',
+  '.kvbvvvbbk.......',
+  '.kbvvvbBBkk......',
+  '.kvvbbBcBcBkk....',
+  '.kvbbBccBccBBkk..',
+  '.kvbBcBBcBBcBBbk.',
+  '.kvbBBbbBbbBbbbk.',
+  '.kvbbvkpnkpnkpnk.',
+  '.kvvvkkhwkhwkphwk',
+  '..kkkk.kpkkpkkkpk',
+  '........k..k...k.'
+];
+
+const hump=[
+  '.................................kkkkkk.............',
+  '...........................kkkkkkBcccggkkkk.........',
+  '.........................kkBcccccggggggccBBkk.......',
+  '.......................kkBcgggggcccBBccgggccckk.....',
+  '......................kBccggcccBBBccggggcccccBk.....',
+  '...........kkkkkkkkkkkBccgcBBBBccgggccBBBBcccBBkk...',
+  '.......kkkkBBcccccccBBcccBBccggccBBbbBccgcccBBbbk...',
+  '.....kkBcccggggccBBccccBBccggccBBbbBCBccBBbBbbvvk...',
+  '...kkBBccggcccBBBccccBBccccBBBBbbBccBBbbBbbbbbvvk...',
+  '..kBcccgccBBBBBBcccBBccBBBbvvBBcccBbbbBbbbbbvvvbk...',
+  '.kBcccBBBBcccBBBBbbbccBBbbbBBcccBBbbBCBBbbvvvbbbk...',
+  '.kcccBBBcccBBBBbbBcccBBBbBccgcccBBbBcBBbbvvvbbvvk...',
+  'kBBBbbbBcBBbbvBBcccBBbbBcccccBBBbbBcBbbvvvbbvvvkk...',
+  'kbbbbBBBBbbvvBccBBbbbBBcccBbbbBBbbBBbbvvvbbvvvvk....',
+  '.kBBBCBbbvvvBcBBBbbBBccBbbbbBBbbbBbbvvvbbbvvvbvk....',
+  'kBBbCBbvvvbBbbbvvBBccBbbbbBBbbvBBbbvvbbvvvbbvvk.....',
+  'kBbbvvvbbbvbbvvvBBBbbbbbBBBbbvBbbvvbbbvvbbbvvvk.....',
+  'kbvvvbbBbbvbvvvBBbvvbbbBbbbvBbbvvvbbvvvbbvvvvk......',
+  'kvvvbBBbbvbvvvvbbvvvbbbBbbvvBbbvvvbbvvbbvvvbvvk.....',
+  '.kvBBbbbbbbvvvbbvvvBBbbbvBBbbvvvbbvvbbvvvbbvvk......',
+  '.kBbbvvbbvvBbbbvvBBbbvvBBbbvvvvbbvvbvvvvbbvvk.......',
+  '.kbbvvbbvvbbvvvbBbbvvvBbbvvvvvbbvvbvvvvbbvvvk.......',
+  '..kbvbbvvbbvvbbBbbvvBbbvvvvvvbbvvvvvvvbbvvvk........',
+  '..kvbbvvbvvvbbbbbvvbbbvvvkvvbbvvvvvvvbbvvvk.........',
+  '..kvbvvbvvvbbbbvvvbbvvvvkvvbbvvvkvvbbbvvvk..........',
+  '...kvvbvvvbbbbvvvbbvvvvkkvbbvvvkvvbbbvvvk...........',
+  '...kvbvvvbbbvvvvbbvvvvkkvbbvvvkvvbbvvvkk............',
+  '....kvvvbbbvvvvbbvvvkkkvvbvvvkvvbbvvkk..............',
+  '.....kvbbbvvvvbvvvkk..kvvvvkkvvbvvkk................',
+  '......kvbvvvvvvvkk.....kvvkk.kvvkk..................',
+  '.......kvvvvvkkk........kk....kk....................',
+  '........kkkkk.......................................'
+];
+
+const mask=[
+  '...........kkk.................',
+  '......kkk..kQUkk....kk.........',
+  '......kQUkkkuUQUkk..kUkk.......',
+  '....kkkuUQUkuuuUUUkkkuUuk......',
+  '..kkUQukuuUUUkudduUQUkdukk.....',
+  '.kUUuuudduuuUUUkdddUUUkdddk....',
+  'kuudddkkkkduuuUkkkkduuUkkdk....',
+  '.kddkkUUukkdddkreRkkkduuUkk....',
+  '..kkUQuuddkvddkwOekkkkUukrk....',
+  '.kUUuuddkvvkkvkkrrkerrkkkrOk...',
+  'kuudddkkvkrrRkkdkkkyOerkkrOk...',
+  'kddvkkddkeOerkkrrkkYOerkkrRk...',
+  'kvkkUUudkrerkkeOekkrerkdkkrkk..',
+  '.kUuudddkkkkdvkrRkvkkkdukkOek..',
+  'kUudvkkdvvdddvkkkvdduQudvkRrk..',
+  'kddkkUukvvkkkkkvdvkkduUdkvkkk..',
+  'kvkUuukkvknnwwpkvkkvkdudknwpk..',
+  'kkuddkvvknpwwwnpkkvvvkkkpwwwnk.',
+  '.kdvkkvkpBsspwwnkvkvvvkpBsnwwpk',
+  '.kvkvvkkbkBBcpwnpkkvvkkbkBcwwpk',
+  '.kkvkkk...kkBcnwnk.kk...kkcpwnk',
+  '...kk.......kBspwk........kspwk',
+  '.............kcnwk.........knwk',
+  '..............kpwk.........kpnk',
+  '..............kpnk..........knk',
+  '...............kk...........kk.'
+];
+
+const shell=[
+  '...............kkkkk...kkkk.........',
+  '..........kkkkkkUQQUkkkkuUukk.......',
+  '.......kkkkUUQQUkuUUUQkkuduUukk.....',
+  '......kQUUUukuuUUUkkduUUkudduUuk....',
+  '.....kkUuuddkkkkduUUukkdukudduUkk...',
+  '...kkQUudkkUQUUUUkkkddkkdkuddduUuk..',
+  '..kUUuukkUQQUUUuuddduukkkkudddduUuk.',
+  '.kuuukkUQQUUuuddduuuUUUuukkkddduUuk.',
+  '.kudkUQUUuuddkkkuUQUUuuuuuudkkdduUuk',
+  'kudkQUUuuddkkUUQQUUuuudddduuuukdduuk',
+  'kdkUQudddkkUUUUuuddkkkkkkkkkkkkkduuk',
+  'kkUuuddkkUUQuuddkkvveeeeeerrrrRkkduk',
+  '.kudddkUQUUuuddkdvvvkrOeeerrrRkvkkdk',
+  '.kddkkUQUuuddkkdvvddvkreerrrRkvdvkdk',
+  '.kdkUUUuuddkkuddddddvvkerrrRkvddvkvk',
+  '.kkUQuudddkUuuddkkkvvvvkrRkvvvddvkk.',
+  '..kUuuddkUuuudkkddvkkkkkRkkkkdddvvk.',
+  '..kuuddkUuudkkvdddddvvkrrRkvvkkdvvk.',
+  '..kdddkUuddkvvddddvvvkerrrRkvvdkkvk.',
+  '..kvvkuuddkvdddddvvvkreerrrRkvdvvkk.',
+  '..kvkuuddkvddddvvvvkreerrrrrRkddvvk.',
+  '...kuddkkvdddvvvvvkerrrrrrrrrRkvvk..',
+  '...kddkvvdddvvvkkkkRRRRRRRRRRRkvvk..',
+  '...kkkvddvvvkkkddvvkkkkkkkkkkkkvk...',
+  '....kvddvvkkdddvvvvvvvvkdvvvvdkk....',
+  '.....kvvvkvvddvvvvvvvkkvddvvvkk.....',
+  '......kvkvvddvvvvvvkkvvvddvvk.......',
+  '.......kkvdvvvvvvkkvvvddvvkk........',
+  '.........kkvvvvkkvvvddvvkk..........',
+  '...........kkkkvvvddvvkk............',
+  '..............kkvvvvkk..............',
+  '................kkvkk...............',
+  '..................k.................'
+];
+
+const viper=[
+  '..............kkkkkk................',
+  '.........kkkkkygggggkkk.............',
+  '......kkkyyyyyyyyygggggkkk..........',
+  '....kkggggkkkgggyyyggcggggkk........',
+  '..kkgcGGAAGGkkkgggyyyggckggykk......',
+  '..kkGAllAAGGGGGkkggggyyggkkgkgk.....',
+  '.kAAAGGkkkyyyyyggkkkggyyggklAkgk....',
+  'kGGkkkyyyyyygggggggkkkgggkgAGkgkk...',
+  '.kkggggggcGGkkkggggggyygggkkkgkgk...',
+  '.kggcGGAAGGAGGGkkgggggcyyyyyggkgkk..',
+  'kgcGGAAlAAGGGGGAGGkkGGkkkkggggyggk..',
+  'kkGGAAAGGkkGGAAAGGjkgkyyykkGGkkkkkk.',
+  '.kGAAGGkkfFkkGGAAkkkywyykygGkGGGAGk.',
+  'kGGGkkkggggffkkGGGkgyyyykggAkGGkkGGk',
+  'kGGkkgyyygggggfkkGGkcyyyggkkffFfFGkk',
+  'kGkkgyygcBkgyyggkkkkGGGGkkgggggggkkk',
+  'kGkgyygcBBkkggcygggFkfffgggkkkkkkwpk',
+  'kqkggcBBBkgkkggygggFFgggkkkRpwwkkwnk',
+  'kqkgcBBbkgfgkkygggkkkkkkRRRknwnkpwk.',
+  'kqkgBbbkgyygckcgggkRRrrrRvvknwkknpk.',
+  'kqkgBbkgyygcBkkggykRreRvvvkpwkknpk..',
+  '.kqkBkgYYgcBBBkkggkRreRvvvkpkk.kpk..',
+  '.kGkkgyygcBbbBkgcgkrreRvkkpk..kk....',
+  '.kqkgyygcBBBbkkgggkrrerrRkk.........',
+  '..kkgygcBbkkGqkkggkRrrerrerkkkk.....',
+  '...kgcBBkkGGqqqkcgkknRrrrreeeeRkk...',
+  '...kgBkkGGGqqqqqkgcknkvkkRRrkkreRk..',
+  '....kkqGqqqqqqqqkcgkkpnwnkkk..krk...',
+  '.....kkqqqqqqqqqkkcggggggcgk...kk...',
+  '.......kkkqqqqkk..kkggggkkk.........',
+  '..........kkkk.....kkkkk............'
+];
+
+const coil=[
+  '.......kkkkkk......',
+  '....kkkFAAFGGkk....',
+  '..kkFlFkAAkGGAAkk..',
+  '.kFlFAAAkkGAAGkGGk.',
+  'kAFAkkGGGkkkGGGkGk.',
+  'kAAkGGAAGkyykGGkkqk',
+  'kGGkAAAGkyggykgGqkk',
+  'kAGGkkGkygGGgykqGqk',
+  'kGkkGAGkygGGgykqqqk',
+  'kqGAGGGGkyggykqqqkk',
+  'kqGGkkGqGkyykqqkkgk',
+  '.kqGAGGqqqkkqkkgyck',
+  '.kqqGGqkkqqkkygcBBk',
+  '..kkqqkggkkgygBBbk.',
+  '....kkgyccggcBBkk..',
+  '......kkBBBBbkk....',
+  '........kkkkk......'
+];
+
+const crown=[
+  '....................kkkkkk...',
+  '..................kkgywyggkk.',
+  '...........kkkkkkkkgykLlkyykk',
+  '.......kkkkyyyyyggkckkllkgggk',
+  '.....kkggyggZXXXZkgkkyyyyyykk',
+  '....kggyZZXXXZZNZkgkkggkkggk.',
+  '...kgZZXXXZZNNNNNkgkkggkkgk..',
+  '..kgZXXZZNNkkggggkgkkggkkgk..',
+  '..kZZNNNkkggyyyyyygggggcggkk.',
+  '.kZZNkkgyyyyyggggggggggggggk.',
+  '.kNkggyygggkkkMMMMhhhwppppkk.',
+  'kggyyygggkkMMhhwwwwwwwwwnnMk.',
+  'kygggggkkdMhhwwhhhwwwwhnnhhkk',
+  'kggZZkkdMhhMMMhhhhhhhnMkkkMhk',
+  'kZZXkvdMhhkkkMMhhhhhnkkAAlkmk',
+  'kXXZkdmhhkGAlAkkkhhkkAlWlGkhk',
+  'kXZNkdmhhkAlWLLAkMhkGLLlAkmhk',
+  'kZNkgkmMhhkGAAGkkhhMkkkkkhhMk',
+  'kNkgckdMMhhkkkkhhkkhhMhhhhMkk',
+  'kgcygkkdmMMhhhMhkdkknhMkkMkk.',
+  'kcyygkNkddMkkMMhkvkkhnkkkMk..',
+  'kyggkZXNkkMkkMpppppnnnMkMk...',
+  'kggkZXZNkckMkknknknknkpkMk...',
+  'kNkZXZNkgckMkkkkkkkkkkkkMk...',
+  'kkgXZNkgggkMkvvvvvvvvvkkMk...',
+  '.kgNNkgyggkMkvvvvvvvvkkMk....',
+  '..kgkgyygNkMhkpkpkpknkMk.....',
+  '..kkgyygZNkdMhhppppphhMk.....',
+  '...kgcZZXNkkdMhhhhhMMkk......',
+  '...kZZXXZkgckkMMMMMkk........',
+  '....kkZZkgcgkkkkkkkk.........',
+  '......kkkkkk.................'
+];
+
+const wraps=[
+  '...kkkkkkk........kkkkkkk...',
+  '..kMhhggggkkkkkkkkgggghhMk..',
+  '.kMhhkgXXXgyyyyyygXXXgkhhMk.',
+  'kMhhkgXXkgZXggggXZgkXXgkhhMk',
+  'kMhkgXXkggkkyyyykkggkXXgkhMk',
+  'kMkgXXkgcykkAllAkkcgkgXXkgMk',
+  'kkgggkgggykAlWWlAkygggkgggkk',
+  'kMhhggggggkGllllGkgggggghhMk',
+  'kdhhMMhgggkkAGGAkkggghhMMhdk',
+  '.kMhhkkMhhggkkkkgghhMkkhhMk.',
+  '.kMhMmmkkMhhgggghhMkkmmMhMk.',
+  '..kmmkhhmkkMhhhhhkkmhhMmmk..',
+  '..kkMhhwwhhkkMMkkMhhhwhMk...',
+  '...khhwwhhMmmkkMhhwwhhMmk...',
+  '...kMhhMMmmkkMhhwwhhhMMmk...',
+  '...kmMmmkkMhhwwhhMMkkMMmk...',
+  '...kmkkMhhwwhhMMkkmmhhMMk...',
+  '...khhwwhhhMMkkmhhwwhhMmk...',
+  '...kMhhhMMkkmhhwwhhMMmmmk...',
+  '...kmmkkmhhwwhhMMmkkmhhMk...',
+  '...kggggggkkkkkkggggggggk...',
+  '...kgZZZZkgAllAgkZZZZZZgk...',
+  '...kgXXXXkgGllGgkXXXXXXgk...',
+  '...kggggggkkkkkkggggggggk...',
+  '...khhMMkgyXXXXygkMhhwwwk...',
+  '...kMmmhkgXkggkXgkhhhMMmk...',
+  '...khhMMkgXgyygXgkMMmmhhk...',
+  '...kMmmhkgXkggkXgkhhhMMmk...',
+  '....kkhmkgXXggXXgkMMmmkk....',
+  '......kkkgyXggXygkkkkk......',
+  '.........kkgyyygkk..........',
+  '...........kkkk.............'
+];
+
+// Keep the small spider's fangs and hourglass readable at half size.
+const frost={v:'N',d:'i',u:'X',U:'l',Q:'W',w:'W',n:'h',p:'l',R:'T',r:'a',e:'L',O:'l'};
+const face=[mask,31,26,15,12] as const;
+const abdomen=[shell,36,33,18,16] as const;
 const parts={
-  grizzly:[24,28,374,354,15,14,6,6],
-  hump:[421,26,431,345,25,15,13,8],
-  paw:[940,20,260,367,8,11,3.8,2],
-  viper:[11,415,392,334,17,15,6,8],
-  coil:[450,443,353,303,9,8,4.5,4],
-  mask,shell,smallMask:mask,smallShell:shell,iceMask:mask,iceShell:shell,
-  queenMask:mask,queenShell:shell,
-  crown:[413,787,342,421,21,21,10,15],
-  wraps:[847,787,359,455,18,21,9,0]
-} as const;
+  grizzly:[grizzly,15,14,6,6],
+  hump:[hump,25,15,13,8],
+  paw:[paw,8,11,3.8,2],
+  viper:[viper,17,15,6,8],
+  coil:[coil,9,8,4.5,4],
+  mask:face,shell:abdomen,queenMask:face,queenShell:abdomen,
+  smallMask:[smallMask,31,26,15,12],smallShell:[smallShell,36,33,18,16],
+  iceMask:[recolor(smallMask,frost),31,26,15,12],
+  iceShell:[recolor(smallShell,frost),36,33,18,16],
+  crown:[crown,21,21,10,15],
+  wraps:[wraps,18,21,9,0]
+} as const satisfies Record<string,SpritePart>;
 export type BeastPart=keyof typeof parts;
 export const BEAST_SCALE=2.1,PHARAOH_SCALE=1.54;
 
-function makeSheet(){
-  const fur=spriteInk('kdvbBcsgynhpwRre',1.45,-6);
-  const gold=spriteInk('kvoNitahMLWwpcgybBZX',1.39,-5);
-  const scales=spriteInk('kvdJqGATjfFwgcyoBRerh',1.34,-5);
-  const spiderKeys='kvdumMUQhWpswRreO';
-  const carapace=spriteInk(spiderKeys,1.46,-4);
-  const frost=spriteInk(spiderKeys,1.46,-4,{
-    v:'i',d:'a',u:'i',m:'h',M:'W',U:'h',Q:'W',p:'l',s:'a',w:'W',R:'o',r:'T',e:'l',O:'W'
-  });
-  return pixelSheet(new URL('./assets/emberdeep/beasts.png',import.meta.url).href,parts,
-    name=>name.startsWith('queen') ? SPIDER_BOSS_SCALE :
-      name.startsWith('small') || name.startsWith('ice') ? PATROL_SPIDER_SCALE :
-      name==='mask'||name==='shell' ? 1 :
-      name==='crown'||name==='wraps' ? PHARAOH_SCALE : BEAST_SCALE,
-    name=>name==='grizzly'||name==='hump'||name==='paw' ? fur :
-      name==='viper'||name==='coil' ? scales :
-      name==='crown'||name==='wraps' ? gold :
-      name.startsWith('ice') ? frost : carapace);
-}
-
-let sheet:ReturnType<typeof makeSheet>|undefined;
-export function loadBeasts(){return (sheet??=makeSheet()).ready;}
 export function beastPart(name:BeastPart,x:number,y:number,z:number){
-  const mesh=(sheet??=makeSheet()).part(name);
+  const mesh=spritePart(parts[name]);
   mesh.name=name;
   mesh.position.set(x/22,y/22,z);
   return mesh;

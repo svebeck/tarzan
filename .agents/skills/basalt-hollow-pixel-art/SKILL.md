@@ -1,33 +1,32 @@
 ---
 name: basalt-hollow-pixel-art
-description: Use for all Basalt Hollow (Tarzan cave-prototype) art tasks, including creating, replacing, animating, integrating or reviewing heroes, enemies, bosses, props, terrain, backgrounds, effects, HUD and menu art. Apply the Captain Black Gale workflow to match the game's pixel style at gameplay scale.
+description: Use for Basalt Hollow (Tarzan cave-prototype) art tasks, including creating, replacing, animating, integrating or reviewing heroes, enemies, bosses, props, terrain, backgrounds, effects, HUD and menus. Hand-plot character sprites in the playable heroes' pixel style.
 ---
 
 # Basalt Hollow pixel art
 
-Treat the playable heroes as the style reference and Captain Black Gale as the worked example for adapting generated artwork. Use this workflow whenever a feature adds visible art, even when the request describes a new enemy, level or item without mentioning art. Keep changes scoped to the requested assets.
+Use the playable heroes as the style reference whenever a feature adds visible art. Scope changes to the requested assets. Paths below are relative to `cave-prototype/`.
 
 ## Establish the target
 
-Paths below are relative to `cave-prototype/`. Inspect the current asset, its renderer and a representative gameplay view. Compare the subject beside a hero or nearby element. Determine the displayed dimensions, pose, silhouette, key identifying details, depth and palette before generating art. The camera in `src/render-scale.ts` currently uses 22 art pixels per tile. Account for the parent scale, especially on bosses.
+Inspect the existing art, renderer and a representative gameplay view beside a hero. Determine the displayed dimensions, pose, facing, silhouette, identifying details and palette. The camera in `src/render-scale.ts` currently uses 22 art pixels per tile. Account for parent scale, especially on bosses.
 
-## Create and integrate
+## Characters and animated sprites
 
-- For new illustrated assets, use the built-in image generator and the imagegen skill. Keep the approved source art intact when the task only changes how it renders. Existing hand-pixelled parts, simple icons and shader effects can use the native art tools.
-- For animated sprites, request a transparent sheet with separate pieces in an evenly spaced grid. Specify facing, limb orientation, clothing, equipment and which pieces must move independently. Ask for strong silhouettes, readable clusters, limited shading, a dark contour and clear padding. Avoid labels, grid lines, cast shadows and baked-in scenery. Check transparency and measure the actual bounds of each piece.
-- For example, request a right-facing character with separate head, coat, horizontal sleeve and fist, legs, weapons and companion. Include only the parts that belong to this character. Keep the final source in the game's asset tree and wire it into the renderer for implementation requests.
-- Follow `src/captain-sprites.ts` and `src/island-enemies.ts` for atlas regions, pivots, weapon grips and independent attachments. Reuse shared helpers or extract common rendering code when adding another sheet. Keep existing gameplay reach, hitboxes, timing and controls unless changes were requested.
+- Start from an approved reference when available. For new illustrated concepts use the built-in image generator and the imagegen skill. Keep generated character artwork as reference in `concepts/emberdeep/`. The playable heroes and their original concept paintings illustrate this workflow.
+- Manually recreate the final sprite pixel by pixel in TypeScript. Write rows of palette keys with `.` for transparency. Choose each pixel deliberately at play size. Do not use automated tracing, image resampling, palette quantization, or cropped PNG parts as the final character art. This applies to heroes, enemies, bosses, companions, story characters and their equipment.
+- Plan a dark contour, a few connected areas of light and shadow, and one or two readable accents such as eyes, tusks or a weapon edge. Redraw small variants when scaling hides a feature. Reuse rows with deliberate palette swaps for colour variants.
+- Use `src/emberdeep.ts` for the heroes and character picker, `src/beast-sprites.ts` for the spider and bear, `src/raider-sprites.ts` for the wizard and trolls, and `src/captain-sprites.ts` for the captain and macaw. Use the existing rig's pixel helper or `spritePart` in `src/pixel-sheet.ts` with `src/pixel-palette.ts`. Drawing dimensions set the pixel detail. Local width, height and pivot set the size and joint in the rig.
+- Separate moving parts at joints. Keep grips, boots and accessories attached across poses. Reuse cached textures, nearest-neighbour filtering and disabled mipmaps. Keep material effects independent per actor. Preserve reach, hitboxes, timing and controls unless changes were requested.
 
-## Match the pixel style
+## Environments, effects and interface
 
-- Sample each solid sprite once at its intended on-screen resolution. Use transparent gutters, threshold alpha, ink the exposed edge with the hero outline colour and reduce interior colours to a suitable subset of `src/pixel-palette.ts`. Check the highlights after shrinking. The captain's brightness adjustment and sheet dimensions are specific to his artwork.
-- Cache the result. Use nearest-neighbour minification and magnification with mipmaps disabled for pixel sprites. Keep the grid attached to each piece during animation. Check feet, hands, weapons, and companions at their attachment points.
-- For terrain and scenery, match texel size, clustered shading and contrast to neighbouring art. Preserve material readability, blended transitions, parallax, and the snapped camera. Check tiling and shimmer while moving. Let distant layers recede behind silhouettes.
-- For liquids, glow, weather and particles, use the same visual scale and palette while preserving transparency, depth, and soft light where intended. Check shorelines, submerged actors and hazard visibility.
-- For UI and menus, match in-game sprites and frames, use crisp integer scaling where practical and keep type readable. Check character previews against gameplay.
+- For new illustrated scenery use the built-in image generator and imagegen skill. Match texel size, clustered shading and contrast to neighbours. Preserve material readability, blended transitions, parallax and the snapped camera. Check tiling and shimmer while moving.
+- For liquids, glow, weather and particles preserve transparency, depth and soft lighting where intended. Check shorelines, submerged actors and hazard visibility.
+- Match HUD and menu art to in-game sprites and frames. Reuse character drawings for previews. Keep type readable and use crisp integer scaling where practical.
 
 ## Verify at play size
 
-Inspect an actual in-game capture at normal zoom with nearby art for comparison. Use the debug map selector at `?debug` where available. For moving art, check representative frames and motion, including mirrored poses and attacks when relevant. Fix muddy colours, lost details, clipping, floating parts, seams or flicker. Recheck after changes.
+Inspect an in-game capture at normal zoom with nearby art. Use the debug map selector at `?debug` where available. Check mirrored poses, walking, windup, contact, recovery and attachments as relevant. Fix muddy colours, lost details, clipping, floating parts, seams or flicker and recheck. For a comparison, hold the camera, scale, pose and background constant.
 
-For integrated changes run the build and relevant tests from `cave-prototype/`. Share a screenshot or short gameplay clip when useful, and state what was verified. For concept-only work, present the concept at its intended scale without changing the game.
+Run the build and relevant tests for integrated changes. Share a screenshot or short gameplay clip when useful and say what was verified. For concept-only work, present the concept at its intended scale without changing the game.

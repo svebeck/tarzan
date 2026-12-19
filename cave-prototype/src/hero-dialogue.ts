@@ -30,6 +30,16 @@ const lines={
     wayfarer:"A fresh path across the lava. Light feet now.",
     tinkerer:"Water, lava... instant bridge. Handy!"
   },
+  quarryKey:{
+    hearthkeeper:"A key up there! My little one would've spotted it first.",
+    wayfarer:"A key on that ledge. Too high from here.",
+    tinkerer:"A brass key! And I left my long tongs at home."
+  },
+  quarryBraces:{
+    hearthkeeper:"Hear that creak? Those striped braces are under strain.",
+    wayfarer:"Those striped braces... could that block span the gap?",
+    tinkerer:"Hmm. What drops if I knock those braces loose?"
+  },
   pursuit:{
     hearthkeeper:"Laugh while you can. I'm gaining on you.",
     wayfarer:"Three trolls and a wizard. Hard trail to lose.",
@@ -156,6 +166,19 @@ export class HeroDialogue {
     this.item=item.toLowerCase();
     this.remaining=Math.max(2.8,1.1+this.text.length*.062);
     return true;
+  }
+
+  observeQuarry(player:{x:number;y:number},portal:{x:number;y:number},keyInView:boolean,searching:boolean) {
+    if(!searching) {
+      if(this.cue==='quarryKey' || this.cue==='quarryBraces') this.dismiss();
+      return;
+    }
+    if(this.cue || this.spoken.has('quarryBraces')) return;
+    // Only the detour under the shelf sets up the second thought. Give the
+    // first line time to finish even if the player immediately doubles back.
+    if(!this.spoken.has('quarryKey')) {
+      if(keyInView && player.y<portal.y+3) this.say('quarryKey');
+    } else if(player.x<portal.x && player.y<portal.y+10) this.say('quarryBraces');
   }
 
   get morning() { return lines.morning[this.character]; }

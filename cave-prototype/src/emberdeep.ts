@@ -13,19 +13,10 @@ import { stormParticles, stormSky, sandstormSky } from './storm-art.ts';
 import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
-import { palette } from './pixel-palette.ts';
-import { loadBeasts } from './beast-sprites.ts';
-import { loadRaiders } from './raider-sprites.ts';
+import {pixelMap,pixels,spriteMap} from './pixel-sheet.ts';
 import { climbingMiner } from './climber.ts';
 
 const art:Record<string,T.Texture>={};
-
-function pixelMap(map:T.Texture) {
-  map.colorSpace=T.SRGBColorSpace;
-  map.magFilter=map.minFilter=T.NearestFilter;
-  map.generateMipmaps=false;
-  return map;
-}
 
 function trailUrl(environment:Environment) {
   return new URL(`./assets/emberdeep/${environment}.png`,import.meta.url);
@@ -46,7 +37,7 @@ export async function loadEmberArt(environment?:Environment) {
   const scenery=Object.entries(urls).map(async ([name,url])=>{
     art[name]=pixelMap(await loader.loadAsync(url.href));
   });
-  await Promise.all([loadRaiders(),loadBeasts(),...scenery]);
+  await Promise.all(scenery);
   art.basalt.wrapS=art.basalt.wrapT=T.RepeatWrapping;
   art.earth=packedEarth();
   pixelHud();
@@ -390,20 +381,6 @@ export function emberdeepRock(damDemo:boolean) {
     else tint.value.set(1,1,1);
     portal.value.set(chapter?.portal?.x ?? -100,chapter?.portal?.y ?? -100);
   }};
-}
-
-function pixels(rows:readonly string[]) {
-  const canvas=document.createElement('canvas');
-  canvas.width=Math.max(...rows.map(row=>row.length));
-  canvas.height=rows.length;
-  const ctx=canvas.getContext('2d')!;
-  rows.forEach((row,y)=>[...row].forEach((key,x)=>{
-    if(key!=='.') {
-      ctx.fillStyle=palette[key];
-      ctx.fillRect(x,y,1,1);
-    }
-  }));
-  return canvas;
 }
 
 function sprite(rows:readonly string[],x:number,y:number,z:number) {
@@ -863,7 +840,7 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   // All outfits fit the same joints. Reuse the meshes as well as the poses.
   // Warp effects cache a shader per material, so keep each costume distinct.
   const material=(rows:readonly string[])=>new T.MeshBasicMaterial({
-    map:pixelMap(new T.CanvasTexture(pixels(rows))),side:T.DoubleSide,alphaTest:.5
+    map:spriteMap(rows),side:T.DoubleSide,alphaTest:.5
   });
   const outfits=characters.map(c=>({
     id:c.id,face:material(c.face),body:material(c.body),arm:material(c.arm),boot:material(c.boot),legs:c.legs
@@ -1411,7 +1388,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     if(current?.level.alpine)passage?.alpine?.(current.level.alpine);
     if(current?.level.trial)passage?.cues(current.level.trial,simulationTime);
     gateway.visible=!!current?.portal && showPortal;
-    lock.visible=trailLocked;
+    lock.visible=trailLocked && current?.level.trial?.kind!=='lantern';
     if(scene==='cave' || scene==='snow' || scene==='start') {
       views[scene].sky(cx,cy,halfWidth,halfHeight,time,shade);
       views[scene].middle(time,cx,cy);

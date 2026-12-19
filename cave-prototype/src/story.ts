@@ -30,7 +30,7 @@ export type StoryChapter = {
   preferredTool?:Equipment;
   portalEscape?:{kind:'child';startX:number;afterX:number}|{kind:'pack'};
   objectiveAfterGate?:string;
-  movementLesson?:{ability:'roll'|'spin';startX:number;endX:number;cue:{x:number;y:number};instruction:string;after:string};
+  movementLesson?:{ability:'roll'|'spin'|'grapple';startX:number;endX:number;cue:{x:number;y:number};instruction:string;after:string};
 };
 
 export const INTRO_QUIET_SECONDS=3;
@@ -333,9 +333,9 @@ function buriedSteps(startingGear:readonly Upgrade[]):StoryChapter {
   rect(39,18,44,22,Material.Air);
   rect(42,20,44,22,Material.Stone);
   return {
-    name:storyChapterName(BURIED_STEPS_CHAPTER),objective:'Dig down through the sand and clear the buried passages',preferredTool:'shovel',
+    name:storyChapterName(BURIED_STEPS_CHAPTER),objective:'Use the shovel to dig down through the sand and clear the passages.',preferredTool:'shovel',
     portal:{x:40.5,y:14.88},
-    level:{layout,spawn:{x:8.5,y:32.81},crates:[],
+    level:{layout,spawn:{x:6.5,y:32.81},crates:[],
       roosts:[{kind:'spider',x:33.5,roof:18}],
       pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',x:9.5,y:32.83}],startingGear}
   };
@@ -528,7 +528,7 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
     paint(51,14,54,19,Material.Air);
     spawn=point(4.5,14.81);
     portal=point(66.5,14.88);
-    objective='Pick through the seams. Climb and dig at the arrow or face the spider below.';
+    objective='Use your pickaxe to break through the seams. Watch for spiders.';
   } else if(scene===5) {
     paint(-4,13,5,18,Material.Air);
     paint(-4,10,2,13,Material.Stone);
@@ -560,7 +560,6 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
   return {
     name:storyChapterName(index),objective,portal,
     level:{layout,spawn,pickups:[],crates:[],startingGear,spider,
-      trial:scene===3 ? new CaveTrial('seam') : undefined,
       ladders:scene===3 ? [{x:54.5,bottom:30,top:36},{x:66.5,bottom:30,top:36}] : undefined,
       roosts:scene===3 ? [{kind:'bat',x:39.5,roof:36},{kind:'spider',x:74.5,roof:36}] :
         scene===5 ? [{kind:'bat',x:30.5,roof:35}] : [{kind:'bat',x:33.5,roof:34}]}
@@ -685,9 +684,9 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
   return {
     name:storyChapterName(WIZARDS_LOCK_CHAPTER),objective:hasDrill ?
       'Cross the lava, cut the seals, and climb to the lock. Fight or dodge the giant spider.' :
-      'Hook across. Take the spider’s drill to power a web shield or pick through the seals.',
+      'Hook across. Take the spider’s drill or pick through the seals.',
     preferredTool:'grapple',portal:{x:94.5,y:43.88},
-    level:{layout,trial:new CaveTrial('lock'),spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
+    level:{layout,spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
       roosts:[{kind:'bat',x:49.5,roof:38},{kind:'spider',x:70.5,roof:41}],
       patrols:[{kind:'spider',x:38.7,y:26,left:36.1,right:40.2,
         carriedPickup:{kind:'drill',x:37.5,y:26.83}}],
@@ -785,7 +784,7 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
     rect(19,22,29,26,1,layout.lava);
     return {
       name:storyChapterName(2),objective:'Open the clay sluice to cool the lava',portal:{x:35.5,y:26.88},
-      level:{layout,spawn:{x:8.5,y:34.81},pickups:startingGear.includes('shovel') ? [] : [{kind:'shovel',x:31.5,y:26.83}],
+      level:{layout,spawn:{x:8.5,y:34.81},pickups:[],
         crates:[],startingGear,roosts:[{kind:'bat',x:31.5,roof:38}]}
     };
   }
@@ -794,8 +793,10 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
   rect(28,36,37,38,Material.Stone);
   const hasHook=startingGear.includes('grapple');
   return {
-    name:storyChapterName(3),objective:hasHook ? 'Hook the wooden beam, then hold Up to reel toward the ledge' :
-      'Take the hook and aim at the wooden beam overhead',portal:{x:34.5,y:32.88},
+    name:storyChapterName(3),objective:'Take the grappling hook to the arrows.',portal:{x:34.5,y:32.88},
+    movementLesson:{ability:'grapple',startX:5,endX:23,cue:{x:20.5,y:29.8},
+      instruction:'Fire the hook straight up beneath the arrows.',
+      after:'Head right to the portal.'},
     level:{layout,spawn,pickups:hasHook ? [] : [{kind:'grapple',x:11.5,y:26.83}],crates:[],startingGear,
       roosts:[{kind:'spider',x:29.5,roof:36}]}
   };

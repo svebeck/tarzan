@@ -45,11 +45,26 @@
 #emberdeep-scenes a:hover,#emberdeep-scenes a[aria-current] { color:#291026;background:#ffc064 }
 [data-emberdeep] #skip-intro { color:#ffe8b4;background:var(--frame);border:1px solid #d59d70;border-radius:0 }
 [data-emberdeep] .mission #objective { max-width:min(410px,84vw) }
-[data-emberdeep] :is(#status,#objective) kbd {
-  display:inline-block;white-space:nowrap;vertical-align:baseline;
-  padding:1px 5px;border:1px solid #fff1ae;border-bottom:3px solid #ba5b21;border-radius:0;
-  background:#ffbe50;color:#281225;font:700 1em/1.1 Consolas,monospace;
+[data-emberdeep] :is(#status,#objective,#controls-help,#fuel,#skip-intro,.control-tooltip) kbd:not([data-pad]) {
+  display:inline-block;white-space:nowrap;vertical-align:baseline;text-align:center;
+  min-width:1.55em;padding:1px 4px;border:1px solid #fff1ae;border-bottom:3px solid #ba5b21;border-radius:0;
+  box-shadow:0 0 0 1px #170c1c; background:#ffbe50;color:#281225;font:700 1em/1.05 Consolas,monospace;
 }
+kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
+[data-mouse-button] {
+  display:inline-block;flex:none;width:21px;height:28px;vertical-align:middle;
+  background:center/contain no-repeat url('./assets/emberdeep/mouse-left.svg');
+  image-rendering:pixelated;
+}
+[data-mouse-button="right"] {transform:scaleX(-1)}
+#fuel [data-mouse-button] {width:15px;height:20px}
+[data-emberdeep] .mission #objective:has(kbd) {line-height:1.6}
+.control-tooltip {
+  position:fixed;z-index:3;pointer-events:none;width:max-content;max-width:min(330px,90vw);
+  padding:8px 12px;color:#fff1cf;background:var(--frame);box-shadow:var(--edge);
+  font:bold 13px/1.65 Consolas,monospace;text-align:center;text-wrap:balance;
+}
+#stage:has(#game-menu[open]) .control-tooltip {display:none}
 [data-emberdeep] #aim-mode span,[data-demo] :is(#game-mode,.progress,#controls-help),
 #stage[data-demo] #tool-select button::after { display:none }
 [data-emberdeep] .tools #new-cave span { display:none }
@@ -95,28 +110,62 @@
   margin-top:12px;padding-top:12px;border-top:2px solid #69354a;
   font:bold 15px Consolas,monospace;color:#ffe2b1;
 }
-#pad-prompt b {
-  display:inline-grid;place-items:center;min-width:22px;height:22px;
-  color:#221128;background:#ffd078;box-shadow:0 2px #a6542b;
+#stage kbd[data-pad] {
+  --cap:#ffe6b4;--rim:#b57043;
+  display:inline-grid;place-items:center;vertical-align:middle;flex:none;
+  min-width:24px;height:24px;padding:0 5px 2px;
+  font:bold 15px/1 Consolas,monospace;letter-spacing:0;
+  color:#201126;background:var(--cap);border:1px solid #fff3d4;border-radius:4px;
+  box-shadow:inset 0 -3px var(--rim),0 0 0 2px #170b1b;
 }
+#stage kbd[data-pad="A"] {--cap:#8ce895;--rim:#308554}
+#stage kbd[data-pad="B"] {--cap:#ff9281;--rim:#ac393f}
+#stage kbd[data-pad="X"] {--cap:#83ceff;--rim:#366bc3}
+#stage kbd[data-pad="Y"] {--cap:#ffda61;--rim:#c77422}
+#stage kbd:is([data-pad="A"],[data-pad="B"],[data-pad="X"],[data-pad="Y"]) {
+  border-radius:50%;font-size:16px;
+}
+#stage kbd:is([data-pad="LB"],[data-pad="RB"]) {
+  border-radius:8px 8px 3px 3px;height:21px;min-width:35px;
+}
+#stage kbd[data-pad="LT"] {border-radius:11px 3px 4px 4px}
+#stage kbd[data-pad="RT"] {border-radius:3px 11px 4px 4px}
+#stage kbd:is([data-pad$=" stick"],[data-pad="R3"]) {
+  color:#fff1cf;background:#433047;border:2px solid #ffcd80;border-radius:50%;padding:0 2px;
+  box-shadow:0 2px #98614c,0 1px 0 2px #170b1b;
+}
+#stage kbd[data-pad="R3"] {font-size:13px}
+#stage kbd.pad-direction {
+  width:26px;height:26px;padding:0;border:0;border-radius:0;box-shadow:none;
+  background:#eacda9;font-size:0;position:relative;
+  clip-path:polygon(0 31%,31% 31%,31% 0,69% 0,69% 31%,100% 31%,100% 69%,69% 69%,69% 100%,31% 100%,31% 69%,0 69%);
+}
+#stage kbd.pad-direction::before {
+  content:"";position:absolute;inset:2px;background:#56384c;clip-path:inherit;
+}
+#stage kbd.pad-direction:not([data-pad="✚"])::after {
+  content:"";position:absolute;top:0;left:8px;width:10px;height:15px;
+  background:#ffcb48;clip-path:polygon(50% 0,100% 45%,80% 45%,80% 100%,20% 100%,20% 45%,0 45%);
+}
+#stage kbd[data-pad="↓"] {transform:rotate(180deg)}
+#stage kbd[data-pad="←"] {transform:rotate(-90deg)}
+#stage kbd[data-pad="→"] {transform:rotate(90deg)}
+#stage[data-controller] :is(#status,#objective):has(kbd) {line-height:1.9;text-wrap:balance}
 #stage[data-controller] #skip-intro {font:bold 16px Consolas,monospace}
 #stage[data-controller] #toggle-hints svg {display:none}
-#stage[data-controller] #toggle-hints::after {content:"Y";font:bold 16px Consolas,monospace}
+#stage[data-controller] #toggle-hints {letter-spacing:0}
+@media(max-width:649px) {
+  #stage #tool-select kbd[data-pad] {display:none}
+}
 @media(min-width:650px) {
-  #stage[data-controller] #tool-select::before,#stage[data-controller] #tool-select::after {
-    content:"LB";background:#211324;color:#ffe2ab;border:2px solid #cc946e;
-    padding:1px 5px;font:bold 15px Consolas,monospace;
-  }
-  #stage[data-controller] #tool-select::after {content:"RB"}
   #stage[data-controller] :is(.mission p,.mission-label,#map-timer,#status,#fuel,#fuel kbd,#oxygen,#nearest,#boss-health,#mode-summary,#story-splits) {font-size:16px}
   #stage[data-controller][data-story-results] .mission {width:380px}
   #stage[data-controller] #objective {max-width:min(540px,84vw)}
 }
 #controls-help summary {cursor:pointer}
 #controls-help[open] {float:none}
-#controls-help .controls {flex-wrap:wrap;gap:4px 16px;color:#efceb0}
-#controls-help .controls span {white-space:normal}
-#controls-help kbd {background:#321928;border:1px solid #986150;border-radius:0;font:inherit;line-height:1}
+#controls-help .controls {flex-wrap:wrap;gap:7px 16px;color:#efceb0}
+#controls-help .controls > span {white-space:normal}
 @media (pointer:coarse) { #controls-help {display:none} }
 [data-emberdeep] :is(#gear,#status,.touch button) {
   border-radius:0;border-color:#b17b60;background:#190c1def;color:#fff1cf;font-family:Consolas,monospace;

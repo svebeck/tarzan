@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basalt Hollow · Sprite comparison</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#110d1b;color:#fff4d6;font:600 15px/1.35 ui-monospace,Consolas,monospace}
+main{width:min(97%,1098px);margin:2vh auto}
+h1{font-size:clamp(16px,3vw,24px);margin:0;color:#ffbf65}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+nav{justify-content:flex-start}
+button,a{font:inherit;color:inherit;padding:.45em .7em;background:#25182e;border:1px solid #795055;text-decoration:none;cursor:pointer}
+button:hover,a:hover{border-color:#ffbf65}
+[aria-pressed=true]{background:#ffbf65;color:#26152e}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin:16px 0}
+h2{font-size:inherit;margin:0;text-align:center;letter-spacing:.08em;text-transform:uppercase}
+canvas{display:block;width:100%;image-rendering:pixelated;outline:1px solid #795055}
+footer{color:#e1c6be}
+@media(max-width:750px){body{font-size:12px}section{gap:6px}nav{gap:4px}button{padding:.45em}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Basalt Hollow</h1>
+<nav aria-label="Pose">
+<button data-pose="walk">Walk</button><button data-pose="wind">Windup</button>
+<button data-pose="hit">Strike</button><button data-pose="loop" aria-pressed="true">Cycle</button>
+</nav>
+<nav aria-label="View">
+<button id="pause">Pause</button><button id="flip" aria-pressed="false">Mirror</button>
+<button id="zoom" aria-pressed="false">Zoom</button>
+</nav>
+</header>
+<section>
+<h2>Previous · Converted</h2><h2>Hand-plotted</h2>
+<canvas></canvas><canvas></canvas>
+<canvas></canvas><canvas></canvas>
+</section>
+<footer><span id="info">Loading sprites…</span><nav><a href="/?debug">Play hand-plotted</a></nav></footer>
+</main>
+<script>
+addEventListener('error',e=>document.querySelector('#info').textContent=e.message+' '+e.filename+' '+e.lineno);
+addEventListener('unhandledrejection',e=>document.querySelector('#info').textContent=e.reason);
+</script>
+<script type="module" src="./compare.js"></script>
+</body></html>

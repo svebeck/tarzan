@@ -1,6 +1,6 @@
 ---
 name: basalt-hollow-level-design
-description: Use for creating, extending, reviewing, balancing or playtesting Basalt Hollow (Tarzan cave-prototype) maps, worlds, puzzles, traversal, gear progression, setbacks and bosses. Check campaign-wide variety, momentum, recoverability and the real route to the exit.
+description: Use for creating, extending, reviewing, balancing or playtesting Basalt Hollow (Tarzan cave-prototype) maps, worlds, puzzles, traversal, contextual hints, gear progression, setbacks and bosses. Check campaign-wide variety, momentum, recoverability and the real route to the exit.
 ---
 
 # Basalt Hollow level design
@@ -22,6 +22,13 @@ For each proposed map, sketch a short route from spawn to the unlocked portal. R
 - Vary vertical climbs, descents, loops, open runs, enclosed spaces, combat and quiet discoveries. Alternate demanding stretches with places to read the next challenge. Avoid a fixed room count or rhythm. Give an alternate route a distinct cost, skill or risk.
 - Show a blocked route or desirable destination early. Let scenery, moving parts and a short camera reveal suggest the cause. Give immediate visual or audible feedback when the state changes. Keep hints concise, hideable and clear of the player. A puzzle must remain readable with hints off.
 - For a required mechanic, try bypassing it by walking, digging around the gate, swimming underneath, flying, grappling, rolling or taking damage. Preserve clever shortcuts that fit the brief. If a bypass erases the entire challenge, change the geometry or the objective and verify the exit condition.
+
+## Teach one action at a time
+
+- Give one short instruction just before the player needs it. If a button matters, show the active input scheme's icon. Keep alternate bindings in tooltips or controls help.
+- When a required target is off-screen or easy to miss, put a directional marker in the world at the spot where the move works. Leave optional routes unmarked. Verify the shot or jump from the marker with normal controls on a small screen.
+- Clear the cue as soon as the action succeeds. Bring it back if the player falls back and needs another try. Avoid interrupting a swing or jump with another popup.
+- In The Troll Den, the ceiling beam is off-screen and a shot from the pickup hits bedrock. Place upward arrows under the beam and say “Fire the hook straight up beneath the arrows.” Hide the arrows when the hook catches.
 
 ## Plan gear as a progression
 

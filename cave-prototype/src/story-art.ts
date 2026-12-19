@@ -429,7 +429,7 @@ export function storyArt(texture:T.Texture) {
     }
   }
   const family=familyArt(root,person);
-  return {root,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1) {
+  return {root,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1,hookAscent=false) {
     speech.text='';
     root.visible=!!chapter;
     if(court) court.group.visible=false;
@@ -441,8 +441,9 @@ export function storyArt(texture:T.Texture) {
     if(!chapter) return;
     lostGear.update(chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
     const lesson=chapter.movementLesson;
-    lessonCue.visible=!!lesson && intro===null;
+    lessonCue.visible=!!lesson && intro===null && !hookAscent;
     if(lesson) {
+      lessonCue.rotation.z=lesson.ability==='grapple' ? Math.PI/2 : 0;
       lessonCue.position.set(lesson.cue.x,lesson.cue.y+.12,1.18);
       cueMaterial.color.set(upgrades[lesson.ability].color);
     }
@@ -475,7 +476,7 @@ export function storyArt(texture:T.Texture) {
       if(index===THRONE.id && intro!==null) showCourt(intro);
       portal.group.visible=!!chapter.portal && intro===null;
       if(chapter.portal && portal.group.visible) {
-        portal.update(time,ready,playerFlare);
+        portal.update(time,ready || chapter.level.trial?.kind==='lantern',playerFlare);
       }
       return;
     }
