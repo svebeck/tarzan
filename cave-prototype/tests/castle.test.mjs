@@ -23,20 +23,36 @@ function hall(t,x,kind) {
   return {game,run,move};
 }
 
-test('each gate stops the player until its own key is taken and saves a checkpoint',t=>{
+test('each gate requires its own key and opens on approach, then saves a checkpoint',t=>{
   const {game,move,run}=hall(t,22.5);
   for(const [i,gate] of gates.entries()) {
+    const door=game.castle.doors[i];
     move(gate.x-1.6);
     run(35,1);
     assert.ok(game.player.translation().x<gate.x);
-    assert.equal(game.castle.doors[i].lift,0);
+    assert.equal(door.lift,0);
+    assert.equal(game.keyRequiredAt,door);
     move(gate.key,keyHeight);
     run(1);
-    assert.ok(game.castle.doors[i].taken);
-    move(gate.x-1.6);
-    run(47,1);
-    assert.equal(game.castle.doors[i].lift,1);
-    assert.ok(game.player.translation().x>gate.x);
+    assert.ok(door.taken);
+    assert.equal(game.keysCarried,1);
+    assert.equal(door.lift,0);
+    if(i===0) {
+      move(gates[1].x-1.6);
+      run(1);
+      assert.equal(game.keyRequiredAt,game.castle.doors[1]);
+      assert.equal(game.keysCarried,1);
+    }
+    const approach=i===0 ? 1 : -1;
+    move(gate.x-1.6*approach);
+    run(1,approach);
+    assert.equal(door.unlocked,true);
+    assert.ok(door.lift>0 && door.lift<1);
+    assert.equal(game.keyRequiredAt,undefined);
+    assert.equal(game.keysCarried,0);
+    run(47,approach);
+    assert.equal(door.lift,1);
+    assert.ok((game.player.translation().x-gate.x)*approach>0);
     move(30,-3);
     run(1);
     assert.ok(Math.abs(game.player.translation().x-gate.x-.9)<.02);

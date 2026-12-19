@@ -5,7 +5,7 @@ import type { AuthoredLevel } from './game.ts';
 import type { Pickup, Upgrade } from './upgrades.ts';
 
 export const lanternForest={id:26,slug:'lantern',name:'Lantern Forest',
-  objective:'Climb with Up. Cross the bridges and ride the cable to light the portal lantern.'} as const;
+  objective:'Climb with Up. Follow the bridges to the zip line across the ravine.'} as const;
 export const woods=[
   {id:30,slug:'oak',name:'The Hollow Oak',objective:'Ride across the first ravine. Climb down by the oak and dig for the key.'},
   {id:31,slug:'den',name:'Wolfroot Den',objective:'Dig down and turn left for the brass key. Watch for wolves.'},
@@ -18,6 +18,7 @@ export const woods=[
 export type Woodland=typeof woods[number] | typeof lanternForest;
 export type Ladder={x:number;bottom:number;top:number};
 export type Zipline={bend?:number;loadX?:number;left:number;right:number;start:number;end:number;signalX?:number;transfer?:boolean};
+export const ziplineHang=1.26;
 export function cableDeflection(line:Zipline,x:number) {
   if(!line.bend || line.loadX===undefined || x<=line.left || x>=line.right) return 0;
   const u=(x-line.left)/(line.right-line.left);
@@ -132,7 +133,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     ladder(75,29,55);deck(75,81,55);
     zip(79,55,93,43,'signal');deck(91,99,43);
     forest.lights.push([21,52],[47,46],[76,55],[95,43]);
-    forest.afterKey='Climb out on the right. Ride the steep cable to light the second lantern.';
+    forest.afterKey='Climb out on the right. Ride the steep cable to the locked door.';
     portal={x:96.5,y:43.88};
   } else if(map.slug==='den') {
     bank(0,19,26);bank(19,49,31);bank(49,62,33);bank(62,WIDTH,39);

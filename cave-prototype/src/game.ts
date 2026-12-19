@@ -6,7 +6,7 @@ import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
 import type {Flood} from './flood.ts';
-import type {AlpinePass} from './alpine-pass.ts';
+import {quarryLift, tarnValve, type AlpinePass} from './alpine-pass.ts';
 import { lanternRig, type CaveTrial } from './cave-trials.ts';
 import type {IslandTrial} from './island-trial.ts';
 import type {RiverTrial} from './river-trial.ts';
@@ -19,8 +19,10 @@ import { SpiderWebs } from './spider-web.ts';
 import { WizardDuel } from './wizard-duel.ts';
 import { YetiFight, type Summit } from './yeti.ts';
 import { CastleHall } from './castle.ts';
-import { LIFT, THRONE, type UpperPlan } from './upper-castle.ts';
-import { cableY, type Ladder, type Zipline } from './woodlands.ts';
+import { KeyDoor } from './key-door.ts';
+import { StorySled } from './story-sled.ts';
+import {courtLiftY, LIFT, THRONE, type UpperPlan } from './upper-castle.ts';
+import { cableY, ziplineHang, type Ladder, type Zipline } from './woodlands.ts';
 import { Jungle, CROC_BACK, CROC_WIDTH } from './jungle.ts';
 import type { JunglePlan } from './jungle-levels.ts';
 import { FallingIcicle, type IciclePlacement } from './icicles.ts';
@@ -78,7 +80,7 @@ const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
-type DamageCause = 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
+type DamageCause = 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
   | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'pistol' | 'grenade' | 'parrot' | 'cactus' | 'mummy' | 'snowball'
   | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'skeleton' | 'vampire';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number};
@@ -93,6 +95,8 @@ export type AuthoredLevel = {
   pickups:Pickup[];
   crates:readonly RAPIER.Vector[];
   startingGear:readonly Upgrade[];
+  keyDoor?:RAPIER.Vector;
+  storySled?:boolean;
   leftBoundary?:number;
   wizard?:boolean;
   yeti?:Summit;
@@ -127,6 +131,7 @@ export class Game {
   readonly pickups: Pickup[];
   readonly spawn:RAPIER.Vector;
   readonly castle?:CastleHall;
+  private readonly courtLift?:RAPIER.Collider;
   readonly crates: Crates;
   readonly crateGate:CrateGate|undefined;
   crateOnPlate=false;
@@ -148,35 +153,43 @@ export class Game {
   readonly river?:RiverTrial;
   readonly alpine?:AlpinePass;
   readonly trial?:CaveTrial;
-  private readonly lanternDoor?:RAPIER.RigidBody;
+  private readonly slidingGate?:{body:RAPIER.RigidBody;x:number;base:number;travel:number};
   readonly island?:IslandTrial;
   readonly course?:DesertPlan['jumps'];
   readonly desert?:DesertPlan;
   private springTicks=0;
   sealOpen=false;
   landings=0;
-  private launched=false;
   private runStart?:RAPIER.Vector;
   get simulationTime() {return this.frame*STEP;}
   private readonly platforms:MovingPlatform[]=[];
   private riding?:MovingPlatform;
+  get onQuarryLift() { return this.alpine?.id===123 && this.riding?.monster===this.alpine.lift; }
   readonly ladders:Ladder[];
   readonly ziplines:readonly Zipline[];
+  readonly litSignals=new Set<Zipline>();
   zipline?:Zipline;
   private releasedZipline?:Zipline;
   private transferTarget?:Zipline;
-  litCables=0;
+  get litCables() { return this.litSignals.size; }
   wheelsLit=0;
   get nextWheel() { return this.cave.chutes[this.wheelsLit]?.wheel; }
-  get nextSignal() {
-    const line=this.ziplines[this.litCables];
-    return line?.signalX!==undefined ? line : undefined;
-  }
-  get trailLocked() { return !!this.alpine?.locked || !!this.trial?.locked || this.needsKey || !!this.nextWheel || !!this.nextSignal || !!this.worldBoss?.hearts ||
+  get trailLocked() { return !!this.alpine?.locked || !!this.trial?.locked || (this.keyDoor ? !this.keyDoor.unlocked : this.needsKey) || !!this.nextWheel || !!this.worldBoss?.hearts ||
     !!this.course?.[this.landings] || !!this.flood?.locked || !!this.island?.locked || !!this.river?.locked || !!this.grove?.locked || !!this.desert?.seal && !this.sealOpen; }
   readonly key: RAPIER.Vector|undefined;
   hasKey=false;
   get needsKey() { return !!this.key && !this.hasKey; }
+  readonly keyDoor?:KeyDoor;
+  readonly storySled?:StorySled;
+  keyDoorOpened=false;
+  private keyUsed=false;
+  get keysCarried() {
+    const looseKey=Number(this.hasKey && !this.keyUsed);
+    return looseKey+(this.castle?.doors.filter(door=>door.taken && !door.unlocked).length ?? 0);
+  }
+  get keyRequiredAt() {
+    return this.keyDoor?.needsKey ? this.keyDoor : this.castle?.doors.find(door=>door.needsKey);
+  }
   private ladder?:Ladder;
   private releasedLadder?:{rung:Ladder;vertical:number};
   get climbing() { return !!this.ladder; }
@@ -322,11 +335,15 @@ export class Game {
 
   constructor(seed?:number,level?:AuthoredLevel) {
     this.spawn=level?.spawn ?? SPAWN;
+    if(level?.storySled) {
+      this.storySled=new StorySled();
+      this.platforms.push({monster:this.storySled,height:0,halfWidth:this.storySled.width/2});
+    }
     this.desert=level?.desert;
     this.course=level?.course ?? this.desert?.jumps;
     this.flood=level?.flood;
     this.alpine=level?.alpine;
-    if(this.alpine?.id===123)this.platforms.push({monster:this.alpine.lift,height:0,halfWidth:3.5});
+    if(this.alpine?.id===123)this.platforms.push({monster:this.alpine.lift,height:0,halfWidth:quarryLift.width/2});
     this.trial=level?.trial;
     this.island=level?.island;
     for(const s of this.island?.pads ?? []) this.platforms.push({monster:s,height:0,halfWidth:s.width/2});
@@ -377,13 +394,20 @@ export class Game {
     for(const upgrade of level?.startingGear ?? []) this.owned.add(upgrade);
     this.physics.timestep = STEP;
     this.rebuild();
-    if(this.trial?.kind==='lantern') {
-      const {x,bottom,top,width}=lanternRig.door;
-      this.lanternDoor=this.physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
-        .setTranslation(x,(bottom+top)/2));
-      this.physics.createCollider(RAPIER.ColliderDesc.cuboid(width/2,(top-bottom)/2+.08),this.lanternDoor);
+    const gate=this.trial?.kind==='lantern' ? lanternRig.door : undefined;
+    if(gate) {
+      const {x,bottom,top,width}=gate;
+      const base=(bottom+top)/2;
+      const body=this.physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x,base));
+      this.physics.createCollider(RAPIER.ColliderDesc.cuboid(width/2,(top-bottom)/2+.08),body);
+      this.slidingGate={body,x,base,travel:top-bottom+.08};
     }
     if(level?.wizard || level?.upper) this.castle=new CastleHall(this.physics,level.upper);
+    if(level?.upper?.map.id===THRONE.id) {
+      this.courtLift=this.physics.createCollider(RAPIER.ColliderDesc.cuboid((LIFT.right-LIFT.left)/2,.325)
+        .setTranslation((LIFT.left+LIFT.right)/2,courtLiftY(null)-.325));
+    }
+    if(level?.keyDoor) this.keyDoor=new KeyDoor(this.physics,level.keyDoor.x,level.keyDoor.y);
     if(level?.leftBoundary!==undefined) {
       this.physics.createCollider(RAPIER.ColliderDesc.cuboid(.25,HEIGHT).setTranslation(level.leftBoundary-.25,0).setFriction(0));
     }
@@ -392,6 +416,35 @@ export class Game {
     this.setPlayerCollider(this.capsule);
     this.crates=new Crates(this.physics,this.cave,this.pickups,level?.crates);
     this.crateGate=level?.crateGate;
+  }
+
+  keyTarget() {
+    if(this.dead || this.stunned) return;
+    const p=this.player.translation();
+    if(!this.hasKey || this.keyUsed) return;
+    if(this.flood?.atValve(p.x,p.y-this.footOffset))return {kind:'cistern'} as const;
+    if(this.alpine?.id===127 && !this.alpine.open && Math.hypot(p.x-tarnValve.x,p.y-tarnValve.y)<1.55)
+      return {kind:'tarn'} as const;
+  }
+
+  positionCourtLift(intro:number|null) {
+    if(!this.courtLift)return;
+    const p=this.courtLift.translation(),y=courtLiftY(intro)-.325;
+    if(Math.abs(p.y-y)>.0001)this.courtLift.setTranslation({x:p.x,y});
+  }
+
+  useKey() {
+    const target=this.keyTarget();
+    if(!target) return;
+    if(target.kind==='cistern') {
+      const p=this.player.translation();
+      if(!this.flood?.turn(this.cave,p.x,p.y-this.footOffset))return;
+    } else if(target.kind==='tarn' && this.alpine) {
+      this.alpine.open=true;
+      this.alpine.checkpoint={x:39,y:27.5};
+    }
+    this.keyUsed=true;
+    return target.kind;
   }
 
   private updateCrateGate() {
@@ -569,8 +622,8 @@ export class Game {
     if(this.dead || this.stunned) return;
     this.jumpBuffer=.12;
     if(this.grapple.attached || this.jungle?.held || this.zipline) {
-      if(this.zipline?.transfer && this.zipline===this.ziplines[this.litCables-1])
-        this.transferTarget=this.nextSignal;
+      if(this.zipline?.transfer)
+        this.transferTarget=this.ziplines[this.ziplines.indexOf(this.zipline)+1];
       this.releasedZipline=this.zipline;
       this.zipline=undefined;
       this.jungle?.release();
@@ -716,7 +769,7 @@ export class Game {
       snowball.previous=position;
       snowball.position={x:position.x+velocity.x*elapsed,y:position.y+velocity.y*elapsed};
       snowball.remaining-=STEP;
-      if(target || this.alpine?.snowball(snowball.position) || obstruction) {
+      if(target || obstruction) {
         if(target) this.damageMonster(target,Math.sign(velocity.x) || Math.sign(target.x-position.x) || 1,'snowball');
         this.snowballImpacts.push({...snowball.position,vx:velocity.x,monster:target});
         this.snowballs.splice(i,1);
@@ -863,7 +916,7 @@ export class Game {
     this.ladder=undefined;
     this.zipline=this.releasedZipline=this.transferTarget=undefined;
     for(const line of this.ziplines) line.bend=0;
-    if(this.ziplines[0]?.transfer) this.litCables=0;
+    if(this.ziplines[0]?.transfer) this.litSignals.clear();
     this.releasedLadder=undefined;
     this.grapple.release();
     this.grappleImpact=null;
@@ -889,7 +942,6 @@ export class Game {
     this.defeatedByBoss=!!this.worldBoss && Math.abs(this.worldBoss.x-this.player.translation().x)<4;
     this.dropCarriedCrate();
     this.stopPlayer();
-    this.launched=false;
     this.island?.resetRace(this.landings);
     this.island?.resetRaft();
     this.flood?.reset(this.cave);
@@ -956,52 +1008,29 @@ export class Game {
 
   private updateCourse(p:RAPIER.Vector) {
     const seal=this.desert?.seal,jumps=this.course;
-    if(seal && !this.sealOpen) {
-      const {solid,water}=this.cave;
-      const triggered=seal.trigger==='weight' ? [22,23].some(x=>solid[x+22*WIDTH]===Material.Sand) :
-        seal.trigger==='drain' ? water[35+15*WIDTH]>.45 :
-        seal.trigger==='cool' ? this.cave.cooled>=3 : p.x<41 && p.y<19;
-      if(triggered) {
-        this.sealOpen=true;
-        this.cave.openGate(seal.x,seal.y,7);
-        if(seal.trigger==='west') for(let x=76;x<81;x++) this.cave.openGate(x,24,2);
-      }
+    if(seal && !this.sealOpen && [22,23].some(x=>this.cave.solid[x+22*WIDTH]===Material.Sand)) {
+      this.sealOpen=true;
+      this.cave.openGate(seal.x,seal.y,7);
     }
-    if(this.jungle?.plan.slug==='temple' && !this.runStart && (!this.hasKey || p.y<49))return false;
-    const leap=jumps?.[this.landings];
-    if(!leap) {
-      if(jumps && this.runStart && p.y<this.runStart.y-3) {
-        this.respawn('hazard');
-        return true;
-      }
-      return false;
-    }
+    if(!this.grounded || this.jumped || !jumps?.[this.landings] ||
+      this.jungle?.plan.slug==='temple' && !this.hasKey) return;
     const foot=p.y-this.footOffset;
-    const onRunway=(p.x-leap.lip)*leap.direction<.6 && Math.abs(foot-leap.top)<.75;
-    if(this.grounded && onRunway) {
+    const leap=jumps[this.landings];
+    if((p.x-leap.lip)*leap.direction<.6 && Math.abs(foot-leap.top)<.75) {
       this.runStart={x:leap.restart,y:(leap.restartY ?? leap.top)+.81};
     }
-    // Require a running takeoff and a landing, not just passing through
-    // the right x coordinate on a different storey of the course.
-    if(this.jumped && this.rollFlight && onRunway) this.launched=true;
-    if(this.grounded && !this.jumped && this.launched) {
-      this.launched=false;
-      if(p.x>=leap.left-.25 && p.x<=leap.right+.25 && Math.abs(foot-leap.y)<.8) {
-        this.landings++;
-        this.runStart={x:leap.direction>0 ? leap.left+1 : leap.right-1,y:leap.y+.81};
-        return false;
-      }
+    // Alternate routes can rejoin on any later platform. The powder switches
+    // are physical triggers and still need to be reached in sequence, on time.
+    const powderRace=this.island?.id===216;
+    if(powderRace && this.island?.missedSwitch)return;
+    const last=powderRace ? this.landings : jumps.length-1;
+    for(let i=last;i>=this.landings;i--) {
+      const landing=jumps[i];
+      if(p.x<landing.left-.25 || p.x>landing.right+.25 || Math.abs(foot-landing.y)>=.8)continue;
+      this.landings=i+1;
+      this.runStart={x:landing.direction>0 ? landing.left+1 : landing.right-1,y:landing.y+.81};
+      break;
     }
-    // On an uphill transfer the rider is still below the new runway
-    // until the dust devil carries them up to it.
-    const bottom=Math.min(leap.y,leap.top,this.runStart?.y ?? this.spawn.y);
-    const missed=(p.x-leap.lip)*leap.direction>1 && this.grounded && !this.launched &&
-      Math.abs(foot-leap.y)<.8 && p.x>=leap.left && p.x<=leap.right;
-    if(foot<bottom-3 || missed) {
-      this.respawn('hazard');
-      return true;
-    }
-    return false;
   }
 
   private updateHazards(p:RAPIER.Vector,v:RAPIER.Vector,headUnderwater:boolean,lavaDepth:number|null,startX:number) {
@@ -1209,18 +1238,15 @@ export class Game {
       this.zipline=undefined;
       return;
     }
-    // Signal lines engage at the launch pulley. Crossing the last few
-    // metres with a jet pack must not count as a ride from the other bank.
-    const hang=1.26;
     if(!this.zipline && vertical>0 && !this.jumpBuffer) {
-      this.zipline=this.ziplines.find((line,i)=>{
-        if(line===this.releasedZipline || p.x<line.left-.65 || p.x>=line.right-1.5) return false;
-        const height=p.y-(cableY(line,p.x)-hang);
-        if(this.ziplines[i-1]?.transfer) return line===this.transferTarget && height>=-1.65 && height<3.6;
-        if(line.signalX!==undefined && p.x>line.left+2.5) return false;
-        return Math.abs(height)<1.65;
-      });
-      if(this.zipline) this.transferTarget=undefined;
+      const withinReach=(line:Zipline,reachAbove:number)=>{
+        if(line===this.releasedZipline || p.x<line.left-.65 || p.x>=line.right) return false;
+        const height=p.y-(cableY(line,p.x)-ziplineHang);
+        return height>=-1.65 && height<reachAbove;
+      };
+      const transfer=this.transferTarget;
+      this.zipline=transfer && withinReach(transfer,3.6) ? transfer : this.ziplines.find(line=>withinReach(line,1.65));
+      if(this.zipline)this.transferTarget=undefined;
     }
     if(!this.zipline) return;
     const line=this.zipline;
@@ -1230,7 +1256,7 @@ export class Game {
     const vx=Math.min(13,15/Math.hypot(1,grade),Math.max(3,this.player.linvel().x)+25*grade*STEP);
     const here=cableY(line,p.x);
     const descent=(cableY(line,p.x+vx*STEP)-here)/STEP;
-    const correction=Math.max(-18,Math.min(11,(here-hang-p.y)/STEP));
+    const correction=Math.max(-18,Math.min(11,(here-ziplineHang-p.y)/STEP));
     return {x:vx,y:descent+correction};
   }
 
@@ -1262,6 +1288,7 @@ export class Game {
 
   step(axis: number, input: AbilityInput = {}) {
     this.frame++;
+    this.keyDoorOpened=false;
     this.weather.step(this.simulationTime,STEP,this.mountain);
     this.pickedUp.length=0;
     this.snowballImpacts.length=0;
@@ -1276,10 +1303,7 @@ export class Game {
       axis=0;input={};
     }
     this.digCooldown = Math.max(0, this.digCooldown - STEP);
-    if(this.flood?.locked && !this.dead && this.hasKey && (input.vertical ?? 0)>0) {
-      const {x,y}=this.player.translation();
-      this.flood.turn(this.cave,x,y-this.footOffset);
-    }
+    if(this.flood?.kind==='lava' && (input.vertical ?? 0)>0 && this.keyTarget()?.kind==='cistern')this.useKey();
     if (this.frame % 2 === 0) {
       if(!this.dead)this.flood?.rise(this.cave,2*STEP);
       this.cave.flow(this.player.translation(),this.tileOccupied);
@@ -1326,10 +1350,10 @@ export class Game {
       this.drillCoast=0;
     }
     this.trial?.step(this.cave,this.player.translation(),STEP);
-    if(this.lanternDoor && this.trial?.released) {
-      const {x,bottom,top}=lanternRig.door;
-      const y=(bottom+top)/2+(top-bottom+.08)*this.trial.motion;
-      this.lanternDoor.setNextKinematicTranslation({x,y});
+    if(this.slidingGate) {
+      const {body,x,base,travel}=this.slidingGate;
+      const motion=this.trial?.motion ?? 0;
+      body.setNextKinematicTranslation({x,y:base+travel*motion});
     }
     this.updateDrill(!!input.drill,axis,input.vertical ?? 0,input.drillAim);
     if (this.revision !== this.cave.revision) this.rebuild();
@@ -1525,7 +1549,9 @@ export class Game {
       }
     }
     const rideX=this.riding?.monster.x,rideY=this.riding?.monster.y;
-    if(this.alpine?.id===123)this.alpine.moveLift(this.riding?.monster===this.alpine.lift,STEP);
+    this.storySled?.step(this.physics,STEP);
+    if(this.alpine?.id===123)this.alpine.moveLift(start,start.y-this.footOffset,
+      this.onQuarryLift,input.vertical ?? 0,STEP);
     const hazard=this.island?.update(this,this.riding?.monster,input.vertical ?? 0,STEP) ??
       this.river?.update(this,this.riding?.monster,input.vertical ?? 0) ??
       this.grove?.update(this,this.riding?.monster,axis,input.vertical ?? 0);
@@ -1575,7 +1601,7 @@ export class Game {
       this.riding=undefined;
       const onDock=this.island?.onDock;
       const quarry=this.alpine?.id===123;
-      if((!this.grounded || onDock || quarry) && v.y<=0 && !swingVelocity && !(onDock && this.ladder)) {
+      if((!this.grounded || onDock || quarry) && v.y<=(quarry ? .5 : 0) && !(quarry && jumping) && !swingVelocity && !(onDock && this.ladder)) {
         for(const platform of this.platforms) {
           const {monster,height,halfWidth}=platform;
           if(!monster.hearts) continue;
@@ -1583,8 +1609,10 @@ export class Game {
           const x=p.x+(ride===platform && this.grove?.kind!=='rope' ? monster.x-rideX! : 0);
           // Use the previous deck height for an existing rider. A fast
           // falling platform can move much farther than the contact margin.
-          const contact=ride===platform && (this.island || quarry) ? rideY!+height : top;
-          if(Math.abs(x-monster.x)>halfWidth || start.y-this.footOffset<contact-(this.grove?.kind==='rope' ? .55 : onDock ? .35 : .09) || p.y-this.footOffset>contact+.03) continue;
+          const sled=monster===this.storySled;
+          const contact=ride===platform && (this.island || quarry || sled) ? rideY!+height : top;
+          const margin=quarry || sled ? .24 : this.grove?.kind==='rope' ? .55 : onDock ? .35 : .09;
+          if(Math.abs(x-monster.x)>halfWidth || start.y-this.footOffset<contact-margin || p.y-this.footOffset>contact+(quarry ? .17 : .03)) continue;
           this.riding=platform;
           this.grounded=true;
           this.normal={x:0,y:1};
@@ -1597,14 +1625,17 @@ export class Game {
     }
     this.grace = this.grounded ? 0.09 : Math.max(0, this.grace - STEP);
     if(this.alpine?.step(this,STEP)){
-      this.respawn('hazard');
+      this.takeDamage(MAX_HEARTS,'avalanche');
       return;
     }
-    if(this.zipline?.signalX!==undefined && this.zipline===this.nextSignal && p.x>=this.zipline.signalX) this.litCables++;
-    if(this.island?.missedSwitch) { this.respawn('hazard');return; }
-    if((this.desert || this.course) && this.updateCourse(p)) return;
-    if(this.key && !this.hasKey && !this.river?.keySuspended && !this.trial?.keyBlocked && (Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94 ||
-       this.alpine?.id===123 && this.riding?.monster===this.alpine.lift && this.alpine.open)) this.hasKey=true;
+    if(this.zipline?.signalX!==undefined && start.x<this.zipline.signalX && p.x>=this.zipline.signalX)
+      this.litSignals.add(this.zipline);
+    if(this.key && !this.hasKey && !this.river?.keySuspended && !this.trial?.keyBlocked &&
+       Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) this.hasKey=true;
+    if(this.keyDoor?.step(this.physics,p,p.y-this.footOffset,this.hasKey && !this.keyUsed,STEP)) {
+      this.keyUsed=true;
+      this.keyDoorOpened=true;
+    }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);
     for (const pickup of this.pickups) {
       if (!this.owned.has(pickup.kind) && Math.hypot(p.x-pickup.x,p.y-pickup.y)<.9) {
@@ -1629,17 +1660,8 @@ export class Game {
     if(this.grounded) this.trial?.rememberVaultBank(p.x,foot.y);
     const lavaDepth=lavaDepthAt(this.cave.lava,this.cave.solid,WIDTH,HEIGHT,time,foot);
     const drop=this.mountainDropAt(p.x);
-    if(this.castle?.upper?.map.id===THRONE.id && p.x>LIFT.left && p.x<LIFT.right && p.y<LIFT.y-5) {
-      this.takeDamage(MAX_HEARTS,'fall');
-      return;
-    }
-    if(p.y< -2 || drop?.kind==='cloud' && p.y<drop.bottom) {
+    if(p.y< -2) {
       this.respawn('hazard');
-      return;
-    }
-    if(drop?.fallLimit!==undefined && p.y<=drop.fallLimit) {
-      this.landingSpeed=Math.max(17,-incoming.y);
-      this.takeDamage(MAX_HEARTS,'fall');
       return;
     }
     if(this.yeti?.thrown && this.grounded) {
@@ -1656,6 +1678,7 @@ export class Game {
       if(damage) this.takeDamage(damage,'fall');
     }
     if(!this.dead) this.updateHazards(p,v,headUnderwater,lavaDepth,start.x);
+    if(!this.dead && (this.desert || this.course)) this.updateCourse(p);
     if(!this.dead) this.updateSpiderWebs(p);
     if(!this.dead && this.yeti) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;

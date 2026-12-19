@@ -58,6 +58,9 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       const {top,lip,dock}=falls;
       level.spawn={x:dock,y:top+.55+.81};
       island.pad('raft',dock,top+.55,5);
+      // Moor the escape craft past the shallow rock shelf. It can take
+      // the low channel without crossing the starter raft's launch area.
+      island.pad('skiff',46.2,top+.45,6);
       // A sealed head pool keeps the rapids supplied without flooding the
       // lower lagoon. The spill over the lip is drawn as a moving curtain.
       beach(4,14,top+1);block(14,15,12,top);
@@ -103,6 +106,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       for(let x=4;x<29;x++)beach(x,x+1,39-Math.min(5,Math.max(0,Math.floor((x-12)/2))));
       beach(49,67,31);beach(87,97,28);exit(94,28);
       deck(33,38,31);deck(71,76,28);
+      ladder(29.65,24,34);ladder(48.35,24,31);
       for(const [x,y] of [[36,31],[74,28]]) patrols.push({kind:'gunner',x,y,left:x,right:x,mortar:true});
       level.course=[
         {direction:1,lip:29,top:34,left:49,right:67,y:31,restart:9,restartY:39,takeoff:24},
@@ -183,6 +187,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       objective='Roll ahead of the powder keg. Jump at the arrows and land on both switch decks to blow the boom.';
       start(43);deck(4,25,43,2);supply('roll',11,43);
       deck(44,60,39,2);deck(81,97,34,2);block(90,92,34,40,M.Wood);
+      ladder(25.65,24,43);ladder(43.35,24,39);ladder(80.35,24,34);
       level.course=[
         {direction:1,lip:25,top:43,left:44,right:60,y:39,restart:8,takeoff:19},
         {direction:1,lip:60,top:39,left:81,right:90,y:34,restart:45,takeoff:55}

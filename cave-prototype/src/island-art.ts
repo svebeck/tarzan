@@ -69,12 +69,12 @@ export function islandArt(root:T.Group,s:IslandTrial) {
   };
   for(const p of s.pads) {
     const w=Math.round(p.width*16),kind=p.kind;
-    const boat=kind==='ferry'||kind==='sloop'||kind==='dinghy';
+    const boat=kind==='ferry'||kind==='sloop'||kind==='dinghy'||kind==='skiff';
     const {rect:r,mesh}=draw(p.x,p.y-2,p.width,2,kind==='lift'?.84:.68);
     if(boat) {
       for(let j=0;j<17;j++) {
         const d=17-j;
-        r(d,12+j,w-2*d,1,ink);r(d+2,12+j,w-2*d-4,1,j%5===0?oak:kind==='sloop'?blue:plank);
+        r(d,12+j,w-2*d,1,ink);r(d+2,12+j,w-2*d-4,1,j%5===0?oak:kind==='sloop'?blue:kind==='skiff'?red:plank);
       }
       for(let i=16;i<w-10;i+=16) {disc(r,i,22,4,ink);disc(r,i,22,2,light);}
     }
@@ -105,6 +105,7 @@ export function islandArt(root:T.Group,s:IslandTrial) {
     ticks.push(()=>{
       mesh.position.x=p.x;mesh.position.y=p.y-1+mesh.position.z/7;
       if(kind==='raft')mesh.rotation.z=s.raftTilt;
+      if(kind==='skiff')mesh.rotation.z=s.escapeTilt;
     });
     if(kind==='sloop'||kind==='sail'||kind==='ferry') {
       const mast=draw(p.x,p.y,5,7,-.5),b=mast.rect;

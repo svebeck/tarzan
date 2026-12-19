@@ -7,16 +7,22 @@ export const watch=[{x:26,y:35},{x:49,y:34},{x:75,y:35}];
 export const drains=[24,45];
 export const fractures=[30,41,54];
 export const hooks=[{x:24,y:31},{x:39,y:42},{x:56,y:52}];
-export const mirrors=[29,64];
+export const beaconLanding=36;
+export const hangingDrift={left:32,right:49,top:47,height:9,travel:15,floor:17};
 export const falls=[
   {x:23.32,bottom:17,top:28},{x:44.32,bottom:28,top:39},{x:70.32,bottom:39,top:50}
 ];
+export const quarryLift={x:64,bottom:16,top:48,width:7.8} as const;
+export const tarnValve={x:41,y:26.85} as const;
 
 type Point={x:number;y:number};
 export class AlpinePass {
   readonly id:number;
   readonly lit=new Set<number>();
-  readonly lift={x:64,y:16,hearts:1};
+  readonly lift:{x:number;y:number;hearts:number}={x:quarryLift.x,y:quarryLift.top,hearts:1};
+  private liftTarget:number=quarryLift.top;
+  private liftBoarding=0;
+  private wasOnLift=false;
   checkpoint?:Point;
   open=false;
   released=false;
@@ -27,18 +33,16 @@ export class AlpinePass {
   readonly loads=fractures.map(()=>0);
   constructor(id:number){this.id=id;}
   get frozen(){return this.id===124 && !this.open;}
-  get locked(){return [120,121,123,125,126,127,130,131].includes(this.id) && !this.open;}
+  get locked(){return [120,121,125,127,130,131].includes(this.id) && !this.open;}
   get whiteout(){return this.id===130 ? Math.min(1,Math.abs(this.wind)/20) : 0;}
   get hint(){
     switch(this.id){
       case 120:return this.open?'Follow the ice steps to the portal.':`Land a spin jump on both pennants. ${this.lit.size}/2`;
       case 121:return this.open?'Go down either drain. Swim right and climb to the portal.':
         `Mine down through both striped drains. Climb back up the rungs. ${this.lit.size}/2`;
-      case 123:return this.open?'Leave the lift to the right.':this.released?'Stand on the lift and ride it through the key.':'Mine down the steps. Break the wooden brake at the bottom.';
       case 124:return this.open?'The pack has thawed. Head east.':'Hold Up to climb the ice. Amber means it’s about to thaw. Jet packs freeze here.';
       case 125:return this.open?'Cross the fallen drift and shovel through the snow.':this.released?'Stand back!':'Break the timber from the left. Let the drift settle.';
-      case 126:return this.open?'Follow the beam to the open gate.':`Use Hands on snow. Throw at the brass mirrors from close range. ${this.lit.size}/2`;
-      case 127:return this.open?'Ride the bubbles to the surface and jump onto the ice.':'Sink on the left. Surface for the key halfway under the lake. Swim east.';
+      case 127:return this.open?'Ride the bubbles to the surface and jump onto the ice.':'Sink on the left. Surface for the key and valve in the air pocket.';
       case 131:return this.open?'Get past the troll and enter the portal.':`Hook the three marked overhangs from below. Reel up and jump right. ${this.lit.size}/3`;
       case 130:return this.open?'Cross the last gap in a lull.':`Stand under the bells to ring them. Wait for the whiteout to pass. ${this.lit.size}/3`;
     }
@@ -46,13 +50,6 @@ export class AlpinePass {
   // It takes about 2.4s to climb. Show amber rungs for the last three seconds.
   frozenSeconds(rung:Ladder){return 6-(this.time+falls.indexOf(rung)*2)%8;}
   solidFall(rung:Ladder){return this.frozenSeconds(rung)>0;}
-  snowball(p:Point){
-    if(this.id!==126)return false;
-    const i=mirrors.findIndex(x=>Math.abs(p.x-x-.5)<1 && p.y>33.8 && p.y<36.5);
-    if(i<0)return false;
-    this.lit.add(i);
-    return true;
-  }
   current(p:Point,vy:number){
     if(this.id===129 && p.x>=54 && p.x<66 && p.y>30)return -4.5;
     if(this.id!==127)return vy;
@@ -61,13 +58,44 @@ export class AlpinePass {
     if(p.x>=56 && this.open)return Math.max(vy,6.4);
     return vy;
   }
-  // The lift returns when the rider steps off. Only a ride to the top
-  // energises the portal, even if a flyer picked up the key beforehand.
-  moveLift(riding:boolean,dt:number){
-    if(!this.released)return;
-    const lift=this.lift;
-    lift.y=Math.min(48,Math.max(16,lift.y+(riding?5:-7)*dt));
-    if(lift.y===48)this.open=true;
+  quarryHint(p:Point,hasKey:boolean,riding:boolean) {
+    const {x,bottom,top}=quarryLift;
+    if(hasKey && p.y>top-.5)return 'Take the key to the portal.';
+    if(riding && this.lift.y===bottom && hasKey)return 'Press Up to ride the lift.';
+    if(riding && this.lift.y===top && !hasKey)return 'Press Down to descend to the key.';
+    if(riding)return hasKey ? 'Ride the lift to the surface.' : 'The key is at the bottom of the shaft.';
+    if(!this.released && p.x>=55 && p.x<59 && p.y<20)return 'Break the timber barricade to reach the key.';
+    if(Math.abs(x-p.x)<9)return hasKey ? 'Board the lift to go back up.' :
+      p.y>top-3 ? 'Board the lift to reach the key below.' : 'Find the brass key at the foot of the lift.';
+  }
+  // Call the lift from either landing. Boarding starts a trip after a short
+  // pause. Riders can stay aboard at the other end and use Up or Down to return.
+  moveLift(p:Point,foot:number,riding:boolean,vertical:number,dt:number){
+    const {x,bottom,top,width}=quarryLift;
+    const atBottom=this.lift.y===bottom;
+    const atTop=this.lift.y===top;
+    if(riding){
+      if(!this.wasOnLift && Math.abs(this.lift.y-this.liftTarget)<.25)this.liftBoarding=.65;
+      if((vertical>0 && atBottom) || (vertical<0 && atTop)){
+        this.liftTarget=vertical>0 ? top : bottom;
+        this.liftBoarding=0;
+      } else if(this.liftBoarding>0 && (atBottom || atTop)){
+        this.liftBoarding-=dt;
+        if(this.liftBoarding<=0)this.liftTarget=atBottom ? top : bottom;
+      }
+    } else {
+      this.liftBoarding=0;
+      const outsideDeck=Math.abs(p.x-x)>=width/2-.15;
+      const nearShaft=Math.abs(p.x-x)<9;
+      if(nearShaft && outsideDeck){
+        if(foot>=top-.25 && foot<=top+2.25)this.liftTarget=top;
+        if(Math.abs(foot-bottom)<.4)this.liftTarget=bottom;
+      }
+    }
+    this.wasOnLift=riding;
+    const delta=this.liftTarget-this.lift.y;
+    const distance=Math.min(Math.abs(delta),8*dt);
+    this.lift.y=distance===Math.abs(delta) ? this.liftTarget : this.lift.y+Math.sign(delta)*distance;
   }
   step(game:Game,dt:number){
     const p=game.player.translation(),cave=game.cave;
@@ -125,44 +153,36 @@ export class AlpinePass {
         break;
       }
       case 123:
-        if(!this.released && (empty(60,16)||empty(60,17))){
-          cave.openGate(60,16,2);
+        if(!this.released && (empty(59,16)||empty(59,17))){
+          cave.openGate(59,16,2);
           this.released=true;
         }
         break;
       case 124:if(p.y>=50 && p.x>71)this.open=true;break;
       case 125:{
         if(this.open)break;
+        const {left,right,top,height,travel,floor}=hangingDrift;
         if(!this.released && (empty(31,32)||empty(31,33))){
           cave.openGate(31,32,6);
-          for(let x=32;x<49;x++)cave.openGate(x,38,9);
+          for(let x=left;x<right;x++)cave.openGate(x,top-height,height);
           this.released=true;
         }
         if(this.released){
           this.drop=Math.min(1,this.drop+dt/1.3);
+          const crown=top-travel*this.drop*this.drop;
+          const base=this.drop===1 ? floor : crown-height;
           if(this.drop===1){
-            for(let x=32;x<49;x++)cave.closeGate(x,17,15,Material.Snow);
+            for(let x=left;x<right;x++)cave.closeGate(x,floor,crown-floor,Material.Snow);
             this.open=true;
           }
-          if(p.x>=32 && p.x<49 && p.y<47-15*this.drop*this.drop)return true;
+          if(p.x>=left && p.x<right && p.y-game.footOffset<crown && p.y+game.footOffset>base)return true;
         }
         break;
       }
-      case 126:
-        if(!this.open && this.lit.size===mirrors.length){
-          this.open=true;
-          for(const x of [76,77])cave.openGate(x,34,8);
-        }
-        break;
       case 129:
         if(!this.open && [36,37,38,39,40].some(x=>empty(x,32))){
           this.open=true;
           for(let x=36;x<41;x++)cave.openGate(x,32,1);
-        }
-        break;
-      case 127:
-        if(game.hasKey && !this.open){
-          this.open=true;this.checkpoint={x:39,y:27.5};
         }
         break;
     }

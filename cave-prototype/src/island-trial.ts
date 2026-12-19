@@ -1,11 +1,12 @@
 import type {Game} from './game.ts';
 import {WIDTH} from './generator.ts';
 
-type Craft='net'|'raft'|'rib'|'lift'|'ferry'|'sloop'|'mast'|'sail'|'dinghy'|'plank'|'spar';
+type Craft='net'|'raft'|'skiff'|'rib'|'lift'|'ferry'|'sloop'|'mast'|'sail'|'dinghy'|'plank'|'spar';
 type Platform={kind:Craft;x:number;y:number;base:number;width:number;hearts:number;timer:number};
 const freeExits=new Set([200,206,218]); // key, jump course and captain each gate their own portal
 export const powderDock={left:35,right:64};
 export const falls={dock:16.5,top:39,lip:63,pool:25};
+const escapeMooring=73.45;
 const glide=(x:number,to:number,step:number)=>x+Math.max(-step,Math.min(step,to-x));
 export const ports=[24,32,40,47,55,63];
 export const shields=[17,37];
@@ -31,6 +32,39 @@ export class IslandTrial {
   // jumping clear never reverses it back up the falls.
   plunge:'channel'|'rapids'|'fall'|'landing'|'beached'='channel';
   private fallSpeed=0;
+  escapeSailing=false;
+  escapeMoored=false;
+  escapeSplash=false;
+  private escapeFallSpeed=0;
+  get escapeRaft() {return this.id===202 ? this.pads[1] : undefined;}
+  get escapeTilt() {return -.22*Math.min(1,this.escapeFallSpeed/10);}
+  moorEscapeRaft() {
+    const raft=this.escapeRaft;
+    if(!raft)return;
+    raft.x=escapeMooring;
+    raft.y=falls.pool+.55;
+    this.escapeMoored=true;
+    this.escapeFallSpeed=0;
+  }
+  private sailEscape(dt:number) {
+    this.escapeSplash=false;
+    const raft=this.escapeRaft;
+    if(!raft || !this.escapeSailing || this.escapeMoored)return;
+    if(raft.x<falls.lip+raft.width/2) {
+      raft.x+=dt*6.4;
+      return;
+    }
+    if(raft.y>falls.pool+.55) {
+      raft.x+=dt*7;
+      this.escapeFallSpeed+=25*dt;
+      raft.y=Math.max(falls.pool+.55,raft.y-this.escapeFallSpeed*dt);
+      this.escapeSplash=raft.y===falls.pool+.55;
+      return;
+    }
+    raft.x=glide(raft.x,escapeMooring,dt*4);
+    this.escapeFallSpeed*=Math.exp(-5*dt);
+    if(raft.x===escapeMooring)this.moorEscapeRaft();
+  }
   get raftTilt() {
     if(this.plunge==='fall')return -.22*Math.min(1,this.fallSpeed/10);
     if(this.plunge==='landing')return .17*Math.sin(this.timer*10)*Math.exp(-3*this.timer);
@@ -113,8 +147,7 @@ export class IslandTrial {
     if(this.id===214 && this.stage)return 'Press Up by the second sail. The bright gunports fire next.';
     return '';
   }
-  // The powder race uses the existing rolling-course checkpoints. A missed
-  // switch rewinds just this stretch of fuse, including after a fall.
+  // Returning to the runway rearms just this stretch of fuse.
   resetRace(landings:number) {
     if(this.id===216 && !this.open)this.barrel=landings ? 39 : 0;
   }
@@ -148,7 +181,10 @@ export class IslandTrial {
         if(ride===first && this.stage)this.open=true;
         break;
       }
-      case 202:this.sail(ride,x,dt);break;
+      case 202:
+        this.sail(ride,x,dt);
+        this.sailEscape(dt);
+        break;
       case 203: {
         const impact=g.monsters[0].cannon?.impact;
         if(!this.open && (!c.solid[23+30*WIDTH] || impact && Math.abs(impact.x-23.5)<1.2 && impact.y>29)) {
@@ -270,13 +306,21 @@ export class IslandTrial {
       case 215:
         if(!g.monsters[0].hearts && near(39,25,1.8))this.open=true;
         break;
-      case 216:
+      case 216: {
         this.stage=g.landings;
-        if((this.stage===0 ? x>13 : x>46) || this.barrel>(this.stage===0 ? 0 : 39))this.barrel=Math.min(90,this.barrel+dt*13);
+        const second=this.stage>0,start=second ? 46 : 13;
+        if(this.missedSwitch) {
+          if(x<=start && Math.abs(y-g.footOffset-(second ? 39 : 43))<.8 && g.grounded)
+            this.resetRace(this.stage);
+          break;
+        }
+        if(x>start || this.barrel>(second ? 39 : 0))
+          this.barrel=Math.min(second ? 90 : 51,this.barrel+dt*13);
         if(!this.open && this.barrel>=90 && this.stage===2) {
           this.open=true;c.openGate(90,34,6);c.openGate(91,34,6);
         }
         break;
+      }
       case 217: {
         for(const [i,spar] of p.entries()) {
           if(spar.kind==='dinghy')spar.x=40+22*Math.sin(this.time*.32);

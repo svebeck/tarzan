@@ -3,7 +3,7 @@ import { Game } from '../src/game.ts';
 import { Material, WIDTH } from '../src/generator.ts';
 import { storyChapter, atStoryPortal, newStorySave, readStorySave, completeStoryMap,
   STORY_ORDER, LAST_CHAPTER, CASTLE_CHAPTER } from '../src/story.ts';
-import { ENTRY, ARMOURY, THRONE, upperMaps, spinGaps } from '../src/upper-castle.ts';
+import {courtLiftY, ENTRY, ARMOURY, LIFT, THRONE, upperMaps, spinGaps } from '../src/upper-castle.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -106,16 +106,33 @@ for(const map of upperMaps) test(map.name+' can be cleared with only the intende
   } finally { game.dispose(); }
 });
 
-test('the six lower halls allow a round trip but the stair door holds and the lift shaft kills',()=>{
+test('the stair door holds and the empty lift shaft lets the miner fall out of view',()=>{
   const game=new Game(undefined,storyChapter(THRONE.id).level);
   try {
     for(let i=0;i<760;i++) game.step(1);
     const {x}=game.player.translation();
     assert.ok(x<THRONE.gate && x>THRONE.gate-1);
     assert.equal(game.castle.doors[0].lift,0);
-    for(let i=0;i<760 && !game.dead;i++) game.step(-1);
-    assert.equal(game.deathCause,'fall');
-    assert.equal(game.hearts,0);
+    let lowest=game.player.translation().y;
+    for(let i=0;i<900 && !game.respawns;i++) {
+      game.step(-1);
+      lowest=Math.min(lowest,game.player.translation().y);
+    }
+    assert.ok(lowest<0);
+    assert.equal(game.respawns,1);
+  } finally { game.dispose(); }
+});
+
+test('the royal elevator is solid and descends below the playable shaft',()=>{
+  const game=new Game(undefined,storyChapter(THRONE.id).level);
+  const ray=new RAPIER.Ray({x:(LIFT.left+LIFT.right)/2,y:LIFT.y+1},{x:0,y:-1});
+  try {
+    for(const time of [0,4.55,5.55,null]){
+      game.positionCourtLift(time);
+      game.step(0);
+      const hit=game.physics.castRay(ray,40,true,RAPIER.QueryFilterFlags.ONLY_FIXED);
+      assert.ok(hit && Math.abs(ray.origin.y-hit.timeOfImpact-courtLiftY(time))<.03);
+    }
   } finally { game.dispose(); }
 });
 

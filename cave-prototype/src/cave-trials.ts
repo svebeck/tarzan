@@ -64,13 +64,13 @@ export class CaveTrial {
   }
   bellY=15;
   constructor(kind:Trial){this.kind=kind;}
-  get locked(){return !this.open && ['bell','lantern','basin','fault'].includes(this.kind);}
+  get locked(){return !this.open && ['lantern','fault'].includes(this.kind);}
   get keyBlocked(){return this.kind==='quarry' && !this.open;}
   hint(hasKey=false,y=Infinity) {
     switch(this.kind) {
-      case 'quarry':return hasKey ? (y<28?'Head left to the unlocked portal.':'Go down the steps on the right, then turn left to the portal.') :
+      case 'quarry':return hasKey ? (y<28?'Head left to the door.':'Go down the steps on the right, then turn left to the door.') :
         this.open?'Cross the bridge to the right. The brass key is one ledge down.':
-        y<32?'Climb the ladder left of the portal. The key is across the pit.':
+        y<32?'Climb the ladder beside the door. The key is across the pit.':
         this.lights.every(Boolean)?'Step left of the pit to drop the block into place.':
         this.lights[0]?'Break the striped brace beside the bottom of the tall ladder.':
         this.lights[1]?'Climb the tall ladder and break the striped brace on the right.':
@@ -80,13 +80,13 @@ export class CaveTrial {
         if(this.released) return y>=38 ? 'Both beams are on. Take the right ladder down.' : 'The receiver is lifting the door.';
         if(y<34) return 'Climb back up to dig through the striped shutters.';
         return 'Dig through the striped shutters to power the door. '+this.lights.filter(Boolean).length+'/2';
-      case 'bell':return this.open?'Swim right through the open sluice, then surface.':
-        this.released?'Stay under the brass dome for air. Swim right when it docks.':
+      case 'bell':return this.open?'Swim right through the side passage, then surface.':
+        this.released?'Stay under the brass dome for air. The side passage is near the top.':
         'Dive down the left well. Break the clay pin inside the diving bell.';
       case 'fault':return this.open?'Keep moving! Jump the breaks and drop down the steps.':
         'Break the cracked foot of the pillar. Cross as soon as it lands.';
       case 'basin':return this.open?'Refuel on the drained shelf. Fly up, then skim left below the roof.':
-        'Fly left into the pool. Drill left through the purple drain to expose a refuelling shelf.';
+        'The passage is above the pool. Drill through the purple drain if you need a dry place to refuel.';
       case 'mine':return 'Drill diagonally down through the purple vein, or mine across via the air pocket.';
     }
   }
@@ -151,17 +151,11 @@ export class CaveTrial {
         if(!this.open && (empty(32,15)||empty(32,16)) && this.breathes(p)){
           this.released=true;
           this.bellY=Math.min(34,this.bellY+dt*3.2);
-          if(this.bellY===34){
-            this.open=true;
-            cave.openGate(34,34,4);
-          }
+          if(this.bellY===34)this.open=true;
         }
         break;
       case 'basin':
-        if(!this.open && empty(43,44) && cave.water[tile(46,44)]<.12){
-          this.open=true;
-          cave.openGate(41,44,10);
-        }
+        if(!this.open && empty(43,44) && cave.water[tile(46,44)]<.12)this.open=true;
         break;
       case 'fault':
         if(!this.released && (empty(18,46)||empty(18,47))){
@@ -217,16 +211,17 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
     if(!startingGear.includes(kind))level.pickups.push({kind,x,y:y+.84});
   }
   if(trial.kind==='quarry'){
-    spawn.x=11.5;spawn.y=42.81;portal.x=26.5;portal.y=24.88;
+    spawn.x=11.5;spawn.y=42.81;portal.x=15.5;portal.y=24.88;
     fill(6,21,42,50);fill(13,17,32,43);fill(10,21,32,37);
     fill(21,32,28,37);fill(32,38,32,39);
     // The lower shelf is visible from the passage. Its low lip keeps a
     // running jump from skipping the key before the one-way drop.
     fill(38,41,29,37);fill(41,43,29,31);fill(43,49,24,34);
     level.key={x:41.25,y:29.95};
-    // The ladder reaches the portal floor until the slab seals the shaft.
+    // Both routes join at the ladder landing, outside the locked exit alcove.
     // Once it lands, cross it and take the far steps to the lower passage.
-    fill(21,43,24,28);
+    fill(13,43,24,28);
+    level.keyDoor={x:19.5,y:24};
     fill(19,20,42,44,M.Stone);fill(19,20,32,34,M.Stone);
     fill(20,21,42,50,M.Bedrock);
     level.ladders=[{x:16.4,bottom:32,top:42},{x:21.7,bottom:24,top:32}];
@@ -247,7 +242,7 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
     fill(5,19,38,45);fill(13,19,15,38,M.Air,water);
     fill(19,26,15,19,M.Air,water);fill(26,34,15,38,M.Air,water);
     fill(26,34,38,43);fill(32,33,15,17,M.Clay);
-    fill(35,47,34,38,M.Air,water);fill(42,53,38,46);
+    fill(34,47,34,38,M.Air,water);fill(42,53,38,46);
     fill(47,48,36,38);
     item('shovel',10.5,38);
   } else if(trial.kind==='vault'){

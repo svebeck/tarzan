@@ -20,7 +20,7 @@ test('mountain layouts and objectives are distinct and saved chapters stay in or
 
 // Drive the real physics from spawn. Keep the tool windup and cooldown between
 // strokes, including a queued strike when the miner stops holding the button.
-function cross(id,gear,delay=0,offset=0){
+function cross(id,gear,delay=0,offset=0,quarryRoute='mine'){
   const ch=storyChapter(id,gear);
   const g=new Game(undefined,ch.level),pass=g.alpine;
   let p=g.player.translation(),frames=0,swing;
@@ -83,10 +83,20 @@ function cross(id,gear,delay=0,offset=0){
         break;
       }
       case 123:
+        if(quarryRoute==='ridge') {
+          leap(17.25,22.4);
+          leap(31.5,40);
+          until(()=>g.onQuarryLift,1);
+          until(()=>pass.lift.y===16,0);
+          until(()=>g.hasKey,-1);
+          assert.ok(!pass.released && g.trailLocked);
+          until(()=>pass.lift.y===48,0,1);
+          break;
+        }
         while(p.x<63.5)step(1,0,g.owned.has(pick)?pick:'',1,g.digTarget(1,0,pick,true)?0:1);
         assert.ok(pass.released);
-        until(()=>pass.open,0);
-        assert.ok(g.hasKey && pass.open);
+        assert.ok(g.hasKey && g.trailLocked);
+        until(()=>pass.lift.y===48,0);
         break;
       case 124:
         for(const x of [23,44,70]){
@@ -105,16 +115,19 @@ function cross(id,gear,delay=0,offset=0){
         assert.ok(pass.open);run(51.5);until(arrived,1,0,'shovel');
         break;
       case 126:
-        for(const x of [26.5,61.5]){
-          stop(x);assert.ok(g.scoopSnowball());wait(20);
-          assert.ok(g.throwSnowball({x:1,y:0}));wait(30);
-          g.jump();run(x+6);
-          if(x===26.5){lip(41);run(50);}
+        if(quarryRoute==='lower') {
+          until(()=>g.grounded && p.x>=28 && p.y<35);
+          run(50);
+        } else {
+          for(const [x,far] of [[22.95,29],[34.24,39],[44.8,52]])leap(x,far);
         }
-        assert.equal(pass.lit.size,2);
+        for(const [x,far] of [[64.02,70],[75,82]])leap(x,far);
         break;
       case 127:
         run(20);until(()=>p.y<=23,0);run(38.7);until(()=>g.hasKey,0,1);
+        assert.ok(!pass.open && g.keysCarried===1);
+        until(()=>g.keyTarget()?.kind==='tarn',1);
+        assert.equal(g.useKey(),'tarn');
         wait(130,1);run(60);until(()=>p.y>=41,0,1);until(arrived,1,1);
         break;
       case 128:
@@ -157,6 +170,19 @@ test('the twelve alpine routes carry equipment through saves and on to the yeti'
 });
 
 for(const id of snows)test(routes.get(id).name+' supplies its own route without carryover',()=>cross(id,[]));
+test('the Blue Quarry ridge reaches the key and returns on the lift without digging',()=>cross(123,[],0,0,'ridge'));
+
+test('Frozen Beacon has a lower crossing when a ridge jump is missed',()=>cross(126,[],0,0,'lower'));
+
+test('the open ravine on Frozen Beacon causes a fall death if the jump is missed',()=>{
+  const game=new Game(undefined,storyChapter(126,[]).level);
+  try {
+    game.player.setTranslation({x:66.25,y:35},true);
+    for(let i=0;i<240&&!game.respawns;i++)game.step(0);
+    assert.equal(game.respawns,1);
+    assert.ok(game.player.translation().x<10);
+  } finally { game.dispose(); }
+});
 
 test('a missed bell keeps the previous checkpoint and the portal stays locked',()=>{
   const g=new Game(undefined,storyChapter(130).level);
@@ -170,6 +196,8 @@ test('a missed bell keeps the previous checkpoint and the portal stays locked',(
     assert.equal(g.alpine.lit.size,2);
     assert.ok(g.trailLocked);
     land(67,17);
+    assert.equal(g.respawns,0);
+    for(let i=0;i<120 && !g.respawns;i++)g.step(0);
     assert.equal(g.respawns,1);
     assert.ok(Math.abs(g.player.translation().x-26)<.5);
     land(49,34);

@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
 import {WIDTH,Material as M} from '../src/generator.ts';
 import {debugMaps} from '../src/debug-maps.ts';
-import {STORY_ORDER,storyChapter,completeStoryMap,newStorySave,readStorySave,LAST_CHAPTER} from '../src/story.ts';
+import {STORY_ORDER,storyChapter,completeStoryMap,newStorySave,readStorySave,LAST_CHAPTER,atStoryPortal} from '../src/story.ts';
 import {valve} from '../src/flood.ts';
 import {routes,forests,deserts,islands,swamps,castles,caves} from '../src/expedition.ts';
 import {stormPhase,thunderDue} from '../src/canopy.ts';
@@ -25,7 +25,7 @@ test('seven full worlds and unique saved IDs, including the original maps',()=>{
   assert.equal(new Set(STORY_ORDER).size,STORY_ORDER.length);
   assert.equal(new Set(maps.map(m=>m.name)).size,maps.length);
   for(const name of ['Caves','Mountains','Jungle','Forest','Desert','Island','Castle'])
-    assert.equal(maps.filter(m=>m.world===name).length,name==='Desert'?27:name==='Jungle'?22:name==='Forest'?22:name==='Castle'?21:20,name);
+    assert.equal(maps.filter(m=>m.world===name).length,name==='Desert'?26:name==='Jungle'?22:name==='Forest'?22:name==='Castle'?21:20,name);
   for(const {id,name} of routes.values()) {
     const {level,portal}=storyChapter(id);
     const {solid,water,lava}=level.layout;
@@ -72,7 +72,7 @@ test('equipment losses affect real progression, with recovery and consistent deb
   }
 });
 
-test('every added forest ride sags under load and reaches its lantern in order',()=>{
+test('every added forest ride sags under load and lights its lantern',()=>{
   for(const id of forests) {
     const game=play(id);
     try {
@@ -93,6 +93,139 @@ test('every added forest ride sags under load and reaches its lantern in order',
     } finally {game.dispose();}
   }
 });
+
+for(const id of [160,163,167]) {
+  const chapter=storyChapter(id,[]);
+  test(chapter.name+' reaches the exit from spawn with its traversal route',()=>{
+    const game=new Game(undefined,storyChapter(id,[]).level);
+    const position=()=>game.player.translation();
+    function reach(check,limit,axis=1,input={vertical:1}) {
+      for(let i=0;i<limit && !check();i++)game.step(axis,input);
+      assert.ok(check(),JSON.stringify(position()));
+    }
+    try {
+      for(const line of game.ziplines) {
+        if(id===160 && line===game.ziplines[2]) {
+          reach(()=>game.grounded && position().x>=63.15,100);
+          game.jump();
+        }
+        reach(()=>game.zipline===line,850);
+        reach(()=>position().x>=line.right,180);
+      }
+      if(id===167) {
+        reach(()=>game.owned.has('jet'),120);
+        reach(()=>position().x>59,150,1,{});
+        game.jump();game.step(0);
+        reach(()=>position().y>46.5,145,0,{jet:true});
+        reach(()=>position().x>70.5,145,1,{jet:true});
+      }
+      reach(()=>atStoryPortal(chapter,position()),280,1,{});
+      assert.equal(game.trailLocked,false);
+      assert.equal(game.respawns,0);
+    } finally { game.dispose(); }
+  });
+}
+
+test('Mossy Crossings reaches the high bank by jumping from log to log',()=>{
+  const chapter=storyChapter(166,[]),game=new Game(undefined,chapter.level);
+  const position=()=>game.player.translation();
+  function landAt(x) {
+    game.jump();
+    for(let i=0;i<130;i++) {
+      const gap=x-position().x;
+      game.step(Math.abs(gap)<.7 ? 0 : Math.sign(gap));
+      if(i>10 && game.grounded && Math.abs(position().x-x)<2)return;
+    }
+    assert.fail(`Missed the landing at ${x}`);
+  }
+  try {
+    for(let i=0;i<120 && position().x<17.45;i++)game.step(1);
+    for(const log of game.grove.supports) {
+      landAt(log.x);
+      for(let i=0;i<50 && position().x<log.x+1.35;i++)game.step(1);
+      assert.ok(game.grounded && position().x>=log.x+1.35);
+    }
+    landAt(75.25);
+    for(let i=0;i<200 && !atStoryPortal(chapter,position());i++) {
+      if(game.grounded && position().x<77 && game.player.linvel().x<.3)game.jump();
+      game.step(1);
+    }
+    assert.ok(atStoryPortal(chapter,position()));
+    assert.equal(game.trailLocked,false);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
+
+test('missing the upper launch on Pine Needle Ridge can land on the lower run and continue to the portal',t=>{
+  const chapter=storyChapter(162,['roll','spin']),game=new Game(undefined,chapter.level);
+  t.after(()=>game.dispose());
+  const p=()=>game.player.translation();
+  function reach(check,axis) {
+    for(let i=0;i<280 && !check();i++) game.step(axis());
+    assert.ok(check(),JSON.stringify(p()));
+  }
+  for(let i=0;i<18;i++)game.step(0);
+  game.requestStance('roll');
+  reach(()=>game.landings===3,()=>-1);
+  assert.ok(game.grounded && p().x>51 && p().x<64 && Math.abs(p().y-35)<1);
+  assert.equal(game.lastDamage,'fall');
+  assert.equal(game.hearts,1);
+  game.requestStance('stand');
+  reach(()=>p().x<52.6,()=>-1);
+  for(let i=0;i<20;i++)game.step(0);
+  game.requestStance('roll');
+  reach(()=>game.grounded && p().x>=58.2,()=>1);
+  game.jump();
+  reach(()=>game.landings===4,()=>1);
+  game.requestStance('stand');
+  reach(()=>atStoryPortal(chapter,p()),()=>Math.sign(chapter.portal.x-p().x));
+  assert.ok(!game.trailLocked && !game.respawns);
+});
+
+for(const upper of [false,true]) {
+  test(`The Fox Trail reaches the buried portal through the ${upper ? 'wolf den' : 'low tunnel'}`,()=>{
+    const gear=upper ? maps.find(m=>m.id===161).gear : [];
+    const chapter=storyChapter(161,gear),game=new Game(undefined,chapter.level);
+    const p=()=>game.player.translation(),ahead={x:1,y:0},down={x:0,y:-1};
+    function reach(check,limit,axis=1,input={},dig,tool='shovel') {
+      for(let i=0;i<limit && !check();i++) {
+        if(dig && !game.digCooldown) {
+          game.strikeMonster(dig,tool,true);
+          const target=game.digTarget(dig.x,dig.y,tool,true);
+          if(target) game.dig(target.x,target.y,tool,dig,true);
+        }
+        game.step(axis,input);
+      }
+      assert.ok(check(),JSON.stringify(p()));
+    }
+    try {
+      const entrance=20+23*WIDTH,plug=50+16*WIDTH;
+      reach(()=>p().x>20.3,220);
+      assert.ok(game.grounded && p().y>24 && game.owned.has('shovel'));
+      assert.equal(game.cave.solid[entrance],M.Dirt);
+      reach(()=>p().y<22.5,160,0,{},down);
+      assert.equal(game.cave.solid[entrance],M.Air);
+      reach(()=>p().x>=42.5 && p().y<19,600);
+      if(upper) {
+        reach(()=>p().y>22.65,200,1,{vertical:1});
+        reach(()=>p().x>=64.4,440,1,{},ahead,'pickaxe');
+        assert.ok(p().y>22 && game.monsters[0].hearts===0);
+        assert.equal(game.cave.solid[plug],M.Dirt);
+        reach(()=>p().x>=65.3,40);
+        reach(()=>p().y<17.5,200,0,{vertical:-1});
+        assert.ok(game.climbing);
+      } else {
+        reach(()=>p().x>=66,600,1,{},ahead);
+        assert.equal(game.cave.solid[plug],M.Air);
+        assert.equal(game.monsters[0].hearts,2);
+      }
+      reach(()=>atStoryPortal(chapter,p()),400);
+      assert.ok(p().y<13 && !game.trailLocked && !game.keyDoor);
+      assert.equal(game.hearts,3);
+      assert.equal(game.respawns,0);
+    } finally { game.dispose(); }
+  });
+}
 
 test('Timber Tide teaches jumping off a floating log for the only island key',()=>{
   assert.deepEqual(islands.filter(id=>storyChapter(id).level.key),[200]);
@@ -155,7 +288,7 @@ test('living bosses gate exits and reset after death, defeated bosses stay down'
     try {
       const b=game.worldBoss;
       assert.equal(b.boss,name);
-      game.hasKey=true;game.litCables=game.ziplines.length;
+      game.hasKey=true;
       place(game,b.x-6,b.y+.82);
       assert.equal(game.activeBoss,b);
       assert.ok(game.trailLocked);

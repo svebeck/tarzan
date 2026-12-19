@@ -168,7 +168,7 @@ export class HeroDialogue {
     return true;
   }
 
-  observeQuarry(player:{x:number;y:number},portal:{x:number;y:number},keyInView:boolean,searching:boolean) {
+  observeQuarry(player:{x:number;y:number},ladder:{x:number;bottom:number},keyInView:boolean,searching:boolean) {
     if(!searching) {
       if(this.cue==='quarryKey' || this.cue==='quarryBraces') this.dismiss();
       return;
@@ -177,8 +177,8 @@ export class HeroDialogue {
     // Only the detour under the shelf sets up the second thought. Give the
     // first line time to finish even if the player immediately doubles back.
     if(!this.spoken.has('quarryKey')) {
-      if(keyInView && player.y<portal.y+3) this.say('quarryKey');
-    } else if(player.x<portal.x && player.y<portal.y+10) this.say('quarryBraces');
+      if(keyInView && player.y<ladder.bottom+3.9) this.say('quarryKey');
+    } else if(player.x<ladder.x+1.25 && player.y<ladder.bottom+10.9) this.say('quarryBraces');
   }
 
   get morning() { return lines.morning[this.character]; }

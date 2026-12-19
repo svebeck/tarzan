@@ -164,21 +164,30 @@ function play(t,id) {
 }
 for(const {id,name} of maps)test('Reach the portal with story gear · '+name,t=>play(t,id));
 
-test('missing the second switch only rewinds the second stretch of fuse',t=>{
+test('missing the second switch leaves the player on the deck and returning rearms the keg',t=>{
   const g=new Game(undefined,storyChapter(216,['roll']).level);
   t.after(()=>g.dispose());
   g.requestStance('roll');
-  for(let i=0;i<550 && !g.respawns;i++) {
+  for(let i=0;i<550 && !g.island.missedSwitch;i++) {
     if(g.grounded && !g.landings && g.player.translation().x>=19)g.jump();
     g.step(g.landings && g.player.translation().x>49?0:1);
     if(g.landings)g.requestStance('stand');
   }
-  assert.equal(g.respawns,1);
+  assert.ok(g.island.missedSwitch && g.grounded);
+  assert.equal(g.respawns,0);
   assert.equal(g.landings,1);
-  assert.equal(g.island.barrel,39);
-  assert.equal(g.player.translation().x,45);
+  assert.ok(g.player.translation().x>49 && g.player.translation().x<60);
   for(let i=0;i<320;i++)g.step(0);
-  assert.equal(g.respawns,1,'wait for the player to move before restarting the race');
+  assert.ok(g.island.missedSwitch);
+  for(let i=0;i<160 && g.island.missedSwitch;i++)g.step(-1);
+  assert.equal(g.island.barrel,39);
+  g.requestStance('roll');
+  for(let i=0;i<280 && !g.island.open;i++) {
+    if(g.grounded && g.landings===1 && g.player.translation().x>=55)g.jump();
+    g.step(g.landings===2 ? 0 : 1);
+  }
+  assert.equal(g.landings,2);
+  assert.ok(g.island.open && !g.respawns);
 });
 
 test('the raft also fits under the fork if the rider stays near the center',t=>{

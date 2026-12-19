@@ -9,6 +9,7 @@ import { trails, type Environment } from './environments.ts';
 import {alpineArt} from './alpine-art.ts';
 import {caveTrialArt} from './cave-trial-art.ts';
 import {trailMarkers} from './woodland-art.ts';
+import type {Zipline} from './woodlands.ts';
 import { stormParticles, stormSky, sandstormSky } from './storm-art.ts';
 import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
@@ -1284,13 +1285,6 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
   const gateway=new T.Group();
   const gate=plane(art.gate,4.52,4.52,0,2.22,.21);
   const torches=[brazier(texture,-1.78),brazier(texture,1.78)];
-  const lock=sprite([
-    '....kkkkkkk....','...kywwwwyyk...','..kygkkkkkgyk..','..kyk.....kyk..','..kgk.....kgk..',
-    '.kkkkkkkkkkkkk.','kywwwwwwwwwwyyk','kygggggggggggck','kyggggkkkggggck','kygggkkkkkgggck',
-    'kyggggkkkggggck','kygggggkgggggck','kyggggkkkggggck','kgcccccccccccbk','.kkkkkkkkkkkkk.'
-  ],0,1.57,.54);
-  lock.scale.setScalar(1.7);
-  gateway.add(lock);
   for(const {fire,light} of torches) gateway.add(fire,light);
   const aura=glow(texture,0x9729ff,5,6,0,1.6,-1,.49);
   gateway.add(gate,aura);
@@ -1378,7 +1372,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     for(const wisp of wisps) {wisp.start=-10;wisp.puff.visible=false;}
     lastTick=-1;
   }
-  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litCables:number,trailLocked:boolean,simulationTime:number,weather:Weather,wheelsLit:number) {
+  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number) {
     const {kind,intensity,drift}=weather;
     const storm=kind==='thunderstorm';
     // Keep passing clouds lighter than the two permanent thunderstorms.
@@ -1388,13 +1382,12 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     if(current?.level.alpine)passage?.alpine?.(current.level.alpine);
     if(current?.level.trial)passage?.cues(current.level.trial,simulationTime);
     gateway.visible=!!current?.portal && showPortal;
-    lock.visible=trailLocked && current?.level.trial?.kind!=='lantern';
     if(scene==='cave' || scene==='snow' || scene==='start') {
       views[scene].sky(cx,cy,halfWidth,halfHeight,time,shade);
       views[scene].middle(time,cx,cy);
     } else {
       trail?.sky(cx,cy,halfWidth,halfHeight,storm ? simulationTime : time,shade,drift);
-      trail?.update(time,cx,cy,halfWidth,halfHeight,hasKey,litCables,current?.level.ziplines,simulationTime,weather,wheelsLit);
+      trail?.update(time,cx,cy,halfWidth,halfHeight,hasKey,litSignals,current?.level.ziplines,simulationTime,weather,wheelsLit);
     }
     const tick=Math.floor(time*15);
     if(tick===lastTick) return;

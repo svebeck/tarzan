@@ -3,6 +3,7 @@ import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { KEEP } from './wizard-duel.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { ARMOURY, THRONE, type UpperPlan } from './upper-castle.ts';
+import { KeyDoor } from './key-door.ts';
 
 const floor=KEEP.floor;
 export const gates=[
@@ -60,19 +61,17 @@ export class CastleHall {
   readonly events:Event[]=[];
   readonly arrows:(Point & {vx:number})[]=[];
   private clock=0;
-  private readonly barriers:RAPIER.Collider[];
   private readonly floors:RAPIER.Collider[];
 
   constructor(world:RAPIER.World,upper?:UpperPlan) {
     this.upper=upper;
     this.layout=hallLayout(upper);
-    this.doors=this.layout.doors.map(g=>({...g,taken:false,lift:0}));
+    this.doors=this.layout.doors.map(g=>Object.assign(new KeyDoor(world,g.x,floor),g,{taken:false}));
     this.coffins=this.layout.coffins.map(g=>({x:g.key,elapsed:-1,shut:0}));
     this.panels=this.layout.hatches.map(x=>({x,timer:-1,open:0}));
     this.axes=this.layout.axes.map(x=>({x,angle:0}));
     const box=(x:number,y:number,w:number,h:number)=>world.createCollider(
       RAPIER.ColliderDesc.cuboid(w/2,h/2).setTranslation(x,y).setFriction(0));
-    this.barriers=this.doors.map(g=>box(g.x,floor+2,.84,4.2));
     this.floors=this.panels.map(({x})=>box(x+hatchWidth/2,floor-.13,hatchWidth+.24,.26));
     for(const bar of upper?.bars ?? []) box(bar.x+.5,bar.y+bar.h/2,.84,bar.h);
   }
@@ -88,8 +87,8 @@ export class CastleHall {
       if(this.doors[0].taken) {
         if(map.id===THRONE.id) return y>33 ? 'Go left and drop through the gap. The stairs are below.' :
           'Take the key right to the dungeon stairs.';
-        if(y<26) return 'Key found. Climb the ladder on the right to reach the gate.';
-        return 'Key found. Follow the passage right to the locked door.';
+        if(y<26) return 'Climb the ladder on the right to reach the gate.';
+        return 'Follow the passage right to the locked door.';
       }
       if(map.id===THRONE.id && y>33.5 && !spin) return 'Too far to jump? Look on the balcony left of the ladder.';
       if(map.id===THRONE.id && y>33.5) return x>69 ? 'Get past the vampire to take the stair key.' :
@@ -103,7 +102,7 @@ export class CastleHall {
     if(!door.taken && x>door.key+1) return 'Go left. Jump above the iron maiden for the '+door.name+' key.';
     if(x>46 && x<52 || x>25 && x<31) return 'Jump the hinged floor panels. Spikes lie underneath.';
     if(x>31 && x<40) return 'Duck under arrows. Jump the spikes and lava.';
-    return door.taken ? door.name+' key collected. Approach the matching door.' :
+    return door.taken ? 'Take the '+door.name+' key to its lock.' :
       'Leap over the iron maiden to grab the '+door.name+' key.';
   }
 
@@ -113,16 +112,13 @@ export class CastleHall {
     const feet=p.y-half,head=p.y+half;
     let impact:{cause:Hazard;away:number}|undefined;
     const hit=(cause:Hazard,x:number)=>impact??={cause,away:Math.sign(p.x-x)||-1};
-    this.doors.forEach((door,i)=>{
+    for(const door of this.doors) {
       if(!door.taken && Math.hypot(p.x-door.key,p.y-door.keyY)<.94) {
         door.taken=true;
         this.events.push({type:'key',x:door.key,y:door.keyY});
       }
-      if(!door.taken || door.lift>=1 || !door.lift && Math.abs(door.x-p.x)>1.65) return;
-      if(!door.lift) this.events.push({type:'open',x:door.x,y:floor+1});
-      door.lift=Math.min(1,door.lift+dt*2.7);
-      if(door.lift===1) this.barriers[i].setEnabled(false);
-    });
+      if(door.step(world,p,feet,door.taken,dt)) this.events.push({type:'open',x:door.x,y:door.y+1});
+    }
     // The cabinet shudders, snaps once and opens again before it can rearm.
     for(const c of this.coffins) {
       const near=Math.abs(c.x-p.x)<1.45 && feet<floor+2.35;

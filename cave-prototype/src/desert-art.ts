@@ -89,23 +89,15 @@ export function takeoffMarkers(root:T.Group,markers:readonly {takeoff:number;top
   }
 }
 
-export function jumpMarkers(root:T.Group,jumps:DesertPlan['jumps']) {
-  takeoffMarkers(root,jumps ?? []);
-  for(const {left,right,y} of jumps ?? []) {
-    const pad=panel(root,(left+right)/2,y-.12,.69,right-left,.25,16);
-    for(let u=0;u<(right-left)*16;u+=10) pad.rect(u,0,7,3,'#7effde');
-  }
-}
-
 export function desertArt(root:T.Group,plan:DesertPlan) {
-  jumpMarkers(root,plan.jumps);
+  if(plan.jumps) takeoffMarkers(root,plan.jumps);
   for(const [x,y] of plan.markers ?? []) {
     const {rect:r}=panel(root,x,y+.5,-.4,1.6,2,16);
     r(1,2,24,29,'#34172b');r(3,4,20,25,'#995129');
     r(10,12,6,14,'#ffe57d');
     for(let u=-8;u<=8;u++) r(13+u,6+Math.abs(u),1,4,'#ffe57d');
   }
-  if(plan.seal?.trigger==='weight') {
+  if(plan.seal) {
     const {rect:r}=panel(root,23,21.88,1.1,2,.25,16);
     r(0,0,32,4,'#7a3a22');r(1,2,30,2,'#ffc647');
   }

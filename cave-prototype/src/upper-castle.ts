@@ -11,6 +11,10 @@ export const upperMaps=[
 ] as const;
 export const [ENTRY,ARMOURY,THRONE]=upperMaps;
 export const LIFT={left:9,right:20,y:27};
+export function courtLiftY(time:number|null) {
+  const t=time===null ? 1 : Math.max(0,Math.min(1,(time-3.55)/2));
+  return LIFT.y-31*t*t*(3-2*t);
+}
 export const COURT_SECONDS=10.6;
 export const spinGaps=[[34,40],[48,55],[62,69]] as const;
 type Wing=typeof upperMaps[number];
@@ -142,7 +146,7 @@ export function upperCastle(map:Wing,gear:readonly Upgrade[]):StoryChapter {
     ];
   } else {
     fill(4,27,36,46);
-    fill(LIFT.left,LIFT.right,1,27);
+    fill(LIFT.left,LIFT.right,0,27);
     // Six connecting halls below the broken gallery. Missing a jump
     // drops you back on the route to the ladder, never into a sealed pit.
     for(const x of [30,39,48,57,66,75]) lintel(x,27,33);

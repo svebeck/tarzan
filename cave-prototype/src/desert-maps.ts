@@ -7,7 +7,7 @@ import type {Ladder} from './woodlands.ts';
 type Basin={left:number;right:number;y:number};
 export type DustDevil={x:number;y:number;height:number;sway:number};
 export type Oil=Basin & {phase:number};
-export type Seal={trigger:'weight'|'drain'|'cool'|'west';x:number;y:number};
+export type Seal={x:number;y:number};
 export type Leap={direction:1|-1;lip:number;top:number;left:number;right:number;y:number;restart:number;restartY?:number;takeoff:number};
 export type DesertPlan={
   jumps?:Leap[];
@@ -20,17 +20,18 @@ export type DesertPlan={
   ruins:{left:number;right:number;y:number;height:number;enclosed:boolean}[];
 };
 
+export const sealedSpringSuccessor={retired:188,next:189} as const;
+
 // IDs belong to save files. Story order is independent of the layout.
 export const duneChapters=[
   {id:180,name:'The Lost Caravan',objective:'Find the key beneath the caravan. Follow the buried ladder back up.'},
   {id:181,name:'The Sand Clock',objective:'Dig up through the clay in the middle of the hourglass. Let sand weigh down the brass floor.'},
-  {id:182,name:'Buried Cistern',objective:'Drain the cistern into the vault below. Look for clay on the pool floor.'},
+  {id:182,name:'Buried Cistern',objective:'Dig through the clay in the pool floor. Follow the drain into the vault.'},
   {id:183,name:'The Grain Vault',objective:'Crouch under the low shelves. Cut through the grain from the side.'},
   {id:184,name:'The Hidden Well',objective:'Climb down the dry well. The way out is behind the water on the left.'},
   {id:185,name:'Under the Sphinx',objective:'Follow the torchlit passage under the paws. Dig through the nose from inside.'},
   {id:186,name:'Palmwater',objective:'Cross the lagoon on the palm stumps. Watch the water for teeth.'},
   {id:187,name:'Fallen Columns',objective:'Leap down the broken colonnade. Catch the key between the pillars.'},
-  {id:188,name:'The Sealed Spring',objective:'Break the clay dam to cool the lava. Cross on the new obsidian.'},
   {id:189,name:'Dune Passage',objective:'Double-tap Down to roll. Jump at the gold arrows. Drop into each pool, hold Up and turn back.'},
   {id:190,name:'The Scarab Key',objective:'Sink to the scarab key under the arrow. Hold Up to escape.'},
   {id:191,name:'The Sand Engines',objective:'Ride the dust devil. Shovel through the sand cap above you to reach the upper gallery.'},
@@ -49,7 +50,7 @@ export const desertMaps=[
   {id:242,after:187,name:'The Wind Steps',objective:'Ride the whirlwinds up. Steer out near the top to reach the next ledge.'},
   {id:243,after:190,name:'The Black Wells',objective:'Watch for sparks. Snatch the key between flare-ups and drop into the spring if you catch fire.'},
   {id:244,after:192,name:'The Hidden Oasis',objective:'Bathe in the oasis to restore hearts. Dive under the arch to find the key.'},
-  {id:245,after:195,name:'Tomb of the Twins',objective:'Descend into the west tomb. Open the sand seal and recover the key from the east tomb.'},
+  {id:245,after:195,name:'Tomb of the Twins',objective:'Descend the west ladder. Dig through the sand and find the key to the east tomb door.'},
   {id:246,after:197,name:'Temple of the Four Winds',objective:'Climb the temple on four winds. Turn left at the second gust, then cross the high gallery.'}
 ] as const;
 export type DesertMap=typeof desertMaps[number]|typeof duneChapters[number];
@@ -110,13 +111,13 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
     rect(left,right,bottom,top,M.Air);
     for(let y=bottom;y<top;y++) water.fill(1,y*WIDTH+left,y*WIDTH+right);
   }
-  function seal(trigger:Seal['trigger'],x:number,y:number) {
-    desert.seal={trigger,x,y};
+  function sandSeal(x:number,y:number) {
+    desert.seal={x,y};
     rect(x,x+1,y-6,HEIGHT);
     rect(x-1,x+2,y-3,y);
   }
   function buildRun(kind:'descent'|'ascent') {
-    rect(4,97,3,HEIGHT,M.Air);
+    rect(4,97,0,HEIGHT,M.Air);
     level.pickups=[];
     const descent=kind==='descent';
     level.spawn.y=(descent?49:12)+.81;
@@ -180,24 +181,45 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(19,20,26,34);rect(26,27,26,34);
       // The centre grains have no side support when the stopper breaks.
       ruin(15,32,22,12);
-      seal('weight',36,26);
+      sandSeal(36,26);
       rect(38,47,26,28);
       guard('scorpion',41,45,28);
       portal.x=54;
       break;
-    case 182:
-      rect(23,51,13,26);
+    case 182: {
+      // Low round dunes shelter the sinkhole. The settled sand caps sit on stable slopes.
+      const dunes=[[4,26],[13,26],[17,29],[21,29],[26,26],[45,26],[50,28],[59,31],
+        [67,32],[77,30],[87,27],[95,26],[97,26]];
+      for(let i=1;i<dunes.length;i++) {
+        const [left,low]=dunes[i-1],[right,high]=dunes[i];
+        for(let x=left;x<right;x++) {
+          const top=Math.round(low+(high-low)*(x-left)/(right-left));
+          rect(x,x+1,26,top-1,M.Dirt);
+          if(top>26)rect(x,x+1,top-1,top,M.Sand);
+        }
+      }
+      rect(23,78,10,26);
+      for(const [left,right] of [[23,27],[45,78]])rect(left,right,25,26,M.Sand);
       rect(25,49,15,21,M.Air);
-      pool(27,45,22,26);
+      pool(27,45,22,25);
+      rect(27,45,25,26,M.Air);
       rect(33,38,21,22,M.Clay);
       climb(27.7,22,26);climb(44.3,22,26);
-      // The dry right chimney is an escape if the miner falls through the drain.
-      rect(47,49,21,26,M.Air);climb(48.3,15,26);
-      ruin(24,50,15,6,true);
-      seal('drain',52,26);
-      guard('mummy',58,65);
-      portal.x=68;
+      // The drain joins the vault. Its rising east passage stays above the settled water.
+      climb(35.5,15,22);
+      rect(46,51,17,22,M.Air);
+      rect(49,54,18,23,M.Air);
+      rect(53,62,18,24,M.Air);
+      rect(62,77,12,22,M.Air);
+      climb(62.35,12,18);
+      ruin(24,62,15,8,true);ruin(62,77,12,9,true);
+      guard('scorpion',16,21,29);
+      guard('mummy',54,59,18);
+      guard('scorpion',65,70,12);
+      if(!startingGear.includes('pickaxe'))level.pickups.push({kind:'pickaxe',x:51.3,y:18.85});
+      portal.x=73.5;portal.y=12.88;
       break;
+    }
     case 183:
       rect(16,71,26,HEIGHT);
       rect(16,71,26,33,M.Air);
@@ -262,20 +284,6 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       key(56.5,26);
       climb(56.4,26,33);climb(61.7,26,33);
       guard('scorpion',80,88);
-      break;
-    case 188:
-      rect(15,75,18,26);
-      // Upstream reservoir and a breakable two-tile wall. The two fluids
-      // actually meet in the channel, so the resulting bridge is mineable.
-      rect(19,35,26,32);
-      pool(21,33,26,32);
-      rect(33,35,26,32,M.Clay);
-      climb(18.3,26,32);climb(21.7,26,32);
-      rect(35,63,22,26,M.Air);
-      for(let y=22;y<26;y++) level.layout.lava.fill(1,y*WIDTH+35,y*WIDTH+63);
-      seal('cool',68,26);
-      ruin(65,84,26,7);
-      portal.x=81;
       break;
     case 189:
       buildRun('descent');
@@ -451,17 +459,16 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(16,85,11,26);
       rect(18,23,14,26,M.Air);
       climb(22.3,14,26);
-      rect(23,81,14,21,M.Air);
-      ruin(18,45,14,7,true);ruin(45,81,14,7,true);
-      rect(41,44,14,21,M.Sand);
+      rect(23,84,14,21,M.Air);
+      ruin(18,45,14,7,true);ruin(45,84,14,7,true);
+      rect(41,44,14,18,M.Sand);
+      rect(41,44,18,21);
       guard('mummy',27,39,14);
       oil(49,56,1.8,14);
       guard('scorpion',59,67,14);
       key(70,14);
-      rect(76,81,21,26,M.Air);climb(80.3,14,26);
-      // A sealed roof separates the chambers from the upper patrol.
-      rect(76,81,24,26);
-      desert.seal={trigger:'west',x:74,y:14};rect(74,75,14,21);
+      // The exit is in the east chamber behind an ordinary key door.
+      portal.x=80.5;portal.y=14.88;
       guard('mummy',31,65);
       break;
     case 246:

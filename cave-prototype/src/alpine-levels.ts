@@ -2,7 +2,7 @@ import type {AuthoredLevel} from './game.ts';
 import {HEIGHT,WIDTH,Material as M} from './generator.ts';
 import type {StoryChapter} from './story.ts';
 import type {Upgrade} from './upgrades.ts';
-import {AlpinePass,falls,fractures,drains,mirrors,watch,needles} from './alpine-pass.ts';
+import {AlpinePass,falls,fractures,drains,watch,needles,quarryLift,beaconLanding,hangingDrift} from './alpine-pass.ts';
 
 export const alpineNames=[
   'Needle Pass','The Meltwater Shelf','Cracked Glacier','The Blue Quarry',
@@ -94,21 +94,32 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
     case 123:{
       gear('pickaxe',11,46);
       shelf(3,18,46);
+      block(14,18,46,47,M.Snow);
+      block(16,18,47,48,M.Snow);
       for(let i=0;i<5;i++){
-        const x=18+7*i,y=41-i*5;
+        const x=18+7*i,y=i===0 ? 42 : 41-i*5;
         shelf(x,x+7,y,M.Stone);
         if(i%2===0)block(x+3,x+5,y,y+5,M.Stone);
       }
       shelf(53,68,16,M.Bedrock);
 
       block(55,57,16,21,M.Stone);
-      block(60,61,16,18,M.Wood);
+      block(59,60,16,18,M.Wood);
       shelf(68,98,48);
       block(21,58,46,49);
       block(57,60,21,49);
-      level.key={x:64,y:44};
+      // The exposed ridge trades mining for jumps and slippery footing.
+      block(26,34,49,50,M.Snow);
+      block(28,32,50,51,M.Ice);
+      block(32,34,49,50,M.Ice);
+      block(34,37,47,49,M.Air);
+      block(37,39,48,49,M.Air);
+      block(36,39,47,48,M.Snow);
+      block(42,53,49,50,M.Snow);
+      block(45,50,50,51,M.Snow);
+      level.key={x:61.5,y:quarryLift.bottom+.85};
       den(15,69,14,48);
-      return route(46,92,48,'Mine down the quarry steps. Cut the wooden brake and ride the lift up through the key.');
+      return route(46,92,48,'Take the quarry steps or cross the ridge. The key is at the bottom of the lift.');
     }
     case 124:{
       mountain.wind=15;
@@ -132,19 +143,30 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
       block(53,56,32,36,M.Snow);
       // Only the fixed cliffs should leave a rock silhouette after the snow falls.
       mountain.backing=solid.slice();
-      block(32,49,38,47,M.Snow);
-      drops.push({left:32,right:49,bottom:18,kind:'rock',fallLimit:22});
+      const {left,right,top,height,floor}=hangingDrift;
+      block(left,right,top-height,top,M.Snow);
+      drops.push({left,right,bottom:floor,kind:'rock'});
       den(51,85,30,37);
       return route(32,91,32,'Break the timber from the left. Let the drift settle, then shovel through the far bank.');
     }
     case 126:{
-      shelf(3,98,34);
-      // Back the shooting positions with permanent rock and preserve fresh snow
-      // along the entire approach. The beam turns overhead into the receiver.
-      for(const x of mirrors)block(x,x+1,33,36);
-      block(44,49,34,36,M.Ice);
-      block(76,78,34,HEIGHT);
-      return route(34,90,34,'Use Hands on snow. Throw a snowball at each brass mirror to light the beacon.');
+      mountain.wind=6;
+      voidBelow(25);
+      shelf(3,14,39);
+      shelf(14,24,39,M.Ice);
+      shelf(27,35,38);
+      shelf(37,46,39,M.Ice);
+      shelf(50,58,37);
+      shelf(58,65,37,M.Ice);
+      shelf(68,73,38,M.Ice);
+      shelf(73,76,38);
+      shelf(80,98,beaconLanding);
+      // Short landings on the first ridge fall into a lower traverse.
+      shelf(24,46,34,M.Stone);
+      block(27,35,34,37,M.Air);
+      block(37,46,34,37,M.Air);
+      for(let x=46;x<50;x++)shelf(x,x+1,34+x-46);
+      return route(39,90,beaconLanding,'Build speed on the ice and land on the snow. The lower shelf rejoins before the two deep gaps.');
     }
     case 127:{
       shelf(3,16,41);shelf(16,66,21,M.Bedrock);shelf(66,98,41,M.Ice);

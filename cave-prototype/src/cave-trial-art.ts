@@ -116,6 +116,42 @@ function rollTube(root:T.Group) {
   }
 }
 
+function liftingGateArt(root:T.Group,door:{x:number;bottom:number;top:number;width:number}) {
+  const steel='#636d84', silver='#bacbd7', shade='#364455';
+  const center=(x:number,y:number,z:number,w:number,h:number)=>panel(root,x,y-h/2-z/7,z,w,h,22);
+  const size=door.top-door.bottom;
+  const {mesh:slab,rect:face}=center(door.x,door.bottom+size/2,.84,door.width,size);
+  const width=Math.round(door.width*22);
+  face(0,0,width,size*22,ink);
+  face(2,1,width-4,size*22-2,shade);
+  face(3,4,3,size*22-7,steel);
+  for(let j=5;j<size*22;j+=19){
+    face(1,j,width-2,5,bronze);face(2,j+4,width-4,2,gold);
+    face(4,j+1,2,2,silver);face(width-6,j+1,2,2,silver);
+  }
+  trim(face,0,0,width);
+  for(const x of [door.x-door.width/2-.095,door.x+door.width/2+.095]){
+    const rail=center(x,door.bottom+size/2,.77,.24,size).rect;
+    rail(0,0,5,size*22,ink);rail(1,0,3,size*22,steel);
+  }
+  const housing=center(door.x,door.top+.45,.86,1.5,1).rect;
+  housing(4,2,25,19,ink);housing(8,5,17,13,bronze);
+  trim(housing,0,0,33);
+  const wheel=center(door.x,door.top+.49,.89,.73,.73);
+  wheel.rect(0,3,16,10,ink);wheel.rect(3,0,10,16,ink);
+  wheel.rect(2,5,12,6,gold);wheel.rect(5,2,6,12,gold);wheel.rect(6,6,4,4,shade);
+  const map=slab.material.map!;
+  const doorCenter=slab.position.y;
+  return (lift:number)=>{
+    const remaining=1-lift;
+    slab.visible=remaining>0;
+    slab.scale.y=remaining;
+    slab.position.y=doorCenter+size*lift/2;
+    map.repeat.y=remaining;
+    wheel.mesh.rotation.z=-lift*Math.PI*4;
+  };
+}
+
 function lanternMechanism(root:T.Group,stripe:(x:number,y:number,cut:(trial:CaveTrial)=>boolean)=>void) {
   const {shafts,sourceY,shutterY,mirrorY,prismX,receiverY,door}=lanternRig;
   const steel='#636d84', silver='#bacbd7', shade='#364455';
@@ -200,29 +236,7 @@ function lanternMechanism(root:T.Group,stripe:(x:number,y:number,cut:(trial:Cave
   for(let j=1;j<drop*22+5;j+=7) {
     tether(1,j,5,5,bronze);tether(3,j+2,2,3,gold);
   }
-  const size=door.top-door.bottom;
-  const {mesh:slab,rect:face}=center(door.x,door.bottom+size/2,.84,door.width,size);
-  const width=Math.round(door.width*22);
-  face(0,0,width,size*22,ink);
-  face(2,1,width-4,size*22-2,shade);
-  face(3,4,3,size*22-7,steel);
-  for(let j=5;j<size*22;j+=19){
-    face(1,j,width-2,5,bronze);face(2,j+4,width-4,2,gold);
-    face(4,j+1,2,2,silver);face(width-6,j+1,2,2,silver);
-  }
-  trim(face,0,0,width);
-  for(const x of [door.x-.52,door.x+.52]){
-    const rail=center(x,door.bottom+size/2,.77,.24,size).rect;
-    rail(0,0,5,size*22,ink);rail(1,0,3,size*22,steel);
-  }
-  const housing=center(door.x,door.top+.45,.86,1.5,1).rect;
-  housing(4,2,25,19,ink);housing(8,5,17,13,bronze);
-  trim(housing,0,0,33);
-  const wheel=center(door.x,door.top+.49,.89,.73,.73);
-  wheel.rect(0,3,16,10,ink);wheel.rect(3,0,10,16,ink);
-  wheel.rect(2,5,12,6,gold);wheel.rect(5,2,6,12,gold);wheel.rect(6,6,4,4,shade);
-  const map=slab.material.map!;
-  const doorCenter=slab.position.y;
+  const liftGate=liftingGateArt(root,door);
   return (trial:CaveTrial,time:number)=>{
     const pulse=.79+.08*Math.sin(time*5);
     inputs.forEach(({feed,shaft,reflected},i)=>{
@@ -231,12 +245,7 @@ function lanternMechanism(root:T.Group,stripe:(x:number,y:number,cut:(trial:Cave
     });
     output.visible=trial.released;
     output.material.opacity=pulse;
-    const remaining=1-trial.motion;
-    slab.visible=remaining>0;
-    slab.scale.y=remaining;
-    slab.position.y=doorCenter+size*trial.motion/2;
-    map.repeat.y=remaining;
-    wheel.mesh.rotation.z=-trial.motion*Math.PI*4;
+    liftGate(trial.motion);
   };
 }
 
@@ -341,7 +350,7 @@ export function caveTrialArt(root:T.Group,level:AuthoredLevel){
   if(kind==='basin'){
     stripe(43.5,44,t=>t.open);
     const arrow=chevron(45,45,Math.PI,light);
-    updates.push(t=>arrow.rotation.z=t.open?Math.PI/2:Math.PI);
+    updates.push(t=>arrow.visible=!t.open);
   }
   return (trial:CaveTrial,time:number)=>{for(const update of updates)update(trial,time);};
 }

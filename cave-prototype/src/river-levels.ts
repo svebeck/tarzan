@@ -147,6 +147,7 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       spawnY=47;spawnX=8;bank(5,29);pool(5,95,17,21);bank(WIDTH,29);
       fill(5,28,44,47);fill(52,90,43,46);fill(70,96,29,32);fill(96,100,29,56);fill(11,46,27,30);
       for(let x=74;x<96;x++) fill(x,x+1,32,32+Math.min(7,Math.floor((x-74)/3)));
+      ladder(5,17,29,true);ladder(5,29,47);ladder(70,17,32);
       supply('spin',9.5,47);supply('roll',11,47);j.exit=14;exitY=30;
       break;
     case 154:

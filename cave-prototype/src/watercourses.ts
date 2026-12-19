@@ -34,7 +34,7 @@ export function watercourseHint(game:Game,x:number,y:number) {
   if(y<33 && !game.zipline && game.trailLocked && x>15) return 'Follow the tunnel left to the ladder for another run.';
   if(game.nextWheel) return 'Slide through the mill wheel. Jump at the arrow for the key.';
   if(!game.hasKey) return 'Jump from the slide to reach the brass key.';
-  return game.nextSignal ? 'Hold Up at the cable. Ride through the lantern.' : 'Cross to the open portal.';
+  return x<78 ? 'Hold Up to grab the cable and ride to the far bank.' : 'Take the key to the door ahead.';
 }
 
 export function millraceLevel(gear:readonly Upgrade[]):StoryChapter {

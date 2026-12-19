@@ -110,6 +110,12 @@ for(const map of jungleLevels) {
         game.step(1,{vertical:1});
         continue;
       }
+      if(map.slug==='temple' && game.landings===2) {
+        game.requestStance('stand');
+        const axis=y<45.15 ? -1 : x<17.9 ? 1 : x>18.6 ? -1 : 0;
+        game.step(axis,{vertical:axis===0 ? -1 : 0});
+        continue;
+      }
       if(map.slug==='temple' && y>=48){
         game.requestStance('roll');
         if(game.grounded && (game.landings===0 && x<78 || game.landings===1 && x<44))game.jump();

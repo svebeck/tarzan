@@ -1,4 +1,6 @@
 import {caveLevel,CaveTrial} from './cave-trials.ts';
+import {sealedSpringSuccessor} from './desert-maps.ts';
+import {buildKeyExit} from './key-exits.ts';
 import {expedition,routes,caves,snows,forests,swamps,deserts,islands,castles,entryGear} from './expedition.ts';
 import { HEIGHT, Material, WIDTH } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
@@ -15,6 +17,7 @@ export type StorySave = {
   chapter:number;introSeen:boolean;gear:Upgrade[];equippedTool:Tool|null;
   weatherSeed?:number;
   familySeen?:boolean;
+  frostfangIntroSeen?:true;
   elapsedMs:number;mapTimes:Partial<Record<number,number>>;
 };
 export type StoryChapter = {
@@ -28,7 +31,7 @@ export type StoryChapter = {
   forest?:ForestPlan;
   mountain?:number;
   preferredTool?:Equipment;
-  portalEscape?:{kind:'child';startX:number;afterX:number}|{kind:'pack'};
+  portalEscape?:{kind:'child';startX:number;afterX:number}|{kind:'pack';family?:true};
   objectiveAfterGate?:string;
   movementLesson?:{ability:'roll'|'spin'|'grapple';startX:number;endX:number;cue:{x:number;y:number};instruction:string;after:string};
 };
@@ -52,7 +55,7 @@ export const COTTAGE_WARP_START={spider:5.92,trolls:[6.05,6.22,6.43],wizard:6.92
 export const AMBUSH_WARP_START={trolls:[3.03,3.23,3.46],wizard:3.87} as const;
 export const LAST_CHAPTER=4;
 export const BURIED_STEPS_CHAPTER=5;
-const LONG_SEAM_CHAPTER=6;
+export const LONG_SEAM_CHAPTER=6;
 const DROWNED_GROTTO_CHAPTER=7;
 const EMBER_CROSSING_CHAPTER=8;
 const HANGING_GALLERY_CHAPTER=9;
@@ -70,6 +73,7 @@ export const AMBUSH_SECONDS=4.4;
 export const SUMMIT_CHAPTER=39;
 export const MOUNTAIN_CHAPTERS=[18,19,20,21,22,23,24,SUMMIT_CHAPTER] as const;
 export const FIRST_MOUNTAIN_CHAPTER=MOUNTAIN_CHAPTERS[0];
+export const FROSTFANG_CHAPTER=MOUNTAIN_CHAPTERS[3];
 export const CASTLE_CHAPTER=29;
 const TRAIL_CHAPTERS:Readonly<Partial<Record<number,Environment>>>={
   25:'swamp',26:'forest',27:'desert',28:'island',[CASTLE_CHAPTER]:'castle'
@@ -132,7 +136,7 @@ export function storyChapterName(chapter:number) {
 }
 export function storyLevelNumber(chapter:number) { return TIMED_CHAPTERS.indexOf(chapter)+1; }
 
-export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER || chapter===FIRST_MOUNTAIN_CHAPTER || chapter===THRONE.id; }
+export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER || chapter===FIRST_MOUNTAIN_CHAPTER || chapter===FROSTFANG_CHAPTER || chapter===THRONE.id; }
 
 function savedTime(value:unknown) {
   return typeof value==='number' && value>=0 && Number.isFinite(value) ? value : undefined;
@@ -149,7 +153,9 @@ function legacyGear(chapter:number,shovelUnlocked:boolean):Upgrade[] {
 export function readStorySave(value:string|null):StorySave|null {
   try {
     const saved=JSON.parse(value ?? 'null');
-    if(!saved || !STORY_ORDER.includes(saved.chapter)) return null;
+    if(!saved) return null;
+    const resumeChapter=saved.chapter===sealedSpringSuccessor.retired ? sealedSpringSuccessor.next : saved.chapter;
+    if(!STORY_ORDER.includes(resumeChapter))return null;
     const mapTimes:StorySave['mapTimes']={};
     for(const chapter of TIMED_CHAPTERS) {
       const duration=savedTime(saved.mapTimes?.[chapter]);
@@ -163,18 +169,21 @@ export function readStorySave(value:string|null):StorySave|null {
       MOUNTAIN_CHAPTERS.slice(3).find(id=>mapTimes[id]===undefined) : undefined;
     const nextTrail=saved.chapter===LAST_CHAPTER && mapTimes[MOUNTAIN_CHAPTERS[6]]!==undefined ?
       (mapTimes[CASTLE_CHAPTER]!==undefined && mapTimes[castles[castles.length-1]]===undefined ? backfill : trailOrder).find(id=>mapTimes[id]===undefined) : undefined;
-    const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : resumesAtMountain ? FIRST_MOUNTAIN_CHAPTER : nextMountain ?? nextTrail ?? saved.chapter;
+    const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : resumesAtMountain ? FIRST_MOUNTAIN_CHAPTER : nextMountain ?? nextTrail ?? resumeChapter;
     const savedGear:unknown[]|null=Array.isArray(saved.gear) ? saved.gear : null;
     const gear=savedGear ? Array.from(new Set(savedGear.filter(
       (kind:unknown):kind is Upgrade=>typeof kind==='string' && Object.hasOwn(upgrades,kind)
-    ))) : legacyGear(saved.chapter,saved.shovelUnlocked===true);
+    ))) : legacyGear(resumeChapter,saved.shovelUnlocked===true);
     const selected=saved.equippedTool;
     const equippedTool=selected==='hands' || isEquipment(selected) && gear.includes(selected) ? selected : null;
     const resumesAtNewAct=chapter!==saved.chapter;
     const sealed=chapter===ENTRY.id && resumesAtNewAct;
-    return {chapter,introSeen:!hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,
+    const frostfang=chapter===FROSTFANG_CHAPTER;
+    const frostfangSeen=frostfang && !resumesAtNewAct && saved.frostfangIntroSeen===true;
+    return {chapter,introSeen:frostfang ? frostfangSeen : !hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,
       ...(Number.isFinite(saved.weatherSeed) && saved.weatherSeed>=0 && saved.weatherSeed<1 ? {weatherSeed:saved.weatherSeed} : {}),
-      ...(!resumesAtNewAct && saved.familySeen===true ? {familySeen:true} : {}),
+      ...(frostfangSeen ? {frostfangIntroSeen:true as const} : {}),
+      ...(!resumesAtNewAct && (!frostfang || frostfangSeen) && saved.familySeen===true ? {familySeen:true} : {}),
       gear:sealed ? [] : gear,equippedTool:sealed ? 'hands' : equippedTool,
       elapsedMs:resumesAtNewAct ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
@@ -207,7 +216,7 @@ export function completeStoryMap(save:StorySave):StorySave|null {
   if(next===undefined) return null;
   const gear=next===ENTRY.id ? [] : entryGear(next,save.gear);
   const disarmed=next===ENTRY.id || isEquipment(save.equippedTool) && !gear.includes(save.equippedTool);
-  const {familySeen:_,...progress}=save;
+  const {familySeen:_,frostfangIntroSeen:__,...progress}=save;
   return {...progress,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,gear,
     equippedTool:disarmed ? 'hands' : save.equippedTool,
     mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
@@ -474,7 +483,8 @@ function splitBasin(startingGear:readonly Upgrade[]):StoryChapter {
   paint(37,22,43,25,Material.Stone);
   paint(12,48,21,54,Material.Air);
   paint(12,47,18,48,Material.Stone);
-  // The west exit lies behind a sluice powered by the draining cistern.
+  // The passage above the cistern is permanent. The drain dries out its
+  // floor so a player arriving low on fuel can launch from the shelf.
   const box=(x:number,y:number,w:number,h:number,m:number)=>{
     for(let row=y;row<y+h;row++)layout.solid.fill(m,row*WIDTH+x,row*WIDTH+x+w);
   };
@@ -490,6 +500,7 @@ function splitBasin(startingGear:readonly Upgrade[]):StoryChapter {
   box(42,45,1,3,Material.Bedrock);
   box(49,44,1,4,Material.Bedrock);
   box(44,44,5,4,Material.Air);
+  box(41,49,1,5,Material.Air);
   for(let row=44;row<48;row++)layout.water.fill(1,row*WIDTH+44,row*WIDTH+49);
   box(31,54,19,HEIGHT-54,Material.Bedrock);
   box(33,45,8,5,Material.Air);
@@ -695,6 +706,14 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
 }
 
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
+  const chapter=buildStoryChapter(index,startingGear,introPending);
+  const {level,portal}=chapter;
+  if(level.key && portal && !level.keyDoor && level.flood?.kind!=='lava' && level.alpine?.id!==127)
+    buildKeyExit(chapter,index);
+  return chapter;
+}
+
+function buildStoryChapter(index:number,startingGear:readonly Upgrade[],introPending:boolean):StoryChapter {
   const extra=routes.get(index);
   if(extra) return expedition(extra,startingGear);
   const wing=upperMaps.find(map=>map.id===index);
@@ -713,7 +732,16 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
         {direction:-1,lip:74,top:50,left:37,right:58,y:51,restart:92,takeoff:78},
         {direction:-1,lip:37,top:51,left:4,right:21,y:49,restart:55,takeoff:44}
       ];
-      chapter.portal={x:jungle.exit,y:49.88};
+      const {solid}=level.layout;
+      // The final launch still lands on the old upper terrace. The exit
+      // sits one storey down, reached by the ladder at the terrace's rim.
+      for(let y=44;y<49;y++) {
+        solid.fill(Material.Air,17+y*WIDTH,20+y*WIDTH);
+        if(y<48) solid.fill(Material.Air,14+y*WIDTH,17+y*WIDTH);
+      }
+      solid.fill(Material.Bedrock,14+43*WIDTH,20+43*WIDTH);
+      level.ladders=[...(level.ladders ?? []),{x:18.3,bottom:44,top:49}];
+      chapter.portal={x:jungle.exit,y:44.88};
     }
     return chapter;
   }

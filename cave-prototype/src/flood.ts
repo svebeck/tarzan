@@ -43,10 +43,15 @@ export class Flood {
       'Fight up the stairs. Take the key to the cistern wheel at the top.';
   }
 
+  atValve(x:number,foot:number) {
+    return this.locked && !this.released && Math.abs(x-valve.x)<1.45 && Math.abs(foot-valve.y)<.8;
+  }
+
   turn(cave:Cave,x:number,foot:number) {
-    if(!this.locked || this.released || Math.abs(x-valve.x)>1.4 || Math.abs(foot-valve.y)>.65)return;
+    if(!this.atValve(x,foot))return false;
     for(let i=shaft.left;i<shaft.right;i++)cave.openGate(i,shaft.gate,1);
     this.released=true;
+    return true;
   }
 
   rise(cave:Cave,dt:number) {

@@ -150,14 +150,16 @@ export function storyArt(texture:T.Texture) {
     say(text,wizard.position.x,wizard.position.y+2.94);
   }
   let court:ReturnType<typeof royalCourt>|undefined;
-  function showCourt(t:number) {
+  function showCourt(t:number|null) {
     if(!court) {
       court=royalCourt();
       root.add(court.group);
     }
+    const y=court.update(t);
+    court.group.visible=true;
+    if(t===null)return;
     if(t<5.55) {
-      const y=court.update(t);
-      actors.visible=court.group.visible=true;
+      actors.visible=true;
       toolBag.visible=false;
       wife.group.visible=child.group.visible=wizard.visible=true;
       wife.group.scale.setScalar(1.02);child.group.scale.setScalar(.73);
@@ -209,7 +211,7 @@ export function storyArt(texture:T.Texture) {
     actor.head.rotation.z=Math.sin(time*6)*.05*amount;
   }
 
-  function showPackEscape({x,y}:{x:number;y:number},elapsed:number,time:number,ready:boolean,playerFlare:number) {
+  function showPackEscape({x,y}:{x:number;y:number},elapsed:number,time:number,ready:boolean,playerFlare:number,carryingFamily=false) {
     const floor=y+PORTAL_PACK_OFFSETS.floor,center=portal.group.position.y;
     outside.visible=false;
     actors.visible=true;
@@ -226,7 +228,17 @@ export function storyArt(texture:T.Texture) {
       troll.group.scale.setScalar(1.76-i*.12);
       troll.group.rotation.z=-.13*stride;
       troll.arms[1].position.z=.18;
-      if(i===2) troll.arms[1].rotation.z=.22+.16*Math.sin(elapsed*11)*stride;
+      if(carryingFamily && i<2) {
+        const captive=i===0 ? wife : child;
+        captive.group.visible=warp<1;
+        walk(captive,troll.group.position.x-.51,floor+1.24,1,elapsed,.14);
+        captive.group.position.z=1.37;
+        captive.group.scale.setScalar(i===0 ? 1.02 : .73);
+        captive.arms[0].rotation.z=1.42+.18*Math.sin(elapsed*8);
+        troll.arms[0].rotation.z=.22;
+        troll.arms[1].rotation.z=.48;
+        troll.arms[1].position.z=.36;
+      } else if(i===2) troll.arms[1].rotation.z=.22+.16*Math.sin(elapsed*11)*stride;
       trollWarps[i].update(warp,x,center,.82);
       flare=Math.max(flare,Math.sin(warp*Math.PI));
     });
@@ -234,7 +246,7 @@ export function storyArt(texture:T.Texture) {
     const wizardWarpProgress=T.MathUtils.clamp((elapsed-PORTAL_PACK_WARP.wizard)/PORTAL_PACK_WARP.duration,0,1);
     const glide=Math.sin(wizardTravel*Math.PI);
     wizard.visible=wizardWarpProgress<1;
-    const laugh=T.MathUtils.smoothstep(elapsed,0,.1)*(1-T.MathUtils.smoothstep(elapsed,1.08,1.4));
+    const laugh=carryingFamily ? 0 : T.MathUtils.smoothstep(elapsed,0,.1)*(1-T.MathUtils.smoothstep(elapsed,1.08,1.4));
     const beat=.5+.5*Math.sin(elapsed*22);
     wizard.position.set(T.MathUtils.lerp(x+PORTAL_PACK_OFFSETS.wizard,x,wizardTravel),floor+.14*glide,1.12);
     wizard.scale.set(elapsed<.30 ? -1 : 1,1,1);
@@ -461,6 +473,10 @@ export function storyArt(texture:T.Texture) {
       gateStraps.forEach((strap,i)=>{strap.position.y=(i-1)*Math.max(0,remaining-1)/2;});
     }
     escapePortal.group.visible=spell.visible=strikeLight.visible=false;
+    if(chapter.portalEscape?.kind==='pack' && chapter.portal) {
+      showPackEscape(chapter.portal,portalGlimpse ?? 0,time,ready,playerFlare,chapter.portalEscape.family);
+      return;
+    }
     if(chapter.mountain!==undefined || chapter.environment) {
       outside.visible=false;
       actors.visible=false;
@@ -473,7 +489,7 @@ export function storyArt(texture:T.Texture) {
       }
       wizardWarp.reset();
       for(const warp of trollWarps) warp.reset();
-      if(index===THRONE.id && intro!==null) showCourt(intro);
+      if(index===THRONE.id) showCourt(intro);
       portal.group.visible=!!chapter.portal && intro===null;
       if(chapter.portal && portal.group.visible) {
         portal.update(time,ready || chapter.level.trial?.kind==='lantern',playerFlare);
@@ -483,10 +499,6 @@ export function storyArt(texture:T.Texture) {
     if(index===AMBUSH_CHAPTER && intro!==null) {
       outside.visible=false;portal.group.visible=false;
       showAmbush(chapter,intro);
-      return;
-    }
-    if(chapter.portalEscape?.kind==='pack' && chapter.portal) {
-      showPackEscape(chapter.portal,portalGlimpse ?? 0,time,ready,playerFlare);
       return;
     }
     const attack=intro===null ? null : intro-INTRO_QUIET_SECONDS;

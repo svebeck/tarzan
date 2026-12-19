@@ -1,8 +1,8 @@
 import * as T from 'three';
 import type {AuthoredLevel} from './game.ts';
 import {panel} from './woodland-art.ts';
-import {jumpMarkers} from './desert-art.ts';
-import {drains,falls,fractures,hooks,mirrors,needles,watch,type AlpinePass} from './alpine-pass.ts';
+import {takeoffMarkers} from './desert-art.ts';
+import {drains,falls,fractures,hangingDrift,hooks,needles,quarryLift,tarnValve,watch,type AlpinePass} from './alpine-pass.ts';
 
 const ink='#201933',gold='#ec8b28',sun='#ffe780',ice='#89efff',light='#efffff',teal='#158f9c';
 
@@ -10,7 +10,7 @@ const ink='#201933',gold='#ec8b28',sun='#ffe780',ice='#89efff',light='#efffff',t
 export function alpineArt(root:T.Group,level:AuthoredLevel){
   const id=level.alpine?.id;
   const animate:((pass:AlpinePass)=>void)[]=[];
-  if(level.course)jumpMarkers(root,level.course);
+  if(level.course)takeoffMarkers(root,level.course);
   function stripe(x:number,y:number,width:number,hidden:(p:AlpinePass)=>boolean){
     const {mesh,rect:r}=panel(root,x,y,.79,width,.5,22);
     r(0,0,width*22,11,ink);
@@ -68,15 +68,19 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
     animate.push(p=>{mesh.visible=!p.lit.has(i);mesh.material.color.set(p.loads[i]?0xffb05c:0xffffff);});
   });
   if(id===123){
-    stripe(60.5,16.75,1,p=>p.released);
+    stripe(59.5,16.75,1,p=>p.released);
+    lamp(58.5,17.4,p=>p.lift.y===quarryLift.bottom);
+    lamp(68.7,49,p=>p.lift.y===quarryLift.top);
     for(const x of [61,67]){
       const {rect:r}=panel(root,x,16,-.6,.45,35,22);
       r(0,0,10,770,ink);r(2,0,6,770,'#654359');r(3,0,2,770,'#c59876');
       for(let j=4;j<770;j+=22)r(2,j,6,4,gold);
     }
-    const {mesh,rect:r}=panel(root,64,15.2,.46,7,.8,22);
-    r(0,0,154,18,ink);r(2,4,150,10,'#794055');r(2,13,150,3,sun);
-    for(let x=3;x<150;x+=14){r(x,2,8,9,ink);r(x+1,4,6,6,gold);r(x+3,6,2,3,sun);}
+    const {x,bottom,width}=quarryLift;
+    const pixels=Math.round(width*22);
+    const {mesh,rect:r}=panel(root,x,bottom-.8,.46,width,.8,22);
+    r(0,0,pixels,18,ink);r(2,4,pixels-4,10,'#794055');r(2,13,pixels-4,3,sun);
+    for(let u=3;u<pixels-7;u+=14){r(u,2,8,9,ink);r(u+1,4,6,6,gold);r(u+3,6,2,3,sun);}
     animate.push(p=>mesh.position.y=p.lift.y-.4+.46/7);
   }
   if(id===124)falls.forEach(rung=>{
@@ -119,30 +123,12 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
   });
   if(id===125){
     stripe(31.5,32.8,1,p=>p.released);
-    const {mesh,rect:r}=panel(root,40.5,38,.4,17,9,22);
+    const {left,right,top,height,travel}=hangingDrift;
+    const {mesh,rect:r}=panel(root,(left+right)/2,top-height,.4,right-left,height,22);
     r(0,0,374,198,'#7599c0');r(0,36,374,162,'#abcde7');r(0,166,374,32,light);
     for(let i=0;i<200;i++)r(i*71%367,i*53%182,6,3,i%2?ice:light);
-    animate.push(p=>{mesh.visible=p.released&&!p.open;mesh.position.y=42.5-15*p.drop*p.drop;});
+    animate.push(p=>{mesh.visible=p.released&&!p.open;mesh.position.y=top-height/2-travel*p.drop*p.drop;});
   }
-  if(id===126)mirrors.forEach((x,i)=>{
-    const {rect:r}=panel(root,x+.5,34,.76,1.4,2,22);
-    r(0,0,31,44,ink);r(2,2,27,40,gold);r(4,4,23,36,ink);
-    for(let j=0;j<18;j++){
-      r(7+j,9+j,3,9,'#285389');r(7+j,12+j,3,6,ice);r(7+j,15+j,3,2,light);
-    }
-    for(const u of [2,24])for(const v of [2,37]){
-      r(u,v,5,5,'#803920');r(u+1,v+2,3,3,sun);
-    }
-    r(7,40,17,2,sun);r(2,7,1,30,sun);r(3,0,25,2,'#733825');
-    lamp(x+.5,36,p=>p.lit.has(i));
-    const {mesh,rect:b}=panel(root,x+.5,37,-.3,.32,4,22);
-    b(0,0,7,88,teal);b(2,0,3,88,light);
-    animate.push(p=>mesh.visible=p.lit.has(i));
-    if(i>0)return;
-    const ray=panel(root,(x+76)/2,41,-.3,76-x,.18,22);
-    ray.rect(0,0,(76-x)*22,4,sun);ray.rect(0,1,(76-x)*22,2,light);
-    animate.push(p=>ray.mesh.visible=p.open);
-  });
   if(id===127||id===129){
     for(const x of id===127?[20,39,61]:[56]){
       const height=x===39?4:14;
@@ -156,6 +142,14 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
         });
       }
     }
+  }
+  if(id===127){
+    const {x,y}=tarnValve;
+    const {rect:r}=panel(root,x,y-.85,.65,1.15,1.45,22);
+    r(2,0,21,32,ink);r(5,2,15,28,'#665060');
+    r(3,14,19,13,gold);r(6,16,13,9,ink);
+    r(10,18,5,5,sun);r(11,14,3,7,sun);
+    lamp(x,y+.22,p=>p.open);
   }
   if(id===129)stripe(38.5,32.15,5,p=>p.open);
   if(id===131)hooks.forEach(({x,y},i)=>{

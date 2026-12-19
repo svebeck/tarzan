@@ -4,14 +4,16 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
 import {FamilyTrail,call,reply,taps} from '../src/family-trail.ts';
 import {HeroDialogue} from '../src/hero-dialogue.ts';
-import {STORY_ORDER,completeStoryMap,newStorySave,readStorySave,storyChapter,storyLevelNumber} from '../src/story.ts';
+import {FROSTFANG_CHAPTER,PORTAL_PACK_OFFSETS,STORY_ORDER,completeStoryMap,newStorySave,portalPackInView,readStorySave,storyChapter,storyLevelNumber} from '../src/story.ts';
+import {frostfangIntroSeconds,sledArrival,sledLaunch,sledRest} from '../src/story-sled.ts';
+import {WIDTH,Material} from '../src/generator.ts';
 
 await RAPIER.init();
 
 function scene(chapter,save={...newStorySave(),chapter}){
   const trail=new FamilyTrail(save);
   const sounds=[],lines=[];
-  const tick=(game={},p={},dt=.1,intro=null)=>trail.tick(game,p,dt,intro,s=>sounds.push(s),s=>lines.push(s));
+  const tick=(game={},p={},dt=.1,intro=null,view)=>trail.tick(game,p,dt,intro,s=>sounds.push(s),s=>lines.push(s),view);
   return {trail,save,sounds,lines,tick};
 }
 
@@ -22,24 +24,23 @@ test('the eleven additions leave the original chases, ambush, court and rescue i
   });
   assert.deepEqual(seen,[
     [1,'morning'],[25,'sled'],[35,'beacon'],[48,'briars'],[58,'jar'],
-    [68,'bridge'],[81,'puppet'],[94,'sneeze'],[104,'pool'],[116,'boat'],
-    [129,'chart'],[148,'pipes'],[0,'home']
+    [68,'bridge'],[81,'puppet'],[94,'sneeze'],[103,'pool'],[115,'boat'],
+    [128,'chart'],[147,'pipes'],[0,'home']
   ]);
 });
 
-test('two quick calls and an answer stay in sync at home, at the mirrors and in the prison',()=>{
-  const ready={alpine:{open:true},castle:{doors:[{taken:true}]}};
-  for(const id of [0,4,126,231]){
+test('two quick calls and an answer stay in sync at the cottage',()=>{
+  for(const id of [0,4]){
     const {tick,sounds,lines,trail}=scene(id);
     for(const t of taps){
-      tick(ready,{x:1},t+.06-Math.max(0,trail.elapsed),id===0?t+.06:null);
+      tick({}, {x:1},t+.06-Math.max(0,trail.elapsed),id===0?t+.06:null);
       assert.ok((t===taps[2]?reply:call)(trail.elapsed)>.99);
-      if(id===4||id===231)assert.equal(trail.answering>.99,t===taps[2]);
+      if(id===4)assert.equal(trail.answering>.99,t===taps[2]);
     }
-    tick(ready,{},5,id===0?6:null);
-    tick(ready,{},5);
-    assert.deepEqual(sounds,Array(3).fill(id===126?'hookPlink':'familyKnock'));
-    assert.deepEqual(lines,id===126?['beacon']:id===231?['pipes']:[]);
+    tick({}, {},5,id===0?6:null);
+    tick({}, {},5);
+    assert.deepEqual(sounds,Array(3).fill('familyKnock'));
+    assert.deepEqual(lines,[]);
   }
 });
 
@@ -54,27 +55,197 @@ test('skip, pause and death do not start or leave a frozen signal',()=>{
   boat.tick({dead:true});
   assert.equal(boat.trail.elapsed,-1);
   boat.tick();boat.tick({dead:true},{},2);
-  assert.equal(boat.trail.elapsed,.1);
+  assert.equal(boat.trail.elapsed,-1);
   assert.deepEqual(boat.sounds,[]);
 });
 
-test('the travelling party waits for the mooring, high deck, nose exit and first spring',()=>{
-  for(const [id,before,after] of [
-    [142,{x:10.5},{x:11}], [167,{x:50,y:26},{x:50,y:35}],
-    [185,{x:73,y:31},{x:76.5,y:31}], [244,{x:32,y:26},{x:36,y:26}]
-  ]){
-    const {tick,trail}=scene(id);
-    tick({inWater:true},before);
-    if(id===244)tick({inWater:false},after);
+test('the Crown Relay party walks the real bridge, climbs and rides the cable out of view',()=>{
+  const {tick,trail,save}=scene(40);
+  const game=new Game(undefined,storyChapter(40).level);
+  const motions=new Set(),view={x:41,y:44,halfWidth:14,halfHeight:9};
+  try {
+    game.step(0);
+    tick(game,undefined,1/60,null,{...view,x:13});
     assert.equal(trail.elapsed,-1);
-    tick({inWater:true},after);
-    assert.equal(trail.origin,after.x);
-    assert.ok(trail.elapsed>0);
-  }
+    assert.ok(trail.escapeActors.every(a=>a.y===43));
+    for(let i=0;i<720&&!save.familySeen;i++) {
+      game.step(0);
+      tick(game,undefined,1/60,null,view);
+      for(const actor of trail.escapeActors)motions.add(actor.motion);
+    }
+    assert.ok(motions.has('walk') && motions.has('climb') && motions.has('cable'));
+    assert.equal(save.familySeen,true);
+    assert.equal(trail.escapeActors.length,0);
+    assert.equal(game.cave.solid[41+42*WIDTH],Material.Wood);
+  } finally { game.dispose(); }
 });
 
-test('mirrors, firefly key, pirate chart and balcony key trigger clues in the real levels',()=>{
-  for(const [id,cue] of [[126,'beacon'],[151,'jar'],[215,'chart'],[231,'pipes']]){
+test('the rival skiff sails and remains moored while the player still has a separate raft',()=>{
+  const {tick,trail,save}=scene(202);
+  const game=new Game(undefined,storyChapter(202).level);
+  const island=game.island,playerRaft=island.pads[0],skiff=island.escapeRaft;
+  const untouched={x:playerRaft.x,y:playerRaft.y};
+  const view={x:37,y:39,halfWidth:14,halfHeight:9};
+  try {
+    tick(game,undefined,1/60,null,view);
+    assert.ok(island.escapeSailing && trail.escapeActors.every(a=>a.y===skiff.y));
+    assert.ok(!save.familySeen);
+    let splash=false;
+    for(let i=0;i<1000&&!save.familySeen;i++) {
+      game.step(0);
+      splash||=island.escapeSplash;
+      tick(game,undefined,1/60,null,view);
+    }
+    assert.ok(splash && island.escapeMoored && save.familySeen);
+    assert.equal(trail.escapeActors.length,0);
+    assert.ok(skiff.hearts>0 && skiff.x>73 && skiff.y<26);
+    assert.deepEqual({x:playerRaft.x,y:playerRaft.y},untouched);
+    assert.equal(island.open,false);
+    game.player.setTranslation({x:skiff.x,y:skiff.y+game.footOffset+.1},true);
+    for(let i=0;i<18;i++)game.step(0);
+    assert.ok(game.grounded && Math.abs(game.player.translation().y-game.footOffset-skiff.y)<.13);
+    const resumed=scene(202,readStorySave(JSON.stringify(save)));
+    const resumedGame=new Game(undefined,storyChapter(202).level);
+    try {
+      resumed.tick(resumedGame,undefined,1/60,null,view);
+      assert.equal(resumedGame.island.escapeRaft.x,skiff.x);
+      assert.equal(resumed.trail.escapeActors.length,0);
+    } finally { resumedGame.dispose(); }
+  } finally { game.dispose(); }
+});
+
+test('Frostfang departure starts with the scripted intro even if the player camera is elsewhere',()=>{
+  const {tick,trail,save}=scene(FROSTFANG_CHAPTER);
+  const game=new Game(undefined,storyChapter(FROSTFANG_CHAPTER).level);
+  const view={x:7,y:40,halfWidth:8,halfHeight:5};
+  const terrain=game.cave.solid.slice();
+  try {
+    game.step(0);
+    game.storySled.playIntro(game.physics,0);
+    tick(game,undefined,1/60,0,view);
+    assert.equal(trail.elapsed,0);
+    assert.equal(trail.escapeActors.length,6);
+    assert.ok(trail.escapeActors.every(a=>a.motion==='deck' && a.x>view.x+view.halfWidth));
+    const observed=new Set();
+    for(let i=1;i<720&&!save.familySeen;i++){
+      const time=i/60;
+      game.step(0);
+      if(time<frostfangIntroSeconds)game.storySled.playIntro(game.physics,time);
+      tick(game,undefined,1/60,time<frostfangIntroSeconds?time:null,view);
+      if(time<sledLaunch)assert.equal(game.storySled.x,17.8);
+      if(time<sledArrival && time>=sledLaunch+.45)assert.ok(game.storySled.x>17.8 && game.storySled.y<35.12);
+      for(const actor of trail.escapeActors)observed.add(actor.motion);
+    }
+    for(const motion of ['deck','jump','swim','walk'])assert.ok(observed.has(motion),motion);
+    assert.equal(save.familySeen,true);
+    assert.deepEqual(game.cave.solid,terrain);
+    const sled=game.storySled;
+    assert.ok(sled.parked && sled.hearts>0 && sled.x===sledRest);
+    for(const monster of game.monsters)monster.hearts=0;
+    game.player.setTranslation({x:sled.x,y:sled.y+game.footOffset+.1},true);
+    game.player.setLinvel({x:0,y:0},true);
+    for(let i=0;i<18;i++)game.step(0);
+    assert.ok(game.grounded && Math.abs(game.player.translation().y-game.footOffset-sled.y)<.06);
+  } finally { game.dispose(); }
+});
+
+test('Frostfang replays the new intro for older saves and parks the sled for completed ones',()=>{
+  const old={...newStorySave(),chapter:FROSTFANG_CHAPTER,introSeen:true,familySeen:true,gear:['pickaxe'],equippedTool:'pickaxe'};
+  const fresh=readStorySave(JSON.stringify(old));
+  assert.equal(fresh.introSeen,false);
+  assert.equal(fresh.familySeen,undefined);
+  assert.deepEqual(fresh.gear,['pickaxe']);
+  const resumed=scene(FROSTFANG_CHAPTER,readStorySave(JSON.stringify({...old,frostfangIntroSeen:true})));
+  const game=new Game(undefined,storyChapter(FROSTFANG_CHAPTER).level);
+  try {
+    assert.equal(resumed.save.introSeen,true);
+    resumed.tick(game,undefined,1/60,null,{x:6,y:40,halfWidth:8,halfHeight:5});
+    assert.equal(resumed.trail.escapeActors.length,0);
+    assert.equal(game.storySled.x,sledRest);
+    assert.ok(!Object.hasOwn(completeStoryMap(resumed.save),'frostfangIntroSeen'));
+  } finally { game.dispose(); }
+});
+
+test('Night Watch uses the portal escape on the upper deck and stages no encounter at the lookout',()=>{
+  const chapter=storyChapter(167);
+  assert.deepEqual(chapter.portalEscape,{kind:'pack',family:true});
+  const {tick,trail}=scene(167);
+  const game=new Game(undefined,chapter.level);
+  try {
+    const {portal}=chapter;
+    assert.equal(portalPackInView(portal,55,34,14,9),false);
+    assert.equal(portalPackInView(portal,85,46,5,5),true);
+    const floor=portal.y+PORTAL_PACK_OFFSETS.floor;
+    for(let x=portal.x+PORTAL_PACK_OFFSETS.wizard;x<portal.x;x+=.5){
+      assert.equal(game.cave.solid[Math.floor(x)+(Math.round(floor)-1)*WIDTH],Material.Wood);
+    }
+    tick(game,{x:55,y:34},2,null,{x:55,y:34,halfWidth:14,halfHeight:9});
+    assert.equal(trail.escapeActors.length,0);
+  } finally { game.dispose(); }
+});
+
+test('the oasis party is seen on the far bank and leaves the player and pool alone',()=>{
+  const {tick,trail,save,sounds}=scene(244);
+  const game=new Game(undefined,storyChapter(244).level);
+  const view={x:58,y:25,halfWidth:8,halfHeight:6};
+  try {
+    game.player.setTranslation({x:58.3,y:25.5},true);
+    const player=game.player.translation();
+    const hearts=game.hearts;
+    tick(game,player,1/60,null,{...view,x:52});
+    assert.equal(trail.elapsed,-1);
+    tick(game,player,1/60,null,view);
+    assert.ok(trail.elapsed>=0);
+    assert.ok(trail.escapeActors.every(actor=>actor.x>64));
+    for(let i=0;i<420&&!save.familySeen;i++)tick(game,player,1/60,null,view);
+    assert.equal(save.familySeen,true);
+    assert.equal(trail.escapeActors.length,0);
+    assert.deepEqual(game.player.translation(),player);
+    assert.equal(game.hearts,hearts);
+    assert.deepEqual(sounds,[]);
+  } finally { game.dispose(); }
+});
+
+for(const [id,x,y,motions,cue,signal] of [
+  [126,82,37,['walk'],'beacon','hookPlink'],
+  [142,23,26,['deck','jump','walk']],
+  [185,80,31,['walk']],
+  [244,58,25,['swim','jump','walk']],
+  [231,79,27,['walk'],'pipes','familyKnock'],
+]) test(storyChapter(id).name+' party follows the level route and leaves the supports in place',()=>{
+  const {tick,trail,save,lines,sounds}=scene(id);
+  const game=new Game(undefined,storyChapter(id).level);
+  const view={x,y,halfWidth:14,halfHeight:9};
+  const observed=new Set();
+  const before=game.cave.solid.slice();
+  try {
+    game.step(0);
+    tick(game,{x,y},1/60,null,{...view,x:0});
+    assert.equal(trail.elapsed,-1);
+    if(id===126) {
+      tick(game,{x:71,y},1/60,null,view);
+      assert.equal(trail.elapsed,-1);
+    }
+    if(id===142)game.river.stage=1;
+    if(id===231)game.castle.doors[0].taken=true;
+    for(let i=0;i<1000&&!save.familySeen;i++) {
+      game.step(0);
+      const camera=i>810 ? {...view,x:5} : view;
+      tick(game,{x,y},1/60,null,camera);
+      for(const actor of trail.escapeActors)observed.add(actor.motion);
+    }
+    for(const motion of motions)assert.ok(observed.has(motion),motion);
+    assert.equal(save.familySeen,true);
+    assert.equal(trail.escapeActors.length,0);
+    assert.deepEqual(game.cave.solid,before);
+    if(id===142)assert.ok(game.river.pads[0].hearts>0 && !game.river.open);
+    assert.deepEqual(lines,cue?[cue]:[]);
+    if(signal)assert.equal(sounds.filter(sound=>sound===signal).length,3);
+  } finally { game.dispose(); }
+});
+
+test('the firefly key and pirate chart trigger their clues in the real levels',()=>{
+  for(const [id,cue] of [[151,'jar'],[215,'chart']]){
     const {tick,trail,lines,save}=scene(id);
     const g=new Game(undefined,storyChapter(id).level);
     try{
@@ -82,17 +253,11 @@ test('mirrors, firefly key, pirate chart and balcony key trigger clues in the re
         g.step(0);
         tick(g,g.player.translation());
       }
-      if(id===126)g.alpine.snowball({x:29.5,y:35});
       if(id===215)g.player.setTranslation({x:39,y:25},true);
       step();
       assert.equal(trail.elapsed,-1,cue);
-      if(id===126)g.alpine.snowball({x:64.5,y:35});
       if(id===151)g.player.setTranslation(g.key,true);
       if(id===215)g.monsters[0].hearts=0;
-      if(id===231){
-        const door=g.castle.doors[0];
-        g.player.setTranslation({x:door.key,y:door.keyY},true);
-      }
       step();
       assert.equal(save.familySeen,true,cue);
       tick(g,g.player.translation(),5);

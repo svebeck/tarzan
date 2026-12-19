@@ -53,12 +53,6 @@ export function canopyArt(root:T.Group,state:Grove) {
       trunk.visible=state.open;
       trunk.rotation.z=1.57-1.11*state.progress;
     });
-  } else if(state.kind==='fox') {
-    const leaves=sprite(35.5,25.72,9,.6,1.12);
-    for(let i=0;i<140;i+=4) leaves.rect(i,1+i%3,5,4+i%4,i%3?moss:'#d28c26');
-    const plate=timber(35.5,19.5,8);
-    updates.push(()=>{leaves.mesh.visible=!state.progress;plate.material.color.setHex(state.open?0x72ffa1:0xffffff);});
-    stripe(52,26,2);
   } else if(state.kind==='bridge') {
     stripe(47,44,2);
     const bridge=sprite(47.35,43.25,18,1.38,.67);

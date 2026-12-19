@@ -8,7 +8,7 @@ export const MOUNTAIN_INTRO_SECONDS=2.15;
 
 type Stretch = [left:number,right:number,firstHeight:number,lastHeight:number,material:number];
 type Pool = [left:number,right:number,surface:number];
-export type MountainDrop = {left:number;right:number;bottom:number;kind:'cloud'|'rock';fallLimit?:number};
+export type MountainDrop = {left:number;right:number;bottom:number;kind:'cloud'|'rock'};
 export type MountainMouth = {ceiling:number;edge:readonly [height:number,inset:number][]};
 export type MountainInterior = {
   left:number;right:number;floor:number;ceiling:number;
@@ -69,7 +69,7 @@ const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?
       [46,60,25,25,Material.Stone],[64,74,25,25,Material.Stone],
       [74,89,25,39,snow],[89,96,39,39,snow]],
     pools:[[32,46,24.65]],wind:14,
-    drops:[{left:60,right:64,bottom:14,kind:'rock',fallLimit:16.45},{left:96,right:Infinity,bottom:27,kind:'cloud'}],
+    drops:[{left:60,right:64,bottom:14,kind:'rock'},{left:96,right:Infinity,bottom:27,kind:'cloud'}],
     objective:'Jump the ridge pillars or take the tunnel. Swim the meltwater pocket and jump the pit to reach daylight.',
   },
   {
@@ -215,7 +215,7 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
   }
   return {
     level:{layout:{solid,water,lava},spawn:{x:pass===0 ? 8.5 : 6.5,y:land[0][2]+.81},leftBoundary:3.1,
-      startingGear:[],crates:[],
+      startingGear:[],crates:[],storySled:pass===3,
       pickups:pass===2 ? [{kind:'shovel',x:55.5,y:42.85}] :
         pass===3 ? [{kind:'pickaxe',x:11.5,y:40.85}] :
         pass===4 ? [{kind:'roll',x:9.5,y:51.85}] :

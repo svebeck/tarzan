@@ -4,8 +4,9 @@ import { KEEP } from './wizard-duel.ts';
 import { hallLayout, hatchWidth, axeLength, type CastleHall } from './castle.ts';
 import type { UpperPlan } from './upper-castle.ts';
 import { upperArt } from './upper-art.ts';
+import type { KeyDoor } from './key-door.ts';
 
-const key=[
+export const brassKeyPixels=[
   '....kkkkk','...kyhhyyk','..kyyokoyyk','..khok.koyk','..kyyokoyyk',
   '...koyyyok','....kkhyk','.....khyk','.....khyyyyk','.....khyook',
   '.....khyyyk','.....koyook','......kkk'
@@ -18,6 +19,46 @@ const blade=[
 ];
 const spikesRow=['...k','..kwk','..kwk','.kiihk','.kiahk','.kiatk','kiafttk','kaftttk','kftttvk','ktvvvvk','krRRrrk','kkkkkkk'];
 
+export function keyDoorArt(sapphire=false) {
+  const {group,piece}=pixelRig();
+  const trim=(rows:string[])=>sapphire ? rows.map(row=>row.replaceAll('y','i').replaceAll('o','a')) : rows;
+  const rows=['kkkkkkkkkkkkkkkkkkkkkkkk','kyhhyyyyyyyyyyyyyyyyyyok'];
+  for(let j=0;j<84;j++) rows.push(j%21<4 ?
+    ['kmmmmmmmmmmmmmmmmmmmmmmk','kgyoggggggggggggggggoygk','kffffffssssssssssffffffk','kkkkkkkkkkkkkkkkkkkkkkkk'][j%21] :
+    'kfdcccdkdccdkdccdkdcccdfk');
+  rows.push('kyyyyyyyyyyyyyyyyyyyyyyk','kkkkkkkkkkkkkkkkkkkkkkkk');
+  const door=piece(trim(rows),0,88,.55,12);
+  const lock=piece(trim([
+    '.....kkkkkkk','....kyyhhhyyk','...kyokkkkkoyk','...khk.....kyk','...kyk.....kok','...kyk.....kok',
+    '..kkkkkkkkkkkkk','.kyhhhhhhhhhhyyk','.khyyyyyyyyyyyok','.kyyyyykkkyyyyok',
+    '.koyyykkkkkyyyok','.koyyyykkkyyyyok','.koyyyykkkyyyyok','.kooooookooooook','..kkkkkkkkkkkkk'
+  ]),0,43,.62,8);
+  for(const side of [-1,1]) {
+    const stones=['koyyyyyyok','khhhhhhhyk','koyyyyyyok','kkkkkkkkkk'];
+    for(let j=0;j<8;j++) stones.push('kllmmmgkk','kmgfffbkk',...Array(7).fill('kgfffbbsk'),'kkkkkkkkk');
+    stones.push('koyyyyyyok','khhhhhhhyk','koyyyyyyok','kkkkkkkkkk');
+    piece(trim(stones),side*16,88,.5,5);
+  }
+  piece(trim(['kkkkkkkkkkk','kooyyyyyyok','khhhhhhhhyk','koooooooook','kkkkkkkkkkk']),
+    0,92,1.3,5.5).scale.x=4.4;
+  const uv=door.geometry.attributes.uv;
+  const vertical=Array.from({length:uv.count},(_,i)=>uv.getY(i));
+  let lastLift=-1;
+  return {group,update(gate:KeyDoor) {
+    group.position.set(gate.x,gate.y,0);
+    if(lastLift===gate.lift)return;
+    lastLift=gate.lift;
+    const remaining=1-gate.lift;
+    door.visible=remaining>0;
+    door.scale.y=remaining;
+    // Reveal the lower rows as the same gate slides into the lintel.
+    for(let i=0;i<uv.count;i++) uv.setY(i,vertical[i]*remaining);
+    uv.needsUpdate=true;
+    lock.position.y=43/22+gate.lift*4;
+    lock.visible=gate.lift<.49;
+  }};
+}
+
 export function castleArt(upper?:UpperPlan) {
   const layout=hallLayout(upper);
   const {group,piece}=pixelRig();
@@ -25,31 +66,13 @@ export function castleArt(upper?:UpperPlan) {
   const base=KEEP.floor*22;
   const doors=layout.doors.map((gate,i)=>{
     const keyHeight=gate.keyY;
-    const x=gate.x*22;
     const trim=(pixels:string[])=>i ? pixels.map(row=>row.replaceAll('y','i').replaceAll('o','a')) : pixels;
-    const rows=['kkkkkkkkkkkkkkkkkkkkkkkk','kyhhyyyyyyyyyyyyyyyyyyok'];
-    for(let j=0;j<84;j++) rows.push(j%21<4 ?
-      ['kmmmmmmmmmmmmmmmmmmmmmmk','kgyoggggggggggggggggoygk','kffffffssssssssssffffffk','kkkkkkkkkkkkkkkkkkkkkkkk'][j%21] :
-      'kfdcccdkdccdkdccdkdcccdfk');
-    rows.push('kyyyyyyyyyyyyyyyyyyyyyyk','kkkkkkkkkkkkkkkkkkkkkkkk');
-    const door=piece(trim(rows),x,base+88,.55,12);
-    const lock=piece(trim([
-      '.....kkkkkkk','....kyyhhhyyk','...kyokkkkkoyk','...khk.....kyk','...kyk.....kok','...kyk.....kok',
-      '..kkkkkkkkkkkkk','.kyhhhhhhhhhhyyk','.khyyyyyyyyyyyok','.kyyyyykkkyyyyok',
-      '.koyyykkkkkyyyok','.koyyyykkkyyyyok','.koyyyykkkyyyyok','.kooooookooooook','..kkkkkkkkkkkkk'
-    ]),x,base+43,.62,8);
-    const token=piece(trim(key),gate.key*22,keyHeight*22,1.35,6,6);
+    const view=keyDoorArt(i>0);
+    group.add(view.group);
+    const token=piece(trim(brassKeyPixels),gate.key*22,keyHeight*22,1.35,6,6);
     token.scale.setScalar(1.62);
     const glint=piece(['..w','..h','whwhw','..h','..w'],gate.key*22+13,keyHeight*22,1.38,2,2);
-    for(const side of [-1,1]) {
-      const stones=['koyyyyyyok','khhhhhhhyk','koyyyyyyok','kkkkkkkkkk'];
-      for(let j=0;j<8;j++) stones.push('kllmmmgkk','kmgfffbkk',...Array(7).fill('kgfffbbsk'),'kkkkkkkkk');
-      stones.push('koyyyyyyok','khhhhhhhyk','koyyyyyyok','kkkkkkkkkk');
-      piece(trim(stones),x+side*16,base+88,.5,5);
-    }
-    piece(trim(['kkkkkkkkkkk','kooyyyyyyok','khhhhhhhhyk','koooooooook','kkkkkkkkkkk']),
-      x,base+92,1.3,5.5).scale.x=4.4;
-    return {door,lock,token,glint};
+    return {view,token,glint};
   });
   const cabinets=layout.coffins.map(gate=>{
     const cx=gate.key*22;
@@ -99,12 +122,9 @@ export function castleArt(upper?:UpperPlan) {
   });
   const arrows:ReturnType<typeof piece>[]=[];
   return {group,update(hall:CastleHall,time:number) {
-    doors.forEach(({door,lock,token,glint},i)=>{
+    doors.forEach(({view,token,glint},i)=>{
       const gate=hall.doors[i];
-      door.visible=lock.visible=gate.lift<1;
-      door.scale.y=1-gate.lift;
-      lock.position.y=KEEP.floor+43/22+gate.lift*4;
-      lock.visible=gate.lift<.54;
+      view.update(gate);
       token.visible=glint.visible=!gate.taken;
       token.position.y=gate.keyY+.1*Math.sin(time*4);
       glint.position.y=token.position.y+.26;

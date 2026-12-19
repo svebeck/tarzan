@@ -7,7 +7,7 @@ import {debugMaps} from '../src/debug-maps.ts';
 import {WIDTH,Material as M} from '../src/generator.ts';
 import {Game,MAX_HEARTS,OXYGEN_SECONDS} from '../src/game.ts';
 import {desertMaps,duneChapters,oilState} from '../src/desert-maps.ts';
-import {newStorySave,STORY_ORDER,LAST_CHAPTER,readStorySave,completeStoryMap,storyChapter} from '../src/story.ts';
+import {newStorySave,STORY_ORDER,LAST_CHAPTER,readStorySave,completeStoryMap,nextStoryChapter,storyChapter,atStoryPortal} from '../src/story.ts';
 
 await RAPIER.init();
 const maps=debugMaps();
@@ -116,7 +116,8 @@ test('the oasis heals and has a swimmable passage under the arch',t=>{
   place(g,40,20.8);
   for(let i=0;i<170;i++) g.step(i>70?1:0);
   assert.equal(g.hearts,MAX_HEARTS);
-  assert.ok(g.hasKey && !g.trailLocked);
+  assert.ok(g.hasKey && g.trailLocked);
+  assert.equal(g.keysCarried,1);
 });
 
 test('a ladder descends into the first tomb without fall damage',t=>{
@@ -127,22 +128,94 @@ test('a ladder descends into the first tomb without fall damage',t=>{
   assert.ok(g.trailLocked && g.key.x>60);
 });
 
-test('the sand, water and lava seals require a change in the actual terrain',t=>{
-  for(const [id,left,right,bottom,top] of [[181,21,25,25,26],[182,35,36,21,22],[188,33,35,26,28]]) {
-    const g=play(t,id);
-    const {x,y}=g.desert.seal,gate=x+y*WIDTH;
-    for(let i=0;i<180;i++) g.step(0);
-    assert.ok(g.trailLocked && !g.sealOpen && g.cave.solid[gate]===M.Bedrock);
-    for(let u=left;u<right;u++) for(let v=bottom;v<top;v++) {
-      assert.equal(g.cave.solid[u+v*WIDTH],M.Clay);
-      g.cave.breakTile(u+v*WIDTH);
+test('Tomb of the Twins leads through the sand and across the oil to a real key door',t=>{
+  const chapter=storyChapter(245,['pickaxe']),game=new Game(undefined,chapter.level);
+  t.after(()=>game.dispose());
+  const p=()=>game.player.translation();
+  function reach(check,limit,axis=1,input={},shovel=false) {
+    for(let i=0;i<limit && !check();i++) {
+      if(shovel && !game.digCooldown) {
+        for(const y of [-1,0,1]) {
+          const target=game.digTarget(1,y,'shovel',true);
+          if(target && game.dig(target.x,target.y,'shovel',{x:1,y},true))break;
+        }
+      } else if(!shovel)game.strikeMonster({x:1,y:0},'pickaxe',true);
+      game.step(axis,input);
     }
-    for(let i=0;i<360 && g.trailLocked;i++) g.step(0);
-    assert.ok(!g.trailLocked && g.sealOpen && g.cave.solid[gate]===M.Air,String(id));
+    assert.ok(check(),JSON.stringify(p()));
   }
+  reach(()=>p().x>=22,170);
+  reach(()=>p().y<15,220,0,{vertical:-1});
+  assert.ok(game.trailLocked && !game.keyDoor.unlocked);
+  reach(()=>p().x>=39.7,240);
+  reach(()=>p().x>45,300,1,{vertical:-1},true);
+  reach(()=>p().x>=46.8,100);
+  const [oil]=game.desert.oil;
+  reach(()=>(game.simulationTime+oil.phase)%5.5<.3,350,0);
+  reach(()=>game.hasKey,440);
+  assert.ok(game.trailLocked && !game.keyDoor.unlocked);
+  reach(()=>atStoryPortal(chapter,p()),280);
+  assert.ok(game.keyDoor.unlocked && !game.trailLocked);
+  assert.equal(game.cave.solid[78+24*WIDTH],M.Bedrock);
+  assert.equal(game.hearts,MAX_HEARTS);
+  assert.equal(game.respawns,0);
 });
 
-test('every desert jump is reachable from rest at its checkpoint, including after a miss',t=>{
+test('the sand seal responds to the falling sand',t=>{
+  const g=play(t,181);
+  const {x,y}=g.desert.seal,gate=x+y*WIDTH;
+  for(let i=0;i<180;i++)g.step(0);
+  assert.ok(g.trailLocked && !g.sealOpen && g.cave.solid[gate]===M.Bedrock);
+  for(let x=21;x<25;x++)g.cave.breakTile(x+25*WIDTH);
+  for(let i=0;i<360 && g.trailLocked;i++)g.step(0);
+  assert.ok(!g.trailLocked && g.sealOpen && g.cave.solid[gate]===M.Air);
+});
+
+test('Buried Cistern can be cleared through the drain and guarded lower vault',t=>{
+  const chapter=storyChapter(182,[]);
+  const game=new Game(undefined,chapter.level);
+  t.after(()=>game.dispose());
+  const p=()=>game.player.translation();
+  function reach(check,limit,axis=0,input={},dig) {
+    for(let i=0;i<limit && !check();i++) {
+      if(dig && !game.digCooldown) {
+        const target=game.digTarget(dig.x,dig.y,'shovel',true);
+        if(target)game.dig(target.x,target.y,'shovel',dig,true);
+      } else if(axis) {
+        game.strikeMonster({x:axis,y:0},game.owned.has('pickaxe')?'pickaxe':'shovel',true);
+      }
+      game.step(axis,input);
+    }
+    assert.ok(check(),JSON.stringify(p()));
+  }
+  assert.deepEqual(game.monsters.map(monster=>monster.kind),['scorpion','mummy','scorpion']);
+  assert.equal(game.trailLocked,false);
+  reach(()=>p().x>=35.25,620,1,{swim:true});
+  reach(()=>p().y<23,260);
+  reach(()=>p().y<21.5,160,0,{}, {x:0,y:-1});
+  reach(()=>p().x>=61.5,690,1,{swim:true});
+  reach(()=>p().x>62.2,100,1);
+  reach(()=>p().y<13,200,0,{vertical:-1});
+  reach(()=>atStoryPortal(chapter,p()),350,1);
+  assert.ok(game.monsters.every(monster=>monster.hearts===0));
+  assert.equal(game.cave.solid[62+24*WIDTH],M.Bedrock);
+  assert.equal(game.hearts,MAX_HEARTS);
+  assert.equal(game.respawns,0);
+});
+
+test('a saved Sealed Spring checkpoint advances to Dune Passage with its gear',()=>{
+  assert.ok(!maps.some(map=>map.id===188));
+  assert.equal(nextStoryChapter(242),189);
+  const save=readStorySave(JSON.stringify({...newStorySave(),chapter:188,elapsedMs:800,
+    gear:['shovel'],equippedTool:'shovel',mapTimes:{182:3200,188:4500}}));
+  assert.equal(save.chapter,189);
+  assert.deepEqual(save.gear,['shovel']);
+  assert.equal(save.equippedTool,'shovel');
+  assert.equal(save.elapsedMs,0);
+  assert.deepEqual(save.mapTimes,{182:3200});
+});
+
+test('every desert jump is reachable from rest at its checkpoint',t=>{
   for(const [id,count] of [[189,6],[195,4]]) {
     const g=play(t,id);
     assert.equal(g.desert.jumps.length,count);
@@ -154,23 +227,37 @@ test('every desert jump is reachable from rest at its checkpoint, including afte
       // Isolate each runway from the previous landing's momentum and the transfers.
       place(g,restart,top+.81);
       for(let f=0;f<12;f++) g.step(0);
-      const before=g.respawns;
-      for(let f=0;f<230 && g.respawns===before;f++) g.step(direction,{roll:true});
-      assert.equal(g.landings,i);
-      assert.equal(g.respawns,before+1);
-      assert.ok(Math.abs(g.player.translation().x-restart)<.1);
-      for(let f=0;f<10;f++) g.step(0);
       g.requestStance('roll');
       for(let f=0;f<210 && g.landings===i;f++) {
         if(g.grounded && direction*(g.player.translation().x-takeoff)>=0) g.jump();
         g.step(direction);
       }
       assert.equal(g.landings,i+1,`course ${id}, jump ${i+1}`);
-      assert.equal(g.respawns,before+1);
+      assert.equal(g.respawns,0);
       g.requestStance('stand');
     }
     assert.equal(g.trailLocked,false);
   }
+});
+
+test('a missed jump in Dune Passage can land on a lower tier before an empty gap leads into the abyss',t=>{
+  const game=play(t,189);
+  for(let i=0;i<12;i++)game.step(0);
+  game.requestStance('roll');
+  for(let i=0;i<220 && game.landings===0;i++)game.step(1);
+  assert.equal(game.landings,3);
+  assert.equal(game.lastDamage,'fall');
+  assert.equal(game.hearts,1);
+  assert.equal(game.respawns,0);
+  let lowest=game.player.translation().y;
+  for(let i=0;i<230 && !game.respawns;i++) {
+    game.step(1);
+    lowest=Math.min(lowest,game.player.translation().y);
+  }
+  assert.ok(lowest<0);
+  assert.equal(game.respawns,1);
+  assert.equal(game.landings,3);
+  assert.ok(game.player.translation().y>32);
 });
 
 test('lowering the offering by one tile opens the gate without breaking the box',t=>{

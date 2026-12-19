@@ -196,8 +196,8 @@ export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=fa
   }
   for(let i=0;i<=span;i++){
     const r=rope.rect,v=height(i);
-    r(i+22,v-3,1,6,ink);r(i+22,v-1,1,3,gold);r(i+22,v+1,1,1,shine);
-    if(i%7<2) r(i+22,v-1,1,1,'#af5229');
+    r(i+22,v-1,1,3,ink);
+    r(i+22,v,1,1,i%7<2 ? '#d87529' : gold);
   }
   // Hang a direction sign just below the cable.
   if(!airStart) {
@@ -213,11 +213,13 @@ export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=fa
   const x=line.signalX,y=cableY(line,x);
   const {rect:lamp,mesh:post}=panel(root,x,y,-.09,1.5,2,22);
   lamp(14,0,5,16,ink);lamp(15,1,2,13,gold);
+  lamp(7,0,18,5,ink);lamp(8,1,15,3,'#b45525');lamp(10,3,11,1,gold);
   lamp(6,11,21,24,ink);lamp(8,13,17,20,'#b45525');
   lamp(10,15,13,16,'#3b1229');lamp(12,17,9,12,'#dc4521');
   for(let i=0;i<6;i++) lamp(4+i*2,33+i,25-i*4,2,i===1 ? gold : ink);
   lamp(14,39,5,4,gold);
   const {rect:fill,mesh}=panel(root,x,y,-.06,1.5,2,22);
+  fill(8,1,15,2,shine);
   fill(10,15,13,16,'#ffb11a');fill(12,16,9,14,'#fff797');fill(14,17,5,12,'#ffffff');
   const aura=glow(texture,0xffbb27,4,4,x,y+1,.32,.82);
   root.add(aura);

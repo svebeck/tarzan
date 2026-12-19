@@ -5,13 +5,14 @@ import { snapPixel as snap } from './render-scale.ts';
 import { LAGOON_Y, trails, type Environment } from './environments.ts';
 import type { StoryChapter } from './story.ts';
 import { cableArt, trailMarkers, woodlandArt, panel } from './woodland-art.ts';
+import type {Zipline} from './woodlands.ts';
 import {canopyArt} from './canopy-art.ts';
 import type {Chute} from './watercourses.ts';
 import type {Weather} from './weather.ts';
 import {furnaceArt} from './flood-art.ts';
 import {islandArt} from './island-art.ts';
 import {riverArt,jungleLandmarks} from './river-art.ts';
-import {desertArt,jumpMarkers} from './desert-art.ts';
+import {desertArt,takeoffMarkers} from './desert-art.ts';
 import {galleon} from './world-boss-art.ts';
 import { palmFronds, submergedPile } from './lagoon.ts';
 
@@ -258,7 +259,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const animateIsland=chapter.level.island && islandArt(root,chapter.level.island);
   const animateRiver=chapter.level.river && riverArt(root,chapter.level.river);
   const animateGrove=chapter.level.grove && canopyArt(root,chapter.level.grove);
-  if(chapter.level.course) jumpMarkers(root,chapter.level.course);
+  if(chapter.level.course) takeoffMarkers(root,chapter.level.course);
   if(dunes && !chapter.level.patrols?.some(p=>p.boss==='pharaoh')) {
     if(dunes.seal) {
       const {x,y}=dunes.seal;
@@ -390,7 +391,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     terrainChanged(solid:Uint8Array){
       for(const {group,cell} of anchors) group.visible=!!solid[cell];
     },
-    update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean,litCables:number,liveLines=lines,simulationTime=time,weather?:Weather,wheelsLit=0) {
+    update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean,litSignals:ReadonlySet<Zipline>=new Set(),liveLines=lines,simulationTime=time,weather?:Weather,wheelsLit=0) {
       wheels?.forEach((animate,i)=>animate(simulationTime,i<wheelsLit));
       animateDesert?.(simulationTime,cx,hw);
       animateGrove?.(simulationTime);
@@ -398,7 +399,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
       animateIsland?.();
       if(furnace)furnace(simulationTime,hasKey);
       landmark?.(simulationTime);
-      signals.forEach((signal,i)=>signal(i<litCables,liveLines[i]));
+      signals.forEach((signal,i)=>signal(litSignals.has(liveLines[i]),liveLines[i]));
       markers?.update(time,hasKey);
       breeze.value.set(time,weather?.wind ?? 0);
       palms?.(cx,cy,hw,hh,time);

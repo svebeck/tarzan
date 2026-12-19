@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { pixelRig } from './forest-enemies.ts';
 import { panel } from './woodland-art.ts';
-import { LIFT } from './upper-castle.ts';
+import {courtLiftY,LIFT} from './upper-castle.ts';
 
 // Draw half a robe or armour plate about its centre seam.
 function mirror(rows:string[]) {
@@ -10,8 +10,10 @@ function mirror(rows:string[]) {
 
 export function royalCourt() {
   const group=new T.Group();
+  const passengers=new T.Group();
+  group.add(passengers);
   const width=LIFT.right-LIFT.left;
-  const {rect}=panel(group,(LIFT.left+LIFT.right)/2,-.77,0,width,.65,22);
+  const {rect}=panel(group,(LIFT.left+LIFT.right)/2,-.65,0,width,.65,22);
   rect(0,0,width*22,14,'#140c1c');
   for(let i=0;i<width*22;i+=22) {
     rect(i+1,3,20,10,'#54273a');rect(i+1,12,20,1,'#ffb74c');
@@ -25,7 +27,7 @@ export function royalCourt() {
     }
   }
   const king=pixelRig();
-  group.add(king.group);
+  passengers.add(king.group);
   king.group.position.set(16.6,.1,.15);
   king.group.scale.setScalar(1.62);
   king.piece(mirror([
@@ -44,7 +46,7 @@ export function royalCourt() {
   ]),-2,20,.02,10,14);
   const knights=[14.45,18.75].map((x,i)=>{
     const {group:guard,piece}=pixelRig();
-    group.add(guard);
+    passengers.add(guard);
     guard.position.set(x,.12,.1);
     guard.scale.set(i ? -1.54 : 1.54,1.54,1);
     piece(mirror([
@@ -61,10 +63,11 @@ export function royalCourt() {
     ]),-5,19,.025,7,7);
     return sword;
   });
-  return {group,update(t:number) {
-    const descent=T.MathUtils.smoothstep(t,3.55,5.55);
-    const y=LIFT.y-descent*16;
+  return {group,update(t:number|null) {
+    const y=courtLiftY(t);
     group.position.set(0,y,1);
+    passengers.visible=t!==null && t<5.55;
+    if(t===null)return y;
     crown.rotation.z=t<1.8 ? .05 : -.1+.075*Math.sin(13*t);
     for(const sword of knights) sword.rotation.z=-.2-.21*Math.sin(Math.PI*T.MathUtils.smoothstep(t,2.4,3.4));
     return y;
