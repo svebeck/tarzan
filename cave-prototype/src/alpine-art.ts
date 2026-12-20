@@ -3,7 +3,7 @@ import type {AuthoredLevel} from './game.ts';
 import {panel} from './woodland-art.ts';
 import {LIQUID_FRONT} from './art.ts';
 import {takeoffMarkers} from './desert-art.ts';
-import {drains,falls,fractures,hangingDrift,hooks,meltBasin,meltGate,quarryLift,tarnValve,watch,type AlpinePass} from './alpine-pass.ts';
+import {drains,falls,hangingDrift,hooks,meltBasin,meltGate,quarryLift,tarnValve,watch,type AlpinePass} from './alpine-pass.ts';
 
 const ink='#201933',gold='#ec8b28',sun='#ffe780',ice='#89efff',light='#efffff',teal='#158f9c';
 
@@ -103,20 +103,6 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
       float.mesh.position.y=waterline+p.gateRise;
     });
   }
-  if(id===122)fractures.forEach((x,i)=>{
-    const {mesh,rect:r}=panel(root,x+2.5,30,.8,5,1,22);
-    for(let k=0;k<5;k++){
-      const sign=(i+k)%2?1:-1;
-      const bend=7+(k*7+i*3)%9;
-      const base=11+k*21;
-      for(let j=0;j<20;j++){
-        const a=base+sign*Math.round(Math.abs(j-bend)*.72-4+Math.sin(j*.7+k));
-        r(a-1,j,4,1,light);r(a,j,j<7?1:2,1,'#213568');
-        if(j>=bend && j<bend+7)r(base-sign*(j-bend+4),j,2,1,teal);
-      }
-    }
-    animate.push(p=>{mesh.visible=!p.lit.has(i);mesh.material.color.set(p.loads[i]?0xffb05c:0xffffff);});
-  });
   if(id===123){
     stripe(59.5,16.75,1,p=>p.released);
     lamp(58.5,17.4,p=>p.lift.y===quarryLift.bottom);

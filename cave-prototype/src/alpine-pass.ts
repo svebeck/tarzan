@@ -7,7 +7,6 @@ export const drains=[24,45];
 export const meltBasin={left:20,right:60,floor:20,ceiling:29} as const;
 // The bottom of the timber shutter rests in a slot below the gallery floor.
 export const meltGate={x:55,width:2,bottom:meltBasin.floor-1.55,top:26} as const;
-export const fractures=[30,41,54];
 export const hooks=[{x:24,y:31},{x:39,y:42},{x:56,y:52}];
 export const beaconLanding=36;
 export const hangingDrift={left:32,right:49,top:47,height:9,travel:15,floor:17};
@@ -34,8 +33,6 @@ export class AlpinePass {
   private floatHeight=0;
   wind=0;
   time=0;
-  private onIce=-1;
-  readonly loads=fractures.map(()=>0);
   keyBuried:boolean;
   constructor(id:number){this.id=id;this.keyBuried=id===120;}
   get frozen(){return this.id===124 && !this.open;}
@@ -169,18 +166,6 @@ export class AlpinePass {
         });
         this.floatGate(game,dt);
         break;
-      case 122:{
-        const slab=fractures.findIndex(x=>p.x>=x && p.x<x+5 && game.grounded && p.y<33);
-        if(slab>=0 && slab!==this.onIce && !this.lit.has(slab)){
-          this.loads[slab]+=game.crates.carried?2:1;
-          if(this.loads[slab]>=2){
-            this.lit.add(slab);
-            for(let x=fractures[slab];x<fractures[slab]+5;x++)cave.openGate(x,30,1);
-          }
-        }
-        this.onIce=slab;
-        break;
-      }
       case 123:
         if(!this.released && (empty(59,16)||empty(59,17))){
           cave.openGate(59,16,2);

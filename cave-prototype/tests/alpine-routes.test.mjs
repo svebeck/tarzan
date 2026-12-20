@@ -116,13 +116,21 @@ function cross(id,gear,delay=0,offset=0,route='mine'){
         break;
       }
       case 122:{
+        const iceTiles=()=>g.cave.solid.filter(tile=>tile===Material.Ice).length;
+        const before=iceTiles();
+        assert.ok(g.icicles.length && g.icicles.every(i=>
+          g.cave.solid[Math.floor(i.x)+Math.floor(i.anchorY)*WIDTH]===Material.Ice));
+        run(37.8+offset);g.jump();
         run(63.65);
         const crate=g.crates.target(g.player,{x:1,y:0},'hands');
         assert.ok(crate && g.crates.grab(crate));
+        until(()=>p.x<=51.2-offset,-1);g.jump();
         until(()=>p.x<=25.65,-1);wait(30);
         assert.ok(g.crates.drop(g.player,-1));wait(40);
         assert.ok(g.crateOnPlate);
-        assert.equal(pass.lit.size,3);
+        assert.ok(g.icicles.every(i=>i.state==='shattered'));
+        assert.equal(iceTiles(),before);
+        assert.equal(g.hearts,3);
         g.jump();until(arrived,-1);
         break;
       }
@@ -262,6 +270,9 @@ test('either pool alone leaves too little room for a ball under the floating gat
       assert.ok(g.player.translation().x>=meltGate.x+2 && !g.dead && !g.respawns);
     }finally{g.dispose();}
   }
+});
+test('Cracked Glacier allows early and late ledge jumps with the crate and keeps its ice intact',()=>{
+  for(const offset of [-.6,.6])cross(122,[],90,offset);
 });
 test('the Blue Quarry ridge reaches the key and returns on the lift without digging',()=>cross(123,[],0,0,'ridge'));
 

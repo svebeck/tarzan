@@ -2230,7 +2230,7 @@ async function start() {
           if(!lit)gatePreviewTicks=1;
           else audio.playEffect('gateCreak',.75);
         }else if(!passOpen && pass.open || lit!==pass.lit.size)
-          playWorldEffect(pass.id===122?'pickaxeHard':'portalBlink',undefined,.65);
+          playWorldEffect('portalBlink',undefined,.65);
       }
       if(!sealOpen && game.sealOpen) playWorldEffect('plateClick');
       if(landings!==game.landings) playWorldEffect('portalBlink',undefined,.5);

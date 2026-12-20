@@ -2,7 +2,8 @@ import type {AuthoredLevel} from './game.ts';
 import {HEIGHT,WIDTH,Material as M} from './generator.ts';
 import type {StoryChapter} from './story.ts';
 import type {Upgrade} from './upgrades.ts';
-import {AlpinePass,falls,fractures,drains,meltBasin,meltGate,watch,quarryLift,beaconLanding,hangingDrift} from './alpine-pass.ts';
+import {AlpinePass,falls,drains,meltBasin,meltGate,watch,quarryLift,beaconLanding,hangingDrift} from './alpine-pass.ts';
+import {slopeHeight} from './mountain-levels.ts';
 
 export const alpineNames=[
   'Needle Pass','The Meltwater Shelf','Cracked Glacier','The Blue Quarry',
@@ -93,19 +94,46 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
       return route(39,72,25,'Find a way beneath the floating gate.');
     }
     case 122:{
-      // After a break the shallow trough is still walkable with a crate.
-      shelf(3,98,30,M.Bedrock);
-      block(3,98,35,39);
-      block(3,14,35,HEIGHT);
-      block(3,4,30,35);block(13,14,30,35);
-      for(const x of fractures)block(x,x+5,30,31,M.Ice);
-      block(73,98,30,HEIGHT);
-      const crateHome={x:65,y:30.5};
+      // Ice runs into snow banks. Leave solid footing for the plate, the
+      // crate, and the two ledges that need a jump in opposite directions.
+      block(3,4,0,HEIGHT);
+      block(73,98,0,HEIGHT);
+      for(const [a,b,first,last,cap] of [
+        [4,11,30,30,M.Snow],[11,16,30,30,M.Bedrock],[16,21,30,30,M.Ice],
+        [21,27,30,30,M.Bedrock],[27,34,30,25,M.Ice],[34,39,25,25,M.Snow],
+        [39,43,27,28,M.Bedrock],[43,47,28,29,M.Snow],[47,50,29,29,M.Bedrock],
+        [50,54,27,27,M.Snow],[54,60,27,23,M.Ice],[60,63,23,23,M.Snow],
+        [63,68,23,23,M.Bedrock],[68,73,23,26,M.Snow]
+      ]){
+        for(let x=a;x<b;x++)shelf(x,x+1,slopeHeight(x,a,b,first,last),cap);
+      }
+      block(13,14,30,35);
+      const icicles:NonNullable<AuthoredLevel['icicles']>[number][]=[];
+      // Anchor each icicle to the actual underside of its ice seam.
+      for(const [a,b,first,last,...spikes] of [
+        [4,10,36,38],[10,14,38,35],[14,20,35,37],[20,26,37,35],
+        [26,31,35,35,1.3,1.85],[31,35,35,31],[35,38,31,32,1.5],
+        [38,43,33,36],[43,47,36,35,1.95],[47,51,35,36],
+        [51,54,36,33],[54,59,33,32,1.45,2.1],[59,63,32,28],
+        [63,68,28,30],[68,73,30,29]
+      ]){
+        for(let x=a;x<b;x++){
+          const roof=slopeHeight(x,a,b,first,last);
+          block(x,x+1,roof,HEIGHT);
+          if(spikes.length)block(x,x+1,roof,roof+1,M.Ice);
+        }
+        spikes.forEach((length,i)=>{
+          const x=Math.floor(a+(i+1)*(b-a)/(spikes.length+1));
+          icicles.push({x:x+.5,y:slopeHeight(x,a,b,first,last)+.025,length});
+        });
+      }
+      level.icicles=icicles;
+      const crateHome={x:65,y:23.5};
       level.crates=[crateHome];
       level.crateGate={plate:{x:24.5,y:30},crateHome,tiles:{x:13,y:30,height:5}};
       level.spawn.x=19;
-      den(3,73,28,36);
-      const ch=route(30,8,30,'Cross the cracked ice to the east. Carry the crate back to the plate on the left.');
+      den(3,73,21,40);
+      const ch=route(30,8,30,'Bring the crate from the east cavern back to the plate.');
       ch.objectiveAfterGate='Leave the crate on the plate and go left through the bars.';
       return ch;
     }

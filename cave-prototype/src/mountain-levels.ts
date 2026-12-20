@@ -105,7 +105,7 @@ const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?
   },
 ];
 
-function slopeHeight(x:number,left:number,right:number,first:number,last:number) {
+export function slopeHeight(x:number,left:number,right:number,first:number,last:number) {
   return Math.round(first+(last-first)*(x-left)/Math.max(1,right-left-1));
 }
 
