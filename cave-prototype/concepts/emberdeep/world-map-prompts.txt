@@ -1,0 +1,9 @@
+Basalt Hollow world map backgrounds
+Built-in image generator, reference edits of the approved overview and Mountains concepts.
+The game draws the hero, markers, HUD and weather separately. WebP exports use quality 89.
+
+world-map.webp
+Clean background plate for the game. Preserve the reference full-bleed wide 16:9 pixel-art landscape, exact framing, color, sharp pixels, contrast, scale, landmarks, and all their locations. Make ONLY these precise removals: erase both UI plaques entirely, at top left and bottom center, reconstructing seamless landscape behind them up to the edges. Remove the teal hero with his red scarf, his lantern, floating yellow triangle and the gold ring from the snowy path, fill the spot with matching smooth snow. Keep all eight landmarks exactly where they are, especially cottage, portal, pirate ship, fortress, pyramid, forest treehouses, snowy mountain mine and jungle temple. Absolutely NO typography, labels, UI, borders, icons, markers or characters.
+
+mountain-map.webp
+Clean background plate for the game. Preserve the reference full-bleed wide 16:9 pixel-art landscape, exact framing, color, sharp pixels, contrast, scale, landmarks, and all their locations. Make ONLY these precise removals: erase both UI plaques entirely, at top left and bottom center, reconstructing seamless landscape behind them up to the edges. Remove the teal hero with his red scarf, his lantern, floating yellow triangle and the gold ring from the snowy path, fill the spot with matching smooth snow. Remove the little sled and running figures on the far right. Keep all the mountains, snowy stairs, pillars, bridge, houses, aurora, and caves exactly in place. Absolutely NO typography, labels, UI, borders, icons, markers or characters.

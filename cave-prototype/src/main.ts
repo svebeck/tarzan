@@ -2,7 +2,10 @@
 import * as T from 'three';
 import { bindControlTips, pickupHint, renderHint, type HintInput } from './control-hints.ts';
 import {stoneEgg} from './river-art.ts';
-import { mapPicker } from './debug-maps.ts';
+import { debugMaps, debugStart, mapPicker } from './debug-maps.ts';
+import { meltBasin, meltGate } from './alpine-pass.ts';
+import { chapterAction, regionIndex } from './atlas.ts';
+import { worldMap } from './world-map.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, DEATH_FADE_TICKS, HURT_TICKS, MAX_HEARTS, MAX_SNOWBALLS, OXYGEN_SECONDS, SNOWBALL_RADIUS, STEP } from './game.ts';
 import { MAX_ROPE_BENDS } from './grapple.ts';
@@ -52,7 +55,7 @@ import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { thunderDue } from './canopy.ts';
 import { GameAudio } from './audio.ts';
-import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, guardMarker, pixelJetpack } from './emberdeep.ts';
+import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, guardMarker, pixelJetpack } from './emberdeep.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
 import { cableY, woods, ziplineHang } from './woodlands.ts';
@@ -237,8 +240,12 @@ async function start() {
   const storySpeech=document.querySelector<HTMLElement>('#story-speech')!;
   const heroSpeech=document.querySelector<HTMLElement>('#hero-speech')!;
   const speechBubble=document.querySelector<HTMLElement>('#speech-bubble')!;
-  const dialogue=new HeroDialogue();
+  let dialogue=new HeroDialogue();
   let trail:FamilyTrail|undefined;
+  const atlasButton=menu.querySelector<HTMLButtonElement>('#open-atlas')!;
+  const atlas=worldMap(debug,visitChapter,()=>atlasButton.focus(),()=>audio.playMenu('select'));
+  let replayReturn:(()=>void)|undefined;
+  let replayMaps:ReturnType<typeof debugMaps>|undefined;
   const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
   const equippedTools=new WeakMap<Game,Tool>();
   let priorPosition=game.player.translation(),priorFoot=game.footOffset;
@@ -684,6 +691,8 @@ async function start() {
   }
 
   let focus=game.spawn.x+1, focusY=game.spawn.y+1.5, halfWidth=18, halfHeight=10;
+  let gatePreviewTicks=0;
+  const gatePreviewSeconds=2.65;
   function placeCamera() {
     let center=focus;
     if(game===cottagePreview?.game) center=COTTAGE_X+halfWidth*.47;
@@ -820,7 +829,7 @@ async function start() {
   function itemUseHeld() { return !game.zipline && (padHeld(Pad.use) || pressed || useKeys.some(code=>held.has(code))); }
   function jetHeld() { return padHeld(Pad.jet) || held.has('KeyF') || mouseJetHeld; }
   function jumping() { return padHeld(Pad.jump) || held.has('Space'); }
-  function controlsLocked() { return menu.open || portalTravel!==null || (chapter!==null && introTime!==null); }
+  function controlsLocked() { return menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
     pad.consume(Pad.use);
     pressed=drillTap=keyPressHandled=false;
@@ -1048,6 +1057,7 @@ async function start() {
     };
     for(const mesh of sections.values()){terrain.remove(mesh);mesh.geometry.dispose();}
     sections.clear();focusY=game.spawn.y+1.5;
+    gatePreviewTicks=0;
     seenRevision=-1;lastPhase=-1;focus=game.spawn.x+1;pressed=mouseJetHeld=drillMouseMoved=pointerKnown=false;held.clear();
     for(const visual of crateMeshes.values()) removeCrateVisual(visual);
     crateMeshes.clear();
@@ -1105,10 +1115,53 @@ async function start() {
     storySave.equippedTool=tool;
   }
   function saveStory() {
-    if(!storySave || standalone || debug) return;
+    if(!storySave || standalone || debug || replayReturn) return;
     captureStoryGear();
     lastSavedElapsedMs=storySave.elapsedMs;
     try { localStorage.setItem(STORY_STORAGE,JSON.stringify(storySave)); } catch { /* Storage is optional. */ }
+  }
+  function showAtlas(id=storySave?.chapter ?? 0,detail=false,result?:number) {
+    confirmingStoryRestart=false;
+    updateMenu();
+    atlas.show(storySave,mapHero(dialogue.character),id,detail,result);
+  }
+  atlasButton.onclick=()=>{audio.playMenu('select');showAtlas();};
+
+  function visitChapter(id:number) {
+    const action=chapterAction(storySave,id,debug);
+    if(action==='Unreached') return;
+    if(action==='Start' || action==='Continue') {playButton.click();return;}
+    // Reconstruct gear from the campaign up to this point, never from a later save.
+    replayMaps??=debugMaps();
+    const fresh=debugStart(replayMaps.find(map=>map.id===id)!)!;
+    if(!debug) {
+      // Park the live simulation, including dug terrain, cutscenes and the split timer.
+      const parked={game,chapter,storyGame,storyMap,storySave,trail,dialogue,hasStarted,
+        introTime,portalGlimpseTime,portalTravel,lastSavedElapsedMs};
+      replayReturn=()=>{
+        const replay=storyGame!;
+        parked.dialogue.character=dialogue.character;
+        ({storyGame,storyMap,storySave,trail,dialogue,hasStarted,introTime,portalGlimpseTime,lastSavedElapsedMs}=parked);
+        if(hasStarted) activateGame(parked.game,parked.chapter);
+        else showStartScene();
+        portalTravel=parked.portalTravel;
+        replay.dispose();
+      };
+      storyGame=undefined;
+      dialogue=new HeroDialogue();
+      dialogue.character=parked.dialogue.character;
+    }
+    hasStarted=true;
+    enterStory(fresh);
+    closeMenu();
+  }
+  function leaveReplay(finished=false) {
+    const {chapter:id,elapsedMs}=storySave!;
+    const restore=replayReturn!;
+    replayReturn=undefined;
+    restore();
+    openMenu();
+    showAtlas(id,true,finished ? elapsedMs : undefined);
   }
   function enterStory(save:StorySave) {
     clearIntroCaption();
@@ -1172,8 +1225,17 @@ async function start() {
     if(game!==cottagePreview.game) activateGame(cottagePreview.game,cottagePreview.chapter);
   }
   function updateMenu() {
+    atlasButton.hidden=standalone || selectedMode!=='story' || !!replayReturn;
+    document.querySelector<HTMLElement>('#game-mode')!.hidden=!!replayReturn;
     padRestart.hidden=!hasStarted || standalone || !!picker || !chapter || selectedMode!=='story' || storySave?.chapter===LAST_CHAPTER;
     padNew.hidden=!hasStarted || !!chapter || (!picker && selectedMode!=='sandbox');
+    if(replayReturn) {
+      modeSummary.textContent='Replaying '+chapter!.name+'. Your story is paused.';
+      playButton.textContent='Continue';
+      restartGameButton.hidden=false;
+      restartGameButton.textContent=restartGameButton.title='Leave replay';
+      return;
+    }
     if(picker) {
       playButton.hidden=restartGameButton.hidden=!hasStarted;
       playButton.textContent='Continue';
@@ -1275,6 +1337,7 @@ async function start() {
     closeMenu();
   };
   restartGameButton.onclick=()=>{
+    if(replayReturn) {leaveReplay();return;}
     if(picker) {reset();return;}
     if(standalone) {reset();closeMenu();return;}
     if(selectedMode==='story' && storySave && (usingPad || storySave.chapter>0) && !confirmingStoryRestart) {
@@ -1407,9 +1470,12 @@ async function start() {
           openMenu();
           return;
         }
+        if(replayReturn) {leaveReplay(true);return;}
         captureStoryGear(false);
         const next=completeStoryMap(storySave);
         if(!next) {portalTravel=null;return;}
+        const reveal=!debug && !standalone && next.chapter!==LAST_CHAPTER &&
+          regionIndex(next.chapter)!==regionIndex(storySave.chapter);
         const split=`${storyChapterName(storySave.chapter)} finished in ${formatMapTime(storySave.elapsedMs)}`;
         enterStory(next);
         portalTravel={phase:'arrive',elapsed:0};
@@ -1417,6 +1483,7 @@ async function start() {
         if(next.chapter!==LAST_CHAPTER) {
           mapResult.textContent=split;mapResult.hidden=false;splitUntil=time+3.6;
         }
+        if(reveal) {openMenu();showAtlas();}
       } else if(portalTravel.phase==='arrive' && portalTravel.elapsed>=PORTAL_ARRIVAL_SECONDS) {
         portalTravel=null;
       }
@@ -1720,7 +1787,7 @@ async function start() {
       'Side-view cave. Move with the left stick, aim with the right stick, jump with A, use RT for tools and LB or RB to cycle.' : keyboardLabel);
     updateAimModeButton();
     updateHints();
-    if(menu.open) {
+    if(menu.open && !atlas.open) {
       updateMenu();
       if(enabled) {
         if(picker?.search.value) {
@@ -1742,6 +1809,7 @@ async function start() {
     if(active) controllerMode(true);
     if(!usingPad) return;
     const press=pad.pressed;
+    if(atlas.open) {atlas.pad(press,pad.nav);return;}
     if(press&Pad.menu) {
       if(!menu.open) openMenu();
       else if(hasStarted) closeMenu('select');
@@ -1786,6 +1854,7 @@ async function start() {
   window.addEventListener('wheel',()=>controllerMode(false),{capture:true,passive:true});
   window.addEventListener('keydown',e=>{
     controllerMode(false);
+    if(atlas.open) {atlas.key(e);return;}
     if(e.code==='Escape') {
       e.preventDefault();
       if(!e.repeat) { if(menu.open && hasStarted) closeMenu('select'); else if(!menu.open) openMenu(); }
@@ -2016,15 +2085,30 @@ async function start() {
 
   function frame(now:number) {
     if(loading.hidden) pollController(now);
+    if(atlas.open) {
+      last=now;atlas.animate(now);requestAnimationFrame(frame);return;
+    }
     const elapsed=last ? now-last : 0;
     const dt=menu.open ? 0 : Math.min(elapsed/1000,.1);last=now;time+=dt;
     updateMapClock(elapsed);
     followPortal(dt);
+    if(atlas.open) {requestAnimationFrame(frame);return;}
     updateIntro(dt);acc=portalTravel ? 0 : acc+dt;
     game.weather.sync(storySave?.elapsedMs ?? 0);
     const respawns=game.respawns,drillWasCooling=game.drillCoolingDown;
     let pickupsThisFrame:Upgrade[]|undefined;
     while(acc>=STEP) {
+      // Only the water and shutter move during the first drain cutaway.
+      // Nobody can attack the miner or use up their air off camera.
+      if(gatePreviewTicks>0 && game.alpine){
+        if(gatePreviewTicks%2===0)game.cave.flow();
+        flowFrame++;
+        game.alpine.floatGate(game,STEP);
+        if(gatePreviewTicks===Math.round(.75/STEP))audio.playEffect('gateCreak');
+        if(++gatePreviewTicks*STEP>=gatePreviewSeconds)gatePreviewTicks=0;
+        acc-=STEP;
+        continue;
+      }
       // Hold the contact pose for a few fixed ticks, without banking the
       // skipped time as a burst of movement or pausing the map clock.
       if(hitStop>0) {
@@ -2138,7 +2222,11 @@ async function start() {
       }
       if(pass){
         if(!passReleased && pass.released) playWorldEffect(pass.id===125?'landHard':'plateClick');
-        if(!passOpen && pass.open || lit!==pass.lit.size)
+        if(pass.id===121 && lit!==pass.lit.size){
+          playWorldEffect('waterEnter');
+          if(!lit)gatePreviewTicks=1;
+          else audio.playEffect('gateCreak',.75);
+        }else if(!passOpen && pass.open || lit!==pass.lit.size)
           playWorldEffect(pass.id===122?'pickaxeHard':'portalBlink',undefined,.65);
       }
       if(!sealOpen && game.sealOpen) playWorldEffect('plateClick');
@@ -2741,6 +2829,15 @@ async function start() {
       game.zipline || ridingSlide ? renderY+Math.min(0,v.y)*.21 : renderY+1.5;
     if(!drop || followY>=cameraFloor) focus+=(follow-focus)*ease;
     focusY+=(Math.max(followY,cameraFloor)-focusY)*ease;
+    if(gatePreviewTicks>0){
+      const gatePreview=gatePreviewTicks*STEP;
+      const pan=T.MathUtils.smoothstep(gatePreview,.08,.92)*
+        (1-T.MathUtils.smoothstep(gatePreview,1.81,gatePreviewSeconds));
+      // Wide screens can frame the portal beyond the shutter as well.
+      const lead=Math.min(8.5,Math.max(0,halfWidth-4));
+      focus=T.MathUtils.lerp(follow,meltGate.x+lead,pan);
+      focusY=T.MathUtils.lerp(followY,meltBasin.floor+3,pan);
+    }
     // Keep the landing in view even as the player outruns the camera on a long fall.
     if(game.trial?.kind==='fault') focusY=Math.min(focusY,renderY+halfHeight*.32);
     if(court!==null) {
@@ -3304,6 +3401,7 @@ async function start() {
     if(!loading.hidden) {
       finishLoading();
       openMenu();
+      if(debug && previewParams.has('atlas')) showAtlas(FROSTFANG_CHAPTER);
     }
     requestAnimationFrame(frame);
   }

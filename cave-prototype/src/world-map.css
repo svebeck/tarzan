@@ -1,0 +1,122 @@
+#stage #game-mode[hidden] {display:none}
+#stage[data-debug] #game-menu .menu-actions:has(#open-atlas:not([hidden])) {display:grid}
+#stage #open-atlas {
+  grid-column:1/-1;color:#ffdb91;background:#321928;box-shadow:var(--edge);
+  border-color:#a26446;letter-spacing:.07em;
+}
+#stage #open-atlas:hover {background:#532535}
+#open-atlas::before,#atlas-title::before {content:"✦";color:#ffb32f;margin-right:.6em}
+#atlas {
+  width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;
+  border:0;padding:0;background:#10091d;color:#fff4d0;user-select:none;
+  font:bold clamp(14px,2.4vmin,26px)/1.1 Consolas,monospace;
+  --gold:#ffbf4a;--inset:clamp(7px,1.8vmin,22px);
+}
+#atlas[open] {display:grid;place-items:center}
+#atlas::backdrop {background:#10091d}
+.atlas-viewport {max-width:100%;overflow-x:auto;scrollbar-width:none;overscroll-behavior:contain}
+#atlas-title:focus {outline:none}
+.atlas-land {
+  position:relative;width:min(100vw,198dvh);height:min(100dvh,66vw);
+  background:url('./assets/emberdeep/world-map.webp') center / 100% 100% no-repeat;
+  isolation:isolate;
+}
+.mountains .atlas-land {
+  background-image:url('./assets/emberdeep/mountain-map.webp');
+  animation:atlas-zoom .36s ease-out;
+}
+@keyframes atlas-zoom {from {transform:scale(.94);opacity:.5}}
+.atlas-land canvas,.atlas-stops {position:absolute;width:100%;height:100%;inset:0}
+.atlas-stops button {
+  position:absolute;transform:translate(-50%,-50%);border:0;border-radius:50%;
+  padding:0;width:10%;height:17%;background:none;display:grid;place-items:center;
+}
+.mountains .atlas-stops button {width:6%;height:10%}
+.atlas-stops button::after {
+  content:"";width:clamp(8px,1.6vmin,16px);aspect-ratio:1;transform:rotate(45deg);
+  background:#261430;box-shadow:0 0 0 2px #f4ddb3,0 0 0 4px #18091d;
+}
+.atlas-stops .available::after {background:#ffd264;box-shadow:0 0 0 2px #a24c1d,0 0 0 4px #190e20,0 0 14px 6px #ffae46}
+.atlas-stops .lit::after {
+  transform:none;box-shadow:none;background:none;
+}
+.atlas-stops button.lit canvas {
+  position:absolute;inset:auto;width:clamp(16px,2.4vmin,30px);height:auto;
+  filter:drop-shadow(0 0 6px #ff9a2c);
+}
+.atlas-stops button[aria-pressed=true] canvas {visibility:hidden}
+.atlas-stops .lit:hover canvas {scale:1.28}
+.atlas-stops button:is(:hover,:focus-visible)::after {background:white;scale:1.35}
+.atlas-stops button[aria-pressed=true]::after {visibility:hidden}
+.atlas-traveller {
+  pointer-events:none;position:absolute;transform:translate(-50%,-94%);
+  width:clamp(40px,6.6%,119px);aspect-ratio:1;
+}
+.mountains .atlas-traveller {width:clamp(34px,5.6%,108px)}
+.atlas-traveller::after {
+  content:"";position:absolute;bottom:0;left:15%;width:70%;height:12%;border-radius:50%;
+  box-shadow:0 0 0 2px #ffb638,0 0 0 4px #fff3ae,0 0 16px 7px #ff9a2c;
+  background:#783929a8;z-index:-1;
+}
+.atlas-traveller::before {
+  content:"";position:absolute;top:-21%;left:34%;width:32%;height:21%;
+  background:linear-gradient(#fff4a8,#ffa90c);clip-path:polygon(0 0,100% 0,50% 100%);
+  animation:atlas-bob .82s steps(6) infinite alternate;
+}
+.atlas-sprite {display:block;position:relative;width:100%;height:100%;overflow:hidden;filter:drop-shadow(0 2px 2px #130a1a)}
+.west .atlas-sprite {transform:scaleX(-1)}
+.atlas-sprite canvas {height:400%;animation:atlas-idle 1.65s steps(1) infinite}
+.walking .atlas-sprite canvas {animation:atlas-stride .22s steps(1) infinite}
+@keyframes atlas-idle {50%{transform:translateY(-25%)}}
+@keyframes atlas-stride {
+  0% {transform:translateY(-50%)}
+  25%,75% {transform:translateY(-25%)}
+  50% {transform:translateY(-75%)}
+}
+@keyframes atlas-bob {to{transform:translateY(-22%)}}
+#atlas .atlas-frame {
+  position:absolute;margin:0;display:flex;align-items:center;
+  border:12px solid transparent;border-image:url('./assets/emberdeep/frame.svg') 14 / 23px / 1px stretch;
+  border-radius:0;background:#201124;color:inherit;font:inherit;box-shadow:0 4px #10071980;
+}
+#atlas #atlas-title {top:var(--inset);left:var(--inset);padding:.22em .55em;text-transform:uppercase;letter-spacing:.07em}
+#atlas #atlas-back {top:var(--inset);right:var(--inset);padding:.22em .55em;gap:.45em}
+#atlas .atlas-bar {
+  bottom:var(--inset);gap:.65em;padding:.2em .35em;max-width:calc(100% - 12px);
+}
+.atlas-copy {display:grid;gap:.22em;min-width:min(28vw,20em);text-align:left}
+.atlas-copy strong {font-size:1.25em;line-height:1;text-shadow:0 2px #11081b}
+.atlas-copy small {font:inherit;font-size:.74em;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);white-space:pre-wrap}
+.atlas-bar button {
+  display:flex;align-items:center;justify-content:center;gap:.5em;min-height:2.1em;
+  font:inherit;background:none;border:0;border-radius:0;color:inherit;
+}
+#atlas-go {border-left:2px solid #99523b;padding:0 .45em 0 1em;color:var(--gold)}
+#atlas-go:disabled {color:#b39493;cursor:default}
+#atlas kbd {display:none;color:white;background:#2c9c42;box-shadow:0 2px #0f581d;font:inherit;padding:.12em .32em;border-radius:50%}
+[data-controller] #atlas button:enabled kbd {display:block}
+#atlas #atlas-back kbd {background:#c33432;box-shadow:0 2px #7f1b1b}
+#atlas-next,#atlas-prev {width:2.15em;padding:0}
+#atlas-next::after,#atlas-prev::after {
+  content:"";width:.85em;height:1.1em;background:var(--gold);
+  clip-path:polygon(0 0,36% 0,100% 50%,36% 100%,0 100%,60% 50%);
+}
+#atlas-prev::after {transform:scaleX(-1)}
+#atlas button:enabled:is(:hover,:focus-visible) {color:white;filter:brightness(1.3)}
+#atlas button:focus-visible {outline:2px solid #fff4bf;outline-offset:1px}
+@media (max-aspect-ratio: 1/1) {
+  .atlas-viewport {margin-bottom:60px}
+  .atlas-land {height:calc(100dvh - 185px);width:max(100vw,calc((100dvh - 185px)*1.77))}
+  .atlas-copy small {letter-spacing:.03em}
+  #atlas .atlas-bar {width:94%;flex-wrap:wrap;justify-content:space-between}
+  .atlas-copy {width:calc(100% - 6em);text-align:center}
+  #atlas-go {border:0;border-top:1px solid #99523b;width:100%;padding:.4em 0 0}
+}
+@media (max-height:490px) {
+  #atlas .atlas-frame {border-width:8px;border-image-width:16px}
+  #atlas .atlas-bar {gap:.24em;padding:0 .24em}
+  .atlas-copy strong {font-size:1.05em}
+}
+@media(prefers-reduced-motion:reduce) {
+  #atlas *,.atlas-traveller::before {animation:none;transition:none}
+}

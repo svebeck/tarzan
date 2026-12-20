@@ -5,6 +5,9 @@ import type {Ladder} from './woodlands.ts';
 export const needles=[{x:30,y:29},{x:60,y:34}];
 export const watch=[{x:26,y:35},{x:49,y:34},{x:75,y:35}];
 export const drains=[24,45];
+export const meltBasin={left:20,right:60,floor:20,ceiling:29} as const;
+// The bottom of the timber shutter rests in a slot below the gallery floor.
+export const meltGate={x:55,width:2,bottom:meltBasin.floor-1.55,top:26} as const;
 export const fractures=[30,41,54];
 export const hooks=[{x:24,y:31},{x:39,y:42},{x:56,y:52}];
 export const beaconLanding=36;
@@ -27,19 +30,20 @@ export class AlpinePass {
   open=false;
   released=false;
   drop=0;
+  gateRise=0;
+  private lastPoolRevision=-1;
+  private floatHeight=0;
   wind=0;
   time=0;
   private onIce=-1;
   readonly loads=fractures.map(()=>0);
   constructor(id:number){this.id=id;}
   get frozen(){return this.id===124 && !this.open;}
-  get locked(){return [120,121,125,127,130,131].includes(this.id) && !this.open;}
+  get locked(){return [120,125,127,130,131].includes(this.id) && !this.open;}
   get whiteout(){return this.id===130 ? Math.min(1,Math.abs(this.wind)/20) : 0;}
   get hint(){
     switch(this.id){
       case 120:return this.open?'Follow the ice steps to the portal.':`Land a spin jump on both pennants. ${this.lit.size}/2`;
-      case 121:return this.open?'Go down either drain. Swim right and climb to the portal.':
-        `Mine down through both striped drains. Climb back up the rungs. ${this.lit.size}/2`;
       case 124:return this.open?'The pack has thawed. Head east.':'Hold Up to climb the ice. Amber means it’s about to thaw. Jet packs freeze here.';
       case 125:return this.open?'Cross the fallen drift and shovel through the snow.':this.released?'Stand back!':'Break the timber from the left. Let the drift settle.';
       case 127:return this.open?'Ride the bubbles to the surface and jump onto the ice.':'Sink on the left. Surface for the key and valve in the air pocket.';
@@ -97,6 +101,28 @@ export class AlpinePass {
     const distance=Math.min(Math.abs(delta),8*dt);
     this.lift.y=distance===Math.abs(delta) ? this.liftTarget : this.lift.y+Math.sign(delta)*distance;
   }
+  floatGate(game:Game,dt:number){
+    // Measure the shared pool, so a wave at the shutter can't open it early.
+    // Each reservoir holds 80 tiles of water over a 40-tile gallery.
+    const cave=game.cave;
+    if(cave.waterRevision!==this.lastPoolRevision){
+      this.lastPoolRevision=cave.waterRevision;
+      const {left,right,floor}=meltBasin;
+      // The four unobstructed rows below the outlet share pressure. Spread
+      // each row towards its mean without moving water out of the basin.
+      // Above the pool, the two streams still fall normally.
+      this.floatHeight=0;
+      for(let y=floor;y<floor+4;y++){
+        const start=y*WIDTH+left,end=y*WIDTH+right;
+        let mass=0;
+        for(let i=start;i<end;i++)mass+=cave.water[i];
+        const mean=mass/(right-left);
+        for(let i=start;i<end;i++)cave.water[i]+=(mean-cave.water[i])*.12;
+        this.floatHeight+=mean;
+      }
+    }
+    this.gateRise+=Math.max(-dt*2,Math.min(dt*2,this.floatHeight-this.gateRise));
+  }
   step(game:Game,dt:number){
     const p=game.player.translation(),cave=game.cave;
     this.wind=game.wind;
@@ -138,7 +164,7 @@ export class AlpinePass {
             for(let u=x;u<x+3;u++)cave.openGate(u,33,1);
           }
         });
-        this.open=this.lit.size===drains.length;
+        this.floatGate(game,dt);
         break;
       case 122:{
         const slab=fractures.findIndex(x=>p.x>=x && p.x<x+5 && game.grounded && p.y<33);

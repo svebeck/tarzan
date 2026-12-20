@@ -6,6 +6,8 @@ import {STRIKE_TICK,SWING_TICKS} from '../src/tool-swing.ts';
 import {snows,routes} from '../src/expedition.ts';
 import {atStoryPortal,completeStoryMap,newStorySave,readStorySave,storyChapter,storyPortalReady,SUMMIT_CHAPTER} from '../src/story.ts';
 import {debugMaps} from '../src/debug-maps.ts';
+import {drains,meltGate,meltBasin} from '../src/alpine-pass.ts';
+import {WIDTH,Material} from '../src/generator.ts';
 
 await RAPIER.init();
 const maps=debugMaps().filter(m=>m.world==='Mountains');
@@ -20,7 +22,7 @@ test('mountain layouts and objectives are distinct and saved chapters stay in or
 
 // Drive the real physics from spawn. Keep the tool windup and cooldown between
 // strokes, including a queued strike when the miner stops holding the button.
-function cross(id,gear,delay=0,offset=0,quarryRoute='mine'){
+function cross(id,gear,delay=0,offset=0,route='mine'){
   const ch=storyChapter(id,gear);
   const g=new Game(undefined,ch.level),pass=g.alpine;
   let p=g.player.translation(),frames=0,swing;
@@ -62,15 +64,40 @@ function cross(id,gear,delay=0,offset=0,quarryRoute='mine'){
         for(const [x,y] of [[16,21],[23,30],[32,37],[38,44],[48,53],[54,60],[62,67],[68,76],[79,90]])leap(x,y);
         assert.equal(pass.lit.size,2);
         break;
-      case 121:
-        for(const x of [25.5,46.5]){
-          run(x-.25);wait(15);
-          until(()=>pass.lit.size===(x===25.5?1:2),0,0,pick,0,-1);
-          if(x<30){until(()=>p.y>=39.8,0,1);run(38.3,1);}
+      case 121:{
+        const reverse=route==='east';
+        const shafts=drains.map(x=>x+1.5);
+        if(reverse){
+          shafts.reverse();
+          run(15);g.jump();run(19);until(()=>p.x>=27,1,0,'jet');
+          run(32.4,1);lip(32.6);until(()=>p.x>=38.3,1,0,'jet');
         }
-        until(()=>p.y<=26,0);run(50);
-        until(arrived,1,1);
+        for(const [i,x] of shafts.entries()){
+          if(reverse && i)until(()=>p.x<=x+.25,-1);
+          else run(x-.25);
+          wait(15);
+          until(()=>pass.lit.size===i+1,0,0,pick,0,-1);
+          if(i)break;
+          until(()=>p.y>=39.8,0,1);
+          if(reverse){
+            until(()=>p.x<=37.4,-1,1);
+            until(()=>g.grounded,-1);
+            g.jump();until(()=>p.x<=31.7,-1);
+          }else{run(32.4,1);lip(32.6);run(38.3);}
+        }
+        until(()=>p.y<=22,0,-1);
+        if(reverse){
+          run(40);until(()=>!g.isHeadUnderwater(p),0,1);
+          wait(60,1);until(()=>p.y<=22,0,-1);
+        }
+        run(58.9);
+        until(()=>p.y>=24.8,0,1);
+        lip(61);
+        if(reverse)until(()=>p.x>=68,1,0,'jet');
+        else{run(65);lip(65);}
+        run(71.7);until(arrived,0);
         break;
+      }
       case 122:{
         run(63.65);
         const crate=g.crates.target(g.player,{x:1,y:0},'hands');
@@ -83,7 +110,7 @@ function cross(id,gear,delay=0,offset=0,quarryRoute='mine'){
         break;
       }
       case 123:
-        if(quarryRoute==='ridge') {
+        if(route==='ridge') {
           leap(17.25,22.4);
           leap(31.5,40);
           until(()=>g.onQuarryLift,1);
@@ -115,7 +142,7 @@ function cross(id,gear,delay=0,offset=0,quarryRoute='mine'){
         assert.ok(pass.open);run(51.5);until(arrived,1,0,'shovel');
         break;
       case 126:
-        if(quarryRoute==='lower') {
+        if(route==='lower') {
           until(()=>g.grounded && p.x>=28 && p.y<35);
           run(50);
         } else {
@@ -170,6 +197,43 @@ test('the twelve alpine routes carry equipment through saves and on to the yeti'
 });
 
 for(const id of snows)test(routes.get(id).name+' supplies its own route without carryover',()=>cross(id,[]));
+test('a jetpack detour to drain the east pool first leaves a swim back from the west',()=>{
+  cross(121,['jet','pickaxe','roll'],0,0,'east');
+});
+test('Meltwater Shelf has a roof over the exit and no invisible portal lock',()=>{
+  const chapter=storyChapter(121,['jet','drill']);
+  const g=new Game(undefined,chapter.level);
+  try{
+    assert.ok(!g.trailLocked);
+    assert.ok(storyPortalReady(121,true,g.cave.cooled));
+    for(let x=meltGate.x;x<WIDTH;x++)assert.equal(g.cave.solid[x+32*WIDTH],Material.Bedrock);
+    assert.ok(chapter.portal.x>meltGate.x && chapter.portal.y<32);
+    assert.equal(g.monsters.filter(m=>m.kind==='spider').length,2);
+    g.cave.water.fill(0);
+    for(const x of drains)g.cave.openGate(x,33,1);
+    for(let i=0;i<120;i++)g.step(0);
+    assert.equal(g.alpine.gateRise,0,'breaking dry plugs must not move the gate');
+  }finally{g.dispose();}
+});
+test('either pool alone leaves too little room for a ball under the floating gate',()=>{
+  for(const x of drains){
+    const g=new Game(undefined,storyChapter(121,['jet','roll']).level);
+    try{
+      g.cave.openGate(x,33,1);
+      for(let i=0;i<450;i++)g.step(0);
+      const gap=meltGate.bottom+g.alpine.gateRise-meltBasin.floor;
+      assert.ok(gap>.25 && gap<.6);
+      g.player.setTranslation({x:meltGate.x-4,y:meltBasin.floor+.82},true);
+      g.requestStance('roll');
+      for(let i=0;i<140;i++)g.step(1);
+      assert.ok(g.rolling && !g.dead && !g.respawns);
+      assert.ok(g.player.translation().x<meltGate.x-meltGate.width/2);
+      g.cave.openGate(drains.find(u=>u!==x),33,1);
+      for(let i=0;i<220 && g.player.translation().x<meltGate.x+2;i++)g.step(1);
+      assert.ok(g.player.translation().x>=meltGate.x+2 && !g.dead && !g.respawns);
+    }finally{g.dispose();}
+  }
+});
 test('the Blue Quarry ridge reaches the key and returns on the lift without digging',()=>cross(123,[],0,0,'ridge'));
 
 test('Frozen Beacon has a lower crossing when a ridge jump is missed',()=>cross(126,[],0,0,'lower'));

@@ -1,8 +1,9 @@
 import * as T from 'three';
 import type {AuthoredLevel} from './game.ts';
 import {panel} from './woodland-art.ts';
+import {LIQUID_FRONT} from './art.ts';
 import {takeoffMarkers} from './desert-art.ts';
-import {drains,falls,fractures,hangingDrift,hooks,needles,quarryLift,tarnValve,watch,type AlpinePass} from './alpine-pass.ts';
+import {drains,falls,fractures,hangingDrift,hooks,meltBasin,meltGate,needles,quarryLift,tarnValve,watch,type AlpinePass} from './alpine-pass.ts';
 
 const ink='#201933',gold='#ec8b28',sun='#ffe780',ice='#89efff',light='#efffff',teal='#158f9c';
 
@@ -52,7 +53,50 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
       animate.push(p=>{haze.material.opacity=p.whiteout*.54;haze.visible=p.whiteout>.01;});
     }
   }
-  if(id===121)drains.forEach((x,i)=>stripe(x+1.5,33.42,3,p=>p.lit.has(i)));
+  if(id===121){
+    drains.forEach((x,i)=>stripe(x+1.5,33.42,3,p=>p.lit.has(i)));
+    const {x,bottom,top,width}=meltGate;
+    const {floor}=meltBasin;
+    // Slide behind the rock above and below the opening. The copper
+    // float is bolted to the planks at the waterline.
+    // Between the opaque water and the rock face, under the underwater tint.
+    const shutter=panel(root,x,bottom,LIQUID_FRONT+.02,width,top-bottom+.4,16);
+    const r=shutter.rect;
+    r(0,0,32,128,ink);
+    for(let i=0;i<4;i++){
+      const u=i*8+1;
+      r(u,0,7,128,i%2?'#8a412d':'#a25131');
+      r(u,1,1,126,'#d88748');r(u+6,1,1,126,'#532335');
+      for(let j=0;j<7;j++){
+        const v=6+j*18+(i*5+j*3)%9;
+        r(u+2+(i+j)%3,v,1,8,'#70322c');
+        r(u+1,v+4,1,5,'#c56b39');
+      }
+    }
+    for(const v of [0,41,75,109]){
+      r(0,v,32,7,ink);r(1,v+2,30,4,'#54516d');r(1,v+5,30,1,'#afa1ac');
+      for(const u of [3,14,26]){r(u,v+2,3,2,gold);r(u,v+3,2,1,sun);}
+    }
+    const float=panel(root,x,floor-.45,LIQUID_FRONT+.04,2.75,.94,16);
+    const f=float.rect;
+    f(0,3,44,9,ink);f(2,1,40,13,ink);
+    f(2,4,40,7,'#ad4525');f(4,3,36,9,'#cf6421');
+    f(3,7,38,4,gold);f(5,10,34,2,sun);f(6,11,11,1,light);
+    for(const u of [6,33]){
+      f(u,0,5,15,ink);f(u+1,2,3,11,'#64526a');f(u+1,9,3,3,'#c4bed4');f(u+1,5,3,2,sun);
+    }
+    const frame=panel(root,x,top-.48,.79,3.5,1.25,16).rect;
+    frame(0,3,56,14,ink);frame(2,5,52,10,'#493951');frame(2,13,52,2,'#9b93ac');
+    for(const u of [4,23,42]){
+      frame(u,0,10,20,ink);frame(u+2,2,6,16,'#92708a');
+      frame(u+2,3,6,11,'#56415f');frame(u+3,8,4,4,gold);frame(u+3,10,4,2,sun);
+    }
+    const base=shutter.mesh.position.y,waterline=float.mesh.position.y;
+    animate.push(p=>{
+      shutter.mesh.position.y=base+p.gateRise;
+      float.mesh.position.y=waterline+p.gateRise;
+    });
+  }
   if(id===122)fractures.forEach((x,i)=>{
     const {mesh,rect:r}=panel(root,x+2.5,30,.8,5,1,22);
     for(let k=0;k<5;k++){

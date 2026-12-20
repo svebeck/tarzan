@@ -675,16 +675,20 @@ const characters=[
 ] as const;
 export type Character=typeof characters[number]['id'];
 
-const lanternPixels=[
+export const lanternPixels=[
   '..kgk..','.kBBbk.','kgggggk','kbywybk','kgywygk','kbyyybk','kBBBBBk','.kkkkk.'
 ];
 
-// Two frames at the same pixel scale as the playable rig. Keep boots planted
+// Two idle frames at the same pixel scale as the playable rig. Keep boots planted
 // while the selected character breathes, even when the game itself is paused.
-function characterPreview(c:typeof characters[number]) {
+export function mapHero(id:Character) {
+  return characterPreview(characters.find(c=>c.id===id)!,true);
+}
+function characterPreview(c:typeof characters[number],map=false) {
   const sheet=document.createElement('canvas');
   // Extra scenery on the sides fills the wider cards on short screens.
-  sheet.width=144;sheet.height=96;
+  const frames=map ? 4 : 2;
+  sheet.width=map ? 48 : 144;sheet.height=48*frames;
   sheet.setAttribute('aria-hidden','true');
   const ctx=sheet.getContext('2d')!;
   ctx.imageSmoothingEnabled=false;
@@ -699,28 +703,33 @@ function characterPreview(c:typeof characters[number]) {
     ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/2);
     ctx.drawImage(arm,0,0);ctx.restore();
   }
-  for(let frame=0;frame<2;frame++){
-    ctx.setTransform(1,0,0,1,48,48*frame);
-    ctx.drawImage(scene,0,scene.height*.12,scene.width,scene.height*.78,-48,0,144,48);
-    ctx.fillStyle='#160b29a6';ctx.fillRect(-48,0,144,48);
-    ctx.drawImage(art.basalt.image,0,0,360,14,-48,42,144,6);
-    ctx.fillStyle='#11091d';ctx.fillRect(11,43,27,2);
+  for(let frame=0;frame<frames;frame++){
+    const step=frame===2 ? 1 : frame===3 ? -1 : 0;
+    const bob=frame%2;
+    ctx.setTransform(1,0,0,1,map ? 0 : 48,48*frame);
+    if(!map) {
+      ctx.drawImage(scene,0,scene.height*.12,scene.width,scene.height*.78,-48,0,144,48);
+      ctx.fillStyle='#160b29a6';ctx.fillRect(-48,0,144,48);
+      ctx.drawImage(art.basalt.image,0,0,360,14,-48,42,144,6);
+      ctx.fillStyle='#11091d';ctx.fillRect(11,43,27,2);
+    }
     for(let i=0;i<2;i++){
-      const x=i ? 17 : 26;
+      const stride=i ? step : -step;
+      const x=(i ? 17 : 26)+stride*3;
       ctx.fillStyle='#100b1b';ctx.fillRect(x,33,7,9);
       ctx.fillStyle=new T.Color(c.legs[i*3]).getStyle();ctx.fillRect(x+1,33,5,7);
-      ctx.drawImage(boot,x,38);
+      ctx.drawImage(boot,x,stride===-1 ? 36 : 38);
     }
-    ctx.translate(0,-frame);
-    if(c.id==='wayfarer') ctx.drawImage(scarf,4,21+frame);
-    sleeve(35,24);
+    ctx.translate(0,-bob);
+    if(c.id==='wayfarer') ctx.drawImage(scarf,4,21+bob);
+    sleeve(35+2*step,24);
     ctx.drawImage(body,13,21);
     if(c.id==='wayfarer') ctx.drawImage(lantern,23,29);
-    sleeve(22,24);
+    sleeve(22-3*step,24);
     ctx.drawImage(face,12,5);
   }
   const portrait=document.createElement('span');
-  portrait.className='portrait';
+  portrait.className=map ? 'atlas-sprite' : 'portrait';
   portrait.append(sheet);
   return portrait;
 }

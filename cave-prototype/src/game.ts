@@ -6,7 +6,7 @@ import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
 import type {Flood} from './flood.ts';
-import {quarryLift, tarnValve, type AlpinePass} from './alpine-pass.ts';
+import {meltGate, quarryLift, tarnValve, type AlpinePass} from './alpine-pass.ts';
 import { lanternRig, type CaveTrial } from './cave-trials.ts';
 import type {IslandTrial} from './island-trial.ts';
 import type {RiverTrial} from './river-trial.ts';
@@ -394,7 +394,7 @@ export class Game {
     for(const upgrade of level?.startingGear ?? []) this.owned.add(upgrade);
     this.physics.timestep = STEP;
     this.rebuild();
-    const gate=this.trial?.kind==='lantern' ? lanternRig.door : undefined;
+    const gate=this.trial?.kind==='lantern' ? lanternRig.door : this.alpine?.id===121 ? meltGate : undefined;
     if(gate) {
       const {x,bottom,top,width}=gate;
       const base=(bottom+top)/2;
@@ -1352,8 +1352,8 @@ export class Game {
     this.trial?.step(this.cave,this.player.translation(),STEP);
     if(this.slidingGate) {
       const {body,x,base,travel}=this.slidingGate;
-      const motion=this.trial?.motion ?? 0;
-      body.setNextKinematicTranslation({x,y:base+travel*motion});
+      const rise=this.alpine?.gateRise ?? travel*(this.trial?.motion ?? 0);
+      body.setNextKinematicTranslation({x,y:base+rise});
     }
     this.updateDrill(!!input.drill,axis,input.vertical ?? 0,input.drillAim);
     if (this.revision !== this.cave.revision) this.rebuild();

@@ -2,7 +2,7 @@ import type {AuthoredLevel} from './game.ts';
 import {HEIGHT,WIDTH,Material as M} from './generator.ts';
 import type {StoryChapter} from './story.ts';
 import type {Upgrade} from './upgrades.ts';
-import {AlpinePass,falls,fractures,drains,watch,needles,quarryLift,beaconLanding,hangingDrift} from './alpine-pass.ts';
+import {AlpinePass,falls,fractures,drains,meltBasin,meltGate,watch,needles,quarryLift,beaconLanding,hangingDrift} from './alpine-pass.ts';
 
 export const alpineNames=[
   'Needle Pass','The Meltwater Shelf','Cracked Glacier','The Blue Quarry',
@@ -56,23 +56,29 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
       return route(25,92,40,'Spin jump onto both marked needles. Duck under the low arch between them.');
     }
     case 121:{
-      // Two reservoirs share a drain gallery. The right outlet is under the lip.
+      // The portal sits inside the glacier. Even a flight over the ridge
+      // leads back to the pools, never behind the shutter.
+      const {left,right,floor,ceiling}=meltBasin;
       gear('pickaxe',11,39);
       shelf(3,16,39);shelf(16,54,34,M.Bedrock);shelf(32,38,39,M.Ice);
-      shelf(54,58,39,M.Ice);shelf(58,98,24);
-      block(14,58,20,29,M.Air);
+      shelf(54,58,39,M.Ice);
+      for(const [a,b,y] of [[58,61,41],[61,64,43],[64,69,46],[69,73,45],[73,77,43],[77,98,42]])
+        shelf(a,b,y);
+      block(left,right,floor,ceiling,M.Air);
+      block(meltGate.x-2,meltGate.x+2,meltGate.top,ceiling);
+      block(right,75,24,32,M.Air);
+      block(right,62,29,32);
+      block(63,73,24,25,M.Ice);
       for(const x of drains){
-        block(x,x+3,29,33,M.Air);block(x,x+3,33,34,M.Stone);
+        block(x,x+3,ceiling,33,M.Air);block(x,x+3,33,34,M.Stone);
       }
       lake(16,32,34,39);lake(38,54,34,39);
-      block(54,58,38,43,M.Bedrock);
-      block(58,60,29,HEIGHT);
-      block(56,58,20,22);block(57,58,22,23);
-      block(60,79,31,34,M.Stone);
-      block(86,98,24,29,M.Ice);
-      level.ladders=[{x:25.5,bottom:20,top:39},{x:31.32,bottom:34,top:39},{x:46.5,bottom:20,top:39},{x:85.32,bottom:24,top:29}];
-      den(13,78,18,32);
-      return route(39,93,29,'Mine the striped stone beneath both pools. Drop through a drain and swim east.');
+      level.ladders=[...drains.map(x=>({x:x+1.5,bottom:floor,top:39})),
+        {x:31.32,bottom:34,top:39},{x:38.68,bottom:34,top:39},{x:right-.68,bottom:floor,top:24}];
+      patrols.push({kind:'spider',x:35,left:34,right:36,y:39},
+        {kind:'spider',x:67,left:65,right:69,y:25});
+      den(left-1,76,floor-1,33);
+      return route(39,72,25,'Find a way beneath the floating gate.');
     }
     case 122:{
       // After a break the shallow trough is still walkable with a crate.
