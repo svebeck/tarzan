@@ -2,7 +2,6 @@ import type {Game} from './game.ts';
 import {Material,WIDTH} from './generator.ts';
 import type {Ladder} from './woodlands.ts';
 
-export const needles=[{x:30,y:29},{x:60,y:34}];
 export const watch=[{x:26,y:35},{x:49,y:34},{x:75,y:35}];
 export const drains=[24,45];
 export const meltBasin={left:20,right:60,floor:20,ceiling:29} as const;
@@ -37,13 +36,14 @@ export class AlpinePass {
   time=0;
   private onIce=-1;
   readonly loads=fractures.map(()=>0);
-  constructor(id:number){this.id=id;}
+  keyBuried:boolean;
+  constructor(id:number){this.id=id;this.keyBuried=id===120;}
   get frozen(){return this.id===124 && !this.open;}
-  get locked(){return [120,125,127,130,131].includes(this.id) && !this.open;}
+  get locked(){return [125,127,130,131].includes(this.id) && !this.open;}
   get whiteout(){return this.id===130 ? Math.min(1,Math.abs(this.wind)/20) : 0;}
   get hint(){
     switch(this.id){
-      case 120:return this.open?'Follow the ice steps to the portal.':`Land a spin jump on both pennants. ${this.lit.size}/2`;
+      case 120:return this.checkpoint ? 'Take the key to the last ice ledge.' : undefined;
       case 124:return this.open?'The pack has thawed. Head east.':'Hold Up to climb the ice. Amber means it’s about to thaw. Jet packs freeze here.';
       case 125:return this.open?'Cross the fallen drift and shovel through the snow.':this.released?'Stand back!':'Break the timber from the left. Let the drift settle.';
       case 127:return this.open?'Ride the bubbles to the surface and jump onto the ice.':'Sink on the left. Surface for the key and valve in the air pocket.';
@@ -141,20 +141,23 @@ export class AlpinePass {
         this.open=this.lit.size===hooks.length;
         break;
       }
-      case 120:case 130:{
-        const flags=this.id===120?needles:watch;
-        if(!game.grounded || (this.id===120&&!game.spinning))break;
-        flags.forEach(({x,y},i)=>{
+      case 120:
+        this.keyBuried=!!game.key && cave.solid[Math.floor(game.key.x)+Math.floor(game.key.y)*WIDTH]===Material.Snow;
+        if(game.hasKey && !this.checkpoint && game.key)this.checkpoint={x:game.key.x,y:Math.floor(game.key.y)+.81};
+        break;
+      case 130:{
+        if(!game.grounded)break;
+        watch.forEach(({x,y},i)=>{
           if(Math.abs(p.x-x)>2.6 || Math.abs(p.y-game.footOffset-y)>.6)return;
           if(this.lit.has(i))return;
           this.lit.add(i);
           // A flyer can skip a stop. Never respawn past an unfinished one.
-          for(const [index,flag] of flags.entries()){
+          for(const [index,flag] of watch.entries()){
             if(!this.lit.has(index))break;
             this.checkpoint={x:flag.x,y:flag.y+.81};
           }
         });
-        this.open=this.lit.size===flags.length;
+        this.open=this.lit.size===watch.length;
         break;
       }
       case 121:

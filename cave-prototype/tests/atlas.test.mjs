@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chapterAction, mountainStops, regions, regionIndex, selectedChapter} from '../src/atlas.ts';
+import {availableStops, canVisitRegion, chapterAction, mountainStops, regions, regionIndex, selectedChapter, worldTransition} from '../src/atlas.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {mountainTrail,worldTrail,trailStates} from '../src/atlas-routes.ts';
 import {FIRST_MOUNTAIN_CHAPTER, FROSTFANG_CHAPTER, LAST_CHAPTER, newStorySave, STORY_ORDER} from '../src/story.ts';
@@ -29,6 +29,35 @@ test('story map only launches the current chapter or recorded clears, including 
   assert.equal(chapterAction(null,0),'Start');
   assert.equal(chapterAction(null,future),'Unreached');
   assert.equal(chapterAction(null,future,true),'Play');
+});
+
+test('only world changes after the cottage open the travel map',()=>{
+  assert.equal(worldTransition(0,1),undefined);
+  assert.equal(worldTransition(1,2),undefined);
+  for(let i=1;i<regions.length-1;i++){
+    assert.equal(worldTransition(regions[i].chapters.at(-1),regions[i+1].first),i);
+  }
+  assert.equal(worldTransition(regions.at(-1).chapters.at(-1),LAST_CHAPTER),undefined);
+});
+
+test('the hero can visit cleared regions and the current destination, including sparse saves',()=>{
+  const allowed=save=>regions.filter((_,i)=>canVisitRegion(save,i)).map(r=>r.name);
+  assert.deepEqual(allowed(null),['Cottage']);
+  const save={...newStorySave(),chapter:FIRST_MOUNTAIN_CHAPTER,mapTimes:{0:200,1:0}};
+  assert.deepEqual(allowed(save),['Cottage','Caves','Mountains']);
+  assert.deepEqual(allowed({...save,mapTimes:{0:200}}),['Cottage','Mountains']);
+  assert.ok(regions.every((_,i)=>canVisitRegion(null,i,true)));
+});
+
+test('map navigation skips unreached worlds and levels, even between recorded clears',()=>{
+  assert.deepEqual(availableStops(null),[0]);
+  const mountains=regionIndex(FIRST_MOUNTAIN_CHAPTER);
+  const [first,,third,current]=regions[mountains].chapters;
+  const save={...newStorySave(),chapter:current,mapTimes:{0:200,[first]:0,[third]:1800}};
+  assert.deepEqual(availableStops(save),[0,mountains]);
+  assert.deepEqual(availableStops(save,mountains),[0,2,3]);
+  assert.deepEqual(availableStops(save,1),[]);
+  assert.equal(availableStops(save,mountains,true).length,mountainStops.length);
 });
 
 test('both trails run through every marker at increasing distances and stay inside the art',()=>{

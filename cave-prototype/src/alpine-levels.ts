@@ -2,7 +2,7 @@ import type {AuthoredLevel} from './game.ts';
 import {HEIGHT,WIDTH,Material as M} from './generator.ts';
 import type {StoryChapter} from './story.ts';
 import type {Upgrade} from './upgrades.ts';
-import {AlpinePass,falls,fractures,drains,meltBasin,meltGate,watch,needles,quarryLift,beaconLanding,hangingDrift} from './alpine-pass.ts';
+import {AlpinePass,falls,fractures,drains,meltBasin,meltGate,watch,quarryLift,beaconLanding,hangingDrift} from './alpine-pass.ts';
 
 export const alpineNames=[
   'Needle Pass','The Meltwater Shelf','Cracked Glacier','The Blue Quarry',
@@ -47,13 +47,25 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
     case 120:{
       voidBelow(16);
       gear('spin',11,25);
+      gear('shovel',15,25);
       shelf(3,17,25);
       for(const [a,b,y,cap] of [[19,24,27,M.Ice],[27,33,29,M.Snow],[35,39,31,M.Ice],
         [41,49,33,M.Snow],[51,55,32,M.Ice],[58,63,34,M.Snow],[65,69,36,M.Ice],
         [72,80,38,M.Snow],[84,98,40,M.Ice]])shelf(a,b,y,cap);
       block(45,53,37,39,M.Stone);
-      for(const flag of needles)block(flag.x-1,flag.x+1,flag.y-1,flag.y,M.Bedrock);
-      return route(25,92,40,'Spin jump onto both marked needles. Duck under the low arch between them.');
+      level.key={x:60.5,y:33.81};
+      patrols.push(
+        {kind:'bat',x:26,y:36,left:23,right:30},
+        {kind:'bat',x:49,y:43,left:45,right:53},
+        {kind:'bat',x:73,y:46,left:69,right:77}
+      );
+      // Snow over the bedrock vault built by buildKeyExit. Leave the
+      // approach clear so flyers can land by the lock and turn back.
+      block(95,98,39,45);
+      block(88,90,45,46,M.Snow);
+      block(90,98,45,46);
+      block(90,98,46,47,M.Snow);
+      return route(25,92,40,'Dig for the key in the snow beyond the low arch.');
     }
     case 121:{
       // The portal sits inside the glacier. Even a flight over the ridge

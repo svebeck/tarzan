@@ -1,10 +1,27 @@
-import { chapterAction, mountainStops, regionIndex, regions, selectedChapter } from './atlas.ts';
+import { availableStops, canVisitRegion, chapterAction, mountainStops, regionIndex, regions, selectedChapter } from './atlas.ts';
 import { atlasWeather } from './atlas-weather.ts';
 import { atlasPaths } from './atlas-paths.ts';
 import { FIRST_MOUNTAIN_CHAPTER, formatMapTime, storyChapterName, storyLevelNumber, type StorySave } from './story.ts';
 import { Pad } from './controller.ts';
 import { lanternPixels } from './emberdeep.ts';
 import { pixels } from './pixel-sheet.ts';
+
+const pennantPixels=[
+  '.kkk..........',
+  'kywgk.........',
+  '.kgkkkkkkkkkkk',
+  '.kykLLLLllllk.',
+  '.kgklaaWaaak..',
+  '.kgkaaWWWak...',
+  '.kgkaTTWaTak..',
+  '.kgkTTTTTTTTk.',
+  '.kgkkkkkkkkkkk',
+  '.kgk..........',
+  '.kck..........',
+  '.kck..........',
+  '.kBk..........',
+  'kkkkk.........',
+];
 
 export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>void,sound:()=>void) {
   const panel=document.querySelector<HTMLDialogElement>('#atlas')!;
@@ -15,24 +32,31 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
   const caption=panel.querySelector('small')!;
   const label=panel.querySelector('strong')!;
   const go=panel.querySelector<HTMLButtonElement>('#atlas-go')!;
+  const prev=panel.querySelector<HTMLButtonElement>('#atlas-prev')!;
+  const next=panel.querySelector<HTMLButtonElement>('#atlas-next')!;
   const weather=atlasWeather(panel.querySelector('canvas')!);
-  const paths=atlasPaths(viewport.querySelector<HTMLElement>('.atlas-land')!,hero,center);
+  const paths=atlasPaths(viewport.querySelector<HTMLElement>('.atlas-land')!,hero,center,occupy);
   let region=0,level=0,detail=false;
+  let currentChapter=0;
+  let choices:number[]=[];
   const lastLevel=new Map<number,number>();
   let save:StorySave|null=null;
   let result:{id:number;ms:number}|undefined;
   const mountains=()=>detail && regions[region].first===FIRST_MOUNTAIN_CHAPTER;
   const id=()=>regions[region].chapters[level];
   const index=()=>detail ? level : region;
-  const length=()=>detail ? regions[region].chapters.length : regions.length;
 
+  function occupy(index:number) {
+    stops.querySelector('.occupied')?.classList.remove('occupied');
+    stops.children[index]?.classList.add('occupied');
+  }
   function center() {
     if(!panel.open || viewport.scrollWidth<=viewport.clientWidth) return;
     viewport.scrollLeft=viewport.scrollWidth*parseFloat(hero.style.left)/100-viewport.clientWidth/2;
   }
-  new ResizeObserver(()=>center()).observe(viewport);
+  new ResizeObserver(center).observe(viewport);
 
-  function select(i:number,reset=false) {
+  function select(i:number,reset=false,fromRegion?:number) {
     if(detail) level=i;
     else if(region!==i) {
       lastLevel.set(region,level);
@@ -41,7 +65,7 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
     }
     const current=regions[region];
     const chapter=id();
-    paths.select(mountains(),mountains() ? level : region,save,preview,reset);
+    paths.select(mountains(),mountains() ? level : region,save,preview,reset,fromRegion);
     for(const [j,stop] of Array.from(stops.children).entries()) {
       stop.setAttribute('aria-pressed',String(j===(mountains() ? level : region)));
     }
@@ -58,10 +82,12 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
   }
   function lengthLabel(count:number) { return count===1 ? '1 level' : count+' levels'; }
 
-  function draw() {
+  function draw(fromRegion?:number) {
     title.textContent=detail ? regions[region].name : 'World map';
     panel.classList.toggle('mountains',mountains());
     stops.replaceChildren();
+    choices=availableStops(save,detail ? region : undefined,preview);
+    prev.disabled=next.disabled=choices.length<2;
     const points=mountains() ? mountainStops : regions;
     points.forEach((point,i)=>{
       const button=document.createElement('button');
@@ -69,27 +95,35 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
       const name=mountains() ? storyChapterName(chapter) : regions[i].name;
       const done=mountains() ? save?.mapTimes[chapter]!==undefined :
         regions[i].chapters.every(c=>save?.mapTimes[c]!==undefined);
-      const here=mountains() ? chapter===(save?.chapter ?? 0) : i===regionIndex(save?.chapter ?? 0);
-      button.className=done ? 'lit' : here || preview ? 'available' : '';
-      if(done) button.append(pixels(lanternPixels));
+      const current=mountains() ? chapter===currentChapter : regions[i].chapters.includes(currentChapter);
+      button.disabled=mountains() ? !choices.includes(i) : !canVisitRegion(save,i,preview);
+      if(current) {
+        button.setAttribute('aria-current','location');
+        button.append(pixels(pennantPixels));
+        if(point.x>88) button.classList.add('flag-left');
+      } else if(done) {
+        button.className='lit';
+        button.append(pixels(lanternPixels));
+      } else if(!button.disabled) button.className='available';
       button.type='button';
       button.setAttribute('aria-label',name);
-      button.title=name;
+      if(!button.disabled) button.title=name;
       button.style.left=point.x+'%';button.style.top=point.y+'%';
-      button.onclick=()=>{
+      if(!button.disabled) button.onclick=()=>{
         if(detail && !mountains() && region!==i) {back();select(i);}
         else if(i===(mountains() ? level : region)) confirm();
         else {sound();select(i);}
       };
       stops.append(button);
     });
-    select(index(),true);
+    select(index(),true,fromRegion);
     title.tabIndex=-1;
     title.focus({preventScroll:true});
   }
   function move(delta:number) {
+    if(choices.length<2) return;
     title.focus({preventScroll:true});
-    sound();select((index()+delta+length())%length());
+    sound();select(choices[(choices.indexOf(index())+delta+choices.length)%choices.length]);
   }
   function confirm() {
     if(!detail) {
@@ -103,16 +137,17 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
     if(detail) {detail=false;draw();}
     else {panel.close();onClose();}
   }
-  panel.querySelector<HTMLButtonElement>('#atlas-prev')!.onclick=()=>move(-1);
-  panel.querySelector<HTMLButtonElement>('#atlas-next')!.onclick=()=>move(1);
+  prev.onclick=()=>move(-1);
+  next.onclick=()=>move(1);
   panel.querySelector<HTMLButtonElement>('#atlas-back')!.onclick=back;
   go.onclick=confirm;
   panel.oncancel=e=>{e.preventDefault();back();};
   return {
     get open(){return panel.open;},
-    show(progress:StorySave|null,avatar:HTMLElement,focus:number,zoom=false,ms?:number) {
+    show(progress:StorySave|null,avatar:HTMLElement,focus:number,zoom=false,ms?:number,fromRegion?:number) {
       lastLevel.clear();
       save=progress;
+      currentChapter=preview ? focus : save?.chapter ?? 0;
       result=ms===undefined ? undefined : {id:focus,ms};
       region=regionIndex(focus);
       level=Math.max(0,regions[region].chapters.indexOf(focus));
@@ -120,7 +155,7 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
       hero.classList.remove('walking');
       hero.replaceChildren(avatar);
       panel.showModal();
-      draw();
+      draw(fromRegion);
     },
     animate(now:number) {paths.animate(now,weather(now,mountains()));},
     key(e:KeyboardEvent) {

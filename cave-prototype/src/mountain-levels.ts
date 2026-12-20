@@ -38,11 +38,11 @@ const cloudspirePillars:readonly {left:number;cap:typeof snow|typeof ice;profile
 const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?:[number,number,number];wind:number;objective:string}[]=[
   {
     land:[[3,9,40,40,ice],[9,17,40,36,ice],[17,27,36,36,snow],[27,30,34,35,snow],
-      [30,39,36,36,ice],[39,42,33,35,snow],[42,50,36,38,snow],[50,54,38,34,ice],
+      [30,39,36,36,ice],[42,50,36,38,snow],[50,54,38,34,ice],
       [54,61,34,34,ice],[61,66,34,38,snow],[66,75,38,38,snow],[75,82,38,41,ice],[82,96,41,41,snow]],
     pools:[[51,65,37]],wind:11,
-    drops:[{left:96,right:Infinity,bottom:29,kind:'cloud'}],
-    objective:'Ice carries you. Snow slows you down. Jump the dips or walk through, then swim across the meltwater.',
+    drops:[{left:39,right:42,bottom:25,kind:'cloud'},{left:96,right:Infinity,bottom:29,kind:'cloud'}],
+    objective:'Jump from the ice to the snow. Swim across the meltwater.',
   },
   {
     land:[[3,18,35,35,snow],[18,26,35,35,ice],[30,35,35,35,snow],[35,43,35,39,snow],
@@ -226,7 +226,13 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
           {kind:'grapple',x:31.5,y:22.85},{kind:'jet',x:48,y:31.85},{kind:'drill',x:56.5,y:37.85}] : [],
       yeti:pass===7 ? {x:92,y:48,landing:{x:66.5,y:35}} : undefined,
       troll:pass===2 ? {x:90.6,y:46,left:89,right:91.85} : undefined,
-      patrols:pass===3 ? [
+      patrols:pass===0 ? [
+        {kind:'spider',x:30,y:36,left:29.5,right:31.3},
+        {kind:'spider',x:87,y:41,left:86,right:88.5},
+      ] : pass===1 ? [
+        {kind:'wolf',x:15,y:35,left:13,right:17},
+        {kind:'spider',x:78.4,y:37,left:77.6,right:79.3},
+      ] : pass===3 ? [
         {kind:'spider',x:29.8,y:25,left:28.2,right:31.4},
         {kind:'troll',x:49.7,y:25,left:47,right:52},
         {kind:'spider',x:55.5,y:25,left:53,right:58},

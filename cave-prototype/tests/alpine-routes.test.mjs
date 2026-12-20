@@ -61,8 +61,25 @@ function cross(id,gear,delay=0,offset=0,route='mine'){
     wait(delay);
     switch(id){
       case 120:
-        for(const [x,y] of [[16,21],[23,30],[32,37],[38,44],[48,53],[54,60],[62,67],[68,76],[79,90]])leap(x,y);
-        assert.equal(pass.lit.size,2);
+        if(route==='fly'){
+          run(14);
+          const bat=g.monsters[0];
+          until(()=>p.y>=35,1,0,'jet');
+          until(()=>g.grounded);
+          assert.ok(p.x>27 && bat.ceiling.phase==='dive' && !g.lastDamage);
+        }else{
+          leap(16,21);
+          leap(23,30);
+        }
+        for(const [x,y] of [[32,37],[38,44],[48,53],[54,60.5]])leap(x,y);
+        wait(15);
+        assert.ok(pass.keyBuried && !g.hasKey && !pass.locked);
+        until(()=>g.hasKey,0,0,'shovel',0,-1);
+        wait(20);
+        assert.ok(g.trailLocked && g.keysCarried===1);
+        for(const [x,y] of [[62,67],[68,76],[79,86]])leap(x,y);
+        until(arrived);
+        assert.ok(g.keyDoor.unlocked && g.keysCarried===0);
         break;
       case 121:{
         const reverse=route==='east';
@@ -197,6 +214,18 @@ test('the twelve alpine routes carry equipment through saves and on to the yeti'
 });
 
 for(const id of snows)test(routes.get(id).name+' supplies its own route without carryover',()=>cross(id,[]));
+test('Needle Pass lets a flyer dodge a dive and finish through the keyed door',()=>cross(120,['jet','spin','shovel'],0,0,'fly'));
+test('Needle Pass bats can intercept a high jetpack crossing',()=>{
+  const g=new Game(undefined,storyChapter(120,['jet','spin','shovel']).level);
+  try{
+    assert.equal(g.monsters.filter(m=>m.kind==='bat').length,3);
+    for(let i=0;i<320 && !g.lastDamage;i++){
+      const {x}=g.player.translation();
+      g.step(1,{jet:x>=14 && x<24});
+    }
+    assert.equal(g.lastDamage,'bite');
+  }finally{g.dispose();}
+});
 test('a jetpack detour to drain the east pool first leaves a swim back from the west',()=>{
   cross(121,['jet','pickaxe','roll'],0,0,'east');
 });
@@ -296,11 +325,30 @@ test('Knife Ridge tolerates early and late launches in different gusts',()=>{
   for(const [delay,offset] of [[0,-1],[0,1],[90,0],[210,0]])cross(128,[],delay,offset);
 });
 
+test('missing the Whitecap ice jump drops through clouds before a clean retry',()=>{
+  const g=new Game(undefined,storyChapter(18).level);
+  try{
+    const spawn=g.player.translation();
+    assert.equal(g.mountainDropAt(40).kind,'cloud');
+    let jumped=false,fell=false;
+    for(let i=0;i<650 && !g.respawns;i++){
+      const {x,y}=g.player.translation();
+      if(!jumped && x>=27 && g.grounded){g.jump();jumped=true;}
+      if(x>=39 && x<42 && y<0)fell=true;
+      g.step(1);
+    }
+    assert.ok(fell);
+    assert.equal(g.respawns,1);
+    assert.deepEqual(g.player.translation(),spawn);
+  }finally{g.dispose();}
+});
+
 test('landing against the bevel in Gale Ridge’s middle pit is fatal and resets the run',()=>{
   const g=new Game(undefined,storyChapter(19).level);
   try{
     for(let i=0;i<30;i++)g.step(0);
-    for(const x of [25.78,48.76]){
+    // Clear the wolf and first gap, then jump early at the second lip.
+    for(const x of [11.6,25.78,47.15]){
       for(let i=0;i<500 && (!g.grounded || g.player.translation().x<x);i++)g.step(1,{swim:true,stroke:true});
       g.jump();
     }

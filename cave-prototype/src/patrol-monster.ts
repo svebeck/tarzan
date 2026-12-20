@@ -149,13 +149,13 @@ export class PatrolMonster {
 
   static fromRoof(home:Roost) {
     const {x,roof,kind}=home;
-    const enemy=new PatrolMonster(kind,{x,y:roof-1,left:x-3.5,right:x+3.5});
-    enemy.ceiling=new CeilingAmbush(home);
-    return enemy;
+    return new PatrolMonster(kind,{x,y:roof-1,left:x-3.5,right:x+3.5},home);
   }
 
-  constructor(kind:keyof typeof monsters,area:PatrolArea) {
+  constructor(kind:keyof typeof monsters,area:PatrolArea,roost?:Roost) {
     this.kind=kind;
+    if(roost)this.ceiling=new CeilingAmbush(roost);
+    else if(kind==='bat')this.ceiling=new CeilingAmbush({kind,x:area.x,roof:area.y+1},area);
     if(kind==='gunner') this.cannon=new Cannon(area.bowGun,area.mortar);
     if(area.boss==='captain') this.arsenal=new CaptainArsenal();
     this.area=area;

@@ -4,7 +4,7 @@ import { bindControlTips, pickupHint, renderHint, type HintInput } from './contr
 import {stoneEgg} from './river-art.ts';
 import { debugMaps, debugStart, mapPicker } from './debug-maps.ts';
 import { meltBasin, meltGate } from './alpine-pass.ts';
-import { chapterAction, regionIndex } from './atlas.ts';
+import { chapterAction, worldTransition } from './atlas.ts';
 import { worldMap } from './world-map.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, DEATH_FADE_TICKS, HURT_TICKS, MAX_HEARTS, MAX_SNOWBALLS, OXYGEN_SECONDS, SNOWBALL_RADIUS, STEP } from './game.ts';
@@ -1120,12 +1120,13 @@ async function start() {
     lastSavedElapsedMs=storySave.elapsedMs;
     try { localStorage.setItem(STORY_STORAGE,JSON.stringify(storySave)); } catch { /* Storage is optional. */ }
   }
-  function showAtlas(id=storySave?.chapter ?? 0,detail=false,result?:number) {
+  function showAtlas(id=storySave?.chapter ?? 0,detail=false,result?:number,fromRegion?:number) {
     confirmingStoryRestart=false;
     updateMenu();
-    atlas.show(storySave,mapHero(dialogue.character),id,detail,result);
+    atlas.show(storySave,mapHero(dialogue.character),id,detail,result,fromRegion);
   }
-  atlasButton.onclick=()=>{audio.playMenu('select');showAtlas();};
+  const inStoryZone=()=>hasStarted && game===storyGame && !!storySave && storySave.chapter!==LAST_CHAPTER;
+  atlasButton.onclick=()=>{audio.playMenu('select');showAtlas(storySave?.chapter,inStoryZone());};
 
   function visitChapter(id:number) {
     const action=chapterAction(storySave,id,debug);
@@ -1226,6 +1227,7 @@ async function start() {
   }
   function updateMenu() {
     atlasButton.hidden=standalone || selectedMode!=='story' || !!replayReturn;
+    atlasButton.textContent=inStoryZone() ? 'Zone map' : 'World map';
     document.querySelector<HTMLElement>('#game-mode')!.hidden=!!replayReturn;
     padRestart.hidden=!hasStarted || standalone || !!picker || !chapter || selectedMode!=='story' || storySave?.chapter===LAST_CHAPTER;
     padNew.hidden=!hasStarted || !!chapter || (!picker && selectedMode!=='sandbox');
@@ -1474,8 +1476,7 @@ async function start() {
         captureStoryGear(false);
         const next=completeStoryMap(storySave);
         if(!next) {portalTravel=null;return;}
-        const reveal=!debug && !standalone && next.chapter!==LAST_CHAPTER &&
-          regionIndex(next.chapter)!==regionIndex(storySave.chapter);
+        const fromRegion=worldTransition(storySave.chapter,next.chapter);
         const split=`${storyChapterName(storySave.chapter)} finished in ${formatMapTime(storySave.elapsedMs)}`;
         enterStory(next);
         portalTravel={phase:'arrive',elapsed:0};
@@ -1483,7 +1484,9 @@ async function start() {
         if(next.chapter!==LAST_CHAPTER) {
           mapResult.textContent=split;mapResult.hidden=false;splitUntil=time+3.6;
         }
-        if(reveal) {openMenu();showAtlas();}
+        if(!debug && !standalone && fromRegion!==undefined) {
+          openMenu();showAtlas(next.chapter,false,undefined,fromRegion);
+        }
       } else if(portalTravel.phase==='arrive' && portalTravel.elapsed>=PORTAL_ARRIVAL_SECONDS) {
         portalTravel=null;
       }

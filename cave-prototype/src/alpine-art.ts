@@ -3,7 +3,7 @@ import type {AuthoredLevel} from './game.ts';
 import {panel} from './woodland-art.ts';
 import {LIQUID_FRONT} from './art.ts';
 import {takeoffMarkers} from './desert-art.ts';
-import {drains,falls,fractures,hangingDrift,hooks,meltBasin,meltGate,needles,quarryLift,tarnValve,watch,type AlpinePass} from './alpine-pass.ts';
+import {drains,falls,fractures,hangingDrift,hooks,meltBasin,meltGate,quarryLift,tarnValve,watch,type AlpinePass} from './alpine-pass.ts';
 
 const ink='#201933',gold='#ec8b28',sun='#ffe780',ice='#89efff',light='#efffff',teal='#158f9c';
 
@@ -27,8 +27,18 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
     }
     animate.push(p=>mesh.material.color.set(on(p)?0x72ff9e:0xff9e43));
   }
-  if(id===120 || id===130){
-    (id===120?needles:watch).forEach(({x,y},i)=>{
+  if(id===120 && level.key){
+    // A small glint on the exposed bow marks the dig site even against snow.
+    const {mesh,rect:r}=panel(root,level.key.x-.15,level.key.y+.88,.9,.5,.5,22);
+    r(4,0,3,11,gold);r(0,4,11,3,gold);r(3,3,5,5,sun);
+    r(5,1,1,9,light);r(1,5,9,1,light);r(4,4,3,3,light);
+    animate.push(p=>{
+      mesh.visible=p.keyBuried;
+      mesh.scale.setScalar(Math.max(0,Math.sin(p.time*4)));
+    });
+  }
+  if(id===130){
+    watch.forEach(({x,y},i)=>{
       const {rect:r}=panel(root,x,y,-.4,.4,3.8,22);
       r(1,0,7,82,ink);r(3,0,3,80,gold);r(3,71,1,8,sun);
       const flag=new T.Group();
@@ -41,17 +51,13 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
       }
       animate.push(p=>flag.scale.x=(p.wind<0?-1:1)*(.65+.35*Math.min(1,Math.abs(p.wind)/10)));
       lamp(x,y+2.35,p=>p.lit.has(i));
-      if(id===130){
-        const {rect:b}=panel(root,x,y+1.5,-.3,1,1,22);
-        b(5,5,12,15,ink);b(3,3,16,6,ink);b(7,6,8,12,gold);b(5,5,12,2,sun);b(9,0,4,4,gold);
-      }
+      const {rect:b}=panel(root,x,y+1.5,-.3,1,1,22);
+      b(5,5,12,15,ink);b(3,3,16,6,ink);b(7,6,8,12,gold);b(5,5,12,2,sun);b(9,0,4,4,gold);
     });
-    if(id===130){
-      const haze=new T.Mesh(new T.PlaneGeometry(125,75),
-        new T.MeshBasicMaterial({transparent:true,depthWrite:false,color:0xc2e9ff}));
-      haze.position.set(50,32,1.85);root.add(haze);
-      animate.push(p=>{haze.material.opacity=p.whiteout*.54;haze.visible=p.whiteout>.01;});
-    }
+    const haze=new T.Mesh(new T.PlaneGeometry(125,75),
+      new T.MeshBasicMaterial({transparent:true,depthWrite:false,color:0xc2e9ff}));
+    haze.position.set(50,32,1.85);root.add(haze);
+    animate.push(p=>{haze.material.opacity=p.whiteout*.54;haze.visible=p.whiteout>.01;});
   }
   if(id===121){
     drains.forEach((x,i)=>stripe(x+1.5,33.42,3,p=>p.lit.has(i)));

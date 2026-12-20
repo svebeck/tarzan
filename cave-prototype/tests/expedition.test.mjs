@@ -32,7 +32,9 @@ test('seven full worlds and unique saved IDs, including the original maps',()=>{
     for(let i=0;i<solid.length;i++) if(solid[i]) assert.ok(!water[i]&&!lava[i],name);
     for(const p of [level.spawn,portal,...level.pickups,level.key].filter(Boolean)) {
       const tile=Math.floor(p.x)+Math.floor(p.y)*WIDTH;
-      assert.ok(!solid[tile] && !solid[tile+WIDTH],name);
+      const buried=p===level.key && level.alpine?.keyBuried;
+      assert.equal(solid[tile],buried ? M.Snow : M.Air,name);
+      assert.equal(solid[tile+WIDTH],M.Air,name);
     }
     const game=play(id);
     try {

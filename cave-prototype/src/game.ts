@@ -1630,7 +1630,7 @@ export class Game {
     }
     if(this.zipline?.signalX!==undefined && start.x<this.zipline.signalX && p.x>=this.zipline.signalX)
       this.litSignals.add(this.zipline);
-    if(this.key && !this.hasKey && !this.river?.keySuspended && !this.trial?.keyBlocked &&
+    if(this.key && !this.hasKey && !this.river?.keySuspended && !this.trial?.keyBlocked && !this.alpine?.keyBuried &&
        Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) this.hasKey=true;
     if(this.keyDoor?.step(this.physics,p,p.y-this.footOffset,this.hasKey && !this.keyUsed,STEP)) {
       this.keyUsed=true;

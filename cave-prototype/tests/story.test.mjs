@@ -175,13 +175,14 @@ test('a save at the old ending resumes at the mountain slip with its recorded ti
 });
 
 test('the first three mountain passes can be crossed with regular jumps and swimming', () => {
-  const jumps=[[26.4,38.38],[25.78,48.76,82.64],[65.7,83.62,88.45]];
+  const jumps=[[26.4,38.38,84.2],[11.6,25.78,48.76,76.4,82.64],[65.7,83.62,88.45]];
   for(const [pass,id] of MOUNTAIN_CHAPTERS.slice(0,3).entries()) {
     const chapter=storyChapter(id),game=new Game(undefined,chapter.level);
     try {
       assert.equal(chapter.outdoors,true);
       assert.equal(game.owned.size,0);
       assert.ok(game.cave.water.some(amount=>amount>0));
+      if(pass<2)assert.deepEqual(game.monsters.map(m=>m.kind),pass===0 ? ['spider','spider'] : ['wolf','spider']);
       if(pass===0) {
         for(let i=0;i<Math.ceil(MOUNTAIN_INTRO_SECONDS/STEP);i++) {
           if(i===Math.ceil(MOUNTAIN_SLIP_START/STEP)) game.player.setLinvel({x:7,y:0},true);

@@ -35,6 +35,22 @@ export function chapterAction(save:StorySave|null,id:number,preview=false) {
   return 'Unreached';
 }
 
+// A region may contain replayable chapters even if an older save missed some.
+export function canVisitRegion(save:StorySave|null,region:number,preview=false) {
+  return regions[region].chapters.some(id=>chapterAction(save,id,preview)!=='Unreached');
+}
+
+export function availableStops(save:StorySave|null,region?:number,preview=false) {
+  if(region===undefined) return regions.flatMap((_,i)=>canVisitRegion(save,i,preview) ? [i] : []);
+  return regions[region].chapters.flatMap((id,i)=>chapterAction(save,id,preview)==='Unreached' ? [] : [i]);
+}
+
+export function worldTransition(from:number,to:number) {
+  // Keep the chase from the cottage into The Burrow uninterrupted.
+  if(from===0 || to===LAST_CHAPTER || regionIndex(from)===regionIndex(to)) return;
+  return regionIndex(from);
+}
+
 export function selectedChapter(region:number,save:StorySave|null) {
   const ids=regions[region].chapters;
   if(save && ids.includes(save.chapter)) return save.chapter;

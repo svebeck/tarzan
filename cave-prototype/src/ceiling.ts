@@ -40,7 +40,12 @@ export class CeilingAmbush {
   private anchored=true;
   launched=false;
 
-  constructor(home:Roost) { this.home=home; }
+  private readonly patrol?:{left:number;right:number};
+  constructor(home:Roost,patrol?:{left:number;right:number}) {
+    this.home=home;
+    this.patrol=patrol;
+    this.anchored=!patrol;
+  }
 
   get folded() {
     if(!this.anchored) return 0;
@@ -59,6 +64,14 @@ export class CeilingAmbush {
   // Bats retrace their dive between attacks.
   step(enemy:PatrolMonster,world:RAPIER.World,cave:Cave,dt:number,player?:RAPIER.Vector) {
     this.launched=false;
+    // Open-air bats cruise between dives. Keep the takeoff point fixed
+    // during the attack so a dodged bat returns to its own flight lane.
+    if(this.patrol && this.phase==='rest'){
+      const {left,right}=this.patrol;
+      if(enemy.x<=left)enemy.facing=1;
+      if(enemy.x>=right)enemy.facing=-1;
+      this.home.x=enemy.x=Math.max(left,Math.min(right,enemy.x+enemy.facing*2.7*dt));
+    }
     const {x,roof,kind}=this.home;
     const bat=kind==='bat';
     if(this.anchored && !cave.solid[Math.floor(x)+roof*WIDTH]) this.anchored=false;
@@ -69,7 +82,8 @@ export class CeilingAmbush {
     this.clock+=dt;
     if(this.phase==='rest') {
       if(!player || this.clock<0 || Math.abs(player.x-x)>(bat ? enemy.rules.trigger : 5) ||
-        player.y>=roof || roof-player.y>16 || cave.isWaterAt(player.x,player.y)) return true;
+        (this.patrol ? player.y<enemy.y-3.5 || player.y>enemy.y+9 : player.y>=roof || roof-player.y>16) ||
+        cave.isWaterAt(player.x,player.y)) return true;
       const origin=enemy.center;
       const ray=new RAPIER.Ray(origin,{x:player.x-x,y:player.y-origin.y});
       if(world.castRay(ray,1,true,fixed)) return true;
@@ -86,7 +100,7 @@ export class CeilingAmbush {
       if(bat) {
         // Commit once. Running past the bat or ducking out of its path works.
         const aim=player ?? enemy.center;
-        this.target={x:aim.x,y:Math.min(roof-1,aim.y-.22)};
+        this.target={x:aim.x,y:this.patrol ? aim.y-.22 : Math.min(roof-1,aim.y-.22)};
         this.duration=Math.max(.48,Math.hypot(aim.x-x,roof-aim.y)/11);
         enemy.facing=Math.sign(aim.x-x) || enemy.facing;
       }

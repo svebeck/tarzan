@@ -44,10 +44,23 @@
   position:absolute;inset:auto;width:clamp(16px,2.4vmin,30px);height:auto;
   filter:drop-shadow(0 0 6px #ff9a2c);
 }
-.atlas-stops button[aria-pressed=true] canvas {visibility:hidden}
+.atlas-stops button.lit.occupied canvas {visibility:hidden}
+.atlas-stops button[aria-current] canvas {
+  position:absolute;inset:auto;width:clamp(24px,4.6vmin,48px);height:auto;
+  image-rendering:pixelated;transform:translate(106%,-50%);
+  filter:drop-shadow(0 0 5px #39e6fd);pointer-events:none;
+}
+.atlas-stops button.flag-left canvas {transform:translate(-106%,-50%) scaleX(-1)}
 .atlas-stops .lit:hover canvas {scale:1.28}
-.atlas-stops button:is(:hover,:focus-visible)::after {background:white;scale:1.35}
-.atlas-stops button[aria-pressed=true]::after {visibility:hidden}
+.atlas-stops button:enabled:is(:hover,:focus-visible)::after {background:white;scale:1.35}
+.atlas-stops button:disabled {pointer-events:none}
+.atlas-stops button.occupied::after {visibility:hidden}
+.atlas-stops button[aria-pressed=true]:not(.occupied):not([aria-current])::after {
+  box-shadow:0 0 0 2px #fff4bf,0 0 0 4px #25102b,0 0 0 6px #f7a43c;
+}
+.atlas-stops button[aria-current]::after {
+  background:#68fff2;box-shadow:0 0 0 2px #17687b,0 0 0 4px #10091d,0 0 12px 5px #4ffff3;
+}
 .atlas-traveller {
   pointer-events:none;position:absolute;transform:translate(-50%,-94%);
   width:clamp(40px,6.6%,119px);aspect-ratio:1;
@@ -62,6 +75,12 @@
   content:"";position:absolute;top:-21%;left:34%;width:32%;height:21%;
   background:linear-gradient(#fff4a8,#ffa90c);clip-path:polygon(0 0,100% 0,50% 100%);
   animation:atlas-bob .82s steps(6) infinite alternate;
+}
+.atlas-stops:has([aria-current].occupied) + .atlas-traveller::after {
+  background:#075858ba;box-shadow:0 0 0 2px #40decf,0 0 0 4px #e0fffa,0 0 16px 7px #27e9ee;
+}
+.atlas-stops:has([aria-current].occupied) + .atlas-traveller::before {
+  background:linear-gradient(#e0fffa,#40decf);
 }
 .atlas-sprite {display:block;position:relative;width:100%;height:100%;overflow:hidden;filter:drop-shadow(0 2px 2px #130a1a)}
 .west .atlas-sprite {transform:scaleX(-1)}
@@ -102,6 +121,7 @@
   clip-path:polygon(0 0,36% 0,100% 50%,36% 100%,0 100%,60% 50%);
 }
 #atlas-prev::after {transform:scaleX(-1)}
+#atlas-prev:disabled,#atlas-next:disabled {opacity:.3;cursor:default}
 #atlas button:enabled:is(:hover,:focus-visible) {color:white;filter:brightness(1.3)}
 #atlas button:focus-visible {outline:2px solid #fff4bf;outline-offset:1px}
 @media (max-aspect-ratio: 1/1) {
