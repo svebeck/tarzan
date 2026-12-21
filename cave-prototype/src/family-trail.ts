@@ -6,14 +6,14 @@ import {sledLaunch,type StorySled} from './story-sled.ts';
 
 // Stable save IDs. Each scene is incidental to the route and never holds the portal.
 const scenes={
-  0:'morning',21:'sled',126:'beacon',142:'briars',151:'jar',40:'bridge',167:'puppet',
+  0:'morning',21:'sled',142:'briars',151:'jar',40:'bridge',167:'puppet',
   185:'sneeze',244:'pool',202:'boat',215:'chart',231:'pipes',4:'home'
 } as const;
 export type Moment=typeof scenes[keyof typeof scenes];
 export function isEscapeKind(kind:Moment):kind is EscapeKind {
   return (escapeKinds as readonly Moment[]).includes(kind);
 }
-export type Reaction='beacon'|'jar'|'chart'|'pipes';
+export type Reaction='jar'|'chart'|'pipes';
 type Sound=Exclude<EffectSound,ActiveEffect>;
 type Point={x:number;y:number};
 
@@ -81,12 +81,12 @@ export class FamilyTrail {
 
   private effects(kind:Moment,before:number,t:number,play:(sound:Sound,strength:number)=>void,say:(cue:Reaction)=>void) {
     const crossed=(time:number)=>before<time && t>=time;
-    if(kind==='morning' || kind==='home' || kind==='pipes' || kind==='beacon'){
-      for(const tap of taps)if(crossed(tap))play(kind==='beacon'?'hookPlink':'familyKnock',tap===taps[2] ? .95 : .75);
+    if(kind==='morning' || kind==='home' || kind==='pipes'){
+      for(const tap of taps)if(crossed(tap))play('familyKnock',tap===taps[2] ? .95 : .75);
     }
     for(const [at,sound] of sounds[kind]??[])if(crossed(at))play(sound,.53);
     if((kind==='jar'||kind==='chart') && crossed(.75))say(kind);
-    if((kind==='pipes'||kind==='beacon') && crossed(1.95))say(kind);
+    if(kind==='pipes' && crossed(1.95))say(kind);
   }
 
   private escape(game:Game,kind:EscapeKind,p:Point,dt:number,intro:number|null,view:EscapeView,play:(sound:Sound,strength:number)=>void,say:(cue:Reaction)=>void) {
@@ -133,7 +133,7 @@ export class FamilyTrail {
     });
     const triggerView=kind==='pool' ? {...view,halfWidth:view.halfWidth-1.6} : view;
     const visible=this.escapeActors.some(actor=>escapeInView(actor,triggerView));
-    const ready=kind==='beacon' ? p.x>=77 && p.y>33 : kind==='pipes' ? !!game.castle?.doors[0].taken :
+    const ready=kind==='pipes' ? !!game.castle?.doors[0].taken :
       kind==='sneeze' ? p.x>=74 && p.y>29 : kind==='pool' ? p.x>=48 && p.y>19 : true;
     if(this.elapsed<0 && visible && ready) {
       this.elapsed=0;

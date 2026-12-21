@@ -3,8 +3,11 @@ import { pixelRig } from './forest-enemies.ts';
 import { deathFinish, fallPose } from './death-art.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 
-export function batModel() {
-  const {group,body,materials,piece}=pixelRig();
+const frost={k:'#081436',s:'#2657a3',b:'#408aca',m:'#89dfef',l:'#e2fbff',h:'#caf4ff',
+  w:'#ffffff',r:'#69d2ed',V:'#a2ecff',P:'#ffffff',d:'#3883c9',o:'#ff8a2c',y:'#ffed65'};
+
+export function batModel(icy=false) {
+  const {group,body,materials,piece}=pixelRig(icy ? frost : undefined);
   const wings=[-1,1].map(side=>{
     const wing=piece([
       '.........kkk','.......kkllmkk','.....kkmmsssbmk','....kmsssVPPVsbk',

@@ -1003,12 +1003,21 @@ function pixelHud() {
     icon.setAttribute('aria-hidden','true');
     document.getElementById(id)!.prepend(icon);
   }
+  const heartArt=[
+    '..kkk...kkk..','.keeek.keeek.','keWrrrkrrrrrk','kewrrrrrrrrrk',
+    'krrrrrrrrrrRk','kRrrrrrrrrrRk','.kRrrrrrrrRk.','..kRrrrrrRk..',
+    '...kRrrrRk...','....kRrRk....','.....kRk.....','......k......'
+  ];
+  // Split along a stepped pixel seam so either half can break away independently.
+  const seam=[6,6,6,6,5,5,8,7,6,6,7,7];
   for(const heart of document.querySelectorAll('#health span')) {
-    heart.replaceChildren(pixels([
-      '..kkk...kkk..','.keeek.keeek.','keWrrrkrrrrrk','kewrrrrrrrrrk',
-      'krrrrrrrrrrRk','kRrrrrrrrrrRk','.kRrrrrrrrRk.','..kRrrrrrRk..',
-      '...kRrrrRk...','....kRrRk....','.....kRk.....','......k......'
-    ]));
+    heart.replaceChildren(pixels(heartArt));
+    for(const left of [true,false]) {
+      const piece=pixels(heartArt.map((row,y)=>left ? row.slice(0,seam[y]).padEnd(row.length,'.') :
+        row.slice(seam[y]).padStart(row.length,'.')));
+      piece.className='filled';
+      heart.append(piece);
+    }
   }
 }
 

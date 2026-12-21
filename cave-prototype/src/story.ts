@@ -44,6 +44,13 @@ export const PORTAL_PACK_WARP={trolls:[.76,1.05,1.34],wizard:1.76,duration:.44} 
 export const PORTAL_PACK_SECONDS=PORTAL_PACK_WARP.wizard+PORTAL_PACK_WARP.duration;
 export const PORTAL_PACK_OFFSETS={wizard:-6.46,leadTroll:-2.4,floor:-.88} as const;
 
+// Keep a fast miner behind the captors without stopping movement. The last
+// warp finishes three tiles before the portal, even on a jetpack approach.
+export function familyEscapeTime(previous:number,dt:number,distance:number) {
+  const progress=(11-distance)/8;
+  return Math.min(PORTAL_PACK_SECONDS,Math.max(previous+dt,progress*PORTAL_PACK_SECONDS));
+}
+
 // The wizard's staff enters from the side, or the group's feet appear at the top of the shaft.
 export function portalPackInView(portal:{x:number;y:number},x:number,y:number,halfWidth:number,halfHeight:number) {
   const floor=portal.y+PORTAL_PACK_OFFSETS.floor;

@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
 import {FamilyTrail,call,reply,taps} from '../src/family-trail.ts';
 import {HeroDialogue} from '../src/hero-dialogue.ts';
-import {FROSTFANG_CHAPTER,PORTAL_PACK_OFFSETS,STORY_ORDER,completeStoryMap,newStorySave,portalPackInView,readStorySave,storyChapter,storyLevelNumber} from '../src/story.ts';
+import {FROSTFANG_CHAPTER,PORTAL_PACK_OFFSETS,PORTAL_PACK_SECONDS,STORY_ORDER,completeStoryMap,familyEscapeTime,newStorySave,portalPackInView,readStorySave,storyChapter,storyLevelNumber} from '../src/story.ts';
 import {frostfangIntroSeconds,sledArrival,sledLaunch,sledRest} from '../src/story-sled.ts';
 import {WIDTH,Material} from '../src/generator.ts';
 
@@ -17,13 +17,13 @@ function scene(chapter,save={...newStorySave(),chapter}){
   return {trail,save,sounds,lines,tick};
 }
 
-test('the eleven additions leave the original chases, ambush, court and rescue intact',()=>{
+test('incidental scenes leave the portal chases, ambush, court and rescue intact',()=>{
   const seen=STORY_ORDER.flatMap(id=>{
     const {kind}=scene(id).trail;
     return kind ? [[storyLevelNumber(id),kind]] : [];
   });
   assert.deepEqual(seen,[
-    [1,'morning'],[25,'sled'],[35,'beacon'],[48,'briars'],[58,'jar'],
+    [1,'morning'],[25,'sled'],[48,'briars'],[58,'jar'],
     [68,'bridge'],[81,'puppet'],[94,'sneeze'],[103,'pool'],[115,'boat'],
     [128,'chart'],[147,'pipes'],[0,'home']
   ]);
@@ -206,8 +206,23 @@ test('the oasis party is seen on the far bank and leaves the player and pool alo
   } finally { game.dispose(); }
 });
 
+test('Frozen Beacon stages a single portal escape on solid ice ahead of a fast flyer',()=>{
+  const {portal,portalEscape,level}=storyChapter(126);
+  assert.deepEqual(portalEscape,{kind:'pack',family:true});
+  assert.equal(scene(126).trail.kind,undefined);
+  const floor=Math.round(portal.y+PORTAL_PACK_OFFSETS.floor);
+  for(let x=Math.floor(portal.x+PORTAL_PACK_OFFSETS.wizard);x<=portal.x;x++){
+    assert.equal(level.layout.solid[x+(floor-1)*WIDTH],Material.Ice);
+    assert.equal(level.layout.solid[x+floor*WIDTH],Material.Air);
+  }
+  assert.ok(portalPackInView(portal,77,39,9,6));
+  let t=0;
+  for(let distance=15;distance>=3;distance-=.25)t=familyEscapeTime(t,1/60,distance);
+  assert.equal(t,PORTAL_PACK_SECONDS);
+  assert.equal(familyEscapeTime(t,1/60,20),t);
+});
+
 for(const [id,x,y,motions,cue,signal] of [
-  [126,82,37,['walk'],'beacon','hookPlink'],
   [142,23,26,['deck','jump','walk']],
   [185,80,31,['walk']],
   [244,58,25,['swim','jump','walk']],
@@ -222,10 +237,6 @@ for(const [id,x,y,motions,cue,signal] of [
     game.step(0);
     tick(game,{x,y},1/60,null,{...view,x:0});
     assert.equal(trail.elapsed,-1);
-    if(id===126) {
-      tick(game,{x:71,y},1/60,null,view);
-      assert.equal(trail.elapsed,-1);
-    }
     if(id===142)game.river.stage=1;
     if(id===231)game.castle.doors[0].taken=true;
     for(let i=0;i<1000&&!save.familySeen;i++) {

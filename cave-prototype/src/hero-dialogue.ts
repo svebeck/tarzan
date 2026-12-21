@@ -105,11 +105,6 @@ const lines={
     wayfarer:"The spider took my {item}. Follow the silk.",
     tinkerer:"My best {item}! I'll have to peel off the silk."
   },
-  beacon:{
-    hearthkeeper:"Two flashes! That's our little one!",
-    wayfarer:"Two flashes on the ridge. They see me!",
-    tinkerer:"Two flashes! My apprentice remembered!"
-  },
   jar:{
     hearthkeeper:"Our cottage. All three of us.",
     wayfarer:"That's my little scout's trail mark.",

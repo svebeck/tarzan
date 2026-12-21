@@ -5,7 +5,6 @@ import {panel} from './woodland-art.ts';
 import {palette as c} from './pixel-palette.ts';
 import {beat,call,isEscapeKind,reply,type Moment,type FamilyTrail} from './family-trail.ts';
 import type {EscapeKind} from './family-escape.ts';
-import {beaconLanding} from './alpine-pass.ts';
 
 type Actor=Omit<ReturnType<typeof raidTroll>,'knees'>;
 type Point={x:number;y:number};
@@ -89,12 +88,6 @@ export function familyArt(parent:T.Group,person:(tunic:number,hair:number,size:n
         root.rotation.z=sled.angle;
       }};
     }
-    if(kind==='beacon') {
-      const {rect:r}=tile(root,83,beaconLanding+.19,.76,9,9);
-      r(0,0,9,9,c.N);r(1,1,7,7,c.h);r(2,2,5,2,c.a);
-      const blink=star(root);
-      return {root,update(trail:FamilyTrail) {blink(83,beaconLanding+.25,.84*call(trail.elapsed));}};
-    }
     if(kind==='puppet') {
       for(const x of [55.65,59.15]){
         const {rect:r}=tile(root,x,34,-.16,7,60);
@@ -152,7 +145,7 @@ export function familyArt(parent:T.Group,person:(tunic:number,hair:number,size:n
         } else if(motion==='jump') {
           actor.legs[0].rotation.z=.76;
           actor.legs[1].rotation.z=-.97;
-        } else if(i===1 && (trail.kind==='boat' || trail.kind==='beacon' || trail.kind==='sneeze')) {
+        } else if(i===1 && (trail.kind==='boat' || trail.kind==='sneeze')) {
           actor.arms[1].rotation.z=1.42+.4*sin(phase*12);
         }
         if(trail.kind==='pipes' && time<2){
@@ -167,7 +160,7 @@ export function familyArt(parent:T.Group,person:(tunic:number,hair:number,size:n
     if(currentProp)currentProp.visible=false;
     const kind=trail?.kind;
     if(!kind || !trail)return;
-    if(kind==='sled'||kind==='beacon'||kind==='puppet'||kind==='pipes'){
+    if(kind==='sled'||kind==='puppet'||kind==='pipes'){
       let prop=props.get(kind);
       if(!prop){prop=sceneProp(kind);props.set(kind,prop);}
       currentProp=prop.root;currentProp.visible=true;

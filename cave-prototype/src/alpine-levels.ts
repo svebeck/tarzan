@@ -64,7 +64,7 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
       level.key={x:60.5,y:33.81};
       patrols.push(
         {kind:'bat',x:26,y:36,left:23,right:30},
-        {kind:'bat',x:49,y:43,left:45,right:53},
+        {kind:'bat',x:49,y:43,left:45,right:53,icicle:true},
         {kind:'bat',x:73,y:46,left:69,right:77}
       );
       // Snow over the bedrock vault built by buildKeyExit. Leave the
@@ -188,9 +188,14 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
         [24,29,28,28,M.Snow],[29,36,28,24,M.Ice],[36,39,24,24,M.Snow],[39,45,24,28,M.Ice],
         [45,50,39,39,M.Snow],[50,56,39,39,M.Ice],[56,62,39,42,M.Snow],
         [62,68,42,39,M.Ice],[68,71,39,39,M.Ice],
-        [71,76,50,50,M.Snow],[76,83,50,47,M.Ice],[83,90,47,50,M.Snow],[90,98,50,50,M.Snow]]);
+        [71,76,50,50,M.Snow],[76,83,50,47,M.Ice],[83,88,47,50,M.Snow],[88,98,50,50,M.Snow]]);
       level.ladders=falls;
-      patrols.push({kind:'spider',x:52,left:50,right:55,y:39});
+      patrols.push({kind:'spider',x:52,left:50,right:55,y:39},
+        {kind:'gnome',x:27,y:28,left:26,right:28},
+        {kind:'bat',x:36,y:31,left:31,right:40,icicle:true},
+        {kind:'bat',x:62,y:44,left:58,right:66},
+        {kind:'bat',x:80,y:54,left:77,right:86,icicle:true},
+        {kind:'gnome',x:88.5,y:50,left:88,right:89});
       return route(17,92,50,'The jet pack is frozen. Climb each waterfall with Up while it’s solid.');
     }
     case 125:{
@@ -225,31 +230,56 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
       shelf(58,65,37,M.Ice);
       shelf(68,73,38,M.Ice);
       shelf(73,76,38);
-      ridge([[80,84,beaconLanding,beaconLanding,M.Snow],[84,88,36,38,M.Snow],
-        [88,93,38,38,M.Ice],[93,98,38,41,M.Snow]]);
+      ridge([[80,82,beaconLanding,beaconLanding,M.Snow],[82,85,36,38,M.Snow],
+        [85,94,38,38,M.Ice],[94,98,38,41,M.Snow]]);
       // Short landings on the first ridge fall into a lower traverse.
       block(24,46,31,34,M.Air);
       ridge([[24,28,34,34,M.Stone],[28,34,34,31,M.Ice],[34,38,31,31,M.Snow],[38,46,31,34,M.Stone]]);
       block(27,35,34,37,M.Air);
       block(37,46,34,37,M.Air);
       for(let x=46;x<50;x++)shelf(x,x+1,34+x-46);
-      return route(39,90,38,'Build speed on the ice and land on the snow. The lower shelf rejoins before the two deep gaps.');
+      const chapter=route(39,92,38,'Build speed on the ice and land on the snow. The lower shelf rejoins before the two deep gaps.');
+      chapter.portalEscape={kind:'pack',family:true};
+      return chapter;
     }
     case 127:{
-      shelf(3,16,41);
+      gear('pickaxe',11,41);
+      ridge([[3,6,42,41,M.Snow],[6,14,41,41,M.Snow],[14,16,41,41,M.Ice]]);
       ridge([[16,22,21,21,M.Bedrock],[22,28,21,19,M.Bedrock],[28,35,19,21,M.Bedrock],
         [35,45,21,21,M.Bedrock],[45,52,21,22,M.Ice],[52,60,22,20,M.Bedrock],[60,66,20,20,M.Bedrock],
-        [66,70,41,41,M.Ice],[70,77,41,45,M.Snow],[77,84,45,41,M.Ice],[84,98,41,41,M.Snow]]);
+        [66,70,41,41,M.Ice],[70,75,41,45,M.Snow],[75,79,45,45,M.Snow],
+        [79,84,45,41,M.Ice],[84,98,41,41,M.Snow]]);
       block(24,56,26,47);
       block(34,44,26,31,M.Air);block(24,56,47,48,M.Snow);
-      profile(solid,25,48,[1,1,2,3,3,2,1,1],M.Snow);
+      // The outlet keeps a breathing hole above the rising bubbles.
+      block(16,24,40,41,M.Ice);
+      profile(solid,16,40,[-2,-1,0,0,0,0,-1,-1],M.Ice);
+      block(56,59,40,41,M.Ice);block(63,66,40,41,M.Ice);
+      profile(solid,63,40,[0,-1,-2],M.Ice);
+      profile(solid,16,21,[6,4,3,2,1],M.Bedrock);
+      profile(solid,62,20,[1,2,4,6],M.Bedrock);
+      profile(solid,34,31,[-2,-1],M.Bedrock);
+      profile(solid,36,31,[0,1,1,2,1],M.Air);
+      profile(solid,42,31,[-1,-2],M.Bedrock);
+      profile(solid,24,48,[-5,-3,-1],M.Air);
+      profile(solid,24,43,[-1,-2,-1],M.Ice);
+      // Vary the width of the shafts while keeping both currents clear.
+      block(16,17,29,38,M.Ice);block(17,18,32,36,M.Ice);
+      block(23,24,26,32);block(22,23,27,30,M.Ice);
+      block(56,57,27,37);block(57,58,29,34,M.Ice);
+      block(65,66,24,32);block(64,65,26,30,M.Ice);
+      block(54,56,44,48,M.Air);block(52,54,46,48,M.Air);
+      block(52,54,45,46,M.Snow);block(54,56,43,44,M.Ice);
+      profile(solid,27,48,[1,1,2,3,3,2,1,1],M.Snow);
       profile(solid,39,48,[1,2,3,3,4,4,4,3,2,1,1],M.Ice);
-      profile(solid,27,26,[-1,-2,-2,-1],M.Ice);
-      profile(solid,51,26,[-1,-1],M.Ice);
-      lake(16,24,19,41);lake(24,56,19,26);lake(56,66,19,41);
+      profile(solid,24,26,[-2,-2,-1,0,0,-1,-1,0,0,-1],M.Ice);
+      profile(solid,45,26,[-1,-2,-1,0,0,-1,0,-1,-2,-2,-1],M.Ice);
+      lake(16,24,19,40);lake(24,56,19,26);lake(56,66,19,41);
       level.key={x:39,y:26.8};
       den(21,59,18,32);
-      return route(41,90,41,'Follow the sinking bubbles under the lake. Collect the key and ride the far updraft.');
+      patrols.push({kind:'bear',x:77,left:75,right:79,y:45},
+        {kind:'ram',x:92,left:84.5,right:93,y:41});
+      return route(41,95,41,'Break through the ice and follow the bubbles under the ridge.');
     }
     case 128:{
       mountain.wind=9;mountain.phase=1.5;
@@ -321,7 +351,8 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
         block(a,b,y,y+2,M.Stone);
         block(a,b,y+2,y+3,M.Snow);
       }
-      patrols.push({kind:'troll',x:83,left:80,right:87,y:50});
+      patrols.push({kind:'troll',x:83,left:80,right:87,y:50},
+        {kind:'gnome',x:56,y:38,left:55,right:57});
       return route(16,93,52,'Hook the rock above each ledge. Reel up and jump off toward the next shelf.');
     }
     default:throw Error('Unknown mountain pass '+id);

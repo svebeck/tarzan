@@ -179,11 +179,19 @@ function cross(id,gear,delay=0,offset=0,route='mine'){
         for(const [x,far] of [[64.02,70],[75,82]])leap(x,far);
         break;
       case 127:
-        run(20);until(()=>p.y<=23,0);run(38.7);until(()=>g.hasKey,0,1);
+        run(18);until(()=>g.player.linvel().x<.3,-1);
+        assert.ok(g.grounded && p.y>40 && g.owned.has(pick));
+        until(()=>p.y<40,0,0,pick,0,-1);
+        until(()=>p.y<=23,0);run(38.7);until(()=>g.hasKey,0,1);
         assert.ok(!pass.open && g.keysCarried===1);
         until(()=>g.keyTarget()?.kind==='tarn',1);
         assert.equal(g.useKey(),'tarn');
-        wait(130,1);run(60);until(()=>p.y>=41,0,1);until(arrived,1,1);
+        wait(130,1);run(60.5);until(()=>p.y>=41,0,1);
+        while(!arrived()){
+          if(g.grounded && g.monsters.some(m=>m.x>=p.x && m.x-p.x<(m.kind==='bear'?3.15:4.2)))g.jump();
+          step(1,1);
+        }
+        if(!gear.length && !delay)assert.equal(g.hearts,3);
         break;
       case 128:
         run(11);step(0,-1);step(0);g.requestStance('roll');step(0,-1);
@@ -283,6 +291,18 @@ test('the Hanging Drift snow basin gives room to jump out before the icicles dro
   for(const offset of [-.6,.6])cross(125,[],0,offset);
 });
 
+test('Bearskin Tarn has a mineable ice lid and local currents that leave room to swim',()=>{
+  const {alpine,layout}=storyChapter(127,[]).level;
+  for(let x=16;x<24;x++)assert.equal(layout.solid[x+40*WIDTH],Material.Ice);
+  const swim=(x,y=33)=>alpine.current({x,y},2);
+  assert.ok(swim(20)<0 && swim(61)<0);
+  for(const x of [18,22,58,64])assert.equal(swim(x),2);
+  assert.equal(swim(20,23),2);
+  alpine.open=true;
+  assert.ok(swim(61)>2 && swim(42.5,24)<0);
+  assert.equal(swim(64),2);
+  assert.equal(swim(40,24),2);
+});
 test('Frozen Beacon has a lower crossing when a ridge jump is missed',()=>cross(126,[],0,0,'lower'));
 
 test('the open ravine on Frozen Beacon causes a fall death if the jump is missed',()=>{

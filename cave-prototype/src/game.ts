@@ -82,8 +82,8 @@ type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
 type DamageCause = 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
   | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'pistol' | 'grenade' | 'parrot' | 'cactus' | 'mummy' | 'snowball'
-  | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'skeleton' | 'vampire';
-type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number};
+  | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'skeleton' | 'vampire' | 'ram';
+type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number; hostile?:boolean};
 type CrateGate = {
   plate:RAPIER.Vector;
   crateHome:RAPIER.Vector;
@@ -315,6 +315,7 @@ export class Game {
   deathCause:DamageCause|null=null;
   get dead() { return this.deathTicks>0; }
   hurtTicks=0;
+  hurtDirection=0;
   lastDamage:DamageCause|null=null;
   onFire=false;
   inLava=false;
@@ -356,7 +357,6 @@ export class Game {
     this.ziplines=level?.ziplines ?? [];
     this.key=level?.key;
     this.mountain=level?.mountain;
-    this.icicles=level?.icicles?.map(placement=>new FallingIcicle(placement)) ?? [];
     const patrols=level?.patrols ? level.patrols.map(area=>new PatrolMonster(area.kind,area)) :
       level?.troll ? [new PatrolMonster('troll',level.troll)] :
       level?.spider ? [new PatrolMonster('spider',level.spider)] : [];
@@ -369,6 +369,8 @@ export class Game {
     const roosts=level ? level.roosts : sandboxRoosts(this.cave);
     if(roosts) patrols.push(...roosts.map(PatrolMonster.fromRoof));
     this.monsters=level?.webSpider ? [new PatrolMonster('webSpider',level.webSpider),...patrols] : patrols;
+    this.icicles=[...(level?.icicles ?? []).map(placement=>new FallingIcicle(placement)),
+      ...patrols.flatMap(enemy=>enemy.icicle ?? [])];
     this.worldBoss=this.monsters.find(monster=>monster.boss);
     this.army=this.monsters.filter(monster=>monster.summoned);
     for(const log of level?.driftwood ?? []) {
@@ -692,7 +694,7 @@ export class Game {
     const origin={x:p.x,y:p.y-(keyboard && !direction.y ? .24 : 0)};
     let target:(RAPIER.Vector & {monster:PatrolMonster})|null=null,nearest=Infinity;
     for(const monster of this.monsters) {
-      if(!monster.ready || monster.dive) continue;
+      if(!monster.ready || monster.dive || monster.concealed) continue;
       const point=monster.strikePoint(this.physics,origin,direction);
       if(!point) continue;
       const distance=Math.hypot(point.x-origin.x,point.y-origin.y);
@@ -752,7 +754,7 @@ export class Game {
   private projectileTarget(shape:RAPIER.Shape,origin:RAPIER.Vector,velocity:RAPIER.Vector,limit:number) {
     let target:{monster:PatrolMonster;elapsed:number}|undefined;
     for(const monster of this.monsters) {
-      if(!monster.hearts || monster.dive) continue;
+      if(!monster.hearts || monster.dive || monster.concealed) continue;
       const elapsed=monster.projectileHit(shape,origin,velocity,limit);
       if(elapsed!==undefined && elapsed<limit) {
         target={monster,elapsed};
@@ -767,14 +769,16 @@ export class Game {
       const snowball=this.snowballs[i],{position,velocity}=snowball;
       velocity.y-=SNOWBALL_GRAVITY*STEP;
       const obstruction=this.physics.castShape(position,0,velocity,this.snowballShape,0,STEP,true,
-        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,this.player);
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,snowball.hostile ? undefined : this.player);
       const limit=obstruction?.time_of_impact ?? STEP;
-      const hit=this.projectileTarget(this.snowballShape,position,velocity,limit);
+      const hit=snowball.hostile ? undefined : this.projectileTarget(this.snowballShape,position,velocity,limit);
       const elapsed=hit?.elapsed ?? limit,target=hit?.monster;
       snowball.previous=position;
       snowball.position={x:position.x+velocity.x*elapsed,y:position.y+velocity.y*elapsed};
       snowball.remaining-=STEP;
       if(target || obstruction) {
+        if(snowball.hostile && obstruction?.collider.parent()===this.player && !this.attackRecovery && !this.dead)
+          this.knockBack('snowball',Math.sign(velocity.x) || 1);
         if(target) this.damageMonster(target,Math.sign(velocity.x) || Math.sign(target.x-position.x) || 1,'snowball');
         this.snowballImpacts.push({...snowball.position,vx:velocity.x,monster:target});
         this.snowballs.splice(i,1);
@@ -985,6 +989,7 @@ export class Game {
     this.hearts=Math.max(0,this.hearts-amount);
     this.lastDamage=cause;
     this.hurtTicks=HURT_TICKS;
+    this.hurtDirection=0;
     if(this.hearts) return;
 
     this.deathCause=cause;
@@ -1095,6 +1100,20 @@ export class Game {
     }
     const {height,contact,trigger,reach,attackHeight}=monster.rules;
     const distance=Math.abs(p.x-monster.x),foot=p.y-this.footOffset;
+    if(monster.kind==='gnome') {
+      if(distance>trigger || Math.abs(p.y-monster.y)>4 || !monster.ready) return;
+      const position={x:monster.x,y:monster.y+(monster.inSnow ? 1.32 : .9)};
+      const dx=p.x-position.x,dy=p.y-position.y;
+      if(this.physics.castRay(new RAPIER.Ray(position,{x:dx,y:dy}),1,true,RAPIER.QueryFilterFlags.ONLY_FIXED)) return;
+      monster.facing=Math.sign(dx) || monster.facing;
+      if(monster.canAttack) monster.beginAttack(monster.facing);
+      if(monster.strike() && this.snowballs.length<MAX_SNOWBALLS) {
+        const flight=.32+distance*.055;
+        const velocity={x:dx/flight,y:dy/flight+SNOWBALL_GRAVITY*(flight+STEP)/2};
+        this.snowballs.push({position,previous:position,velocity,remaining:1.55,hostile:true});
+      }
+      return;
+    }
     if(monster.ceiling) {
       if(monster.kind==='bat' && !this.attackRecovery && distance<=reach &&
         foot<monster.y+attackHeight && p.y+this.footOffset>monster.y) {
@@ -1148,7 +1167,7 @@ export class Game {
       this.knockBack('skeleton',away);
       return;
     }
-    this.knockBack(monster.kind==='cactus' || monster.kind==='mummy' ? monster.kind :
+    this.knockBack(monster.kind==='cactus' || monster.kind==='mummy' || monster.kind==='ram' ? monster.kind :
       club ? 'club' : monster.kind==='bandit' ? 'blade' :
       monster.kind==='crab' ? 'pinch' : monster.sabre ? (monster.sabre.move==='stab' ? 'stab' : 'sabre') :
       monster.kind==='snake' || monster.kind==='spider' || monster.kind==='scorpion' ? 'poison' : 'bite',away);
@@ -1158,6 +1177,7 @@ export class Game {
     const club=cause==='club';
     this.attackRecovery=ATTACK_RECOVERY_TICKS;
     this.takeDamage(1,cause);
+    this.hurtDirection=Math.sign(away);
     if(!this.dead) {
       this.jungle?.release();
       this.riding=undefined;
@@ -1169,7 +1189,7 @@ export class Game {
         this.jumpBuffer=this.swimStrokeTicks=0;
         this.spinning=this.jetting=this.drilling=this.rollFlight=this.rollLatched=false;
       }
-      const push=maul ? 15.5 : cause==='snowball' || cause==='grenade' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
+      const push=maul ? 15.5 : cause==='snowball' || cause==='grenade' || cause==='ram' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
       const lift=maul ? 5.2 : cause==='grenade' ? 6.5 : cause==='sabre' ? 4.6 : cause==='stab' ? 1.65 : club ? 3.8 : 3.4;
       this.player.setLinvel({x:away*push,y:lift},true);
       this.grounded=false;
@@ -1215,6 +1235,7 @@ export class Game {
   }
 
   private icicleSupported(icicle:FallingIcicle) {
+    if(icicle.carrier) return !!icicle.carrier.ceiling && icicle.carrier.hearts>0;
     return !!this.cave.solid[Math.floor(icicle.x)+Math.floor(icicle.anchorY)*WIDTH];
   }
 

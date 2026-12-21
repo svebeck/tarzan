@@ -64,6 +64,11 @@ export class CeilingAmbush {
   // Bats retrace their dive between attacks.
   step(enemy:PatrolMonster,world:RAPIER.World,cave:Cave,dt:number,player?:RAPIER.Vector) {
     this.launched=false;
+    // Hover during the warning, then give the falling shard a head start.
+    if(enemy.icicle?.state==='warning') {
+      this.clock=-1.15;
+      return true;
+    }
     // Open-air bats cruise between dives. Keep the takeoff point fixed
     // during the attack so a dodged bat returns to its own flight lane.
     if(this.patrol && this.phase==='rest'){
@@ -71,6 +76,7 @@ export class CeilingAmbush {
       if(enemy.x<=left)enemy.facing=1;
       if(enemy.x>=right)enemy.facing=-1;
       this.home.x=enemy.x=Math.max(left,Math.min(right,enemy.x+enemy.facing*2.7*dt));
+      if(enemy.icicle?.state==='hanging') return true;
     }
     const {x,roof,kind}=this.home;
     const bat=kind==='bat';

@@ -15,6 +15,14 @@ export const falls=[
 ];
 export const quarryLift={x:64,bottom:16,top:48,width:7.8} as const;
 export const tarnValve={x:41,y:26.85} as const;
+// Rendering and physics share the same bubble columns.
+export const tarnStreams=[
+  {x:20,bottom:23.5,top:40,before:-5.8,after:-5.8},
+  {x:38.5,bottom:22,top:26,before:4.2,after:4.2},
+  {x:42.5,bottom:23,top:26,before:0,after:-5.8},
+  {x:61,bottom:22,top:41,before:-5.8,after:6.4}
+] as const;
+export const streamRadius=1.25;
 
 type Point={x:number;y:number};
 export class AlpinePass {
@@ -43,7 +51,7 @@ export class AlpinePass {
       case 120:return this.checkpoint ? 'Take the key to the last ice ledge.' : undefined;
       case 124:return this.open?'The pack has thawed. Head east.':'Hold Up to climb the ice. Amber means it’s about to thaw. Jet packs freeze here.';
       case 125:return this.open?'Cross the fallen drift and shovel through the snow.':this.released?'Stand back!':'Break the timber from the left. Let the drift settle.';
-      case 127:return this.open?'Ride the bubbles to the surface and jump onto the ice.':'Sink on the left. Surface for the key and valve in the air pocket.';
+      case 127:return this.open?'Ride the eastern bubbles up through the ice.':'Pick through the ice. Look for an air pocket under the ridge.';
       case 131:return this.open?'Get past the troll and enter the portal.':`Hook the three marked overhangs from below. Reel up and jump right. ${this.lit.size}/3`;
       case 130:return this.open?'Cross the last gap in a lull.':`Stand under the bells to ring them. Wait for the whiteout to pass. ${this.lit.size}/3`;
     }
@@ -52,11 +60,13 @@ export class AlpinePass {
   frozenSeconds(rung:Ladder){return 6-(this.time+falls.indexOf(rung)*2)%8;}
   solidFall(rung:Ladder){return this.frozenSeconds(rung)>0;}
   current(p:Point,vy:number){
-    if(this.id===129 && p.x>=54 && p.x<66 && p.y>30)return -4.5;
+    if(this.id===129 && Math.abs(p.x-56)<=streamRadius && p.y>30)return -4.5;
     if(this.id!==127)return vy;
-    if(p.x<24 && p.y>23.5)return -5.8;
-    if(this.open && p.x>=41 && p.x<44 && p.y>23.5)return -5.8;
-    if(p.x>=56 && this.open)return Math.max(vy,6.4);
+    for(const stream of tarnStreams){
+      if(Math.abs(p.x-stream.x)>streamRadius || p.y<stream.bottom || p.y>stream.top)continue;
+      const speed=this.open ? stream.after : stream.before;
+      if(speed)return speed>0 ? Math.max(vy,speed) : speed;
+    }
     return vy;
   }
   quarryHint(p:Point,hasKey:boolean,riding:boolean) {

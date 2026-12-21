@@ -4,9 +4,10 @@ import { Material, WIDTH, type Cave } from './cave.ts';
 import { Cannon } from './cannon.ts';
 import { CaptainArsenal } from './captain.ts';
 import { CeilingAmbush, type Roost } from './ceiling.ts';
+import { FallingIcicle } from './icicles.ts';
 
 export type WorldBoss='bear'|'serpent'|'captain'|'pharaoh';
-export type PatrolArea = {boss?:WorldBoss;summon?:boolean;bowGun?:boolean;mortar?:boolean;x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean};
+export type PatrolArea = {boss?:WorldBoss;summon?:boolean;bowGun?:boolean;mortar?:boolean;x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean;icicle?:boolean};
 const STAGGER_SECONDS=.32;
 // Recover, plant the feet, then brace against a repeated frontal swing.
 const GUARD_SECONDS=.42;
@@ -32,6 +33,12 @@ const stab={
   ...overhead,move:'stab',reach:2.24,attackHeight:1.22,windup:.42,duration:1.23,travel:1.03,drive:.16
 } as const;
 const monsters={
+  bear:{hearts:3,speed:1.15,height:1.05,contact:.84,trigger:4.7,reach:1.45,attackHeight:1.05,
+    windup:.72,duration:2.1,halfWidth:1,halfHeight:.77,strikeY:.8,centerY:.8},
+  ram:{hearts:2,speed:1.45,height:1.04,contact:.76,trigger:7.8,reach:1.18,attackHeight:1.04,
+    windup:.86,duration:2.55,halfWidth:.89,halfHeight:.68,strikeY:.72,centerY:.68},
+  gnome:{hearts:1,speed:0,height:1.55,contact:0,trigger:7,reach:0,attackHeight:0,
+    windup:1.5,duration:3.3,halfWidth:.42,halfHeight:.63,strikeY:.87,centerY:.87},
   yeti:{hearts:6,speed:0,height:4,contact:0,trigger:13,reach:3.25,attackHeight:5.25,
     windup:.85,duration:2.5,halfWidth:1.55,halfHeight:2.15,strikeY:2.18,centerY:2.2},
   swordsman:{hearts:2,speed:1.55,height:1.53,contact:.66,trigger:2.1,reach:1.75,attackHeight:1.29,
@@ -137,7 +144,8 @@ export class PatrolMonster {
   get boss() {return this.area.boss;}
   get summoned() {return !!this.area.summon;}
   get arenaLeft() {return this.area.left;}
-  get rush() {return this.boss==='bear' ? 1.04 : this.boss==='serpent' ? .64 : 0;}
+  get rush() {return this.boss==='bear' ? 1.04 : this.boss==='serpent' ? .64 :
+    this.kind==='ram' ? .72 : this.kind==='bear' ? .32 : 0;}
   get rules() {
     if(this.boss) return this.boss==='captain' && this.sabreMove===stab ? captainStab : bosses[this.boss];
     return this.sabre ?? (this.caveTroll ? caveTrollRules : monsters[this.kind]); }
@@ -146,6 +154,12 @@ export class PatrolMonster {
   lureX?:number;
   readonly arsenal?:CaptainArsenal;
   ceiling?:CeilingAmbush;
+  readonly icicle?:FallingIcicle;
+  inSnow=false;
+  get concealed() {
+    return this.kind==='gnome' && this.inSnow && this.hearts>0 &&
+      (this.attackElapsed===null || this.attackElapsed<.12 || this.attackElapsed>2.12);
+  }
 
   static fromRoof(home:Roost) {
     const {x,roof,kind}=home;
@@ -165,6 +179,8 @@ export class PatrolMonster {
     this.carriedPickup=area.carriedPickup;
     this.x=area.x;
     this.y=area.y;
+    if(kind==='bat' && area.icicle) this.icicle=new FallingIcicle({x:this.x,y:this.y,length:1.3},this);
+    this.inSnow=kind==='gnome';
     if(this.summoned) this.setSummoned(false);
   }
 
@@ -247,7 +263,7 @@ export class PatrolMonster {
   }
 
   hit(direction:number,weapon:MonsterAttack) {
-    if(!this.hearts || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
+    if(!this.hearts || this.concealed || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
     if(this.boss==='serpent') {
       // The plated snout deflects even the grapple until the lunge is over.
       if(this.dive) return false;
@@ -389,12 +405,14 @@ export class PatrolMonster {
     this.blockedTime=Math.max(0,this.blockedTime-dt);
     if(this.attackElapsed!==null) {
       this.attackElapsed+=dt*this.attackRate;
+      // Avoid delaying a throw by a tick when 90 steps add up to 1.4999999999999996.
+      if(Math.abs(this.attackElapsed-this.rules.windup)<1e-10)this.attackElapsed=this.rules.windup;
       if(this.attackElapsed>=this.rules.duration) this.attackElapsed=null;
     }
     // Stay out of the blast, but keep the sabre available if rushed.
     if(this.arsenal?.holdingGround && this.attackElapsed===null) {
       this.vx=0;
-    } else if(this.kind==='cactus' && this.hearts) {
+    } else if((this.kind==='cactus' || this.kind==='gnome') && this.hearts) {
       // The roots stay planted during a punch, but dug-out sand still drops the plant.
       this.vx=0;
       this.vy=Math.min(0,this.vy);
@@ -466,6 +484,8 @@ export class PatrolMonster {
     } else {
       this.y+=this.vy*dt;
     }
+    if((this.kind==='gnome' || this.kind==='ram' || this.kind==='bear') && this.hearts)
+      this.inSnow=!!landed && cave?.solid[Math.floor(this.x)+Math.floor(this.y-.1)*WIDTH]===Material.Snow;
     if(!this.hearts) {
       this.defeatTime+=dt;
       if(landed || this.defeat>0 || this.defeatTime>=1.25) {

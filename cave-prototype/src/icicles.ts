@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier2d-compat';
+import type { PatrolMonster } from './patrol-monster.ts';
 
 export type IciclePlacement = {x:number;y:number;length:number};
 type IcicleTarget = {position:RAPIER.Vector;shape:RAPIER.Shape;headY:number};
@@ -7,8 +8,8 @@ const DOWN={x:0,y:-1};
 const FIXED=RAPIER.QueryFilterFlags.ONLY_FIXED;
 
 export class FallingIcicle {
-  readonly x:number;
-  readonly anchorY:number;
+  x:number;
+  anchorY:number;
   readonly length:number;
   y:number;
   previousY:number;
@@ -19,7 +20,9 @@ export class FallingIcicle {
   get tipY() { return this.y-this.length; }
   get warning() { return this.state==='warning' ? Math.min(1,this.warningTime/WARNING_SECONDS) : 0; }
 
-  constructor({x,y,length}:IciclePlacement) {
+  readonly carrier?:PatrolMonster;
+  constructor({x,y,length}:IciclePlacement,carrier?:PatrolMonster) {
+    this.carrier=carrier;
     this.x=x;
     this.anchorY=this.y=this.previousY=y;
     this.length=length;
@@ -36,6 +39,10 @@ export class FallingIcicle {
     this.event=null;
     this.previousY=this.y;
     if(this.state==='shattered') return false;
+    if(this.carrier && this.state==='hanging') {
+      this.x=this.carrier.x;
+      this.anchorY=this.y=this.carrier.y+.04;
+    }
     const tip=this.tipY;
     if(!supported && this.state!=='falling') {
       if(this.state==='hanging') this.event='crack';

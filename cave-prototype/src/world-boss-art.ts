@@ -47,8 +47,9 @@ export function worldBossArt(kind:WorldBoss) {
     const breath=Math.sin(time*3.4);
     const flash=1+enemy.hitFlash*5;
     for(const mat of materials)mat.color.setScalar(flash);
-    group.position.set(enemy.x,enemy.y,1.05);
-    group.scale.set(BEAST_SCALE*enemy.facing,BEAST_SCALE,1);
+    const scale=enemy.kind==='bear' ? 1.68 : BEAST_SCALE;
+    group.position.set(enemy.x,enemy.y+(enemy.inSnow ? .26 : 0),1.05);
+    group.scale.set(scale*enemy.facing,scale,1);
     group.rotation.z=enemy.stagger*enemy.facing*.3;
     if(hump && scar && claws){
       // Dig in, drive from the hindquarters, then skid with the chin low.
@@ -57,6 +58,7 @@ export function worldBossArt(kind:WorldBoss) {
       hump.position.y=(12+shoulder)/22;
       hump.rotation.z=-.12*wind-.09*drive-.12*recovery;
       scar.position.set(-13/22,(15+shoulder-10*hump.rotation.z)/22,.07);
+      scar.visible=enemy.kind!=='bear';
       scar.material.color.setScalar(flash+recovery*(2+.8*Math.sin(time*16)));
       head.position.set((8-2*wind+2*drive)/22,(12+shoulder-2.2*drive-1.6*recovery)/22,.05);
       head.rotation.z=.27*wind-.14*drive-.24*recovery+.035*breath;

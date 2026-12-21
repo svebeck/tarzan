@@ -1,5 +1,4 @@
 import type {Game} from './game.ts';
-import {beaconLanding} from './alpine-pass.ts';
 import {cableY} from './woodlands.ts';
 
 export type EscapeActor={
@@ -7,7 +6,7 @@ export type EscapeActor={
   scale?:number;tilt?:number;finished?:boolean;face?:number;
 };
 export type EscapeView={x:number;y:number;halfWidth:number;halfHeight:number};
-export const escapeKinds=['bridge','boat','sled','beacon','briars','sneeze','pool','pipes'] as const;
+export const escapeKinds=['bridge','boat','sled','briars','sneeze','pool','pipes'] as const;
 export type EscapeKind=typeof escapeKinds[number];
 
 const range=(t:number)=>Math.max(0,Math.min(1,t));
@@ -107,10 +106,6 @@ export function terrainEscape(kind:Exclude<EscapeKind,'bridge'|'boat'>,game:Game
       return route(ashore-i*.26,[
         [raft.x+x,raft.y,.95,'jump'],[74.2,26,1.4],[81,26,0],
       ],true);
-    }
-    case 'beacon': {
-      const x=86-i*.92;
-      return route(stagger-2.15,[[x,beaconLanding,(90-x)/5],[90,beaconLanding,0]],true);
     }
     case 'sneeze': {
       const actor=route(stagger-1.6,[[86-i*1.14,30,(92.5-(86-i*1.14))/5.2],[92.5,30,0]],true);

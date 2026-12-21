@@ -259,9 +259,12 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   filter:drop-shadow(0 2px #220716);
 }
 [data-emberdeep] #health canvas { display:block;width:clamp(20px,2.1vw,34px);height:auto }
-[data-emberdeep] #health span.empty { filter:grayscale(1) brightness(.42) }
-[data-emberdeep] #health[data-hazard="poison"] span:not(.empty) { filter:hue-rotate(95deg) }
-[data-emberdeep] #health[data-hazard="lava"] span:not(.empty) { filter:hue-rotate(25deg) }
+[data-emberdeep] #health span { position:relative }
+[data-emberdeep] #health canvas:first-child { filter:grayscale(1) brightness(.42) }
+[data-emberdeep] #health .filled { position:absolute;inset:0 }
+[data-emberdeep] #health .lost { opacity:0 }
+[data-emberdeep] #health[data-hazard="poison"] .filled { filter:hue-rotate(95deg) }
+[data-emberdeep] #health[data-hazard="lava"] .filled { filter:hue-rotate(25deg) }
 [data-emberdeep] #tool-select { --tool-width:clamp(34px,3.3vw,54px);--tool-height:var(--tool-width);gap:5px }
 [data-emberdeep] #tool-select button,[data-emberdeep] .tools button {
   background:var(--frame);

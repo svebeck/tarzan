@@ -3,7 +3,7 @@ import type {AuthoredLevel} from './game.ts';
 import {panel} from './woodland-art.ts';
 import {LIQUID_FRONT} from './art.ts';
 import {takeoffMarkers} from './desert-art.ts';
-import {drains,falls,hangingDrift,hooks,meltBasin,meltGate,quarryLift,tarnValve,watch,type AlpinePass} from './alpine-pass.ts';
+import {drains,falls,hangingDrift,hooks,meltBasin,meltGate,quarryLift,tarnValve,tarnStreams,streamRadius,watch,type AlpinePass} from './alpine-pass.ts';
 
 const ink='#201933',gold='#ec8b28',sun='#ffe780',ice='#89efff',light='#efffff',teal='#158f9c';
 
@@ -166,15 +166,16 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
     animate.push(p=>{mesh.visible=p.released&&!p.open;mesh.position.y=top-height/2-travel*p.drop*p.drop;});
   }
   if(id===127||id===129){
-    for(const x of id===127?[20,39,61]:[56]){
-      const height=x===39?4:14;
-      for(let i=0;i<12;i++){
+    for(const stream of id===127?tarnStreams:[{x:56,bottom:30,top:38,before:-4.5,after:-4.5}]){
+      const {x,bottom,top}=stream,height=top-bottom;
+      for(let i=0;i<Math.max(6,Math.ceil(height));i++){
         const {mesh,rect:r}=panel(root,x,0,.7,.32,.32,22);
         r(1,1,5,5,ice);r(2,2,3,3,teal);r(1,4,2,2,light);
         animate.push(p=>{
-          const up=x===39||x===61&&p.open;
-          const t=(i*.47+p.time*.41)%1;
-          mesh.position.set(x+Math.sin(i*9+p.time*2), (id===129?29:22)+(up?t:1-t)*(id===129?8:height),.7);
+          const speed=p.open ? stream.after : stream.before;
+          mesh.visible=!!speed;
+          const t=(i*.47+p.time*Math.abs(speed)/height)%1;
+          mesh.position.set(x+Math.sin(i*9+p.time*2)*(streamRadius-.16),bottom+(speed>0?t:1-t)*height,.7);
         });
       }
     }

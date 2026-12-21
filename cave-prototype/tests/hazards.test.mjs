@@ -24,6 +24,63 @@ function moveTo(game,x,y,vy=0) {
 
 const patrol={x:14,y:4,left:13,right:16};
 
+test('a gnome rises from snow and waits 1.5 seconds before throwing at the miner',()=>{
+  const level=arena();
+  level.layout.solid.fill(Material.Snow,3*WIDTH,4*WIDTH);
+  const game=new Game(undefined,{...level,patrols:[{kind:'gnome',...patrol}]});
+  try {
+    assert.ok(game.monster.concealed);
+    game.step(0);
+    assert.equal(game.monster.attackTime,0);
+    ticks(game,89);
+    assert.equal(game.monster.concealed,false);
+    assert.equal(game.snowballs.length,0);
+    game.step(0);
+    assert.equal(game.snowballs.length,1);
+    ticks(game,40);
+    assert.equal(game.lastDamage,'snowball');
+    assert.equal(game.hearts,2);
+    assert.equal(game.hurtDirection,-1);
+    ticks(game,14);
+    assert.ok(game.monster.concealed);
+  }finally{game.dispose();}
+});
+
+test('an ice bat pauses with its shard, drops it once and resumes flight',()=>{
+  const game=new Game(undefined,{...arena(),patrols:[{kind:'bat',x:10,y:10,left:9,right:13,icicle:true}]});
+  try {
+    const ice=game.icicles[0];
+    ticks(game,3);
+    assert.equal(ice.state,'warning');
+    assert.equal(ice.x,game.monster.x);
+    ticks(game,30);
+    assert.equal(ice.state,'falling');
+    ticks(game,40);
+    assert.equal(game.lastDamage,'icicle');
+    assert.equal(ice.state,'shattered');
+    assert.notEqual(game.monster.x,ice.x);
+  }finally{game.dispose();}
+});
+
+test('a ram braces before charging and cannot reverse when jumped over',()=>{
+  for(const dodge of [false,true]){
+    const game=new Game(undefined,{...arena(),patrols:[{kind:'ram',x:15,y:4,left:7,right:18}]});
+    try {
+      game.step(0);
+      const ram=game.monster,x=ram.x;
+      ticks(game,49);
+      assert.equal(ram.x,x);
+      assert.equal(ram.facing,-1);
+      if(dodge)game.jump();
+      ticks(game,48,dodge ? 1 : 0);
+      assert.ok(ram.x<10);
+      assert.equal(ram.facing,-1);
+      assert.equal(game.hearts,dodge ? 3 : 2);
+      if(!dodge)assert.equal(game.lastDamage,'ram');
+    }finally{game.dispose();}
+  }
+});
+
 test('a swing steps toward the aim on the ground, without air boosts or vertical drift',()=>{
   const game=new Game(undefined,{...arena(),startingGear:['pickaxe','shovel']});
   function swing(tool,x) {
@@ -303,6 +360,7 @@ test('spider bites wind up, take one heart per attack, and kill by poison at zer
       ticks(game,3);
       assert.equal(game.hearts,MAX_HEARTS-hit);
       assert.equal(game.lastDamage,'poison');
+      assert.equal(game.hurtDirection,-1);
       if(hit===3) break;
       assert.ok(game.player.linvel().x<0);
       moveTo(game,game.monster.x-.5,4.81);
