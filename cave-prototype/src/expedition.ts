@@ -17,14 +17,6 @@ import type {Ladder} from './woodlands.ts';
 type World='cave'|'snow'|'swamp'|'forest'|'desert'|'island'|'castle';
 type Route={id:number;world:World;name:string;rooms:string;index:number;desert?:DesertMap};
 export const routes=new Map<number,Route>();
-// Stable save IDs. Each row orders three encounters from the entrance to the exit.
-function series(world:World,base:number,rows:string[]) {
-  return rows.map((row,index)=>{
-    const id=base+index,rooms=row.slice(0,3),name=row.slice(4);
-    routes.set(id,{id,world,rooms,name,index});
-    return id;
-  });
-}
 export const caves=lateCaves.map(([id,name],index)=>{
   routes.set(id,{id,name,index,rooms:'',world:'cave'});
   return id;
@@ -73,12 +65,31 @@ export const islands=islandNames.map((name,index)=>{
   routes.set(id,{id,name,index,rooms:'',world:'island'});
   return id;
 });
-export const castles=series('castle',220,[
-  'whk The Servants’ Stairs','klw The Broken Gallery','hsk Guardroom Below','slk The Coal Lift',
-  'khs The Cloisters','lkw Foundry Gate','swk The Cracked Chapel','hkl The Bell Tower',
-  'ksw The Armour Vault','wlk The Red Arcade','shk The Watchtower','lhk The Iron Choir',
-  'kls The Inner Ward','hkw The Black Library','lsk The Execution Hall','khw The Wizard’s Stair'
-]);
+// In save order. The three encounter floors stay level under their props.
+// The last value sets the rise of each vaulted ceiling above its spring line.
+const halls=[
+  ['whk','The Servants’ Stairs',[24,27,31],3],
+  ['klw','The Broken Gallery',[30,26,24],1],
+  ['hsk','Guardroom Below',[25,21,26],2],
+  ['slk','The Coal Lift',[27,23,28],4],
+  ['khs','The Cloisters',[31,28,25],2],
+  ['lkw','Foundry Gate',[25,30,28],3],
+  ['swk','The Cracked Chapel',[23,28,31],5],
+  ['hkl','The Bell Tower',[29,32,27],4],
+  ['ksw','The Armour Vault',[24,29,25],1],
+  ['wlk','The Red Arcade',[31,27,24],4],
+  ['shk','The Watchtower',[25,29,31],3],
+  ['lhk','The Iron Choir',[29,24,26],2],
+  ['kls','The Inner Ward',[30,28,26],3],
+  ['hkw','The Black Library',[28,24,29],5],
+  ['lsk','The Execution Hall',[26,22,27],2],
+  ['khw','The Wizard’s Stair',[23,26,29],4],
+] as const;
+export const castles=halls.map(([rooms,name],index)=>{
+  const id=220+index;
+  routes.set(id,{id,world:'castle',rooms,name,index});
+  return id;
+});
 for(const [map,world,order,after] of [[pines,'forest',forests,166],[furnace,'castle',castles,225]] as const) {
   const index=order.indexOf(after)+1;
   order.splice(index,0,map.id);
@@ -113,15 +124,15 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
       if(m!==M.Air) water.fill(0,a+y*WIDTH,b+y*WIDTH);
     }
   }
-  function pool(a:number,b:number,low:number,high:number,fluid=water) {
+  function pool(a:number,b:number,low:number,high:number) {
     fill(a,b,low,high,M.Air);
-    for(let y=low;y<high;y++) fluid.fill(1,a+y*WIDTH,b+y*WIDTH);
+    for(let y=low;y<high;y++) lava.fill(1,a+y*WIDTH,b+y*WIDTH);
   }
   const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[],ladders:Ladder[]=[];
   const base=27;
   const level:AuthoredLevel={layout:{solid,water,lava},spawn:{x:8.5,y:base+.81},leftBoundary:5,
     startingGear:gear,crates:[],pickups:[],patrols,ladders};
-  const portal={x:92.5,y:base+.88},boss=rooms.endsWith('B');
+  const portal={x:92.5,y:base+.88};
   const chapter:StoryChapter={level,name,portal,outdoors:true,objective:'',
     environment:world};
   function item(kind:Upgrade,x:number,y=base) {
@@ -133,40 +144,58 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   function ladder(x:number,bottom:number,top:number) {
     ladders.push({x:x-.68,bottom,top});
   }
-  const chambers=(build:(code:string,x:number,i:number)=>void)=>{
-    for(let i=0;i<(boss?1:3);i++) build(rooms[i],14+i*24+(index+2*i)%3,i);
-  };
-  fill(0,WIDTH,0,base);
-  fill(97,WIDTH,base,HEIGHT);
-  fill(0,4,base,HEIGHT);
-  if(boss) item('pickaxe',12);
-  {
-    const y=base;
-    fill(0,WIDTH,y+11,HEIGHT);
-    item('pickaxe',11);
-    chapter.objective='Find the brass key and unlock the stair gate. Strike cracked bricks with the pickaxe.';
-    let key={x:84.5,y:y+.86};
-    let wall:NonNullable<AuthoredLevel['upper']>['crackedWall'];
-    chambers((code,x)=>{
-      if(code==='k') {
-        fill(x+6,x+16,y+5,y+6);ladder(x+6,y,y+6);
-        key={x:x+14,y:y+6.85};guard('swordsman',x+10,y+6);
-      } else if(code==='l') {
-        for(const dx of [2,8,14]) pool(x+dx,x+dx+3,y-3,y,lava);
-        guard('archer',x+19,y,0);
-      } else if(code==='s'||code==='w') {
-        wall={x:x+8,y,w:3,h:4};
-        fill(x+8,x+11,y,y+11,M.Stone);
-        fill(x+8,x+11,y+4,y+11);
-        guard('axeman',x+15);
-      } else {
-        fill(x+5,x+15,y,y+4);ladder(x+5,y,y+4);ladder(x+15.99,y,y+4);
-        guard('vampire',x+10,y+4);
-      }
-    });
-    fill(86,89,31,38);
-    level.upper={crackedWall:wall,map:{id,gate:87.5,key:key.x,keyY:key.y},bars:[],arrows:[],
-        lights:[[10,31],[35,31],[59,31],[83,31]],hints:[[0,chapter.objective]]};
+  const [,,floors,rise]=halls[index];
+  fill(0,WIDTH,0,HEIGHT);
+  let edge=4,height=base;
+  function approach(end:number,target:number) {
+    // Spread the stairs between rooms, preserving a landing at each end.
+    for(let x=edge;x<end;x++) {
+      const y=height+Math.round((target-height)*(x-edge+1)/(end-edge+1));
+      fill(x,x+1,y,y+7,M.Air);
+    }
+    edge=end;height=target;
   }
+  item('pickaxe',11);
+  chapter.objective='Find the brass key and unlock the stair gate. Strike cracked bricks with the pickaxe.';
+  let key={x:84.5,y:base+.86};
+  let wall:NonNullable<AuthoredLevel['upper']>['crackedWall'];
+  const lights:[number,number][]=[[10,base+4]];
+  approach(13,base);
+  floors.forEach((y,i)=>{
+    const code=rooms[i],x=14+i*24+(index+2*i)%3;
+    const left=x+(code==='l'?0:3),right=x+(code==='l'?21:18);
+    approach(left,y);
+    const clearance=code==='k'?10:code==='h'?9:7;
+    for(let col=left;col<right;col++) {
+      const arch=Math.min(rise,col-left,right-1-col);
+      fill(col,col+1,y,y+clearance+arch,M.Air);
+    }
+    edge=right;
+    lights.push([left+1,y+4]);
+    if(code==='k') {
+      fill(x+6,x+16,y+5,y+6);ladder(x+6,y,y+6);
+      key={x:x+14,y:y+6.85};guard('swordsman',x+10,y+6);
+    } else if(code==='l') {
+      // A running jump travels almost nine tiles. Leave a raised landing
+      // between the two furnaces, with room to take a second jump.
+      const ledge=rise<=2?1:2;
+      pool(x+2,x+7,y-3,y);fill(x+7,x+11,y,y+ledge);
+      pool(x+11,x+16,y-3,y);
+      guard('archer',x+19,y,0);
+    } else if(code==='s'||code==='w') {
+      wall={x:x+8,y,w:3,h:4};
+      fill(x+8,x+11,y,y+4,M.Stone);
+      fill(x+8,x+11,y+4,HEIGHT);
+      guard('axeman',x+15,y);
+    } else {
+      fill(x+5,x+15,y,y+4);ladder(x+5,y,y+4);ladder(x+15.99,y,y+4);
+      guard('vampire',x+10,y+4);
+    }
+  });
+  approach(86,base);
+  fill(86,89,base,base+4,M.Air);
+  fill(89,97,base,base+9,M.Air);
+  level.upper={crackedWall:wall,map:{id,gate:87.5,key:key.x,keyY:key.y},bars:[],arrows:[],
+    lights,hints:[[0,chapter.objective]]};
   return chapter;
 }

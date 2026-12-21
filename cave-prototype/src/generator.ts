@@ -8,6 +8,24 @@ export const Material = {
   Ice:10, Wood:11, Gravel:12
 } as const;
 export const SNOW_DEPTH=.43;
+
+// Sample an authored ridge between (column, elevation) points. The end
+// column belongs to the next stretch of terrain, as with the map builders.
+export function ridge(points:readonly (readonly [number,number])[],paint:(x:number,y:number)=>void) {
+  for(let i=1;i<points.length;i++) {
+    const [left,low]=points[i-1],[right,high]=points[i];
+    for(let x=left;x<right;x++) paint(x,Math.round(low+(high-low)*(x-left)/(right-left)));
+  }
+}
+
+// Each signed height paints one column up from a floor or down from a roof.
+// Only use on dry terrain, before placing fluids and moving objects.
+export function profile(solid:Uint8Array,left:number,base:number,heights:readonly number[],material:number) {
+  heights.forEach((height,i)=>{
+    const end=base+height;
+    for(let y=Math.min(base,end);y<Math.max(base,end);y++)solid[left+i+y*WIDTH]=material;
+  });
+}
 export const SANDBOX_SWAMP={left:49,right:58,bottom:24,surface:27.6};
 
 function carveMaterialsRoom(map:Uint8Array) {

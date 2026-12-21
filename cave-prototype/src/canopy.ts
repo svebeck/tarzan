@@ -1,4 +1,4 @@
-import {WIDTH,HEIGHT,Material as M} from './generator.ts';
+import {WIDTH,HEIGHT,Material as M,profile,ridge} from './generator.ts';
 import type {Game,AuthoredLevel} from './game.ts';
 import type {StoryChapter} from './story.ts';
 import type {Upgrade} from './upgrades.ts';
@@ -30,6 +30,7 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
     bank(a,b,bottom);
     for(let row=bottom;row<y;row++) water.fill(1,row*WIDTH+a,row*WIDTH+b);
   }
+  const hill=(points:[number,number][])=>ridge(points,(x,y)=>bank(x,x+1,y));
   function deck(left:number,right:number,y:number,bridge=false) {
     forest.decks.push({left,right,y,bridge});fill(left,right,y-1,y,M.Wood);
   }
@@ -49,6 +50,8 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
   bank(0,WIDTH,26);
   switch(id) {
     case 160:
+      hill([[17,26],[22,23],[25,23],[28,26],[32,26],[36,25],[42,29],[46,29],[53,26],
+        [56,26],[60,23],[65,22],[71,26]]);
       objective='Hold Up to grab a zip line. Climb between rides and cross the lake to the far bank.';
       lake(73,95,20,25);
       ladder(16,26,34);deck(16,21,34);line(18,34,32,30);
@@ -65,6 +68,7 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       bank(18,19,25);bank(19,23,24);bank(23,27,32);
       bank(27,30,33);bank(30,40,34);bank(40,54,33);
       bank(54,73,31);bank(73,84,29);bank(84,97,28);
+      hill([[31,34],[37,37],[42,33],[50,33],[57,35],[65,31],[72,30]]);
       // The gully's visible dirt floor is the roof of the first passage.
       fill(19,23,23,24,M.Dirt);fill(19,31,20,23,M.Air);fill(24,31,23,25,M.Air);
       fill(31,35,19,24,M.Air);fill(35,39,18,24,M.Air);
@@ -73,6 +77,8 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       fill(45,70,16,20,M.Air);fill(49,53,16,17,M.Dirt);
       fill(49,60,18,20);
       fill(45,70,22,27,M.Air);fill(65,70,16,27,M.Air);
+      profile(solid,48,27,[1,2,2,1,1],M.Air);
+      profile(solid,56,27,[-1,-1,-2,-1,-1],M.Dirt);
       ladders.push({x:44.3,bottom:17,top:22},{x:65.7,bottom:16,top:22});
       guard('wolf',49,62,22);
       fill(70,75,15,20,M.Air);fill(75,78,14,20,M.Air);
@@ -100,7 +106,9 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
     case 163:
       objective='Hide behind the moving screens. Climb the watchtower and zip across to the exit.';
       level.grove=new Grove('watch');
+      hill([[59,26],[65,22],[71,22],[79,28],[85,26],[90,24],[96,26]]);
       fill(15,57,24,26);fill(15,56,33,HEIGHT);
+      profile(solid,32,33,[1,2,3,3,2,1,1],M.Air);
       deck(23,30,32);deck(43,50,32);
       guard('bandit',24,29,32);guard('bandit',44,49,32);
       ladder(57,26,41);deck(57,66,41);line(64,41,83,34);deck(81,97,34);
@@ -111,6 +119,7 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       level.grove=new Grove('lift');
       level.crates=[{x:19.5,y:26.45}];
       fill(13,49,22,26);fill(39,46,25,26,M.Air);bank(46,66,44);deck(66,77,44,true);deck(78,95,44);
+      hill([[49,44],[53,46],[58,47],[64,44]]);
       guard('bandit',68,75,44);portal.y=44.88;
       ladder(78,26,44);
       break;
@@ -120,7 +129,13 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       bank(0,30,44);level.spawn.y=44.81;
       for(const p of level.pickups) p.y=44.85;
       bank(30,48,25);bank(48,97,55);
+      hill([[14,44],[19,47],[23,47],[28,44]]);
+      hill([[32,25],[36,22],[40,21],[46,25]]);
       fill(30,48,43,44,M.Wood);fill(48,84,25,32,M.Air);
+      profile(solid,52,25,[-1,-2,-2,-3,-3,-2,-2,-1],M.Air);
+      profile(solid,54,32,[-1,-2,-3,-2,-1,-1],M.Bedrock);
+      profile(solid,64,32,[1,1,2,3,3,2,1],M.Air);
+      profile(solid,74,32,[-1,-2,-2,-1],M.Bedrock);
       fill(48,50,25,32);fill(46,48,44,46,M.Wood);
       ladder(30,25,44,'right');guard('wolf',62,73,25);
       portal.x=80;portal.y=25.88;
@@ -131,6 +146,8 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       bank(73,76,30);bank(76,97,31);portal.y=31.88;
       break;
     case 167:
+      hill([[17,26],[25,30],[28,30],[34,25],[42,23],[48,27],[54,29],[60,26],
+        [67,21],[74,22],[81,28],[87,29],[96,26]]);
       objective='Ride into the lantern house. Use the jet pack to fly to the high branch.';
       ladder(15,26,43);deck(15,25,43);line(23,43,49,34);
       deck(47,62,34);
@@ -141,7 +158,12 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       objective='Climb inside the split oak. Move onto a side branch when the ladder sparks.';
       level.grove=new Grove('storm');
       bank(0,97,15);level.spawn.y=15.81;
+      hill([[12,15],[17,17],[20,17],[25,14],[32,12],[36,12],[43,15]]);
       fill(18,48,22,HEIGHT);fill(61,97,15,51);
+      profile(solid,23,22,[1,2,3,3,2,1],M.Air);
+      profile(solid,32,22,[-1,-2,-3,-3,-2,-2,-1],M.Bedrock);
+      profile(solid,68,51,[1,2,2,3,4,4,4,3,2,2,1,1],M.Bedrock);
+      profile(solid,81,51,[-1,-1,-2,-2,-2,-1],M.Air);
       forest.trees.push({x:45,width:3,y:15,top:58},{x:61,width:4,y:15,top:58});
       for(let i=0;i<5;i++){
         const right=i%2===0,edge=right?56:48,y=21+i*6;
@@ -153,10 +175,13 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
     case 169:
       objective='Balance on the high rope. Lean against the sway. Hold Up near the rope to catch a slip.';
       level.grove=new Grove('rope');
+      hill([[19,26],[26,29],[33,27],[42,19],[47,17],[53,17],[61,22],[66,22],[75,28],[80,26]]);
       ladder(17,26,39);deck(17,29,39);deck(69,81,39);
       ladder(82,26,39);deck(82,96,39,true);portal.y=39.88;
       break;
     case 170:
+      hill([[17,26],[21,23],[27,24],[31,27],[35,28],[39,26],[45,26],[51,22],[57,21],
+        [63,25],[69,26],[78,33],[81,33],[89,27],[96,26]]);
       objective='Jump from the zip line near the lantern to clear the sentry. Take the key and climb the narrow ladder.';
       ladder(15,26,50);deck(15,23,50);line(21,50,56,37);
       deck(54,60,37);guard('bandit',55,59,37);
@@ -169,6 +194,7 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
     case 171:
       objective='Jump the bear’s charge. Hit the scars on his back before he turns.';
       gear('pickaxe',12,26);gear('spin',14,26);
+      hill([[18,26],[23,23],[29,21],[32,22],[37,26]]);
       ladder(16,26,38);deck(16,23,38);line(20,38,36,30);deck(34,40,30);
       fill(40,97,20,26);fill(61,63,26,29,M.Wood);
       patrols.push({kind:'wolf',boss:'bear',x:77,y:26,left:46,right:90});

@@ -164,7 +164,10 @@ function cross(id,gear,delay=0,offset=0,route='mine'){
         break;
       case 125:
         run(29.8);until(()=>pass.released,0,0,pick);wait(90);
-        assert.ok(pass.open);run(51.5);until(arrived,1,0,'shovel');
+        assert.ok(pass.open);run(51.5);until(()=>p.x>=57,1,0,'shovel');
+        run(70.9+offset);g.jump();until(arrived);
+        assert.ok(g.icicles.every(i=>i.state==='shattered'));
+        assert.equal(g.hearts,3);
         break;
       case 126:
         if(route==='lower') {
@@ -275,6 +278,10 @@ test('Cracked Glacier allows early and late ledge jumps with the crate and keeps
   for(const offset of [-.6,.6])cross(122,[],90,offset);
 });
 test('the Blue Quarry ridge reaches the key and returns on the lift without digging',()=>cross(123,[],0,0,'ridge'));
+
+test('the Hanging Drift snow basin gives room to jump out before the icicles drop',()=>{
+  for(const offset of [-.6,.6])cross(125,[],0,offset);
+});
 
 test('Frozen Beacon has a lower crossing when a ridge jump is missed',()=>cross(126,[],0,0,'lower'));
 

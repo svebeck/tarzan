@@ -2,7 +2,7 @@ import {caveLevel,CaveTrial} from './cave-trials.ts';
 import {sealedSpringSuccessor} from './desert-maps.ts';
 import {buildKeyExit} from './key-exits.ts';
 import {expedition,routes,caves,snows,forests,swamps,deserts,islands,castles,entryGear} from './expedition.ts';
-import { HEIGHT, Material, WIDTH } from './generator.ts';
+import { HEIGHT, Material, WIDTH, profile } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
 import { stampUnityMap, type UnityScene } from './story-unity-maps.ts';
 import { isEquipment, upgrades, type Equipment, type Pickup, type Tool, type Upgrade } from './upgrades.ts';
@@ -341,6 +341,10 @@ function buriedSteps(startingGear:readonly Upgrade[]):StoryChapter {
   rect(23,17,28,18,Material.Sand);
   rect(39,18,44,22,Material.Air);
   rect(42,20,44,22,Material.Stone);
+  // The last passage cuts through a soft bank and dips under the spider.
+  profile(layout.solid,21,14,[1,1,1],Material.Dirt);
+  profile(layout.solid,28,14,[-1,-1,-2,-2,-2,-2,-1,-1],Material.Air);
+  profile(layout.solid,35,18,[1,2,2,3],Material.Air);
   return {
     name:storyChapterName(BURIED_STEPS_CHAPTER),objective:'Use the shovel to dig down through the sand and clear the passages.',preferredTool:'shovel',
     portal:{x:40.5,y:14.88},
@@ -359,6 +363,9 @@ function hangingGallery(startingGear:readonly Upgrade[]):StoryChapter {
   rect(25,39,34,41,Material.Stone);
   rect(42,38,47,42,Material.Stone);
   rect(49,39,55,42,Material.Stone);
+  // Keep the grapple face and the lip of the landing clear.
+  profile(layout.solid,34,30,[0,0,1,1,2,3,3,2,2,1,1],Material.Stone);
+  profile(layout.solid,46,30,[-1,-2,-2,-1],Material.Air);
   rect(22,16,34,23,1,layout.lava);
   return {
     name:storyChapterName(HANGING_GALLERY_CHAPTER),objective:'Aim up and right to hook the overhang. Swing across and jump to release',
@@ -414,6 +421,9 @@ function cinderShaft(startingGear:readonly Upgrade[]):StoryChapter {
   rect(39,48,44,51,Material.Stone);
   rect(25,8,30,12,Material.Air);
   rect(25,8,30,11,1,layout.lava);
+  profile(layout.solid,15,12,[-1,-1,-2,-1],Material.Air);
+  profile(layout.solid,26,51,[-3,-2,-2,-1,0,0,-1,-2],Material.Stone);
+  profile(layout.solid,37,51,[-1,-2],Material.Bedrock);
   return {
     name:storyChapterName(CINDER_SHAFT_CHAPTER),objective:'Use the jet pack to climb. Land and release Fly to refill your fuel',
     portal:{x:40.5,y:44.88},
@@ -461,6 +471,8 @@ function sandfallCavern(startingGear:readonly Upgrade[]):StoryChapter {
   paint(26,17,31,18,Material.Air);
   paint(26,14,27,15,Material.Stone);
   paint(27,14,31,16,Material.Stone);
+  profile(layout.solid,14,42,[-4,-3,-3,-2,-1,-1,0,0,-1,-2,-4,-4,-3,-2,-1],Material.Stone);
+  profile(layout.solid,32,42,[-1,-2,-2,-3,-4,-4,-5,-5,-4,-3,-3,-2,-1,-1],Material.Bedrock);
   layout.water.fill(0);
   for(let y=14;y<23;y++) for(let x=12;x<18;x++) {
     const p=point(x,y),tile=p.x+p.y*WIDTH;
@@ -505,6 +517,8 @@ function splitBasin(startingGear:readonly Upgrade[]):StoryChapter {
   box(31,54,19,HEIGHT-54,Material.Bedrock);
   box(33,45,8,5,Material.Air);
   box(32,50,9,4,Material.Air);
+  profile(layout.solid,32,54,[1,2,3,3,2,1,1],Material.Air);
+  profile(layout.solid,59,56,[-3,-3,-2,-2,-1,0,0,-1,-2,-4,-5,-5,-6,-6,-7],Material.Stone);
   for(let i=0;i<layout.solid.length;i++)if(layout.solid[i])layout.water[i]=layout.lava[i]=0;
   return {
     name:storyChapterName(SPLIT_BASIN_CHAPTER),objective:'Head left over the split basin. Use the dry ridges to refuel',
@@ -537,6 +551,12 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
     paint(40,14,42,19,Material.Air);
     paint(51,17,54,20,Material.Clay);
     paint(51,14,54,19,Material.Air);
+    // The high bypass follows a rising vein between the two ladder caps.
+    profile(layout.solid,56,36,[1,1,2,2,2,1,1],Material.Clay);
+    profile(layout.solid,55,40,[1,2,3,4,4,4,3,2,2,1],Material.Air);
+    profile(layout.solid,31,30,[-1,-1,-2,-2,-1],Material.Air);
+    profile(layout.solid,75,30,[1,1,2,1,1],Material.Stone);
+    profile(layout.solid,76,36,[1,2,3,2,1],Material.Air);
     spawn=point(4.5,14.81);
     portal=point(66.5,14.88);
     objective='Use your pickaxe to break through the seams. Watch for spiders.';
@@ -608,6 +628,14 @@ function tollworks(startingGear:readonly Upgrade[],introPending:boolean):StoryCh
   rect(82,36,83,38,Material.Dirt);
   rect(82,38,83,49,Material.Bedrock);
   rect(86,45,92,49,Material.Stone);
+  // Raised vault over the ball launch, narrowing above the far bank.
+  profile(layout.solid,13,39,[-2,-1,0,0,-1,-2,-2,-1],Material.Stone);
+  profile(layout.solid,24,39,[1,2,3,3,2,1],Material.Air);
+  profile(layout.solid,32,49,[-6,-6,-5,-5,-4,-3,-2,-1],Material.Bedrock);
+  profile(layout.solid,44,49,[1,2,2,3,4,4,5,5,5,4,3,2,2,1],Material.Air);
+  profile(layout.solid,60,49,[-1,-2,-3,-4,-4,-4,-3,-2,-1],Material.Stone);
+  profile(layout.solid,76,49,[-1,-2,-2,-3,-4,-4],Material.Bedrock);
+  profile(layout.solid,70,36,[-1,-2,-2,-2,-1],Material.Air);
   const pickups=[{kind:'roll',x:35.5,y:32.83},{kind:'shovel',x:80.5,y:36.83}] as const;
   return {
     name:storyChapterName(AMBUSH_CHAPTER),objective:'Crouch and dig left for a crate. Carry it back to the brass plate',
@@ -635,6 +663,8 @@ function twinSluices(startingGear:readonly Upgrade[]):StoryChapter {
   rect(20,36,21,42,Material.Bedrock);
   rect(21,29,33,34,1,layout.lava);
   rect(34,39,40,42,Material.Stone);
+  profile(layout.solid,31,42,[-1,-1,-2],Material.Stone);
+  profile(layout.solid,40,42,[-2,-1,-1],Material.Stone);
   rect(43,28,52,34,Material.Air);
   rect(43,32,47,34,Material.Sand);
   rect(47,32,52,34,Material.Bedrock);
@@ -649,6 +679,11 @@ function twinSluices(startingGear:readonly Upgrade[]):StoryChapter {
   rect(80,24,82,26,Material.Bedrock);
   rect(82,24,83,25,Material.Bedrock);
   rect(80,26,81,27,Material.Bedrock);
+  // Keep the sill of each reservoir level so both flows still reach the lava.
+  profile(layout.solid,21,42,[-3,-3,-2,-1,0,0,-1,-2,-2,-1],Material.Stone);
+  profile(layout.solid,54,34,[1,2,3,4,4,3,2,1],Material.Air);
+  profile(layout.solid,64,34,[-1,-2,-2,-1],Material.Bedrock);
+  profile(layout.solid,88,39,[1,2,3,3,3,2,1],Material.Air);
   const pickups=[{kind:'shovel',x:9.5,y:34.83},{kind:'spin',x:74.5,y:28.83}] as const;
   return {
     name:storyChapterName(TWIN_SLUICES_CHAPTER),objective:'Open the upper sluice. Below the sand, find a second reservoir to cool the lower basin',
@@ -687,6 +722,12 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
   rect(73,48,arenaLeft,51,Material.Bedrock);
   rect(84,48,92,51,Material.Stone);
   rect(arenaLeft,41,97,43,Material.Bedrock);
+  // Shape the approach without moving the carrier, the grapple lip or the boss arena floor.
+  profile(layout.solid,7,38,[-5,-4,-4,-3,-2,-2,-1],Material.Stone);
+  profile(layout.solid,16,38,[1,2,2,3,3,2,2,1],Material.Air);
+  profile(layout.solid,33,38,[-1,-2,-3,-3,-3,-2,-1],Material.Bedrock);
+  profile(layout.solid,43,38,[-3,-2,-2,-1],Material.Stone);
+  profile(layout.solid,77,51,[-2,-2,-1,0,0,-1,-2],Material.Stone);
   const hasDrill=startingGear.includes('drill');
   const pickups:Pickup[]=[{kind:'grapple',x:16.5,y:22.83}];
   if(!hasDrill && !startingGear.includes('pickaxe')) {
@@ -810,6 +851,9 @@ function buildStoryChapter(index:number,startingGear:readonly Upgrade[],introPen
     rect(11,30,17,34,1,layout.water);
     rect(19,22,29,26,Material.Air);
     rect(19,22,29,26,1,layout.lava);
+    profile(layout.solid,6,38,[1,2,3,3,3,2,2,1],Material.Air);
+    profile(layout.solid,15,38,[-1,-2,-2,-3,-3,-2,-1,-1],Material.Stone);
+    profile(layout.solid,24,38,[1,2,3,3,2,1],Material.Air);
     return {
       name:storyChapterName(2),objective:'Open the clay sluice to cool the lava',portal:{x:35.5,y:26.88},
       level:{layout,spawn:{x:8.5,y:34.81},pickups:[],
@@ -819,6 +863,9 @@ function buildStoryChapter(index:number,startingGear:readonly Upgrade[],introPen
   rect(23,26,41,32,Material.Bedrock);
   rect(15,38,26,39,Material.Wood);
   rect(28,36,37,38,Material.Stone);
+  profile(layout.solid,13,26,[-1,-2,-2,-1],Material.Air);
+  profile(layout.solid,24,32,[1,1,1],Material.Stone);
+  profile(layout.solid,36,32,[1,1,2,2,2],Material.Bedrock);
   const hasHook=startingGear.includes('grapple');
   return {
     name:storyChapterName(3),objective:'Take the grappling hook to the arrows.',portal:{x:34.5,y:32.88},

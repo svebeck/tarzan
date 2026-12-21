@@ -1,4 +1,4 @@
-import {HEIGHT,WIDTH,Material as M} from './generator.ts';
+import {HEIGHT,WIDTH,Material as M,profile,ridge} from './generator.ts';
 import type {AuthoredLevel} from './game.ts';
 import type {StoryChapter} from './story.ts';
 import type {Upgrade} from './upgrades.ts';
@@ -76,6 +76,13 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
   function rect(left:number,right:number,bottom:number,top:number,material:number=M.Bedrock) {
     for(let y=bottom;y<top;y++) solid.fill(material,y*WIDTH+left,y*WIDTH+right);
     if(material) for(let y=bottom;y<top;y++) water.fill(0,y*WIDTH+left,y*WIDTH+right);
+  }
+  function dunes(points:[number,number][]) {
+    ridge(points,(x,top)=>{
+      if(top<=26)return;
+      rect(x,x+1,26,top-1,M.Dirt);
+      rect(x,x+1,top-1,top,M.Sand);
+    });
   }
   function guard(kind:'scorpion'|'mummy'|'cactus',left:number,right:number,y=26) {
     patrols.push({kind,x:(left+right)/2,left,right,y});
@@ -167,6 +174,7 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       climb(27.5,20,26);
       key(35,20);
       ruin(23,38,20,4,true);
+      dunes([[14,26],[18,28],[20,28],[24,26],[30,26],[36,29],[40,29],[47,26]]);
       rect(48,55,26,28,M.Wood);
       guard('cactus',58,59);
       guard('mummy',65,72);
@@ -184,20 +192,13 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       sandSeal(36,26);
       rect(38,47,26,28);
       guard('scorpion',41,45,28);
+      dunes([[47,28],[49,27],[52,26],[56,26],[62,31],[72,27]]);
       portal.x=54;
       break;
     case 182: {
       // Low round dunes shelter the sinkhole. The settled sand caps sit on stable slopes.
-      const dunes=[[4,26],[13,26],[17,29],[21,29],[26,26],[45,26],[50,28],[59,31],
-        [67,32],[77,30],[87,27],[95,26],[97,26]];
-      for(let i=1;i<dunes.length;i++) {
-        const [left,low]=dunes[i-1],[right,high]=dunes[i];
-        for(let x=left;x<right;x++) {
-          const top=Math.round(low+(high-low)*(x-left)/(right-left));
-          rect(x,x+1,26,top-1,M.Dirt);
-          if(top>26)rect(x,x+1,top-1,top,M.Sand);
-        }
-      }
+      dunes([[4,26],[13,26],[17,29],[21,29],[26,26],[45,26],[50,28],[59,31],
+        [67,32],[77,30],[87,27],[95,26],[97,26]]);
       rect(23,78,10,26);
       for(const [left,right] of [[23,27],[45,78]])rect(left,right,25,26,M.Sand);
       rect(25,49,15,21,M.Air);
@@ -244,6 +245,10 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       climb(47.7,12,26);climb(53,12,26);climb(15.5,12,21);
       ruin(12,45,12,6,true);
       rect(17,19,20,21);
+      dunes([[14,26],[20,30],[25,26],[30,26],[37,31],[40,31],[46,26],
+        [56,26],[62,29],[66,29],[74,26]]);
+      profile(solid,23,18,[1,1,2,2,3,2,2,1],M.Air);
+      profile(solid,39,18,[-1,-1,-2,-2,-1],M.Bedrock);
       guard('cactus',27,28);
       guard('scorpion',40,46,12);
       desert.markers=[[53,26,'down']];
@@ -263,6 +268,8 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(79,97,26,30);
       climb(26.5,16,26);climb(42,16,22);climb(62,22,30);
       ruin(22,44,16,7,true);ruin(43,65,22,4,true);
+      profile(solid,31,23,[1,2,2,2,1],M.Air);
+      profile(solid,51,26,[1,1,2,2,2,1,1],M.Air);
       guard('mummy',30,37,16);guard('scorpion',48,53,16);
       portal.y=30.88;
       break;
@@ -303,6 +310,8 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       wind(29,26,11,.4);
       ruin(22,53,26,10);
       // The cap is wedged between stone ribs until cut from underneath.
+      dunes([[14,26],[18,28],[22,26],[32,26],[35,27],[38,26]]);
+      rect(22,25,30,31);rect(34,38,30,31);
       guard('mummy',39,48,34);
       rect(58,74,26,36);climb(53.7,26,34);
       portal.x=70;portal.y=36.88;
@@ -315,6 +324,10 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(28,32,39,48,M.Air);
       rect(32,55,44,48,M.Air);
       rect(38,41,44,48,M.Sand);
+      dunes([[15,26],[19,29],[21,29],[25,26]]);
+      profile(solid,30,26,[1,1,2,2,2,2,1,1],M.Bedrock);
+      profile(solid,35,39,[1,1,2,2,2,1,1],M.Air);
+      profile(solid,28,55,[1,1,2,2,2,2,2,1,1],M.Bedrock);
       climb(50,26,35);climb(29.5,35,44);
       ruin(28,52,35,4,true);ruin(28,54,44,4,true);
       guard('scorpion',35,42,35);
@@ -331,6 +344,10 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
         climb(x+2.5,15,26);
       }
       ruin(14,75,15,6,true);
+      dunes([[23,26],[29,30],[32,30],[38,26],[44,26],[51,28],[57,27],[61,26],
+        [67,26],[71,29],[75,26]]);
+      rect(26,32,19,21);rect(28,30,18,19);rect(50,56,20,21);
+      rect(68,73,19,21);
       guard('mummy',17,31,15);guard('scorpion',61,70,15);
       rect(36,38,15,21,M.Clay);rect(46,48,15,21,M.Obsidian);rect(58,60,15,21);
       if(!startingGear.includes('drill')) level.pickups.push({kind:'drill',x:41.5,y:18.25});
@@ -364,6 +381,9 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(43,44,26,34);
       level.crateGate={plate:{x:29.5,y:26},crateHome,tiles:{x:43,y:26,height:8}};
       ruin(15,59,26,8,true);
+      rect(15,20,32,34);rect(20,23,33,34);
+      rect(47,51,32,34);rect(51,53,33,34);
+      dunes([[58,26],[61,28],[64,26],[68,26],[74,30],[83,26]]);
       guard('mummy',48,56);
       portal.x=65;
       break;
@@ -383,6 +403,12 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       // Keep the original painted throne hall and wave triggers.
       rect(15,97,36,HEIGHT);rect(15,97,0,26);rect(27,32,26,29);
       rect(39,43,31,36);
+      // Keep the combat floor clear. Deep stepped bays frame the throne.
+      for(const x of [18,46,74]) {
+        rect(x,x+16,36,38,M.Air);rect(x+3,x+13,38,40,M.Air);
+        rect(x+6,x+10,40,41,M.Air);
+      }
+      rect(63,66,33,36);rect(69,72,33,36);
       supply('pickaxe',12);
       patrols.push({kind:'mummy',boss:'pharaoh',x:78,y:26,left:63,right:90});
       for(let i=0;i<8;i++) patrols.push({kind:'mummy',summon:true,x:54+i*4,y:26,left:43,right:92});
@@ -440,6 +466,7 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       // The key hangs low over the middle burner. Cover prevents a high jump
       // from clearing both wells, with a dry refuge between their cycles.
       rect(59,83,29,HEIGHT);
+      rect(69,72,29,32,M.Air);
       oil(60,69,.9);oil(72,81,3.8);
       key(65,26);spring(83,89,2);
       break;
@@ -461,6 +488,9 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       climb(22.3,14,26);
       rect(23,84,14,21,M.Air);
       ruin(18,45,14,7,true);ruin(45,84,14,7,true);
+      dunes([[24,26],[27,28],[30,26],[67,26],[74,31],[79,31],[88,26]]);
+      rect(23,27,19,21);rect(31,37,21,23,M.Air);
+      rect(45,48,18,21);rect(57,60,19,21);rect(65,73,21,23,M.Air);
       rect(41,44,14,18,M.Sand);
       rect(41,44,18,21);
       guard('mummy',27,39,14);
@@ -481,6 +511,8 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       wind(34,39,9,.8);rect(38,65,45,46);
       guard('scorpion',46,53,46);
       wind(60,46,9,.7);
+      dunes([[14,26],[18,29],[22,26],[39,26],[44,28],[48,28],[53,26],[56,26],[61,30],[65,30]]);
+      profile(solid,67,53,[1,1,2,2,2,1],M.Bedrock);
       key(76,53);
       portal.x=85;portal.y=53.88;
       break;

@@ -1636,6 +1636,8 @@ test('the Ember Vault lets players climb back from a missed takeoff and burns th
     advanceUntil(game,()=>p().x>=95,240,1);
     advanceUntil(game,()=>game.grounded && p().y<11,180,-1);
     assert.ok(!game.trailLocked && game.respawns===0);
+    // The upper lava pools must stay sealed above the return runway.
+    assert.ok(!game.cave.lava.subarray(10*WIDTH,19*WIDTH).some(amount=>amount>0));
     advanceUntil(game,()=>game.inLava,260,-1);
     assert.ok(game.onFire && game.respawns===0);
     advanceUntil(game,()=>game.dead,120);

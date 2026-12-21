@@ -1,5 +1,5 @@
 import { Grove } from './canopy.ts';
-import { HEIGHT, WIDTH, Material as M } from './generator.ts';
+import { HEIGHT, WIDTH, Material as M, ridge } from './generator.ts';
 import type { StoryChapter } from './story.ts';
 import type { AuthoredLevel } from './game.ts';
 import type { Pickup, Upgrade } from './upgrades.ts';
@@ -93,7 +93,8 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
   // The pickaxe is the fallback for both bark and soil on every route.
   if(map.slug==='lantern' || map.slug==='oak' || map.slug==='den' || map.slug==='camp') gear('pickaxe',14.5,26);
   if(map.slug==='lantern') {
-    bank(0,27,26);bank(27,34,23);bank(34,69,26);bank(82,WIDTH,26);
+    bank(0,27,26);bank(27,34,23);bank(34,43,26);bank(82,WIDTH,26);
+    ridge([[43,26],[49,23],[52,23],[59,29],[64,29],[69,26]],(x,y)=>bank(x,x+1,y));
     for(let y=23;y<26;y++) water.fill(1,27+y*WIDTH,34+y*WIDTH);
     ladder(17,26,32);deck(17,23,32);
     ladder(22,32,38);deck(22,26,38);
@@ -209,7 +210,8 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     forest.lights.push([17,39],[21,54],[41,45],[73,54],[95,48]);
     portal={x:96.5,y:48.88};
   } else if(map.slug==='relay') {
-    bank(0,WIDTH,20);
+    ridge([[0,20],[9,20],[18,26],[22,26],[30,21],[38,20],[49,28],[53,28],[66,20],
+      [75,23],[83,22],[91,27],[WIDTH,24]],(x,y)=>bank(x,x+1,y));
     spawn={x:8.5,y:51.81};
     deck(6,16,51);gear('pickaxe',11,51);
     ladder(6,20,51); // A way back up for survivors of a missed crossing.
@@ -227,7 +229,8 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     forest.afterKey='Take the last zip line to the portal.';
     portal={x:97,y:48.88};
   } else if(map.slug==='windbreak') {
-    bank(0,17,26);bank(39,69,25);bank(86,WIDTH,20);
+    bank(0,17,26);bank(39,44,25);bank(86,WIDTH,20);
+    ridge([[44,25],[51,29],[55,28],[64,21],[69,21]],(x,y)=>bank(x,x+1,y));
     spawn={x:8.5,y:49.81};
     deck(6,17,49);gear('pickaxe',11,49);
     zip(15,49,43,45,'signal');deck(41,47,45);

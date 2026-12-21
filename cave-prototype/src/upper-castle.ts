@@ -87,6 +87,8 @@ export function upperCastle(map:Wing,gear:readonly Upgrade[]):StoryChapter {
     fill(49,52,27,36,M.Bedrock);
     crackedWall(49,27,M.Clay);
     // The lower sentry has the gate key. The upper gallery is barred.
+    fill(54,62,36,39);fill(56,60,39,41);
+    fill(66,78,36,38);fill(69,75,38,40);
     bars(64,27,9);
     fill(58,75,22,25);
     fill(58,61,25,27,M.Dirt);
@@ -134,6 +136,8 @@ export function upperCastle(map:Wing,gear:readonly Upgrade[]):StoryChapter {
     fill(56,59,27,31);
     fill(59,60,34,42,M.Bedrock);
     guard('axeman',71,27,2);
+    fill(62,73,36,38);fill(65,70,38,41);
+    fill(36,41,30,32,M.Bedrock);fill(44,49,31,32,M.Bedrock);
     lintel(75);
     upper.lights=[[8,27],[15,27],[24,27],[34,34],[43,34],[53,34],[61,27],[74,27],[88,27]];
     upper.hints=[

@@ -1,4 +1,4 @@
-import {Material as M, WIDTH, HEIGHT} from './generator.ts';
+import {Material as M, WIDTH, HEIGHT, profile} from './generator.ts';
 import type {Cave} from './cave.ts';
 import type {StoryChapter} from './story.ts';
 import type {Upgrade} from './upgrades.ts';
@@ -221,6 +221,12 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
     // Both routes join at the ladder landing, outside the locked exit alcove.
     // Once it lands, cross it and take the far steps to the lower passage.
     fill(13,43,24,28);
+    // The bridge needs a flat socket, but the old haul road dips beneath it.
+    profile(solid,23,24,[-1,-1,-2,-2,-2,-1,-1],M.Air);
+    profile(solid,39,24,[1,1,1,1,1],M.Stone);
+    profile(solid,44,34,[1,2,3,3,4],M.Air);
+    profile(solid,6,50,[-3,-3,-2,-2,-1],M.Stone);
+    profile(solid,15,50,[-1,-2,-1],M.Bedrock);
     level.keyDoor={x:19.5,y:24};
     fill(19,20,42,44,M.Stone);fill(19,20,32,34,M.Stone);
     fill(20,21,42,50,M.Bedrock);
@@ -234,6 +240,18 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
       fill(x,x+1,35,37);fill(x,x+1,38,39,x===20?M.Clay:M.Stone);
     }
     fill(53,55,lanternRig.door.top,35,M.Bedrock);
+    // Arch over the upper walk. Keep the shafts, mirror feet, chain and
+    // descending ladder clear, even with both shutters gone.
+    profile(solid,5,46,[-2,-1,-1,0,0,-1,-2,-3,-3,-2,-1],M.Stone);
+    profile(solid,23,46,[1,2,3,3,4,4,4,3,3,2,1],M.Air);
+    profile(solid,35,46,[-1,-2,-2,-2,-3,-2,-1],M.Bedrock);
+    profile(solid,47,46,[-1,-1,-2,-3],M.Stone);
+    profile(solid,24,39,[1,1,2,3,3,3,2,2,1],M.Stone);
+    profile(solid,35,39,[-1,-1,-2,-2,-1,-1],M.Air);
+    profile(solid,9,27,[1,2,2,2,1,1],M.Stone);
+    profile(solid,23,27,[-1,-2,-2,-2,-2,-1],M.Air);
+    profile(solid,35,27,[1,1,2,2,2,1,1],M.Bedrock);
+    profile(solid,58,35,[-1,-2,-2,-3,-3,-3],M.Stone);
     level.ladders=[7.4,47.6].map(x=>({x,bottom:27,top:39}));
     level.roosts=[{kind:'bat',x:38.5,roof:35}];
     item('pickaxe',15,39);
@@ -244,6 +262,13 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
     fill(26,34,38,43);fill(32,33,15,17,M.Clay);
     fill(34,47,34,38,M.Air,water);fill(42,53,38,46);
     fill(47,48,36,38);
+    // A flooded sump between the wells, with a shallower sill at the outlet.
+    fill(18,25,14,15,M.Air,water);fill(20,24,13,14,M.Air,water);
+    fill(21,24,18,19,M.Stone);
+    fill(37,42,34,35,M.Stone);
+    profile(solid,5,45,[-3,-3,-2,-2,-1,-1],M.Stone);
+    profile(solid,13,45,[1,2,3,3,2,1],M.Air);
+    profile(solid,43,46,[-1,-2,-2,-1,0,0,-1,-1,-2,-3],M.Bedrock);
     item('shovel',10.5,38);
   } else if(trial.kind==='vault'){
     chapter.objective='Double-tap Down to roll.';
@@ -266,6 +291,20 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
       fill(x,x+1,22-height,22+height,M.Bedrock);
     }
     fill(42,64,3,10);fill(42,64,3,6,M.Air,lava);
+    // Runways stay level. Carve vaults above the racing line and leave
+    // headroom below the lava beds for the westbound jump.
+    profile(solid,6,38,[-3,-3,-2,-1,0,0,0,-1,-1,-2],M.Stone);
+    profile(solid,30,49,[-6,-6,-5,-4,-4,-3,-2,-1],M.Bedrock);
+    profile(solid,42,49,[-1,-2,-3,-5,-5,-5,-4,-3,-2,-2,-1],M.Stone);
+    profile(solid,62,49,[-1,-2,-3,-3,-2,-1],M.Bedrock);
+    profile(solid,75,49,[-1,-2,-3,-4,-5,-5,-5,-6,-6],M.Stone);
+    profile(solid,5,17,[-3,-3,-2,-2,-1],M.Stone);
+    profile(solid,13,17,[1,2,3,3,4,4,3,2,1],M.Air);
+    profile(solid,25,17,[-1,-2,-2,-1],M.Bedrock);
+    profile(solid,32,17,[1,1,2,2,2,1],M.Air);
+    profile(solid,42,17,[1,2,3,4,4,5,6,6,5,4,3,2,1],M.Air);
+    profile(solid,62,17,[1,1,1,1],M.Air);
+    profile(solid,72,17,[-1,-2,-2,-1,-1],M.Stone);
     level.ladders=[{x:22.68,bottom:27,top:31},{x:54.68,bottom:27,top:31}];
     item('roll',11,31);
   } else {
@@ -283,6 +322,10 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
       if(x>=29)fill(x,x+1,y+11,58,M.Bedrock);
     }
     fill(18,19,46,48,M.Stone);fill(18,19,48,56,M.Bedrock);
+    profile(solid,5,58,[-5,-4,-4,-3,-2,-1],M.Stone);
+    profile(solid,21,58,[-1,-2,-3,-4,-4,-5,-6,-7],M.Bedrock);
+    profile(solid,44,47,[-1,-2,-2,-3,-4,-3,-2,-1],M.Stone);
+    profile(solid,86,32,[-2,-2,-1,0,0,0,-1,-2,-3,-4,-4,-5],M.Bedrock);
     level.roosts=[{kind:'spider',x:54.5,roof:47},{kind:'bat',x:81.5,roof:37}];
     item('pickaxe',11,46);
     item('spin',14,46);

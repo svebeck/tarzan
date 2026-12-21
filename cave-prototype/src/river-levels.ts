@@ -1,4 +1,4 @@
-import {Material as M, WIDTH, HEIGHT} from './generator.ts';
+import {Material as M, WIDTH, HEIGHT, ridge} from './generator.ts';
 import {environmentLevel} from './environments.ts';
 import type {JunglePlan} from './jungle-levels.ts';
 import type {Upgrade} from './upgrades.ts';
@@ -13,6 +13,9 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
   const patches:number[][]=[];
   const fill=(x:number,end:number,y:number,top:number,material:number=M.Bedrock)=>patches.push([x,end,y,top,material]);
   const bank=(end:number,y:number,m:number=M.Grass)=>j.ground.push([end,y,m]);
+  function slope(points:[number,number][],m:number=M.Grass) {
+    ridge(points,(x,y)=>bank(x+1,y,m));
+  }
   function pool(x:number,end:number,bottom=19,top=25) {
     bank(end,bottom,M.Bedrock);
     j.pools.push([x,end,top]);
@@ -40,7 +43,8 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       break;
     case 141:
       j.objective='Weigh down each small lily to lift its partner. Jump to the white flower before it sinks.';
-      bank(18,26);pool(18,62);bank(WIDTH,33);
+      bank(18,26);slope([[18,19],[21,19],[26,21],[34,19],[41,19],[45,17],[53,21],[57,21],[62,19]],M.Bedrock);
+      j.pools.push([18,62,25]);bank(WIDTH,33);
       for(let i=0;i<4;i++) {
         trial.pad('lily',19.7+i*11,25.65+i*2,4.6);
         trial.pad('flower',25+i*11,24.6+i*2,4.6);
@@ -50,7 +54,8 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       break;
     case 142:
       j.objective='Cut the mooring and board the raft. Duck under the red briars.';
-      bank(20,26);pool(20,73);bank(WIDTH,26);
+      bank(20,26);slope([[20,19],[25,19],[32,17],[39,18],[46,20],[54,17],[65,20],[71,19],[73,19]],M.Bedrock);
+      j.pools.push([20,73,25]);bank(WIDTH,26);
       curtain(19,26,30);trial.pad('raft',23,26,7);
       for(const x of [34,52,61]) fill(x,x+3,28,33,M.Wood);
       enemy('piranha',45,23,17);ladder(20,19,26,true);ladder(73,19,26);
@@ -58,7 +63,7 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       break;
     case 143:
       j.objective='Bait a bite beside the hanging log. Jump onto the log to reach the nest.';
-      bank(25,26);pool(25,54);bank(WIDTH,34);
+      bank(14,26);slope([[14,26],[18,29],[23,26],[25,26]]);pool(25,54);bank(WIDTH,34);
       fill(25,29,24,26,M.Wood);
       enemy('crocodile',32,24.5,3);enemy('piranha',44,23,6);
       trial.pad('log',33,33,7);vine(40,41,29);vine(48,43,30);
@@ -69,6 +74,11 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       j.objective='Watch the gold eyes. Wait inside the stone shelters, then run between snapping jaws.';
       bank(18,26);bank(74,26,M.Bedrock);pool(74,81);bank(WIDTH,27);
       fill(18,74,31,HEIGHT);
+      // Recesses between the jaws leave the bite zones and their timing intact.
+      for(const [a,b,h] of [[25,29,33],[41,45,34],[56,60,32]]) {
+        fill(a,b,31,h,M.Air);fill(a+1,b-1,h,h+1,M.Air);
+        fill(a,b,25,26,M.Air);
+      }
       for(const x of [30,46,61]) fill(x,x+5,29,31,M.Foundation);
       vine(77,35,26);ladder(81,19,27);exitY=27;
       break;
@@ -92,7 +102,8 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       break;
     case 147:
       j.objective='Stand under the cage. Dodge when the monkey throws so the coconut breaks it.';
-      bank(17,26);pool(17,25);bank(53,26);bank(WIDTH,36);
+      bank(17,26);pool(17,25);bank(27,26);
+      slope([[27,26],[30,27],[34,27],[37,26],[46,26],[49,28],[52,26],[53,26]]);bank(WIDTH,36);
       ladder(25,19,26);vine(21,36,26);ladder(53,26,36);
       enemy('monkey',32,31,1);key(40,29);
       fill(45,49,32,33,M.Wood);ladder(45,26,33);
@@ -100,7 +111,10 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       break;
     case 148:
       j.objective='Follow the footprints. The stones sink behind you. Reach the gold slab.';
-      bank(17,26);pool(17,85,18);bank(WIDTH,27);
+      bank(17,26);
+      slope([[17,18],[20,18],[26,21],[31,21],[40,18],[46,18],[50,21],[56,19],
+        [63,17],[69,17],[74,18],[79,18],[83,21],[85,21]],M.Bedrock);
+      j.pools.push([17,85,25]);bank(WIDTH,27);
       for(const [x,y,w] of [[19.8,25.65,7],[28,27,5],[36,28,4],[44,26,6],[53,25.8,5],[60,27,4],[68,28,5],[77,27,7]])
         trial.pad('slab',x,y,w);
       ladder(17,18,26,true);ladder(44,18,26);ladder(77,18,27);
@@ -124,9 +138,14 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       break;
     case 151:
       j.objective='Follow the fireflies through the mangrove. Cut the living roots to reach the hidden key.';
-      bank(18,26);bank(74,45,M.Bedrock);pool(74,81);bank(WIDTH,26);
+      bank(18,26);
+      slope([[18,45],[28,49],[35,47],[41,47],[48,44],[56,46],[60,49],[68,47],[74,44]],M.Bedrock);
+      pool(74,81);bank(WIDTH,26);
       fill(18,38,26,30,M.Air);fill(32,38,26,40,M.Air);
       fill(21,67,36,40,M.Air);fill(47,52,30,40,M.Air);
+      fill(23,29,40,42,M.Air);fill(25,28,42,44,M.Air);
+      fill(39,45,40,41,M.Air);fill(55,63,40,42,M.Air);fill(58,62,42,43,M.Air);
+      fill(21,24,30,32,M.Air);fill(68,71,31,33,M.Air);
       fill(41,61,29,33,M.Air);fill(47,50,32,33,M.Wood);fill(63,68,26,40,M.Air);fill(63,74,26,31,M.Air);fill(63,66,30,31,M.Wood);
       ladder(38,26,40);ladder(52,29,36);ladder(63,26,36,true);
       fill(26,27,26,30,M.Wood);fill(50,51,36,40,M.Wood);fill(45,46,29,33,M.Wood);
@@ -153,6 +172,8 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
     case 154:
       j.objective='Carry the stone egg with Hands. Set it in the brass pan, then ride the other pan up.';
       bank(36,26,M.Bedrock);fill(31,34,25,26,M.Air);pool(36,50,19);bank(WIDTH,43);
+      // A stepped temple lintel leaves the egg's full carrying lane level.
+      fill(0,30,36,39,M.Foundation);fill(0,25,34,36,M.Foundation);fill(0,18,33,34,M.Foundation);
       trial.pad('pan',43,26,8);ladder(36,19,26,true);
       j.exit=62;exitY=43;
       break;

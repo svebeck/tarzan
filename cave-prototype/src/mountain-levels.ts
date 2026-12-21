@@ -22,7 +22,7 @@ const frostfangPillars:Stretch[]=[[19,26,39,41,ice],[28,32,42,42,snow],[35,42,40
   [51,58,40,42,ice],[60,64,43,43,snow],[67,74,41,40,ice],[76,85,40,43,snow]];
 const vaultRoof=[
   [15,22,42,38],[22,30,38,38],[30,35,38,40],[35,43,40,42],[43,49,42,38],
-  [49,62,38,38],[62,69,38,39],[69,77,39,39],[77,88,39,43],
+  [49,54,38,41],[54,59,41,38],[59,63,38,38],[63,69,38,40],[69,74,40,38],[74,79,38,39],[79,88,39,43],
 ];
 const vaultIcicles=[
   [24.5,1.35],[27.5,1.60],[33.5,1.45],[39.5,2.30],[44.5,1.80],[49.5,1.60],
@@ -45,7 +45,7 @@ const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?
     objective:'Jump from the ice to the snow. Swim across the meltwater.',
   },
   {
-    land:[[3,18,35,35,snow],[18,26,35,35,ice],[30,35,35,35,snow],[35,43,35,39,snow],
+    land:[[3,18,35,35,snow],[18,22,35,37,snow],[22,26,37,35,ice],[30,35,35,35,snow],[35,43,35,39,snow],
       [43,49,39,39,ice],[53,57,38,38,snow],[57,63,38,36,ice],[63,68,33,33,ice],
       [68,75,33,37,snow],[75,83,37,37,ice],[86,96,37,37,snow]],
     pools:[[62,74,36]],shelter:[37,42,43],wind:18,
@@ -83,8 +83,9 @@ const passes:readonly {land:Stretch[];pools:Pool[];drops:MountainDrop[];shelter?
   },
   {
     land:[[3,11,39,39,snow],[11,22,39,32,snow],[22,30,32,32,Material.Stone],
-      [30,34,32,28,ice],[34,41,28,28,Material.Stone],[41,47,28,32,ice],[47,62,32,32,Material.Stone],
-      [62,68,32,33,ice],[68,76,33,33,Material.Stone],[76,91,33,39,snow],[91,97,39,39,snow]],
+      [30,34,32,28,ice],[34,41,28,28,Material.Stone],[41,47,28,32,ice],
+      [47,51,32,34,snow],[51,55,34,32,ice],[55,62,32,32,Material.Stone],
+      [62,66,32,31,ice],[66,70,31,33,snow],[70,76,33,33,Material.Stone],[76,91,33,39,snow],[91,97,39,39,snow]],
     pools:[[30,47,31.45]],wind:11,
     drops:[{left:97,right:Infinity,bottom:29,kind:'cloud'}],
     objective:'Keep moving when the icicles crack. Swim the meltwater pool and climb back to daylight.',
@@ -239,8 +240,8 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
         {kind:'troll',x:70,y:25,left:67,right:73},
       ] : pass===5 ? [
         {kind:'spider',x:28,y:32,left:26.3,right:29.4},
-        {kind:'spider',x:57,y:32,left:54,right:60.5},
-        {kind:'spider',x:71.5,y:33,left:69.5,right:74},
+        {kind:'spider',x:57,y:32,left:55,right:60.5},
+        {kind:'spider',x:71.5,y:33,left:70,right:74},
       ] : pass===6 ? [{kind:'spider',x:78.9,y:51,left:78.1,right:79.48}] : undefined,
       icicles,
       mountain:{wind,phase:pass*2.15,drops,interior:pass===3 ?

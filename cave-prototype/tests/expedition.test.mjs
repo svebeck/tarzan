@@ -381,6 +381,55 @@ test('desert chapters have distinct terrain and objectives and use no room templ
   assert.equal(caravan.layout.solid[Math.floor(caravan.ladders[0].x)+25*WIDTH],M.Sand);
 });
 
+for(const id of castles) {
+  const {name,rooms,index}=routes.get(id);
+  if(!rooms)continue; // The rising furnace has its own climbing route.
+  test(name+' can be crossed from spawn with the campaign loadout',()=>{
+    const chapter=storyChapter(id,maps.find(m=>m.id===id).gear);
+    const game=new Game(undefined,chapter.level);
+    function reach(label,done,vertical=0,mine=false) {
+      for(let i=0;i<500 && !game.dead && !game.respawns;i++) {
+        const {x,y}=game.player.translation();
+        if(done(x,y))return;
+        for(const enemy of game.monsters) {
+          const dx=enemy.x-x;
+          if(Math.abs(dx)<1.55 && Math.abs(y-enemy.y)<1.8 && !enemy.guarding && enemy.ready)
+            game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
+        }
+        if(mine)for(const dy of [0,1]) {
+          const target=game.digTarget(1,dy,'pickaxe',true);
+          if(target) {
+            game.dig(target.x,target.y,'pickaxe',{x:1,y:dy},true);
+            break;
+          }
+        }
+        game.step(1,{vertical});
+      }
+      assert.fail(label+' at '+JSON.stringify(game.player.translation()));
+    }
+    try {
+      for(let i=0;i<rooms.length;i++) {
+        const x=14+i*24+(index+2*i)%3,kind=rooms[i];
+        if(kind==='k'||kind==='h') {
+          const rung=x+(kind==='k'?5.32:4.32);
+          reach('approach ladder',px=>px>rung-.46);
+          reach('climb',px=>px>rung+1.3,1);
+          if(kind==='k')reach('collect key',()=>game.castle.doors[0].taken);
+        } else if(kind==='l') {
+          for(const lip of [x+2,x+11]) {
+            reach('takeoff',px=>px>lip-.79 && game.grounded);
+            game.jump();
+            reach('landing',px=>px>lip+5 && game.grounded);
+            assert.notEqual(game.lastDamage,'lava');
+          }
+        } else reach('mine wall',px=>px>x+12,0,true);
+      }
+      reach('exit',(x,y)=>atStoryPortal(chapter,{x,y}));
+      assert.equal(game.castle.doors[0].lift,1);
+    } finally { game.dispose(); }
+  });
+}
+
 test('every new castle gate has a key on its near side',()=>{
   for(const id of castles) {
     const {upper,layout,flood,key}=storyChapter(id).level;

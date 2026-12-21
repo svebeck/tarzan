@@ -693,6 +693,7 @@ async function start() {
   let focus=game.spawn.x+1, focusY=game.spawn.y+1.5, halfWidth=18, halfHeight=10;
   let gatePreviewTicks=0;
   const gatePreviewSeconds=2.65;
+  const cratePanStart={x:0,y:0};
   function placeCamera() {
     let center=focus;
     if(game===cottagePreview?.game) center=COTTAGE_X+halfWidth*.47;
@@ -2101,14 +2102,22 @@ async function start() {
     const respawns=game.respawns,drillWasCooling=game.drillCoolingDown;
     let pickupsThisFrame:Upgrade[]|undefined;
     while(acc>=STEP) {
-      // Only the water and shutter move during the first drain cutaway.
-      // Nobody can attack the miner or use up their air off camera.
-      if(gatePreviewTicks>0 && game.alpine){
-        if(gatePreviewTicks%2===0)game.cave.flow();
-        flowFrame++;
-        game.alpine.floatGate(game,STEP);
-        if(gatePreviewTicks===Math.round(.75/STEP))audio.playEffect('gateCreak');
-        if(++gatePreviewTicks*STEP>=gatePreviewSeconds)gatePreviewTicks=0;
+      // Only the mechanism moves while the player is off camera.
+      if(gatePreviewTicks>0){
+        if(game.crateGate){
+          const reveal=Math.round(.92/STEP);
+          if(gatePreviewTicks===reveal && game.crateGateLift<1)audio.playEffect('gateCreak');
+          if(gatePreviewTicks>=reveal)game.raiseCrateGate();
+        }else if(game.alpine){
+          if(gatePreviewTicks%2===0)game.cave.flow();
+          flowFrame++;
+          game.alpine.floatGate(game,STEP);
+          if(gatePreviewTicks===Math.round(.75/STEP))audio.playEffect('gateCreak');
+        }
+        if(++gatePreviewTicks*STEP>=gatePreviewSeconds){
+          gatePreviewTicks=0;
+          if(game.crateGate)dialogue.say('plate');
+        }
         acc-=STEP;
         continue;
       }
@@ -2240,7 +2249,16 @@ async function start() {
       if(game.wheelsLit>wheelsBefore)playWorldEffect('portalBlink',game.player.translation(),.7);
       if(game===storyGame) {
         if(storySave?.chapter===2 && !cooled && game.cave.cooled) dialogue.say('bridge');
-        if(!hadCrateOnPlate && game.crateOnPlate) dialogue.say('plate');
+        if(!hadCrateOnPlate && game.crateOnPlate && game.crateGate && !game.dead){
+          const {x,y,height}=game.crateGate.tiles;
+          const offscreen=Math.abs(x+.5-camera.position.x)+.5>halfWidth ||
+            Math.abs(y+height/2-(camera.position.y-CAMERA_LIFT))>halfHeight;
+          if(offscreen){
+            cratePanStart.x=focus;
+            cratePanStart.y=focusY;
+            gatePreviewTicks=1;
+          }else dialogue.say('plate');
+        }
       }
       if(game.jungle) for(const {x,y} of game.jungle.impacts) {
         burst(x,y,'wood');
@@ -2836,10 +2854,16 @@ async function start() {
       const gatePreview=gatePreviewTicks*STEP;
       const pan=T.MathUtils.smoothstep(gatePreview,.08,.92)*
         (1-T.MathUtils.smoothstep(gatePreview,1.81,gatePreviewSeconds));
-      // Wide screens can frame the portal beyond the shutter as well.
-      const lead=Math.min(8.5,Math.max(0,halfWidth-4));
-      focus=T.MathUtils.lerp(follow,meltGate.x+lead,pan);
-      focusY=T.MathUtils.lerp(followY,meltBasin.floor+3,pan);
+      if(game.crateGate){
+        const {x,y,height}=game.crateGate.tiles;
+        focus=T.MathUtils.lerp(cratePanStart.x,x+.5,pan);
+        focusY=T.MathUtils.lerp(cratePanStart.y,y+height/2,pan);
+      }else{
+        // Wide screens can frame the portal beyond the shutter as well.
+        const lead=Math.min(8.5,Math.max(0,halfWidth-4));
+        focus=T.MathUtils.lerp(follow,meltGate.x+lead,pan);
+        focusY=T.MathUtils.lerp(followY,meltBasin.floor+3,pan);
+      }
     }
     // Keep the landing in view even as the player outruns the camera on a long fall.
     if(game.trial?.kind==='fault') focusY=Math.min(focusY,renderY+halfHeight*.32);

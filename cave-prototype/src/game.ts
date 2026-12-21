@@ -447,6 +447,11 @@ export class Game {
     return target.kind;
   }
 
+  // The door can keep rising during a camera cutaway with the rest of play paused.
+  raiseCrateGate() {
+    if(this.cratePlatePressed)this.crateGateLift=Math.min(1,this.crateGateLift+STEP/.3);
+  }
+
   private updateCrateGate() {
     const gate=this.crateGate;
     if(!gate) return;
@@ -467,7 +472,7 @@ export class Game {
     this.cratePlatePressed=standing || this.crateOnPlate;
     if(this.cratePlatePressed) {
       if(!this.crateGateOpen) this.cave.openGate(x,y,height);
-      this.crateGateLift=Math.min(1,this.crateGateLift+STEP/.3);
+      this.raiseCrateGate();
     } else if(this.crateGateOpen) {
       // Never restore solid terrain around a body already in the doorway.
       for(let row=y;row<y+height;row++) if(this.tileOccupied(x+.5,row+.5)) return;

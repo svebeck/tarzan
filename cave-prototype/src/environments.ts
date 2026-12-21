@@ -33,8 +33,8 @@ export const trails:Record<Environment,Trail>={
   island:{
     name:'Beach Island',objective:'Dodge the crabs and sharks. Jump the cannonballs and slip past the pirates.',
     ground:[[10,28,M.Grass],[13,27,M.Sand],[19,26,M.Sand],[21,25,M.Sand],[22,24,M.Sand],
-      [23,23,M.Sand],[30,21,M.Sand],[31,23,M.Sand],[32,25,M.Sand],[35,26,M.Sand],
-      [36,24,M.Sand],[42,22,M.Stone],[43,24,M.Sand],[45,25,M.Sand],[WIDTH,26,M.Sand]],
+      [23,23,M.Sand],[25,21,M.Sand],[28,19,M.Sand],[30,21,M.Sand],[31,23,M.Sand],[32,25,M.Sand],[35,26,M.Sand],
+      [36,24,M.Sand],[38,22,M.Stone],[41,20,M.Stone],[42,22,M.Stone],[43,24,M.Sand],[45,25,M.Sand],[WIDTH,26,M.Sand]],
     pools:[[21,32,LAGOON_Y],[35,43,LAGOON_Y]],bridges:[[23,29,26],[36,40,26]]
   },
   castle:{
