@@ -79,8 +79,10 @@ footer { bottom: 0; width: 100%; display: flex; justify-content: space-between; 
 kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-bottom-width: 2px; background: #243034; border-radius: 4px; padding: 3px 6px; color: #eeeada }
 #status { position:absolute; z-index:2; left:50%; top:18%; transform:translateX(-50%); width:max-content; max-width:min(420px,86%); padding:8px 14px; border:1px solid #71858466; border-radius:5px; background:#102027ed; font-size:13px; line-height:1.45; text-align:center; color:#fff1d2; pointer-events:none }
 #status:empty { display:none }
-#stage :is(header,#gear):has(.pickup-flight) { z-index:3 }
-.pickup-flight { pointer-events:none; transform-origin:center }
+.pickup-flight {
+  position:fixed; z-index:3; pointer-events:none; image-rendering:pixelated;
+  filter:drop-shadow(0 1px 0 #100b1b) drop-shadow(0 0 3px currentColor);
+}
 .touch { display: none }
 #gear { position:absolute; right:34px; top:77px; padding:9px 12px; color:#dfdfd3; border:1px solid #71858445; border-radius:5px; background:#102027dd; pointer-events:none; font-size:12px }
 #tool-select { --tool-width:42px; --tool-height:39px; display:flex; align-items:center; gap:5px }
@@ -141,7 +143,7 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 #nearest,#fuel,#oxygen { color:#c2d0c8; font-size:11px }
 #gear > :not([hidden]) ~ :not([hidden]) { margin-top:7px }
 #fuel:not([hidden]) { display:grid; grid-template-columns:20px auto; align-items:center; gap:1px 7px }
-#fuel svg { grid-row:1 / span 2; width:20px; fill:none; stroke:#68dbef; stroke-width:1.75; stroke-linecap:round }
+#fuel canvas { grid-row:1 / span 2; width:21px; height:auto }
 #fuel[data-frozen] label { color:#9feaff }
 #fuel[data-frozen] label::after { content:' · Frozen' }
 #fuel[data-frozen] meter { opacity:.4 }

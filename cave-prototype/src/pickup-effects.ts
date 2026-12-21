@@ -249,34 +249,44 @@ export class PickupEffects {
     effect.root.visible=true;
   }
 
-  flyToSlot(kind:Upgrade,slot:HTMLElement,x:number,y:number) {
-    const icon=slot.querySelector('canvas,svg');
+  flyToSlot(kind:Upgrade|'key',slot:HTMLElement,x:number,y:number) {
+    const icon=slot.querySelector('canvas');
     if(!icon) return;
     const bounds=icon.getBoundingClientRect();
     if(!bounds.width) return;
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const duration=reduced ? 400 : 560;
-    // Move the actual slot artwork so it lands precisely even if the HUD reflows.
-    const dx=x-bounds.left-bounds.width/2,dy=y-bounds.top-bounds.height/2;
-    const lift=Math.min(64,Math.abs(dy)*.28);
-    const size=reduced ? 1 : T.MathUtils.clamp(40/bounds.width,1.15,2.4);
-    const frames=Array.from({length:25},(_,i)=>{
-      const t=i/24,remaining=1-T.MathUtils.smoothstep(t,.12,1);
-      const arc=reduced ? 0 : Math.sin(t*Math.PI);
-      const scale=1+(size-1)*remaining+.25*arc;
-      const turn=Math.sign(dx)*arc*24;
-      return {
-        transform:`translate(${dx*remaining}px,${dy*remaining-lift*arc}px) rotate(${turn}deg) scale(${scale})`,
-        filter:`brightness(${1+.45*arc}) drop-shadow(0 0 ${4*remaining}px ${upgrades[kind].color})`
+    const duration=reduced ? 0 : 820;
+    if(!reduced) {
+      // The slot stays filled. A separate sprite can pass over the hints and
+      // toolbar without inheriting button clipping or disabled styles.
+      const copy=icon.cloneNode() as HTMLCanvasElement;
+      copy.getContext('2d')!.drawImage(icon,0,0);
+      copy.className='pickup-flight';
+      copy.setAttribute('aria-hidden','true');
+      Object.assign(copy.style,{left:bounds.left+'px',top:bounds.top+'px',
+        width:bounds.width+'px',height:bounds.height+'px',
+        color:kind==='key' ? '#ffd34d' : upgrades[kind].color});
+      document.body.append(copy);
+      const dx=x-bounds.left-bounds.width/2,dy=y-bounds.top-bounds.height/2;
+      // Ease the arc along with the travel so it settles at the top row
+      // without swinging past it on short screens.
+      const lift=Math.min(104,Math.max(0,y-40)*.28);
+      const size=T.MathUtils.clamp(48/bounds.width,1.25,3);
+      const frames=Array.from({length:31},(_,i)=>{
+        const t=i/30,travel=T.MathUtils.smoothstep(t,.08,1),arc=Math.sin(travel*Math.PI);
+        const scale=T.MathUtils.lerp(size,1,travel)*(.52+.48*T.MathUtils.smoothstep(t,0,.14));
+        const turn=Math.sign(dx)*arc*16;
+        return {
+          transform:`translate(${dx*(1-travel)}px,${dy*(1-travel)-lift*arc}px) rotate(${turn}deg) scale(${scale})`
+        };
+      });
+      const flight=copy.animate(frames,duration);
+      this.flights.add(flight);
+      flight.onfinish=flight.oncancel=()=>{
+        copy.remove();
+        this.flights.delete(flight);
       };
-    });
-    icon.classList.add('pickup-flight');
-    const flight=icon.animate(frames,duration);
-    this.flights.add(flight);
-    flight.onfinish=flight.oncancel=()=>{
-      icon.classList.remove('pickup-flight');
-      this.flights.delete(flight);
-    };
+    }
     const pulse=slot.animate([
       {filter:'brightness(1)'},
       {filter:'brightness(1.9)',offset:.25},

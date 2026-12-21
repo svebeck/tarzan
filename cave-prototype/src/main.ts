@@ -397,8 +397,11 @@ async function start() {
   const shovelButton=document.querySelector<HTMLButtonElement>('[data-tool="shovel"]')!;
   const drillButton=document.querySelector<HTMLButtonElement>('[data-tool="drill"]')!;
   const grappleButton=document.querySelector<HTMLButtonElement>('[data-tool="grapple"]')!;
-  const pickupSlots:Partial<Record<Upgrade,HTMLElement>>={
-    shovel:shovelButton,pickaxe:pickaxeButton,grapple:grappleButton,drill:drillButton,jet:fuel
+  const abilities=['spin','roll','gravityBoots'] as const;
+  const pickupSlots:Record<Upgrade|'key',HTMLElement>={
+    shovel:shovelButton,pickaxe:pickaxeButton,grapple:grappleButton,drill:drillButton,jet:fuel,
+    spin:document.getElementById('spin-hud')!,roll:document.getElementById('roll-hud')!,
+    gravityBoots:document.getElementById('boots-hud')!,key:keyHud
   };
   const drillHeatMeter=document.querySelector<HTMLElement>('#drill-heat')!;
   const nearest=document.querySelector<HTMLElement>('#nearest')!;
@@ -770,7 +773,7 @@ async function start() {
 
   // Measure only when the HUD changes. Keep the notice in a stable slot while
   // the camera moves, switching sides only if the player needs the space.
-  const hud=[stage.querySelector('header')!,health,gearPanel,stage.querySelector('.mission')!,stage.querySelector('.touch')!];
+  const hud=[stage.querySelector('header')!,stage.querySelector('.vitals')!,gearPanel,stage.querySelector('.mission')!,stage.querySelector('.touch')!];
   let noticeHeight=0,upperSlot=0,lowerSlot=0,playerY=0,belowPlayer=false;
   function placeNotice() {
     if(!noticeHeight) return;
@@ -903,6 +906,7 @@ async function start() {
     }
     for(const button of touchGear) button.hidden=!game.owned.has(button.dataset.gear as Upgrade);
     fuel.hidden=!game.owned.has('jet');
+    for(const kind of abilities)pickupSlots[kind].hidden=!game.owned.has(kind);
     pickaxeButton.dataset.tip=pickaxeButton.disabled ? 'Find the pickaxe pickup to unlock' : 'Pickaxe (3) · Best on rock and hard materials';
     shovelButton.dataset.tip=shovelButton.disabled ? 'Find the shovel pickup to unlock' : 'Shovel (2) · Digs grass, dirt, sand, clay, snow, and gravel';
     drillButton.toggleAttribute('data-cooling',game.drillCoolingDown);
@@ -2101,6 +2105,7 @@ async function start() {
     game.weather.sync(storySave?.elapsedMs ?? 0);
     const respawns=game.respawns,drillWasCooling=game.drillCoolingDown;
     let pickupsThisFrame:Upgrade[]|undefined;
+    let keyPickup:{x:number;y:number}|undefined;
     while(acc>=STEP) {
       // Only the mechanism moves while the player is off camera.
       if(gatePreviewTicks>0){
@@ -2265,6 +2270,7 @@ async function start() {
         playWorldEffect('landSoft',{x,y},.68);
       }
       if(game.castle && alive) for(const cue of game.castle.events) {
+        if(cue.type==='key') keyPickup=cue;
         playWorldEffect(({key:'portalBlink',open:'hookHit',drop:'landHard',snap:'hookHit',
           shoot:'hookFire',swing:'pickaxeSwing'} as const)[cue.type],cue,.86);
         if(cue.type==='key' || cue.type==='open') {
@@ -2274,6 +2280,7 @@ async function start() {
       }
       if(game.keyDoorOpened && game.keyDoor) playWorldEffect('hookHit',game.keyDoor,.86);
       if(!hadKey && game.hasKey) {
+        keyPickup=game.key;
         playWorldEffect('portalBlink',game.key);
         showStatus(game.flood?.locked ? 'Cistern key found. Use it at the brass wheel.' :
           pass?.id===127 ? 'Brass key found. Use it at the valve.' : 'Brass key found.');
@@ -2899,11 +2906,13 @@ async function start() {
     placeCamera();
 
     // Both the camera and the newly unlocked HUD slot are now in their final positions.
-    if(acquired && !game.dead) for(const kind of acquired) {
-      const slot=pickupSlots[kind];
-      if(!slot) continue;
-      const origin=markers.get(kind)!.position.clone().project(camera);
-      pickupEffects.flyToSlot(kind,slot,(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2);
+    if((acquired || keyPickup) && !game.dead && respawns===game.respawns) {
+      const fly=(kind:Upgrade|'key',point:{x:number;y:number})=>{
+        const origin=new T.Vector3(point.x,point.y,1).project(camera);
+        pickupEffects.flyToSlot(kind,pickupSlots[kind],(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2);
+      };
+      if(keyPickup && keysCarried)fly('key',keyPickup);
+      if(acquired)for(const kind of acquired)fly(kind,markers.get(kind)!.position);
     }
 
     const axis=horizontalMovement(),vertical=verticalMovement();

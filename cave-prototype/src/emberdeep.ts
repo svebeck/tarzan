@@ -972,6 +972,37 @@ function pixelHud() {
     icon.setAttribute('aria-hidden','true');
     document.querySelector('#tool-select [data-tool="'+name+'"]')!.replaceChildren(icon);
   }
+  // Small silhouettes for the passive abilities, using the pickup colours.
+  const badges={
+    'spin-hud':[
+      '.....kkkk.....','...kkwLLLkk...','..kwLFFfFLLk.k','.kwFjk..kFLkkk',
+      '.kFjk.kk.kLLLk','kLFk.kwLk.kkkk','kLFkkwLFFk....','....kLFFjkkFLk',
+      'kkkk.kFjk.kFLk','kLLLk.kk.kjFk.','kkkLFk..kjFLk.','k.kLLFffFLFk..',
+      '...kkLLFFkk...','.....kkkk.....'
+    ],
+    'roll-hud':[
+      '....kkkkkk....','..kkwyyyggkk..','.kwygcbbcgOgk.','.kygBkkkBygck.',
+      'kyykktlltkccBk','kygktlWWltkgck','kgBklWwwWlkggk','kgcklWwwWlkByk',
+      'kcgktlWWltkcYk','kBcBktlltkkygk','.kcgBkkkBgYgk.','.kOgycbbcgckk.',
+      '..kkgOOOcckk..','....kkkkkk....'
+    ],
+    'boots-hud':[
+      '.kkkkk..kkkkk.','.khWXk..khWXk.','.kXZik..kXZik.','.khXXk..khXXk.',
+      '.kXZZk..kXZZk.','.kXZZk..kXZZk.','.kXgYk..kXgYk.','.kZZikk.kZZikk',
+      '.kXhhXk.kXhhXk','.kXXXXk.kXXXXk','.kiiiik.kiiiik','.kkkkkk.kkkkkk'
+    ],
+    fuel:[
+      '..kkk....kkk..','.khWlk..khWlk.','kWllakkkkWllak','klTTTkmmklTTTk',
+      'kWllakMMkWllak','khlaatMMkhlaak','khlaakmmkhlaak','khlaakmmkhlaak',
+      'klaatkmmklaatk','kTTTtkkkkTTTtk','.kMmk....kMmk.','.khMk....khMk.',
+      '.kkkk....kkkk.'
+    ]
+  };
+  for(const [id,rows] of Object.entries(badges)){
+    const icon=pixels(rows);
+    icon.setAttribute('aria-hidden','true');
+    document.getElementById(id)!.prepend(icon);
+  }
   for(const heart of document.querySelectorAll('#health span')) {
     heart.replaceChildren(pixels([
       '..kkk...kkk..','.keeek.keeek.','keWrrrkrrrrrk','kewrrrrrrrrrk',
