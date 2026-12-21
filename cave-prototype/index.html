@@ -162,11 +162,14 @@
     <dialog id="atlas" aria-labelledby="atlas-title">
       <div class="atlas-viewport">
         <div class="atlas-land">
+          <img class="atlas-world" src="/src/assets/emberdeep/world-map.webp" alt="" fetchpriority="low">
+          <img class="atlas-mountains" src="/src/assets/emberdeep/mountain-map.webp" alt="" fetchpriority="low" hidden>
           <canvas aria-hidden="true" width="836" height="470"></canvas>
           <div class="atlas-stops"></div>
           <div class="atlas-traveller" aria-hidden="true"></div>
         </div>
       </div>
+      <div class="atlas-status atlas-frame" role="status" hidden></div>
       <h2 class="atlas-frame" id="atlas-title"></h2>
       <button type="button" class="atlas-frame" id="atlas-back"><kbd>B</kbd> Back</button>
       <div class="atlas-frame atlas-bar">

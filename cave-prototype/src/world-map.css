@@ -18,15 +18,17 @@
 #atlas-title:focus {outline:none}
 .atlas-land {
   position:relative;width:min(100vw,198dvh);height:min(100dvh,66vw);
-  background:url('./assets/emberdeep/world-map.webp') center / 100% 100% no-repeat;
   isolation:isolate;
 }
 .mountains .atlas-land {
-  background-image:url('./assets/emberdeep/mountain-map.webp');
   animation:atlas-zoom .36s ease-out;
 }
 @keyframes atlas-zoom {from {transform:scale(.94);opacity:.5}}
-.atlas-land canvas,.atlas-stops {position:absolute;width:100%;height:100%;inset:0}
+.atlas-land > img,.atlas-land canvas,.atlas-stops {position:absolute;width:100%;height:100%;inset:0}
+.atlas-land > img {pointer-events:none}
+.atlas-viewport[aria-busy=true] {visibility:hidden}
+#atlas .atlas-status[hidden] {display:none}
+#atlas .atlas-status {top:calc(var(--inset) + 4em);padding:.25em .6em;pointer-events:none}
 .atlas-stops button {
   position:absolute;transform:translate(-50%,-50%);border:0;border-radius:50%;
   padding:0;width:10%;height:17%;background:none;display:grid;place-items:center;

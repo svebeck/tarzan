@@ -66,7 +66,8 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
     hero.classList.remove('walking');
     duration=0;
     target=trail.distances[index];
-    began=performance.now();
+    // Start the reveal on the first frame with the panorama visible.
+    began=opening ? -1 : performance.now();
     if(reset) {
       const origin=opening ? index-1 : index;
       position=trail.distances[origin];
@@ -89,6 +90,7 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
 
   function animate(now:number,redrawLight:boolean) {
     if(opening) {
+      if(began<0) began=now;
       const progress=reduced.matches ? 1 : Math.max(0,Math.min(1,(now-began-pause)/unfurl));
       if(redrawLight || progress===1) paint(progress);
       if(progress<1) {

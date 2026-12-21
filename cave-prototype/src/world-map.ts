@@ -27,6 +27,9 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
   const panel=document.querySelector<HTMLDialogElement>('#atlas')!;
   const title=panel.querySelector('h2')!;
   const viewport=panel.querySelector<HTMLElement>('.atlas-viewport')!;
+  const worldArt=viewport.querySelector<HTMLImageElement>('.atlas-world')!;
+  const mountainArt=viewport.querySelector<HTMLImageElement>('.atlas-mountains')!;
+  const status=panel.querySelector<HTMLElement>('.atlas-status')!;
   const stops=panel.querySelector<HTMLElement>('.atlas-stops')!;
   const hero=panel.querySelector<HTMLElement>('.atlas-traveller')!;
   const caption=panel.querySelector('small')!;
@@ -45,6 +48,28 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
   const mountains=()=>detail && regions[region].first===FIRST_MOUNTAIN_CHAPTER;
   const id=()=>regions[region].chapters[level];
   const index=()=>detail ? level : region;
+
+  // Both panoramas load during play. Retry a failed preload when its map opens.
+  let artRequest=0;
+  async function showArt(snow:boolean) {
+    const request=++artRequest;
+    const art=snow ? mountainArt : worldArt;
+    worldArt.hidden=snow;
+    mountainArt.hidden=!snow;
+    viewport.setAttribute('aria-busy','true');
+    status.hidden=false;
+    status.textContent='Loading map…';
+    let ready=false;
+    for(let attempt=0;attempt<2 && !ready;attempt++) {
+      if(attempt) art.src=art.src;
+      ready=await art.decode().then(()=>true,()=>false);
+      if(request!==artRequest) return;
+    }
+    art.hidden=!ready;
+    status.hidden=ready;
+    if(!ready) status.textContent='Map art unavailable. Routes still work.';
+    viewport.removeAttribute('aria-busy');
+  }
 
   function occupy(index:number) {
     stops.querySelector('.occupied')?.classList.remove('occupied');
@@ -85,6 +110,7 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
   function draw(fromRegion?:number) {
     title.textContent=detail ? regions[region].name : 'World map';
     panel.classList.toggle('mountains',mountains());
+    void showArt(mountains());
     stops.replaceChildren();
     choices=availableStops(save,detail ? region : undefined,preview);
     prev.disabled=next.disabled=choices.length<2;
@@ -157,7 +183,9 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
       panel.showModal();
       draw(fromRegion);
     },
-    animate(now:number) {paths.animate(now,weather(now,mountains()));},
+    animate(now:number) {
+      if(!viewport.hasAttribute('aria-busy')) paths.animate(now,weather(now,mountains()));
+    },
     key(e:KeyboardEvent) {
       const key=e.key;
       if(key==='Tab') return;
