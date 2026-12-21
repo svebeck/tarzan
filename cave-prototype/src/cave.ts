@@ -9,7 +9,7 @@ export const VISIBLE_FLUID = .008;
 export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
   [Material.Air]:0,[Material.Bedrock]:4,[Material.Clay]:1,[Material.Stone]:2,[Material.Obsidian]:3,
   [Material.Grass]:.55,[Material.Dirt]:.75,[Material.Sand]:.4,[Material.Snow]:.25,[Material.Foundation]:2.7,
-  [Material.Ice]:2,[Material.Wood]:1.25,[Material.Gravel]:.85
+  [Material.Ice]:2,[Material.Wood]:1.25,[Material.Gravel]:.85,[Material.Tungsten]:3.8
 };
 export type DigTool = 'hands' | 'shovel' | 'pickaxe';
 export type DigMode = DigTool | boolean;
@@ -32,26 +32,34 @@ type SandOccupancy = (x:number,y:number)=>boolean;
 const FLOW_SOUND_RADIUS=12;
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
 // Swamp is the muddy portion of the water volume, so it moves and mixes with it.
-export type CaveLayout = {solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; waterline?:Uint8Array; chutes?:readonly Chute[]};
+export type CaveLayout = {width?:number; height?:number; solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; waterline?:Uint8Array; chutes?:readonly Chute[]};
 
 export function inPickaxeReach(x:number,y:number,px:number,py:number) {
   return Math.max(Math.abs(x-Math.floor(px)),Math.abs(y-Math.floor(py)))<=PICKAXE_REACH;
 }
 
 export class Cave {
+  readonly width:number;
+  readonly height:number;
+  readonly columns:number;
+  readonly streamed:boolean;
+  private focusId=-1;
+  private active=new Set<number>();
+  left=1;
+  right:number;
   solid: Uint8Array;
-  private damage = new Uint8Array(WIDTH * HEIGHT);
+  private damage:Uint8Array;
   private dirty = new Set<number>();
   private cache = new Map<number,Chunk>();
-  readonly columns = Math.ceil((WIDTH-1)/CHUNK_SIZE);
-  water = new Float32Array(WIDTH * HEIGHT);
-  lava = new Float32Array(WIDTH * HEIGHT);
-  readonly swamp = new Float32Array(WIDTH * HEIGHT);
+  water:Float32Array;
+  lava:Float32Array;
+  readonly swamp:Float32Array;
   revision = 0;
   waterRevision = 0;
   lavaRevision = 0;
   // Signed water crossing a downhill tile edge in the latest liquid step.
-  private readonly runoff=new Float32Array(WIDTH*HEIGHT);
+  private readonly runoff:Float32Array;
+  private readonly runoffCells:number[]=[];
   readonly nearbyFlow={water:0,lava:0};
   nearbySand=0;
   private settled = false;
@@ -63,15 +71,27 @@ export class Cave {
   private liquidsReacted = false;
   mined = 0;
   cooled = 0;
+  onCooled?: (cell:number)=>void;
   onTileBroken?: (x:number,y:number,material:number)=>void;
   private odd = false;
 
   constructor(seed = 1479,layout?:CaveLayout) {
+    this.width=layout?.width ?? WIDTH;
+    this.height=layout?.height ?? HEIGHT;
+    const size=this.width*this.height;
+    this.columns=Math.ceil((this.width-1)/CHUNK_SIZE);
+    this.streamed=this.width>WIDTH || this.height>HEIGHT;
+    this.right=this.width-2;
+    this.damage=new Uint8Array(size);
+    this.water=new Float32Array(size);
+    this.lava=new Float32Array(size);
+    this.swamp=new Float32Array(size);
+    this.runoff=new Float32Array(size);
     this.chutes=layout?.chutes ?? [];
     if(this.chutes.length) {
-      this.spillways=new Uint8Array(WIDTH*HEIGHT);
+      this.spillways=new Uint8Array(this.width*this.height);
       for(const {drain,source} of this.chutes) {
-        for(let y=drain.y;y<=source.y;y++) this.spillways[drain.x+y*WIDTH]=1;
+        for(let y=drain.y;y<=source.y;y++) this.spillways[drain.x+y*this.width]=1;
       }
     }
     this.waterline=layout?.waterline;
@@ -82,20 +102,43 @@ export class Cave {
       this.lava.set(layout.lava);
       if(layout.swamp) this.swamp.set(layout.swamp);
     } else {
-      for(let x=4;x<14;x++) for(let y=SHELF;y<SHELF+4;y++) this.water[x+y*WIDTH]=1;
-      for(let x=22;x<30;x++) for(let y=SHELF-2;y<SHELF;y++) this.lava[x+y*WIDTH]=1;
+      for(let x=4;x<14;x++) for(let y=SHELF;y<SHELF+4;y++) this.water[x+y*this.width]=1;
+      for(let x=22;x<30;x++) for(let y=SHELF-2;y<SHELF;y++) this.lava[x+y*this.width]=1;
       const {left,right,bottom,surface}=SANDBOX_SWAMP;
       for(let y=bottom;y<surface;y++) for(let x=left;x<right;x++) {
-        const i=x+y*WIDTH;
+        const i=x+y*this.width;
         if(!this.solid[i]) this.water[i]=this.swamp[i]=Math.min(1,surface-y);
       }
     }
-    for(let i=0;i<this.columns*Math.ceil((HEIGHT-1)/CHUNK_SIZE);i++) this.dirty.add(i);
+    if(!this.streamed) for(let i=0;i<this.columns*Math.ceil((this.height-1)/CHUNK_SIZE);i++) this.dirty.add(i);
+  }
+
+  // Simulation fields stay in world coordinates. Stream a two-chunk margin
+  // around the player for the camera, physics, and grappling hook.
+  focus({x,y}:FlowListener) {
+    if(!this.streamed) return;
+    const cx=Math.floor(x/CHUNK_SIZE),cy=Math.floor(y/CHUNK_SIZE);
+    const center=cx+cy*this.columns;
+    if(center===this.focusId) return;
+    this.focusId=center;
+    this.left=Math.max(1,(cx-2)*CHUNK_SIZE);
+    this.right=Math.min(this.width-2,(cx+3)*CHUNK_SIZE-1);
+    this.active.clear();
+    for(let row=Math.max(0,cy-2);row<=cy+2 && row*CHUNK_SIZE<this.height-1;row++)
+      for(let col=Math.max(0,cx-2);col<=cx+2 && col<this.columns;col++) {
+        const id=row*this.columns+col;
+        this.active.add(id);
+        if(!this.cache.has(id)) this.dirty.add(id);
+      }
+    for(const id of this.cache.keys()) if(!this.active.has(id)) this.cache.delete(id);
+    this.settled=false;
+    this.revision++;
   }
 
   get chunks() {
     for(const id of this.dirty) {
-      this.cache.set(id,contour(this.solid,WIDTH,HEIGHT,
+      if(this.streamed && !this.active.has(id)) continue;
+      this.cache.set(id,contour(this.solid,this.width,this.height,
         (id%this.columns)*CHUNK_SIZE,Math.floor(id/this.columns)*CHUNK_SIZE,this.revision));
     }
     this.dirty.clear();
@@ -103,14 +146,14 @@ export class Cave {
   }
 
   private change(x:number,y:number,material:number) {
-    const tile=x+y*WIDTH;
+    const tile=x+y*this.width;
     this.solid[tile]=material;
     if(this.sandColumns && (material===Material.Air || material===Material.Sand)) {
       // Only wake columns with sand close enough to have used the edited tile as support.
-      for(let col=Math.max(0,x-2);col<=Math.min(WIDTH-1,x+2);col++) {
+      for(let col=Math.max(0,x-2);col<=Math.min(this.width-1,x+2);col++) {
         const reach=2-Math.abs(col-x);
-        for(let row=Math.max(1,y-reach);row<=Math.min(HEIGHT-1,y+reach);row++) {
-          if(this.solid[col+row*WIDTH]!==Material.Sand) continue;
+        for(let row=Math.max(1,y-reach);row<=Math.min(this.height-1,y+reach);row++) {
+          if(this.solid[col+row*this.width]!==Material.Sand) continue;
           this.sandColumns.add(col);
           break;
         }
@@ -124,13 +167,13 @@ export class Cave {
     this.revision++;
     // A changed sample can touch four squares, including across chunk seams.
     for(let sy=y-1;sy<=y;sy++) for(let sx=x-1;sx<=x;sx++){
-      if(sx>=0 && sy>=0 && sx<WIDTH-1 && sy<HEIGHT-1)
+      if(sx>=0 && sy>=0 && sx<this.width-1 && sy<this.height-1)
         this.dirty.add(Math.floor(sx/CHUNK_SIZE)+Math.floor(sy/CHUNK_SIZE)*this.columns);
     }
   }
 
   private breakTile(i:number) {
-    const x=i%WIDTH,y=Math.floor(i/WIDTH),material=this.solid[i];
+    const x=i%this.width,y=Math.floor(i/this.width),material=this.solid[i];
     this.damage[i]=0;
     this.change(x,y,Material.Air);
     this.mined++;
@@ -146,20 +189,20 @@ export class Cave {
   }
 
   inside(x: number, y: number) {
-    return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
+    return x >= 0 && x < this.width && y >= 0 && y < this.height;
   }
 
   waterSurfaceAt(x:number,y:number) {
     const column=Math.floor(x),row=Math.floor(y);
     if(!this.inside(column,row)) return -1;
-    const wet=(r:number)=>!this.solid[column+r*WIDTH] && this.water[column+r*WIDTH]>=VISIBLE_FLUID;
+    const wet=(r:number)=>!this.solid[column+r*this.width] && this.water[column+r*this.width]>=VISIBLE_FLUID;
     if(!wet(row)) return -1;
     let bottom=row;
     while(bottom>0 && wet(bottom-1)) bottom--;
     // Like the water mesh, compress a connected band of partial cells to its
     // actual fill height while leaving gaps under ledges and between pools.
     let surface=bottom;
-    for(let r=bottom;r<HEIGHT && wet(r);r++) surface+=this.water[column+r*WIDTH];
+    for(let r=bottom;r<this.height && wet(r);r++) surface+=this.water[column+r*this.width];
     return surface;
   }
 
@@ -172,33 +215,33 @@ export class Cave {
     // A diagonal joins the high and low tile centres. Probe the high lip
     // even when the rounded foot is on the low half of the same bevel.
     const column=Math.round(x)-1;
-    if(column<0 || column>=WIDTH) return 0;
+    if(column<0 || column>=this.width) return 0;
     const row=Math.floor(footY);
     let flow=0;
     for(let y=row;y<=row+1;y++) {
-      if(y>=1 && y<HEIGHT) flow=Math.max(flow,downhill*this.runoff[column+y*WIDTH]);
+      if(y>=1 && y<this.height) flow=Math.max(flow,downhill*this.runoff[column+y*this.width]);
     }
     return flow;
   }
 
   swampAt(x:number,y:number) {
     const column=Math.floor(x),row=Math.floor(y);
-    if(!this.inside(column,row) || !this.swamp[column+row*WIDTH]) return 0;
-    const cell=column+row*WIDTH;
+    if(!this.inside(column,row) || !this.swamp[column+row*this.width]) return 0;
+    const cell=column+row*this.width;
     return this.isWaterAt(x,y) ? Math.min(1,this.swamp[cell]/this.water[cell]) : 0;
   }
 
   canDig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe') {
     if(!this.inside(x,y)) return false;
     const tool=digTool(mode);
-    if(!DIG_STROKES[tool][this.solid[x+y*WIDTH]]) return false;
+    if(!DIG_STROKES[tool][this.solid[x+y*this.width]]) return false;
     return tool==='hands' ? Math.hypot(x+.5-px,y+.5-py)<=HAND_REACH : inPickaxeReach(x,y,px,py);
   }
 
   diagonalDigHits(x:number,y:number,px:number,py:number,direction:{x:number;y:number},headY=py) {
     const side=Math.sign(direction.x), vertical=Math.sign(direction.y);
     const hits:DiagonalDigHit[]=[];
-    const corner=x+y*WIDTH;
+    const corner=x+y*this.width;
     const hasCorner=this.inside(x,y) && inPickaxeReach(x,y,px,py) && this.solid[corner]!==Material.Air;
     if(this.canDig(x,y,px,py)) hits.push({tile:corner});
 
@@ -206,16 +249,16 @@ export class Cave {
     // above their center. Check that row's headroom even after the first
     // strike has removed one of the rocks forming the bevel.
     if(vertical>0 && Math.floor(headY)===y && inPickaxeReach(x,y,px,py) &&
-      this.inside(x-side,y) && this.solid[x-side+y*WIDTH]===Material.Air) {
+      this.inside(x-side,y) && this.solid[x-side+y*this.width]===Material.Air) {
       const above=y+1, upperHits:DiagonalDigHit[]=[];
       for(const tx of [x-side,x]) {
-        if(this.canDig(tx,above,px,headY)) upperHits.push({tile:tx+above*WIDTH});
+        if(this.canDig(tx,above,px,headY)) upperHits.push({tile:tx+above*this.width});
       }
       if(upperHits.length) return upperHits.concat(hits);
     }
 
     for(const [tx,ty,bx,by] of [[x-side,y,x-side,y+vertical],[x,y-vertical,x+side,y-vertical]]) {
-      const tile=tx+ty*WIDTH;
+      const tile=tx+ty*this.width;
       if(this.canDig(tx,ty,px,py)) {
         hits.push({tile});
         continue;
@@ -224,8 +267,8 @@ export class Cave {
       // create a beveled corner inside that sample's tile. Hit its source
       // only where the bevel enters the adjacent tile the player is aiming at.
       if(hasCorner && this.inside(tx,ty) && this.solid[tile]===Material.Air && inPickaxeReach(tx,ty,px,py) &&
-        this.inside(bx,by) && this.solid[bx+by*WIDTH]>Material.Bedrock) {
-        hits.push({tile:bx+by*WIDTH,bevel:{x:tx,y:ty,side,vertical}});
+        this.inside(bx,by) && DIG_STROKES.pickaxe[this.solid[bx+by*this.width]]) {
+        hits.push({tile:bx+by*this.width,bevel:{x:tx,y:ty,side,vertical}});
       }
     }
     return hits;
@@ -237,10 +280,10 @@ export class Cave {
       return this.diagonalDigHits(x,y,px,py,aim,headY).map(hit=>hit.tile);
     }
     if(!this.canDig(x,y,px,py,mode)) return [];
-    const tiles=[x+y*WIDTH];
+    const tiles=[x+y*this.width];
     if(aim?.x) {
       const nextY=y+(py<y+.5 ? -1 : 1);
-      if(this.canDig(x,nextY,px,py)) tiles.push(x+nextY*WIDTH);
+      if(this.canDig(x,nextY,px,py)) tiles.push(x+nextY*this.width);
     }
     return tiles;
   }
@@ -261,10 +304,10 @@ export class Cave {
     // Sweep a capsule-sized bore ahead of the miner, including diagonal cuts.
     for(let y=Math.floor(cy-1.6); y<=Math.ceil(cy+1.6); y++) {
       for(let x=Math.floor(cx-1.2); x<=Math.ceil(cx+1.2); x++) {
-        if(!this.inside(x,y) || this.solid[x+y*WIDTH]<=Material.Bedrock) continue;
+        if(!this.inside(x,y) || this.solid[x+y*this.width]<=Material.Bedrock) continue;
         const offsetY=Math.max(0,Math.abs(y+.5-cy)-.48);
         if((x+.5-cx)**2+offsetY**2>1.02**2) continue;
-        tiles.push(x+y*WIDTH);
+        tiles.push(x+y*this.width);
       }
     }
     return tiles;
@@ -288,12 +331,13 @@ export class Cave {
     // A full sweep without a transfer leaves both sweep directions at rest.
     // Digging, drilling and cooling all invalidate this through change().
     if(!this.settled) {
-      this.runoff.fill(0);
+      for(const i of this.runoffCells) this.runoff[i]=0;
+      this.runoffCells.length=0;
       this.liquidsReacted=false;
       const inflow=this.waterline && this.floodFromBehind(this.waterline,listener);
       let supplied=false;
       for(const {source:{x,y}} of this.chutes) {
-        const i=x+y*WIDTH;
+        const i=x+y*this.width;
         if(this.solid[i] || this.water[i]>=1) continue;
         this.water[i]=Math.min(1,this.water[i]+.21);
         supplied=true;
@@ -311,7 +355,7 @@ export class Cave {
   // fill up to the local surface, then settle by normal gravity.
   private floodFromBehind(waterline:Uint8Array,listener?:FlowListener) {
     let moved=false;
-    for(let x=0;x<WIDTH;x++) for(let i=x;i<waterline[x]*WIDTH;i+=WIDTH) {
+    for(let x=0;x<this.width;x++) for(let i=x;i<waterline[x]*this.width;i+=this.width) {
       if(this.solid[i] || this.water[i]>=1 || this.lava[i]) continue;
       const amount=Math.min(.09,1-this.water[i]);
       this.water[i]+=amount;
@@ -330,31 +374,31 @@ export class Cave {
   private sandAnchorThrough(tile:number,x:number) {
     const material=this.solid[tile];
     if(material!==Material.Sand) return !!material;
-    return this.isSandAnchor(tile-WIDTH) || this.isSandAnchor(tile+WIDTH) ||
-      x>0 && this.isSandAnchor(tile-1) || x+1<WIDTH && this.isSandAnchor(tile+1);
+    return this.isSandAnchor(tile-this.width) || this.isSandAnchor(tile+this.width) ||
+      x>0 && this.isSandAnchor(tile-1) || x+1<this.width && this.isSandAnchor(tile+1);
   }
 
   private sandAnchored(tile:number,x:number) {
     // Sand can hang from solid terrain one or two steps away along shared edges.
-    return this.sandAnchorThrough(tile-WIDTH,x) || this.sandAnchorThrough(tile+WIDTH,x) ||
-      x>0 && this.sandAnchorThrough(tile-1,x-1) || x+1<WIDTH && this.sandAnchorThrough(tile+1,x+1);
+    return this.sandAnchorThrough(tile-this.width,x) || this.sandAnchorThrough(tile+this.width,x) ||
+      x>0 && this.sandAnchorThrough(tile-1,x-1) || x+1<this.width && this.sandAnchorThrough(tile+1,x+1);
   }
 
   private fallSand(occupied?:SandOccupancy,listener?:FlowListener) {
     if(!this.sandColumns) {
       // Seed from the layout once. Later terrain edits wake nearby columns.
       this.sandColumns=new Set();
-      for(let tile=WIDTH;tile<this.solid.length;tile++) {
-        if(this.solid[tile]===Material.Sand && !this.solid[tile-WIDTH]) this.sandColumns.add(tile%WIDTH);
+      for(let tile=this.width;tile<this.solid.length;tile++) {
+        if(this.solid[tile]===Material.Sand && !this.solid[tile-this.width]) this.sandColumns.add(tile%this.width);
       }
     }
     let water=false,lava=false;
     for(const x of this.sandColumns) {
       let active=false;
       // Visit lower rows first so each tile drops only one row per update.
-      for(let y=1;y<HEIGHT;y++) {
-        let top=x+y*WIDTH;
-        const below=top-WIDTH;
+      for(let y=1;y<this.height;y++) {
+        let top=x+y*this.width;
+        const below=top-this.width;
         if(this.solid[top]!==Material.Sand || this.solid[below] || this.sandAnchored(top,x)) continue;
         active=true;
         if(occupied?.(x+.5,y-.5)) continue;
@@ -363,12 +407,12 @@ export class Cave {
         // material, even though each grain carries its dig damage down a row.
         const bottom=y-1;
         this.invalidateTerrain(x,bottom);
-        while(this.solid[top+WIDTH]===Material.Sand && !this.sandAnchored(top+WIDTH,x) && !occupied?.(x+.5,y+.5)) {
-          this.damage[top-WIDTH]=this.damage[top];
-          top+=WIDTH;
+        while(this.solid[top+this.width]===Material.Sand && !this.sandAnchored(top+this.width,x) && !occupied?.(x+.5,y+.5)) {
+          this.damage[top-this.width]=this.damage[top];
+          top+=this.width;
           y++;
         }
-        this.damage[top-WIDTH]=this.damage[top];this.damage[top]=0;
+        this.damage[top-this.width]=this.damage[top];this.damage[top]=0;
         if(listener) {
           // Measure the nearest part of the falling column, even for tall stacks.
           const dx=x+.5-listener.x,dy=Math.max(0,bottom+.5-listener.y,listener.y-(y-.5));
@@ -397,17 +441,17 @@ export class Cave {
     const mass=this[liquid];
     let moved=false;
     // Visit lower rows first so new fluid cannot fall twice in one sweep.
-    for (let y = 1; y < HEIGHT; y++) {
-      for (let x = 1; x < WIDTH - 1; x++) {
-        const i = x + y * WIDTH;
-        if(mass[i] && this.transfer(liquid,i,i-WIDTH,mass[i]*fallRate,listener)) moved=true;
+    for (let y = 1; y < this.height; y++) {
+      for (let x=this.left; x<=this.right; x++) {
+        const i = x + y * this.width;
+        if(mass[i] && this.transfer(liquid,i,i-this.width,mass[i]*fallRate,listener)) moved=true;
       }
     }
     // Alternate direction to avoid a permanent left/right bias.
-    for (let y = 1; y < HEIGHT; y++) {
-      for (let n = 1; n < WIDTH - 2; n++) {
-        const x = this.odd ? WIDTH - 2 - n : n;
-        const a = x + y * WIDTH, b = a + 1;
+    for (let y = 1; y < this.height; y++) {
+      for (let n=this.left; n<this.right; n++) {
+        const x = this.odd ? this.right-1-(n-this.left) : n;
+        const a = x + y * this.width, b = a + 1;
         const diff=(mass[a]-mass[b])*levelRate;
         if(diff>0 ? this.transfer(liquid,a,b,diff,listener) : diff<0 && this.transfer(liquid,b,a,-diff,listener))
           moved=true;
@@ -434,8 +478,9 @@ export class Cave {
         this.moveSwamp(waterCell,consumed);
         this.water[waterCell]-=consumed;
         this.lava[lavaCell]=0;
-        this.change(lavaCell%WIDTH,Math.floor(lavaCell/WIDTH),Material.Obsidian);
+        this.change(lavaCell%this.width,Math.floor(lavaCell/this.width),Material.Obsidian);
         this.cooled++;
+        this.onCooled?.(lavaCell);
         this.liquidsReacted=true;
         return true;
       }
@@ -453,8 +498,10 @@ export class Cave {
     const amount=Math.min(requested,1-mass[to]);
     if(amount<=0) return false;
     if(liquid==='water') {
-      if(amount>=VISIBLE_FLUID && Math.abs(to-from)===1 && this.solid[from-WIDTH] && !this.solid[to-WIDTH]) {
-        this.runoff[Math.min(from,to)]=(to-from)*amount*(1-this.swamp[from]/mass[from]);
+      if(amount>=VISIBLE_FLUID && Math.abs(to-from)===1 && this.solid[from-this.width] && !this.solid[to-this.width]) {
+        const edge=Math.min(from,to);
+        this.runoffCells.push(edge);
+        this.runoff[edge]=(to-from)*amount*(1-this.swamp[from]/mass[from]);
       }
       // Catch runoff on entry. A lateral sweep can move water past the
       // spillway in a single tick if we wait until the end of the sweep.
@@ -467,12 +514,12 @@ export class Cave {
     }
     mass[from]-=amount;
     mass[to]+=amount;
-    if(listener && amount>=VISIBLE_FLUID) this.recordFlow(liquid,to,amount*(from-to===WIDTH ? 1 : .45),listener);
+    if(listener && amount>=VISIBLE_FLUID) this.recordFlow(liquid,to,amount*(from-to===this.width ? 1 : .45),listener);
     return true;
   }
 
   private recordFlow(liquid:Liquid,to:number,amount:number,listener:FlowListener) {
-    const dx=to%WIDTH+.5-listener.x,dy=Math.floor(to/WIDTH)+.5-listener.y;
+    const dx=to%this.width+.5-listener.x,dy=Math.floor(to/this.width)+.5-listener.y;
     const proximity=Math.max(0,1-(dx*dx+dy*dy)/(FLOW_SOUND_RADIUS*FLOW_SOUND_RADIUS));
     this.nearbyFlow[liquid]+=amount*proximity*proximity;
   }

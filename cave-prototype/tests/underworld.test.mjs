@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import RAPIER from '@dimforge/rapier2d-compat';
+import {Game} from '../src/game.ts';
+import {Material as M} from '../src/cave.ts';
+import {openWorld} from '../src/open-world.ts';
+import {snapshot,resumeWorld} from '../src/open-world-save.ts';
+import {finds} from '../src/underworld.ts';
+
+await RAPIER.init();
+// Isolate a return visit with the gear a player brings to each route.
+// After entering the room, use normal movement and collision throughout.
+function visit(x,y,gear,run,seed=1479){
+  const {level}=openWorld(seed);
+  level.spawn={x,y:y+.8};
+  level.startingGear=gear;
+  const g=new Game(seed,level);
+  const pos=()=>g.player.translation();
+  function step(axis=0,input={},ticks=1){
+    for(let i=0;i<ticks;i++){
+      g.step(axis,input);
+      assert.ok(!g.dead && !g.respawns,'unexpected death at '+JSON.stringify(pos()));
+    }
+  }
+  try{step(0,{},6);run(g,step,pos);}finally{g.dispose();}
+}
+
+for(const [x,y,dir,prize,frames] of [[189,15,1,'whistle',203],[485,19,-1,'mill',167],[555,95,1,'runner',242]]){
+  test(prize+' needs the powered jump to cross the gap from the runway',()=>{
+    for(const boosted of [false,true]){
+      visit(x,y,boosted?['roll','ballBoost']:['roll'],(g,step,pos)=>{
+        g.requestStance('roll');
+        let jump=dir<0;
+        for(let i=0;i<frames && !g.expedition.relics.has(prize);i++){
+          if(jump && pos().x<468.7){g.jump();jump=false;}
+          step(dir);
+        }
+        assert.equal(g.expedition.relics.has(prize),boosted);
+        if(!boosted)assert.ok(pos().y<y,'miss lands on a lower route');
+      });
+    }
+  });
+}
+
+for(const [x,y,dir,id] of [[51,30,1,'bell'],[446,29,-1,'pearl'],[511,31,1,'conch']]){
+  test('descend and cross the flooded passage for '+id,()=>{
+    visit(x,y+10,['gravityBoots'],(g,step,pos)=>{
+      g.expedition.relics.add('tank');g.oxygen=g.maxOxygen;
+      step(0,{vertical:-1},165);
+      assert.ok(g.inWater);
+      for(let i=0;i<550 && !g.expedition.relics.has(id);i++){
+        if(g.grounded && [63,438.2,526,427.7].some(n=>Math.abs(pos().x-n)<.1))g.jump();
+        step(dir);
+      }
+      assert.ok(g.expedition.relics.has(id));
+      assert.ok(g.oxygen>0 && g.oxygen<g.maxOxygen);
+      assert.equal(g.castle,undefined,'story traps stay out of the ruins');
+    });
+  });
+}
+
+for(const [x,y,dir,id] of [[134,39,1,'feather'],[220,39,1,'kite'],[596,40,-1,'plume']]){
+  test('reel up the beam and glide to '+id,()=>{
+    const target=finds.find(f=>f.id===id);
+    visit(x,y,['spin','grapple'],(g,step,pos)=>{
+      g.expedition.relics.add('glider');
+      g.useGrapple({x:0,y:1});step(0,{grappleReel:1},165);
+      assert.ok(g.grapple.attached && pos().y>y+9);
+      g.jump();
+      let glided=false;
+      for(let i=0;i<310 && !g.expedition.relics.has(id);i++){
+        if(i===44 && g.grounded)g.jump();
+        step(Math.abs(pos().x-target.x)>.45 ? dir : 0,{stroke:true});
+        glided ||= g.expedition.gliding;
+      }
+      assert.ok(glided && g.expedition.relics.has(id));
+    });
+  });
+}
+
+test('shovel through the three soft seams and collect their buried finds',()=>{
+  const {solid,width:w}=openWorld(1479).level.layout;
+  for(const t of finds.filter(t=>t.icon==='gem')){
+    let floor=Math.floor(t.y)+3;
+    while(solid[t.x+floor*w])floor++;
+    visit(t.x,floor,['shovel'],(g,step)=>{
+      g.expedition.relics.add('echo');
+      step();
+      assert.ok(g.expedition.chart[t.x+Math.floor(t.y)*w]);
+      for(let i=0;i<420 && !g.expedition.relics.has(t.id);i++){
+        const cell=g.digTarget(0,-1,'shovel');
+        if(cell)g.dig(cell.x,cell.y,'shovel');
+        step();
+      }
+      assert.ok(g.expedition.relics.has(t.id));
+    });
+  }
+});
+
+test('the three elevated exits reward a spin jump and a controlled landing',()=>{
+  for(const [x,y,dir,ladderX] of [[65,39,-1,54],[433,40,1,443],[520,40,-1,514]]){
+    visit(x,y,['spin'],(g,step,pos)=>{
+      g.jump();step(dir,{},52);step(x===520 ? -dir : 0,{},38);
+      assert.ok(g.grounded && pos().y>y+3);
+      if(x===65){g.jump();step(dir,{},52);step(0,{},38);}
+      const rung=g.ladders.find(l=>l.x===ladderX);
+      for(let i=0;i<60 && Math.abs(pos().x-ladderX)>.45;i++)step(dir);
+      step(0,{vertical:1},420);
+      assert.ok(pos().y>rung.top,'missed the upper exit at '+x);
+    });
+  }
+});
+
+test('returning with the jet pack gives a direct flight to each high find',()=>{
+  for(const [x,y,goal] of [[139,41,'feather'],[232,39,'kite'],[581,40,'plume']]){
+    visit(x,y,['jet'],(g,step,pos)=>{
+      const target=finds.find(t=>t.id===goal);
+      for(let i=0;i<200 && !g.expedition.relics.has(goal);i++){
+        const dx=target.x-pos().x;
+        step(i<50 || Math.abs(dx)<.5 ? 0 : Math.sign(dx),{jet:pos().y<48 && i<119});
+      }
+      assert.ok(g.expedition.relics.has(goal));
+    });
+  }
+});
+
+test('each ore lift stops at solid rock, then climbs both ways after boring through',()=>{
+  for(const [x,y] of [[113,39],[463,39],[235,20],[449,21],[574,47]]){
+    visit(x,y,['drill'],(g,step,pos)=>{
+      const {top}=g.ladders.find(l=>l.x===x && l.bottom===y);
+      step(0,{vertical:1},220);
+      assert.ok(pos().y<top-2);
+      step(0,{drill:true,drillAim:{x:0,y:1}},32);
+      step(0,{vertical:1},300);
+      assert.ok(pos().y>top,'stuck climbing at '+x);
+      step(0,{vertical:-1},500);
+      assert.ok(pos().y<y+1,'stuck descending at '+x);
+    });
+  }
+});
+
+test('upgrade an old world once, preserving excavations, pins and surveyed cells',()=>{
+  const seed=1479,{level}=openWorld(seed,1);
+  const old=new Game(seed,level);
+  let data;
+  try{
+    old.cave.change(141,97,M.Air);
+    old.expedition.chart[141+640*97]=242;
+    old.expedition.pins.push({x:141,y:97});
+    old.owned.add('roll');
+    data=structuredClone({...snapshot(old,seed,130,'hands'),version:1});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,data);
+  try{
+    assert.equal(game.cave.solid[141+640*97],M.Air);
+    assert.ok(game.owned.has('roll') && game.expedition.chart[141+640*97]);
+    assert.deepEqual(game.expedition.pins,data.pins);
+    assert.equal(game.cave.water[61+640*32],1);
+    game.expedition.relics.add('bell');
+    game.cave.change(82,30,M.Air);
+    const saved=structuredClone(snapshot(game,seed,131,'hands'));
+    assert.equal(saved.version,11);
+    const restored=resumeWorld(seed,saved).game;
+    try{
+      assert.equal(restored.cave.solid[82+640*30],M.Air);
+      assert.equal(restored.expedition.findsCount,1);
+      assert.ok(!restored.expedition.available('bell'));
+    }finally{restored.dispose();}
+  }finally{game.dispose();}
+});

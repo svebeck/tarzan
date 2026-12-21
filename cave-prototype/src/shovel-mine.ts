@@ -1,0 +1,115 @@
+import {Material as M,ridge} from './generator.ts';
+
+export const toolCache={x:146.5,y:86.8};
+export const mineFire={x:237,y:79};
+type Carvers={
+  box:(x:number,y:number,w:number,h:number,m:number)=>void;
+  fillWater:(left:number,right:number,bed:number,top:number)=>void;
+  shaft:(x:number,bottom:number,top:number)=>void;
+};
+
+// The haul road crosses the starter shaft one floor below the tool room.
+// Leave the lower caverns intact, including their ladder mouths and ore.
+export function carveShovelMine({box,fillWater,shaft}:Carvers){
+  function ladder(x:number,bottom:number,top:number){
+    box(x,bottom,2,top-bottom+2,M.Air);
+    shaft(x,bottom,top);
+  }
+  function passage(points:[number,number][],clearance:number){
+    ridge(points,(x,y)=>{
+      const h=clearance+Math.round(.7*Math.sin(x*.48)+.35*Math.cos(x*.93));
+      box(x,y-1,1,1,M.Stone);
+      box(x,y,1,h,M.Air);
+    });
+  }
+  // The cuttings have a continuous rock roof. Shovelling straight down
+  // from the overworld should not drop you onto the last shelf.
+  box(106,78,44,14,M.Stone);
+  box(152,78,108,12,M.Stone);
+  box(152,90,35,3,M.Stone);
+  box(159,93,26,6,M.Stone);
+  box(164,99,19,2,M.Stone);
+  box(234,90,26,4,M.Stone);
+
+  // Follow the roots beyond the map. The ledge looks down into the
+  // sand hopper, with a ladder back to the landing for a retreat.
+  passage([[159,94],[164,94],[168,96],[173,96],[176,94],[183,94]],3);
+  box(159,94,4,3,M.Dirt);
+  box(159,96,2,1,M.Wood);
+  box(161,97,5,1,M.Stone);
+  box(167,98,8,1,M.Wood);
+  box(169,96,4,2,M.Clay);
+  box(171,96,1,1,M.Gravel);
+  box(178,93,4,1,M.Wood);
+  passage([[178,86],[194,86],[199,87],[204,87],[206,86],[214,86],
+    [219,87],[225,86],[235,86],[241,88],[246,88],[251,86],[259,86]],3);
+  ladder(179,86,94);
+
+  // Break the clay toe and the loose centre spills down into the cut.
+  box(184,88,10,5,M.Air);
+  box(185,86,8,2,M.Clay);
+  box(185,88,8,5,M.Sand);
+  box(184,93,10,1,M.Stone);
+  box(194,90,17,1,M.Stone);
+  box(196,89,6,1,M.Wood);
+  // A spring under the roots. Shallow banks, a submerged clay plug and
+  // dry space on both sides of the short underwater swim.
+  box(205,84,12,4,M.Air);
+  box(204,85,1,1,M.Air);
+  box(217,85,1,1,M.Air);
+  box(209,87,5,3,M.Stone);
+  box(211,84,2,3,M.Clay);
+  fillWater(205,211,84,87);
+  fillWater(213,217,84,87);
+  box(222,86,3,3,M.Dirt);
+  box(227,86,5,2,M.Gravel);
+  box(227,88,5,1,M.Wood);
+  // The east end opens up into the remains of an old quarry.
+  box(237,89,22,3,M.Air);
+  box(240,91,5,1,M.Foundation);
+  box(244,88,2,1,M.Wood);
+  box(249,86,3,3,M.Clay);
+  box(252,86,4,5,M.Sand);
+
+  // Return under the pool. Timber piers divide a shallow flooded trench.
+  // The fire is on the dry lip so a missed jump is cheap to retry.
+  passage([[152,79],[162,79],[169,81],[176,81],[181,79],[188,79],
+    [195,80],[201,80],[205,79],[214,79],[220,80],[226,79],[259,79]],4);
+  ladder(256,79,86);
+  box(247,79,4,3,M.Dirt);
+  box(246,82,6,1,M.Wood);
+  box(236,78,2,1,M.Bedrock);
+  box(236,79,2,3,M.Air);
+  box(218,79,12,6,M.Air);
+  fillWater(218,230,79,81);
+  for(const x of [220,225])box(x,79,2,2,M.Wood);
+  box(216,79,1,1,M.Stone);
+  box(217,79,1,2,M.Stone);
+  box(230,79,1,2,M.Stone);
+  box(231,79,1,1,M.Stone);
+  box(204,83,14,1,M.Stone);
+  box(202,79,4,3,M.Clay);
+  box(192,82,6,1,M.Wood);
+  box(193,80,5,2,M.Sand);
+  box(184,79,4,3,M.Gravel);
+  box(171,81,4,2,M.Dirt);
+  box(156,79,6,3,M.Clay);
+  // Cross the mine ladder, but leave the deeper galleries behind stone.
+  box(150,78,2,1,M.Stone);
+  passage([[107,79],[113,79],[118,81],[125,81],[130,79],[139,79],[144,80],[150,79]],4);
+  box(137,79,4,3,M.Dirt);
+  box(125,81,3,2,M.Clay);
+  box(115,79,2,2,M.Gravel);
+  // The last climb loops back towards the original ladder. A single
+  // stone partition beside the pickaxe is its first immediate use.
+  passage([[107,86],[117,86],[123,87],[128,87],[133,86],[149,86]],4);
+  ladder(108,79,86);
+  box(113,86,4,3,M.Sand);
+  box(120,89,7,1,M.Wood);
+  box(122,87,3,2,M.Dirt);
+  box(130,86,3,3,M.Clay);
+  box(136,88,6,1,M.Wood);
+  box(136,86,5,2,M.Dirt);
+  box(142,89,7,1,M.Wood);
+  box(149,85,1,6,M.Stone);
+}

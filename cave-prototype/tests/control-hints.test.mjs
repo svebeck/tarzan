@@ -17,6 +17,13 @@ test('tool pickups show only the active input, including a held drill button',()
   }
 });
 
+test('ball boost uses the current jump binding and the base roll teaches only morphing',()=>{
+  for(const [input,key] of Object.entries({keyboard:'Space',mouse:'Space',pad:'A',touch:'Jump'})) {
+    assert.deepEqual(icons(pickupHint('ballBoost',input),input),[{key}]);
+    assert.doesNotMatch(pickupHint('roll',input),/launch|boost/i);
+  }
+});
+
 test('mouse buttons and keyboard shortcuts are rendered as icons',()=>{
   assert.deepEqual(hintParts('Hold F or the right mouse button to fly.','mouse'),
     ['Hold ',{key:'F'},' or ',{mouse:'right'},' to fly.']);

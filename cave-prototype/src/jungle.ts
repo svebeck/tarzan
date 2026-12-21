@@ -3,6 +3,7 @@ import { WIDTH, type Cave } from './cave.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import type { JunglePlan } from './jungle-levels.ts';
 
+export type JungleFeatures=Pick<JunglePlan,'id'|'slug'|'vines'|'walls'|'thorns'|'patrols'|'hints'|'afterKey'>;
 type Point=RAPIER.Vector;
 type Vine=Point & {length:number};
 type Coconut=Point & {vx:number;vy:number;age:number};
@@ -12,7 +13,7 @@ export const CROC_WIDTH=.82;
 const GRAVITY=19;
 
 export class Jungle {
-  readonly plan:JunglePlan;
+  readonly plan:JungleFeatures;
   // Like dug terrain, cut bushes stay gone through a respawn. A new level
   // gets a fresh set without modifying the shared map definition.
   readonly thorns:Set<Point>;
@@ -28,7 +29,7 @@ export class Jungle {
   private released?:Vine;
   private cooldown=0;
 
-  constructor(plan:JunglePlan) {
+  constructor(plan:JungleFeatures) {
     this.plan=plan;
     if(plan.id===146)this.growth=0;
     this.thorns=new Set(plan.thorns);

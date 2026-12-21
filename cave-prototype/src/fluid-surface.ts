@@ -10,11 +10,11 @@ const MIN_HAZARDOUS_LAVA_DEPTH=.12;
 const FOOT_CONTACT_TOLERANCE=.035;
 
 export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
-    width:number, height:number, time:number, lava=false, sampleX?:number, swamp?:Float32Array):Ribbon[] {
+    width:number, height:number, time:number, lava=false, sampleX?:number, swamp?:Float32Array,range?:{left:number;right:number}):Ribbon[] {
   // A ribbon extends at most one unit from its column center. A local
   // contact query needs only those columns and their immediate neighbors.
-  const first=sampleX===undefined ? 1 : Math.max(1,Math.ceil(sampleX-1.5));
-  const last=sampleX===undefined ? width-2 : Math.min(width-2,Math.floor(sampleX+.5));
+  const first=sampleX===undefined ? range?.left ?? 1 : Math.max(1,Math.ceil(sampleX-1.5));
+  const last=sampleX===undefined ? range?.right ?? width-2 : Math.min(width-2,Math.floor(sampleX+.5));
   const start=first-1;
   const columns:Band[][]=Array.from({length:last-first+3},()=>[]);
   const bands=(x:number)=>columns[x-start];
@@ -68,7 +68,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
       let level=startBand.top;
       startBand.waterline=level;
       for(const band of tunnel) {
-        for(const x of [band.x-1,band.x+1]) for(const next of bands(x)) {
+        for(const x of [band.x-1,band.x+1]) for(const next of bands(x) ?? []) {
           if(Math.min(band.top,next.top)<=Math.max(band.bottom,next.bottom)) continue;
           level=Math.max(level,next.top);
           if(next.open || next.waterline!==undefined) continue;
@@ -231,9 +231,9 @@ function clip(points:Point[], distance:(p:Point)=>number):Point[] {
 }
 
 export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
-    width:number, height:number, time:number, lava=false, sampleX?:number, swamp?:Float32Array):FluidPatch[] {
+    width:number, height:number, time:number, lava=false, sampleX?:number, swamp?:Float32Array,range?:{left:number;right:number}):FluidPatch[] {
   const patches:FluidPatch[]=[];
-  for(const {left,right,mud} of fluidRibbons(mass,solid,width,height,time,lava,sampleX,swamp)) {
+  for(const {left,right,mud} of fluidRibbons(mass,solid,width,height,time,lava,sampleX,swamp,range)) {
     if(sampleX!==undefined && (sampleX<left.x || sampleX>right.x)) continue;
     // Every half-ribbon (including its extension into a bank) lies between
     // two terrain sample centers, so it only crosses squares in one column.

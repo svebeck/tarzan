@@ -116,7 +116,7 @@ function rollTube(root:T.Group) {
   }
 }
 
-function liftingGateArt(root:T.Group,door:{x:number;bottom:number;top:number;width:number}) {
+export function liftingGateArt(root:T.Group,door:{x:number;bottom:number;top:number;width:number}) {
   const steel='#636d84', silver='#bacbd7', shade='#364455';
   const center=(x:number,y:number,z:number,w:number,h:number)=>panel(root,x,y-h/2-z/7,z,w,h,22);
   const size=door.top-door.bottom;

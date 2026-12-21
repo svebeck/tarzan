@@ -5,7 +5,7 @@ export const SHELF = 26;
 export const SPAWN = { x: 32.5, y: SHELF + 2.15 };
 export const Material = {
   Air:0, Bedrock:1, Clay:2, Obsidian:3, Stone:4, Grass:5, Dirt:6, Sand:7, Snow:8, Foundation:9,
-  Ice:10, Wood:11, Gravel:12
+  Ice:10, Wood:11, Gravel:12, Tungsten:13
 } as const;
 export const SNOW_DEPTH=.43;
 

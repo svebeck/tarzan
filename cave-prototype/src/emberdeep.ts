@@ -1,3 +1,6 @@
+import {worldScenery} from './open-world-art.ts';
+import {keep,citadel} from './open-world.ts';
+import type {AuthoredLevel} from './game.ts';
 import * as T from 'three';
 import { snapPixel as snap } from './render-scale.ts';
 import { glow, noise, type miner } from './art.ts';
@@ -15,6 +18,7 @@ import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
 import {pixelMap,pixels,spriteMap} from './pixel-sheet.ts';
+import {ballBoostPixels} from './gear-art.ts';
 import { climbingMiner } from './climber.ts';
 
 const art:Record<string,T.Texture>={};
@@ -184,6 +188,7 @@ const terrainFunctions=/* glsl */`
 export function emberdeepRock(damDemo:boolean) {
   const material=new T.MeshBasicMaterial({map:art.basalt,side:T.DoubleSide});
   const tint={value:new T.Vector3(1,1,1)},castle={value:false},woodland={value:false};
+  const connected={value:false};
   const keepFires={value:false};
   const crackedWall={value:new T.Vector4()};
   const winter={value:false},portal={value:new T.Vector2(-100,-100)};
@@ -192,15 +197,17 @@ export function emberdeepRock(damDemo:boolean) {
     shader.uniforms.winter=winter;
     shader.uniforms.trailTint=tint;
     shader.uniforms.castle=castle;
+    shader.uniforms.connected=connected;
     shader.uniforms.keepFires=keepFires;
     shader.uniforms.crackedWall=crackedWall;
     shader.uniforms.woodland=woodland;
     shader.uniforms.jungle=jungle;
     shader.uniforms.earth={value:art.earth};
     shader.uniforms.portal=portal;
-    const varyings='varying vec4 ore,soilMask,climate; varying vec3 rock;\n';
-    shader.vertexShader=varyings+'attribute vec4 minerals,ground,weather;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    const varyings='varying float hardOre; varying vec4 ore,soilMask,climate; varying vec3 rock;\n';
+    shader.vertexShader=varyings+'attribute float tungsten; attribute vec4 minerals,ground,weather;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      hardOre=tungsten;
       ore=minerals;
       soilMask=ground;
       climate=weather;
@@ -209,6 +216,7 @@ export function emberdeepRock(damDemo:boolean) {
     shader.fragmentShader=varyings+`
       uniform bool winter;
       uniform bool castle;
+      uniform bool connected;
       uniform bool keepFires;
       uniform vec4 crackedWall;
       uniform bool woodland;
@@ -339,7 +347,7 @@ export function emberdeepRock(damDemo:boolean) {
         if(lip<1. && grit>.52) stone+=winter ? vec3(.027,.071,.11) : vec3(.07,.013,.007);
       }
       stone*=trailTint;
-      if(castle){
+      if(castle || (connected && rock.x>=${keep.left}. && rock.x<${keep.right}. && rock.y>=${keep.bottom}. && (rock.y<${keep.top}. || (rock.x>=${citadel.left-1}. && rock.x<${citadel.right+1}.)))){
         // A worn gilt course along the walkway, with reflected lava underneath.
         // Continue the wall's regular bond and gold bands over the breakable
         // core. Only surviving terrain faces carry the cracks.
@@ -363,16 +371,23 @@ export function emberdeepRock(damDemo:boolean) {
         }
       }
       float magic=exp(-distance(rock.xy,portal)*.95);
+      if(hardOre>0.){
+        float band=fract((p.x+p.y*1.6+floor(3.*sin(p.x*.21)))/24.);
+        vec3 seam=band<.075 ? vec3(.24,.91,.77) : band<.24 ? vec3(.018,.19,.23) : vec3(.012,.036,.066);
+        stone=mix(stone,seam+lum*.4,hardOre);
+      }
       diffuseColor.rgb=stone+vec3(.28,.023,.55)*magic*(lum*3.+.15);
     `);
   };
-  return {material,setChapter(chapter:StoryChapter|null) {
+  return {material,setChapter(chapter:StoryChapter|null,world=false) {
+    connected.value=world;
     winter.value=emberSceneFor(chapter)==='snow';
     const theme=chapter?.environment;
     castle.value=theme==='castle';
     keepFires.value=!!chapter?.level.wizard;
     const wall=chapter?.level.upper?.crackedWall;
-    if(wall) crackedWall.value.set(wall.x,wall.y,wall.w,wall.h).multiplyScalar(22);
+    if(world) crackedWall.value.set(280,94,2,2).multiplyScalar(22);
+    else if(wall) crackedWall.value.set(wall.x,wall.y,wall.w,wall.h).multiplyScalar(22);
     else crackedWall.value.set(0,0,0,0);
     woodland.value=!!chapter?.forest;
     jungle.value=!!chapter?.level.jungle;
@@ -986,6 +1001,7 @@ function pixelHud() {
       'kcgktlWWltkcYk','kBcBktlltkkygk','.kcgBkkkBgYgk.','.kOgycbbcgckk.',
       '..kkgOOOcckk..','....kkkkkk....'
     ],
+    'boost-hud':ballBoostPixels,
     'boots-hud':[
       '.kkkkk..kkkkk.','.khWXk..khWXk.','.kXZik..kXZik.','.khXXk..khXXk.',
       '.kXZZk..kXZZk.','.kXZZk..kXZZk.','.kXgYk..kXgYk.','.kZZikk.kZZikk',
@@ -1378,9 +1394,22 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
   }
   function terrainChanged(solid:Uint8Array) {
     trail?.terrainChanged(solid);
+    if(world?.root.visible) world.terrainChanged(solid);
     if(current && scene==='snow') winter.reset(current,solid);
   }
-  function reset(chapter:StoryChapter|null,portal:T.Group) {
+  let world:ReturnType<typeof worldScenery>|undefined;
+  function reset(chapter:StoryChapter|null,portal:T.Group,level?:AuthoredLevel) {
+    if(level) {
+      if(!world) {
+        world=worldScenery(texture,name=>{
+          if(name!=='snow' && name!=='cave') art[name] ??=pixelMap(new T.TextureLoader().load(trailUrl(name).href));
+          return art[name];
+        },brazier);
+        root.add(world.root);
+      }
+      world.setLevel(level);
+    }
+    if(world) world.root.visible=!!level;
     current=chapter;
     scene=emberSceneFor(chapter);
     lagoon.dusk.value=chapter?.level.island?.id===217;
@@ -1409,7 +1438,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
       trimTrailCache();
       trail.group.visible=true;
     }
-    for(const [name,group] of Object.entries(layers)) group.visible=name===scene;
+    for(const [name,group] of Object.entries(layers)) group.visible=!level && name===scene;
     embers.length=0;
     const frame=chapter && portalFrame(chapter);
     if(frame) {
@@ -1421,7 +1450,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     for(const wisp of wisps) {wisp.start=-10;wisp.puff.visible=false;}
     lastTick=-1;
   }
-  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number) {
+  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number,bridgeAngle=0) {
     const {kind,intensity,drift}=weather;
     const storm=kind==='thunderstorm';
     // Keep passing clouds lighter than the two permanent thunderstorms.
@@ -1431,7 +1460,8 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     if(current?.level.alpine)passage?.alpine?.(current.level.alpine);
     if(current?.level.trial)passage?.cues(current.level.trial,simulationTime);
     gateway.visible=!!current?.portal && showPortal;
-    if(scene==='cave' || scene==='snow' || scene==='start') {
+    if(world?.root.visible) world.update(cx,cy,halfWidth,halfHeight,bridgeAngle,simulationTime);
+    else if(scene==='cave' || scene==='snow' || scene==='start') {
       views[scene].sky(cx,cy,halfWidth,halfHeight,time,shade);
       views[scene].middle(time,cx,cy);
     } else {
@@ -1450,7 +1480,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
       puff.material.opacity=.83*(1-age);
     }
     for(const torch of torches) torch.update(tick);
-    motes.visible=scene==='cave';
+    motes.visible=scene==='cave' && (!world?.root.visible || cy<82);
     if(scene!=='cave') {
       aura.material.opacity=.6+.12*Math.sin(time*3);
       return;

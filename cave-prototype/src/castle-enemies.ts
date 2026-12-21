@@ -4,7 +4,7 @@ import { pixelRig } from './forest-enemies.ts';
 import { deathFinish, topple } from './death-art.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 
-type Guard='swordsman'|'axeman'|'archer'|'vampire';
+type Guard='knight'|'swordsman'|'axeman'|'archer'|'vampire';
 const smooth=T.MathUtils.smoothstep;
 export const arrowPixels=['..............hk','Rrk...........lhk','ooyyyyyyyyyyyiiwwk','Rrk...........lhk','..............hk'];
 const skull=[
@@ -34,10 +34,31 @@ const sword=[
   '....kck','...khhk','...klhk','....kck','...kyyk','....kk'
 ];
 
+// Horned visor and gilded black plate of the king's household guard.
+const visor=[
+  '.k...............k','.kgk............kgk','.kufkk..kkkk..kfuk',
+  '..kufgkkggjfkkguk','...knfgfgjgffgfnk','....kufgfffuffnk',
+  '....kfuggfggufnk','....kgjuuguyguuk','....knkkkkykkkkkk',
+  '....kuneRroReernk','....kunukkokkkunk','....kfuufgygfunuk',
+  '.....kgufufufunk','.....kfnunununk','......knununuk','.......kknnnkk',
+  '.........kkk'
+];
+const plate=[
+  '...kkkkkkkkkkkk','.kgjfggrrrggffukk','kjgffufgyyguffguk','kgfuuunfoofuuunuk',
+  'kunnkkufggfuukkuk','.kkkuunuffununkk','...kfgfuufufguk','...kuufggggfuuk',
+  '...knnuuffuunnk','..kkkyyyooyyykkk','..kddoooVyoooddk','..kuuukkookkuunk',
+  '.kgfuunurrnuufguk','.kunnnnkrrknnnnuk','..kkkkkrrRrkkkkk'
+];
+const greatsword=[
+  '......k','.....khk','....kjwwk','...kgjiwwk',...Array(17).fill('...kfgjiwk'),
+  '...kfyoyik','k..kugyfuk..k','kykkkkokkkkyk','koyyyyVyyyyok','.kkkooyoookk',
+  '.....kck','.....kdk','.....kck','.....kyk','......k'
+];
+
 export function castleEnemy(kind:Guard) {
   const {group,body,materials,piece}=pixelRig();
-  const vampire=kind==='vampire',bow=kind==='archer',heavy=kind==='axeman';
-  const cape=vampire ? piece([
+  const knight=kind==='knight',vampire=kind==='vampire',bow=kind==='archer',heavy=kind==='axeman' || knight;
+  const cape=vampire || knight ? piece([
     '........k.............k','........krkk.......kkrk','........kRRRkkkkkkRRRk',
     '.........krRRRRRRRRrk','........knnrRRRRRrrnk','.......knsnnrrrrrnnnk',
     '......knsnnsnnnnnsnnk','.....knsnbnsnnnnnsnnk','.....knsnbsnsnnnnsnnk',
@@ -46,11 +67,12 @@ export function castleEnemy(kind:Guard) {
     'knbsnnnsnnnnnnnsnnnsk','kssnnnsnnnnnnnnsnnnsk','knnnnsnnnnnnnnnsnnnnk',
     'knnnnnnnnnnnnnnnnnnnk','krrnnnnnkrrnnnnnkrrnk','kRrkrrrkkRRkrrrkkRrkk','kk..kkk..kk.kkk..kk'
   ],-1,25,-.06,14,2) : null;
-  const legs=[-1,1].map(side=>piece(vampire ?
-    ['kkkkkk','kffssk','kbbnsk','ksssnk','knnnnk','ksbbsk','knssnk','knnnnk','ksssnkkk','kbssssssk','kkkkkkkkk'] :
+  const legs=[-1,1].map(side=>piece(knight ?
+    ['.kkkkkk','kgffuuk','kfuunnk','.kununk','kjfgfuk','kufunkk','kfunuk','kguunk','kfuunkkk','kugggffuk','kkkkkkkkk'] :
+    vampire ? ['kkkkkk','kffssk','kbbnsk','ksssnk','knnnnk','ksbbsk','knssnk','knnnnk','ksssnkkk','kbssssssk','kkkkkkkkk'] :
     ['.kkkkk','.klhhk','..klhk','..klhk','.khhlk','.klhmk','..klhk','..klhk','.klhlkkk','.khhhhhlk','..kkkkkk'],
     side*3,11,side*.012,3));
-  piece(vampire ? [
+  piece(knight ? plate : vampire ? [
     '.kkkkkkkkkkk','kbbrRRhhRRrbk','kbnsrrhhrnsbk','ksnnsryrsnnsk','knsnsnynsnsnk',
     '.knnsnonsnnk','.ksnsnhnsnsk','.ksnnhhhnnsk','.knnnhhhnnnk','.krrroyrRRrk',
     '.kRRroyoRRrk','.knnnsnsnnnk','knsnnnsnnnsnk','kssnnnsnnnssk','kkknnkkknnkkk'
@@ -58,23 +80,23 @@ export function castleEnemy(kind:Guard) {
     '.kkkkkkkkkkk','kllhhhhhhlhmk','klkkkllkkkkhk','khhhhhhhhlhhk','kllkkllkkkllk',
     '.klhhhhhhhlk','.klkkllkkklk','..klhhhhhlk','...kkllkkk','....klhk',
     '.kkkklhkkkkk','kddcoyyhoccdk','khhkkookkhhlk','.klhlhhlhhmk','..kkkkkkkk'
-  ],-6,24,0);
-  const head=piece(vampire ? count : skull,1,24,.03,8,13);
-  const helmet=heavy ? piece(['.....kkk','....koyok','..kkkoyokkk','kkmmmgymmmgkk','kjjgffoffgjjk',
+  ],knight ? -8 : -6,24,0);
+  const head=piece(knight ? visor : vampire ? count : skull,1,24,.03,knight ? 10 : 8,13);
+  const helmet=heavy && !knight ? piece(['.....kkk','....koyok','..kkkoyokkk','kkmmmgymmmgkk','kjjgffoffgjjk',
     'kmfgggogggfmk','kookkkokkkook','kkkkkkkkkkkkk'],-8,14,.01) : null;
   if(helmet){
     helmet.scale.x=1.2;
     head.add(helmet);
   }
-  if(!vampire) piece(['..kkkkkkkkk','kkrRRRRRRRrk','krRRrrrrrrkk','kkrrkkkkkkk','krrk','kk'],
+  if(!vampire && !knight) piece(['..kkkkkkkkk','kkrRRRRRRRrk','krRRrrrrrrkk','kkrrkkkkkkk','krrk','kk'],
     -7,24,.05);
-  const arm=piece(vampire ? ['kkkkkk','kbbssk','kffbbk','ksssnk','kbbssk','kssnnk','klhhhk','khhlhk','kkhkhk'] :
+  const arm=piece(knight ? ['kkkkk','kgjfuk','kfuuok','kunnuk','kkkkk'] : vampire ? ['kkkkkk','kbbssk','kffbbk','ksssnk','kbbssk','kssnnk','klhhhk','khhlhk','kkhkhk'] :
     ['kkkkk','khlhk','klhlk','kkkkk'],0,19,.06,0,2);
   const weapon=piece(bow ? ['.kk','..kck','...kpk','....kpk','.....kck','.....kock',
     '......kpk','......kpk','......kpk','......kck','......kok','......kyk','......kok',
     '......kck','......kpk','......kpk','......kpk','.....kock','.....kck','....kpk','...kpk','..kck','.kk'] :
     vampire ? ['..kk..kk','..khkkhk...k','kklhhhlkkkkh','klhhhlhhhhhk','kkmlhhlkkkk','..kkkkk'] :
-    heavy ? axe : sword,9,17,.08,bow ? 6 : vampire ? 3 : heavy ? 8 : 5,bow ? 11 : vampire ? 3 : heavy ? 21 : 24);
+    knight ? greatsword : heavy ? axe : sword,9,17,.08,bow ? 6 : vampire ? 3 : knight ? 6 : heavy ? 8 : 5,bow ? 11 : vampire ? 3 : knight ? 27 : heavy ? 21 : 24);
   const sweep=!bow && !vampire ? swordSweep(body,heavy?40:38,heavy?1.13:.53,heavy?-1.94:-1.6) : null;
   const fingers=bow ? piece(['.kkk','khhlk','klhlk','kmlhk','.kkk'],0,0,.1,2,2) : null;
   const hood=bow ? piece(['....kkkkkkkkk','..kkaiiiiiaaakk','.kaatttaaattiakk',
@@ -97,7 +119,8 @@ export function castleEnemy(kind:Guard) {
     const brace=enemy.guardPose,fall=enemy.collapse;
     const walk=enemy.canAttack && !bow ? Math.sin(enemy.stride*.48) : 0;
     group.position.set(enemy.x,enemy.y,1.04);
-    group.scale.set(enemy.facing,1,1);
+    const scale=knight ? 1.18 : 1;
+    group.scale.set(enemy.facing*scale,scale,1);
     group.rotation.z=enemy.facing*enemy.stagger*.58;
     body.rotation.z=bow ? 0 : .12*wind-(vampire ? .48 : .22)*hit;
     body.position.y=vampire && enemy.hearts ? .13+.07*Math.sin(time*5)+.22*wind : .042*Math.abs(walk);

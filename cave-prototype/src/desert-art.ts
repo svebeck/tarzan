@@ -55,6 +55,30 @@ function sanctuary(root:T.Group,room:DesertPlan['ruins'][number]) {
   }
 }
 
+// The same recessed masonry as the story ruins. Keep the four panels
+// behind the cuttable walls so excavation reveals the old burial niches.
+export function sunTombArt(root:T.Group) {
+  for(const [left,right,y,height] of [[318,333,77,11],[333,350,77,9],[350,361,74,14],[361,383,79,10]]){
+    sanctuary(root,{left,right,y,height,enclosed:true});
+  }
+  const {rect:r}=panel(root,375,82.6,-.81,8,4,16);
+  const gold='#e8a343',ink='#271126';
+  for(const side of [-1,1])for(let i=0;i<55;i++){
+    const u=64+i*side,v=20+Math.floor(i*i/130);
+    r(u,v,1,14,ink);
+    r(u,v+2,1,10,i%6===0 ? '#10333f' : '#216570');
+    r(u,v+6,1,2,'#44a596');
+    r(u,v+11,1,2,gold);
+  }
+  for(const [radius,tone] of [[19,ink],[17,gold],[14,'#923430'],[11,'#cc4723'],[8,'#ffb234']] as const){
+    for(let i=-radius;i<=radius;i++){
+      const h=Math.round(Math.sqrt(radius*radius-i*i));
+      r(64+i,29-h,1,2*h+1,tone);
+    }
+  }
+  r(60,33,7,2,'#fff09a');r(58,30,3,3,'#fff09a');
+}
+
 // Low-resolution canvas strips keep particles on the same pixel grid as the
 // terrain. Only animate visible strips and keep their phase on physics time.
 function strip(root:T.Group,x:number,y:number,z:number,width:number,height:number,opacity:number) {

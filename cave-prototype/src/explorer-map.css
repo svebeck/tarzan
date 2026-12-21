@@ -1,0 +1,18 @@
+#chart-button,#explorer-map button{
+  background:#281429;color:#ffe5a0;border:2px solid #ba7850;
+  font:700 14px monospace;padding:6px 12px;cursor:pointer;pointer-events:auto;
+}
+#chart-button{position:absolute;left:2%;top:clamp(92px,17%,138px);z-index:5}
+#explorer-map[open]{
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+  width:min(94vw,1200px);height:88dvh;max-height:92dvh;
+  background:#211224;color:#ffe4ad;border:3px solid #bc774f;box-shadow:0 0 0 4px #120b18;
+  font:700 clamp(12px,1.7vw,17px) monospace;padding:10px;overflow:hidden;
+}
+#explorer-map::backdrop{background:#070413db}
+#explorer-map header,#explorer-map footer{position:static;padding:0;background:none;pointer-events:auto;display:flex;align-items:center;gap:8px}
+#explorer-map header{justify-content:space-between;padding-bottom:8px;color:#ffbb56}
+#explorer-map canvas{display:block;grid-row:2;min-width:0;position:static;width:100%;height:100%;touch-action:none;cursor:grab;min-height:0}
+#explorer-map .chart-key{text-align:center;padding:8px 0}
+#explorer-map small{letter-spacing:0;font:13px monospace;margin-left:auto}
+@media(max-width:680px){#explorer-map small,#explorer-map strong{display:none}#explorer-map footer{justify-content:center}}

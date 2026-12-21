@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier2d-compat';
-import { HEIGHT, Material, PICKAXE_REACH, SHELF, WIDTH, type Cave } from './cave.ts';
+import { Material, PICKAXE_REACH, SHELF, WIDTH, type Cave } from './cave.ts';
 import { touchesLava } from './fluid-surface.ts';
 import type { Pickup } from './upgrades.ts';
 
@@ -113,7 +113,7 @@ export class Crates {
     ];
     const open=positions.find(at=>{
       const x=Math.floor(at.x),y=Math.floor(at.y);
-      return this.cave.inside(x,y) && this.cave.solid[x+y*WIDTH]===Material.Air
+      return this.cave.inside(x,y) && this.cave.solid[x+y*this.cave.width]===Material.Air
         && !this.world.intersectionWithShape(at,0,this.shape,undefined,undefined,crate.collider);
     });
     if(!open) return false;
@@ -145,7 +145,7 @@ export class Crates {
     const angle=crate.body.rotation(),sin=Math.sin(angle),cos=Math.cos(angle);
     for(const u of [-CRATE_HALF,0,CRATE_HALF]) for(const v of [-CRATE_HALF,0,CRATE_HALF]) {
       const point={x:p.x+u*cos-v*sin,y:p.y+u*sin+v*cos};
-      if(touchesLava(this.cave.lava,this.cave.solid,WIDTH,HEIGHT,time,point)) return true;
+      if(touchesLava(this.cave.lava,this.cave.solid,this.cave.width,this.cave.height,time,point)) return true;
     }
     return false;
   }

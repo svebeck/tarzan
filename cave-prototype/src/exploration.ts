@@ -1,0 +1,420 @@
+import type { Game } from './game.ts';
+import type { PatrolMonster } from './patrol-monster.ts';
+import {KeyDoor} from './key-door.ts';
+import {bolts,portalAt,portals,safeLanding,type Passage} from './relic-portals.ts';
+import {RoyalSlam,insideVault} from './royal-vault.ts';
+import {summit,summitFire,iceHeart} from './high-pass.ts';
+import {riverCoil,gliderRoost} from './river-coil.ts';
+import {sunKing,tombFire} from './sun-tomb.ts';
+import {lookout} from './forest-canopy.ts';
+import {mineFire} from './shovel-mine.ts';
+import {finds,silkCamp} from './underworld.ts';
+import { Material } from './generator.ts';
+
+export type Point={x:number;y:number};
+export const coveFire={x:41,y:95};
+const cryptFire={x:304,y:13};
+export const camps=[
+  {x:140,y:98},{x:73,y:97},{x:222,y:98},{x:288,y:66},
+  {x:331,y:39},cryptFire,{x:422,y:97},{x:535,y:113},mineFire,silkCamp,lookout,coveFire,tombFire,summitFire
+];
+export const treasures=[
+  ...finds,
+  {id:'map',x:154.6,y:94.8,label:'Cartographer’s map'},
+  {id:'echo',x:112,y:39.8,label:'Echo crystal · Reveals nearby chambers on the map'},
+  {id:'glider',x:gliderRoost.x,y:gliderRoost.y+.8,label:'Glider · Hold jump while falling'},
+  {id:'heart1',x:214,y:120.8,label:'Heart container'},
+  {id:'heart2',x:462,y:39.8,label:'Heart container'},
+  {id:'heart3',x:iceHeart.x,y:iceHeart.y+.8,label:'Heart container'},
+  {id:'tank',x:riverCoil.x,y:riverCoil.y+.8,label:'Air tank · Double oxygen'},
+  {id:'key',x:302,y:39.8,label:'Royal vault key'},
+  {id:'crown',x:339,y:13.8,label:'The crown is yours · Keep exploring!'}
+] as const;
+export type Relic=typeof treasures[number]['id'];
+export const arenas=[
+  {id:'bear',x:196,y:118,rx:14,ry:7,reward:'spin'},
+  {id:'webSpider',x:163,y:39,rx:16,ry:9,reward:'roll'},
+  {id:'captain',x:17,y:95,rx:12,ry:10,reward:'grapple'},
+  {id:'serpent',...riverCoil,rx:14,ry:8,reward:'tank'},
+  {id:'pharaoh',...sunKing,rx:7,ry:9,reward:'drill'},
+  {id:'yeti',x:summit.x,y:summit.y,rx:17,ry:14,reward:'jet'},
+  {id:'wizard',x:298,y:39,rx:14,ry:12,reward:'key'},
+  {id:'king',x:339,y:13,rx:19,ry:8,reward:'crown'}
+] as const;
+export type Encounter=typeof arenas[number];
+export const mapWater=240,mapLava=241,mapAir=242,mapMarsh=243;
+const rays=Array.from({length:112},(_,i)=>({x:Math.cos(i*Math.PI/56),y:Math.sin(i*Math.PI/56)}));
+
+// Only the local arena simulates a boss. Its prize stays at its pedestal,
+// independently of knockback, terrain edits, deaths or leaving the region.
+export class Expedition {
+  readonly bosses=new Map<PatrolMonster,Encounter>();
+  readonly won=new Set<Encounter['id']>();
+  readonly relics=new Set<Relic>();
+  readonly shortcuts;
+  openedShortcut?:KeyDoor;
+  readonly discovered=new Set<string>();
+  readonly installed=new Set<typeof finds[number]['id']>();
+  readonly chart:Uint8Array;
+  readonly pins:Point[]=[];
+  readonly visited=new Set<number>();
+  camp=-1;
+  private resting=-1;
+  active?:PatrolMonster;
+  notice='';
+  revision=0;
+  gliding=false;
+  readonly slam=new RoyalSlam();
+  wizardFled=false;
+  private echoAt=0;
+  constructor(game:Game) {
+    this.shortcuts=bolts.map(b=>({...b,door:new KeyDoor(game.physics,b.x,b.y,3)}));
+    this.chart=new Uint8Array(game.cave.solid.length);
+    for(const enemy of game.monsters) {
+      const id=enemy.king ? 'king' : enemy.boss ?? enemy.kind;
+      const arena=arenas.find(a=>a.id===id);
+      if(arena)this.bosses.set(enemy,arena);
+    }
+  }
+  get findsCount(){return finds.filter(t=>this.relics.has(t.id)).length;}
+  get maxHearts() {return 3+Number(this.relics.has('heart1'))+Number(this.relics.has('heart2'))+Number(this.relics.has('heart3'));}
+  get checkpoint() {
+    const fire=camps[this.camp];
+    return fire && {x:fire.x,y:fire.y+.9};
+  }
+  available(id:Relic) {
+    const guardian=arenas.find(a=>a.reward===id);
+    return !this.relics.has(id) && (!guardian || this.won.has(guardian.id));
+  }
+  victory(game:Game,arena:Encounter) {
+    if(this.won.has(arena.id))return;
+    this.won.add(arena.id);
+    const kind=arena.reward;
+    if(kind!=='key' && kind!=='tank' && kind!=='crown')
+      game.pickups.push({kind,x:arena.x,y:arena.y+.8});
+    this.revision++;
+  }
+  leave(game:Game) {
+    const boss=this.active;
+    if(!boss)return;
+    const arena=this.bosses.get(boss)!;
+    if(!boss.hearts)this.victory(game,arena);
+    boss.resetBoss();
+    if(arena.id==='webSpider'){
+      game.webs?.clear();
+      if(game.stolenPickup) {
+        game.owned.add(game.stolenPickup.kind);
+        game.stolenPickup=null;
+      }
+    }
+    if(arena.id==='yeti')game.yeti?.clear();
+    if(arena.id==='wizard')game.duel?.reset();
+    if(arena.id==='king')this.slam.clear();
+    if(arena.id==='king' && boss.hearts)
+      for(const m of game.monsters)if(m.kind==='knight' && !m.king && m.y<24)m.setSummoned(true);
+    this.active=undefined;
+  }
+  linked({relic,from,to}:Passage){
+    // A concealed return landing is reachable from its far arch immediately.
+    // Finding the mine side first never grants a ride into unvisited territory.
+    return this.installed.has(relic.id) && this.discovered.has(from.id) &&
+      (to.shortcut || this.discovered.has(to.id));
+  }
+  unknownReturn({to}:Passage){
+    return to.shortcut && !this.discovered.has(to.id);
+  }
+  arrive(gate:Passage){
+    if(!this.discovered.has(gate.to.id)){
+      this.discovered.add(gate.to.id);
+      this.revision++;
+    }
+    this.notice='';
+  }
+  private discover(gate:Passage){
+    if(this.discovered.has(gate.from.id))return;
+    this.discovered.add(gate.from.id);
+    this.revision++;
+    if(this.linked(gate) && !this.unknownReturn(gate))this.notice='Portal linked · '+gate.to.name;
+  }
+  portalHint(game:Game,gate:Passage){
+    const {relic,to}=gate;
+    if(game.rolling)return 'Press Up to stand in the arch.';
+    if(gate.from.id==='sky' && !this.relics.has('runner'))return 'Find the Sled Bearing below High Camp.';
+    if(!this.installed.has(relic.id)){
+      return this.relics.has(relic.id) ? 'Press Up to install '+relic.label+'.' : (this.unknownReturn(gate)?'Sealed passage':'Portal to '+to.name)+' · Find '+relic.label+'.';
+    }
+    if(!this.linked(gate))return 'Socket powered · Visit the portal at '+to.name+'.';
+    if(!safeLanding(game,to))return 'The far landing is blocked.';
+    if(this.unknownReturn(gate))return 'Press Up to enter the unknown.';
+    return 'Press Up to travel to '+to.name+'.';
+  }
+  // One fresh Up press installs OR travels. Walking across an active portal
+  // and holding the input through arrival must never send the player back.
+  usePortal(game:Game){
+    const gate=portalAt(game.player.translation());
+    if(!gate || !game.grounded || game.dead || game.stunned || game.rolling || game.grapple.deployed)return;
+    this.discover(gate);
+    const {relic,to}=gate;
+    if(!this.installed.has(relic.id) && this.relics.has(relic.id)){
+      this.installed.add(relic.id);
+      this.revision++;
+      this.notice=relic.label+' installed · '+(this.unknownReturn(gate) ? 'A passage opens' :
+        (this.linked(gate)?'Linked to ':'Find the portal in ')+to.name);
+      return;
+    }
+    if(!this.linked(gate) || !safeLanding(game,to)){
+      this.notice=this.portalHint(game,gate);
+      return;
+    }
+    return gate;
+  }
+  update(game:Game,p:Point,tick:number,dt:number) {
+    this.openedShortcut=undefined;
+    for(const {door,x,inside} of this.shortcuts){
+      if(door.lift===1)continue;
+      if(door.step(game.physics,p,p.y-game.footOffset,(p.x-x)*inside>0,dt)){
+        this.openedShortcut=door;
+        this.revision++;
+      }
+    }
+    const gate=portalAt(p);
+    if(gate && game.grounded)this.discover(gate);
+    let next:PatrolMonster|undefined;
+    for(const [boss,a] of this.bosses) {
+      if(a.id==='king' && !insideVault(p))continue;
+      if(a.id==='wizard' && p.y<39)continue;
+      // Keep damage through a toss and the climb back out of the bowl.
+      const bottom=a.id==='yeti' ? summit.landing.y-1 : a.y-3;
+      if(boss.hearts && Math.abs(p.x-a.x)<=a.rx && p.y>=bottom && p.y<=a.y+a.ry) {
+        next=boss;break;
+      }
+    }
+    if(next!==this.active) {
+      this.leave(game);
+      this.active=next;
+    }
+    if(game.duel && !this.wizardFled && (this.active===game.duel.boss || p.x>=288 && p.x<=314 && p.y>=103 && p.y<112)) {
+      this.wizardFled=true;
+      game.duel.courtWarp=this.active===game.duel.boss ? 1 : 0;
+      this.revision++;
+      if(this.active!==game.duel.boss && !this.won.has('wizard'))this.notice='The wizard fled below with the vault key!';
+    }
+    if(game.duel && game.duel.courtWarp>=0)game.duel.courtWarp=Math.min(1,game.duel.courtWarp+1/65);
+    const fire=camps.findIndex(c=>Math.hypot(c.x-p.x,c.y+.8-p.y)<1.25);
+    if(fire!==this.resting){
+      this.resting=fire;
+      if(fire>=0 && !this.active){
+        this.camp=fire;this.visited.add(fire);
+        game.hearts=this.maxHearts;
+        this.notice='Rested · Camp saved';
+        this.revision++;
+      }
+    }
+    for(const t of treasures) {
+      if(Math.hypot(t.x-p.x,t.y-p.y)>.94 || !this.available(t.id))continue;
+      this.relics.add(t.id);
+      if(t.id.startsWith('heart'))game.hearts=this.maxHearts;
+      if(t.id==='key')game.hasKey=true;
+      if('icon' in t){
+        game.hearts=this.maxHearts;
+        const socket=portals.find(g=>g.relic.id===t.id);
+        this.notice=t.label+' · '+(socket ? (socket.from.shortcut && !this.discovered.has(socket.from.id) ? 'Fits the arch in '+socket.to.name : socket.from.name+' ↔ '+socket.to.name) : this.findsCount+'/'+finds.length+' finds · Hearts restored');
+      }else this.notice=t.label;
+      this.revision++;
+    }
+    if(tick%8===1)this.survey(game,p);
+    if(this.relics.has('echo') && tick>=this.echoAt){
+      this.survey(game,p,true);
+      this.echoAt=tick+150;
+    }
+  }
+  survey(game:Game,p:Point,echo=false) {
+    const {width,height,solid,water,lava,swamp}=game.cave;
+    for(const ray of rays)for(let d=0;d<=(echo ? 17 : 12);d+=.65){
+      const x=Math.floor(p.x+ray.x*d),y=Math.floor(p.y+ray.y*d);
+      if(x<0 || y<0 || x>=width || y>=height)break;
+      const i=x+y*width;
+      this.chart[i]=solid[i] || (lava[i]>.1 ? mapLava : water[i]>.1 ? swamp[i]>.1 ? mapMarsh : mapWater : mapAir);
+      if(solid[i] && (!echo || solid[i]===Material.Bedrock))break;
+    }
+  }
+  hint(game:Game,p:Point) {
+    const gate=portalAt(p);
+    if(gate && game.grounded)return this.portalHint(game,gate);
+    if(this.shortcuts.some(s=>s.door.needsKey && Math.abs(s.x-p.x)<1.1))return 'Bolted from the other side.';
+    if(game.keyDoor?.needsKey)return this.won.has('wizard') ? 'The key is in the wizard’s gallery.' : 'The wizard holds the royal vault key.';
+    if(this.active?.kind==='webSpider')return 'Dodge the webs. Strike when she drops her guard.';
+    if(this.active?.kind==='wizard')return 'Dodge his bolts. He carries the royal vault key.';
+    if(this.active?.king)return 'Jump the shockwave. Strike as he lifts his mace.';
+    if(p.x>=282 && p.x<332 && p.y>=38 && (p.y<73 || p.x<318 && p.y<88)){
+      if(p.x<294 && p.y>=83 && p.y<88)return 'The stairs are through the east gate.';
+      if(p.y>=73)return 'Descend the stairs to the west.';
+      if(p.y>=65)return p.x<303 ? 'The bell shaft drops to the wizard’s gallery.' : 'The east ladder leads to the gallery.';
+      if(p.y>=51)return 'Drop past the broken beams.';
+      if(!this.won.has('wizard'))return 'The wizard is west of the ladder.';
+      if(!game.hasKey)return 'Take the key in the wizard’s gallery.';
+      if(!game.keyDoor?.unlocked)return 'Descend the ladder east of the key.';
+    }
+    if(insideVault(p) && this.won.has('king'))
+      return this.relics.has('crown') ? 'The crown is yours. The world is open.' : 'Claim the crown between the banners.';
+    if(this.active?.boss==='captain'){
+      const guns=this.active.arsenal!;
+      if(guns.flight)return 'Duck under the macaw.';
+      if(guns.action==='grenade' || guns.shot?.kind==='grenade')return 'Move clear of the grenade!';
+      if(guns.action==='pistol' || guns.shot?.kind==='pistol')return 'Duck his shot!';
+      return 'Close in between shots.';
+    }
+    if(this.active?.boss==='bear')return 'Jump his charge. Strike from behind.';
+    if(this.active?.boss==='serpent')return 'Strike after the serpent lunges.';
+    if(this.active?.kind==='yeti'){
+      if(game.yeti?.grabbing || game.yeti?.thrown)return '';
+      if(p.y<132)return 'Climb the ladder on the east wall.';
+      if(game.yeti?.windup)return 'Jump to the next ledge!';
+      return game.owned.has('grapple') ? 'Attack from a distance with the hook or snowballs.' :
+        'Use Hands on snow to scoop. Throw at the Yeti.';
+    }
+    if(p.x>=538 && p.y>=111){
+      if(this.won.has('yeti') && p.x>=593){
+        if(!game.owned.has('jet'))return 'Take the jet pack on the summit.';
+        if(this.relics.has('heart3') && !this.discovered.has('sky') && p.y>=136)return 'The arch is on the west ice ledge.';
+        if(!this.relics.has('heart3'))return p.x>617 ? 'Fly west to the high ice ledge.' : 'Refuel on the ice. The heart is farther west.';
+      }
+      if(p.x<557 && p.y<125 && game.cave.solid[554+118*game.cave.width]===Material.Tungsten){
+        return game.owned.has('drill') ? 'Drill east through the turquoise seam.' : 'Climb above the seam or dig around it.';
+      }
+      if(p.x<564 && p.y>=125 && this.relics.has('glider'))return 'Hold Jump to glide across the lake.';
+      if(p.x>=565 && p.x<586 && p.y<121)return 'Jump between the floes to stay warm.';
+      if(!this.won.has('yeti') && p.x>=586){
+        if(p.x>=605)return 'Beyond the snowbank, climb to the Yeti.';
+        if(p.y<132)return 'Rest at the fire above the lake.';
+      }
+    }
+    if(p.x>=387 && p.x<417 && p.y>=89){
+      if(game.jungle?.held)return 'Jump as you swing toward the bank.';
+      if(p.y<96)return 'Swim to the ladder or ride the crocodile.';
+      return 'Jump and hold Up to catch a vine.';
+    }
+    if(p.x>=429 && p.x<485 && p.y>=81){
+      if(p.y>=104){
+        if(this.relics.has('glider'))return 'Hold Jump to glide east.';
+        if(p.y<108 && p.x>=470)return game.jungle?.held ? 'Jump toward the west branch.' : 'Swing west from the ladder.';
+        return 'Climb to the glider in the crown.';
+      }
+      if(!this.won.has('serpent') && p.x<457)return 'The River Coil guards an air tank.';
+      if(!this.relics.has('tank') && p.x<457)return 'Collect the air tank in the middle of the shrine.';
+      if(p.x>=479 && !this.relics.has('glider'))return p.y<94 && !game.weighted ? 'Swim up to the ladder.' : 'The ladder leads to the glider.';
+      if(p.x>=457 && p.y<94){
+        if(p.x>=479)return 'Climb out of the spring.';
+        return p.x<462 && p.y>88 ? 'Dive below the roots.' : 'Follow the spring east to the surface.';
+      }
+      if(p.x<462)return 'Dive into the spring east of the shrine.';
+    }
+    if(p.x<72 && p.y>80){
+      if(game.zipline)return 'Ride back to the pier.';
+      if(p.x<30 && p.y>=94 && this.won.has('captain')){
+        if(!game.owned.has('grapple'))return 'Take the hook below the mainmast.';
+        if(p.x>=19 && p.y>=101)return 'Hold Up to catch the line ashore.';
+        if(game.grapple.attached)return 'Reel up and jump right to the spar.';
+        return Math.abs(p.x-17)<1.7 ? 'Fire the hook straight up at the lantern.' : 'Stand beneath the lantern at midship.';
+      }
+      if(p.x>=34 && p.x<46 && p.y<92 && !game.owned.has('gravityBoots'))return 'Look east in the flooded vault.';
+      if(!this.won.has('captain')){
+        if(p.x<34 && p.y>87)return 'Climb the ladder onto the ship.';
+        if(p.x<46 && p.y>=93)return 'Board the ship to the west.';
+        if(p.x>=46 && p.y>90)return game.weighted ? 'Walk the seabed in your boots.' : 'Keep moving on the sinking logs, or swim across.';
+      }
+    }
+    if(p.x>=146 && p.x<228 && p.y>109){
+      if(game.zipline)return 'Ride to the landing.';
+      if(p.x<177){
+        if(p.y<116)return 'Climb the ladder across the gap.';
+        if(p.y<125)return p.x<152 ? 'Climb to the treetops.' : 'Cross the hanging bridge to the west.';
+        if(p.x<155)return game.owned.has('pickaxe') ? 'Chop through the trunk.' : 'Find a pickaxe in the old mine.';
+        return 'Hold Up to catch the cable.';
+      }
+      if(p.x>=204 && p.x<225 && p.y<118)return 'Climb back up at the west end.';
+      if(p.x<211){
+        if(!this.won.has('bear'))return 'Rest at the fire before facing the bear.';
+        if(!game.owned.has('spin'))return 'Spin Jump is on the bear’s platform.';
+        return 'Keep moving and press Jump at the edge to spin.';
+      }
+      if(p.x<221)return 'Spin jump to the high branch.';
+      return 'Hold Up to ride to the desert.';
+    }
+    if(p.x>=153 && p.x<169 && p.y>=98 && p.y<=109 && game.owned.has('pickaxe') && !this.won.has('bear'))
+      return 'Climb into the trees to find the bear.';
+    if(this.won.has('webSpider') && p.x>=145 && p.x<188 && p.y>38 && p.y<49){
+      if(!game.owned.has('roll'))return 'Ball Roll is in the middle of the nest.';
+      if(!this.relics.has('amber'))return 'Climb the ladder on the east wall.';
+    }
+    if(p.y>55 && p.y<59 && p.x>181 && p.x<187 && !this.relics.has('amber')){
+      if(!game.owned.has('roll'))return 'Too low to stand. Look in the nest below.';
+      return game.rolling ? 'Roll west through the roots.' : 'Double-tap Down to roll under the roots.';
+    }
+    if(p.y>55 && p.y<59 && p.x>=159 && p.x<174 && this.relics.has('amber'))
+      return 'Break through the clay to open the shortcut west.';
+    if(game.owned.has('pickaxe') && !this.won.has('webSpider')){
+      if(p.x>147 && p.x<159 && p.y>=60 && p.y<74){
+        const hatch=game.ladders.find(l=>l.x===155)!;
+        const i=154+(hatch.top-1)*game.cave.width;
+        return game.cave.solid[i] || game.cave.solid[i+1] ?
+          'Break the wooden hatch above the ladder.' : 'Follow the webbed ladder down.';
+      }
+      if(p.x>=148 && p.x<158 && p.y>55 && p.y<60)return 'Pick through the rock to the west.';
+      if(p.x>=139 && p.x<151 && p.y>50 && p.y<=55)return 'Rest by the fire before entering the nest.';
+    }
+    if(p.y>=13 && p.y<18 && p.x>308 && p.x<313 && camps[this.camp]!==cryptFire && game.hasKey)return 'Rest at the fire to the west before the vault.';
+    if(p.x>309 && p.x<318 && p.y<19 && !game.owned.has('drill'))return 'Tungsten · Find the drill in the desert tomb.';
+    if(p.x>=318 && p.x<384 && p.y>73 && p.y<97){
+      if(p.x>=382 && game.owned.has('drill'))return 'Drill east through the turquoise seam.';
+      if(p.y<89 && p.x<333){
+        if(p.y>=82)return p.x<324 ? 'Take the west ladder down.' : 'Shovel west through the sand.';
+        return game.owned.has('roll') ? 'Roll east through the low drain.' : 'The Spider Queen guards Ball Roll. Or dig down from the dune.';
+      }
+      if(p.x>=365 && p.y<79)return 'Climb the ladder to the Sun King.';
+      if(p.y<77)return 'Climb back up on the left or dig east under the gap.';
+      if(p.y<85 && p.x>=333 && p.x<361)return game.owned.has('roll') ? 'Build speed. Jump at the gold marks.' : 'The passage below runs under the gap.';
+      if(p.x>=361 && p.y>=79 && p.y<89){
+        if(!this.won.has('pharaoh'))return 'Defeat the Sun King to claim the drill.';
+        return game.owned.has('drill') ? 'Drill east through the turquoise seam.' : 'Take the drill beneath the sun disk.';
+      }
+      if(p.x>329 && p.x<336 && !this.won.has('pharaoh'))return 'Descend the well beside the oasis.';
+    }
+    if(p.y<25 && p.x>294 && p.x<315 && game.hasKey && !game.keyDoor?.unlocked)return 'The vault lies east behind a vein of tungsten.';
+    if(p.x>=286 && p.x<=315 && p.y>=103 && p.y<114 && this.wizardFled && !this.won.has('wizard'))
+      return 'Follow the wizard down the east stairs into the dungeons.';
+    if(p.y<30 && p.x>=183 && p.x<244 && !this.relics.has('whistle'))
+      return game.ballBoost ? 'Roll east off the ore ramp.' : 'The ore ramp needs a faster launch.';
+    if(p.y<26 && p.x>=438 && p.x<493 && !this.relics.has('mill'))
+      return game.ballBoost ? 'Roll west and jump at the broken edge.' : 'The mill track breaks above the pool.';
+    if(p.y>81 && p.y<110 && p.x>551 && p.x<600 && !this.relics.has('runner'))
+      return game.ballBoost ? 'Start high on the ice and ride the bend.' : 'The lower shelf leads back to the ice chute.';
+    if(p.y>26 && p.y<45 && (p.x>=50 && p.x<87 || p.x>=419 && p.x<447 || p.x>=510 && p.x<555))
+      return this.relics.has('tank') ? 'Look for a seam beside the far ladder.' : 'The serpent guards a spare air tank.';
+    if(p.y>36 && p.y<54 && (p.x>128 && p.x<147 || p.x>211 && p.x<246 || p.x>569 && p.x<604))
+      return p.y<45 ? 'A timber beam hangs high overhead.' : 'The glider can carry you across.';
+    if(!game.owned.has('pickaxe') && game.owned.has('shovel')){
+      if(p.x>=106 && p.x<260 && p.y>78 && p.y<85){
+        if(p.x<114)return 'Climb the ladder to the tool room.';
+        if(p.x<150)return 'Look for the ladder at the west end.';
+        if(p.x>215)return 'Follow the lower track west past the timber piers.';
+        return 'Cross the old shaft and keep digging west.';
+      }
+      if(p.x>=106 && p.x<150 && p.y>=85 && p.y<91)return 'The pickaxe is buried to the east.';
+      if(p.x>=177 && p.x<260 && p.y>=85 && p.y<94){
+        if(p.x<198)return 'Dig beneath the loose sand.';
+        if(p.x<217)return 'Dig through the clay under the spring.';
+        return 'Look for a ladder down at the far end of the quarry.';
+      }
+      if(p.x>=157 && p.x<185 && p.y>=94 && p.y<100)return 'Follow the roots east to the ladder.';
+    }
+    if(game.owned.has('pickaxe') && p.y>=85 && p.y<91 && p.x>=141 && p.x<150)
+      return 'Break through the stone to the mine ladder.';
+    if(game.owned.has('pickaxe') && p.x>=149 && p.x<153 && p.y>78 && p.y<93)
+      return 'Mine the stone beneath the ladder to reach the caves.';
+    if(p.x<130 || p.x>165 || p.y<85)return '';
+    if(!game.owned.has('shovel'))return 'A shovel lies beside the old mine.';
+    if(!game.owned.has('pickaxe'))return 'Dig east through the dirt on the first landing.';
+    return 'Pick through the stone under the ladder to reach the caves.';
+  }
+}

@@ -17,11 +17,11 @@ import {galleon} from './world-boss-art.ts';
 import { palmFronds, submergedPile } from './lagoon.ts';
 
 type Prop='palm'|'reeds'|'fern'|'cactus'|'obelisk'|'lantern'|'mushrooms'|'torch'|'post'|'vine'|'chain'|'basket';
-type Brazier=(texture:T.Texture,x:number,seed:number)=>{fire:T.Object3D;light:T.Object3D;update:(tick:number)=>void};
+export type Brazier=(texture:T.Texture,x:number,seed:number)=>{fire:T.Object3D;light:T.Object3D;update:(tick:number)=>void};
 
 // Pixel silhouettes drawn once at the same scale as the miner. Coordinates
 // are in whole pixels relative to the foot of the prop, positive Y up.
-function paint(kind:Prop,theme:Environment) {
+export function trailProp(kind:Prop,theme:Environment) {
   const canvas=document.createElement('canvas');
   canvas.width=128;canvas.height=144;
   const ctx=canvas.getContext('2d')!;
@@ -204,7 +204,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const breeze={value:new T.Vector2()};
   const lights:T.Sprite[]=[];
   function prop(kind:Prop,x:number,y:number,scale=1,parent=root) {
-    if(!materials.has(kind)) materials.set(kind,paint(kind,theme));
+    if(!materials.has(kind)) materials.set(kind,trailProp(kind,theme));
     const group=new T.Group();
     const geometry=kind==='palm'
       ? (palmShape??=new T.PlaneGeometry(128/22,144/22,10,12).translate(0,72/22,0))

@@ -134,11 +134,12 @@ test('mixed terrain keeps distinct shader masks on faces and exposed edges',()=>
     const a={x:1,y:2,material},b={x:2,y:2,material},c={x:2,y:1,material};
     const geometry=geology({faces:[[a,b,c]],edges:[[a,b]],version:0});
     const signature=[];
-    for(const key of ['minerals','ground','weather']) {
+    for(const key of ['minerals','ground','weather','tungsten']) {
       const mask=geometry.getAttribute(key);
       assert.equal(mask.count,geometry.getAttribute('position').count);
-      signature.push(...mask.array.slice(0,4));
-      assert.deepEqual(mask.array.slice(0,4),mask.array.slice(4,8));
+      const n=mask.itemSize;
+      signature.push(...mask.array.slice(0,n));
+      assert.deepEqual(mask.array.slice(0,n),mask.array.slice(n,2*n));
     }
     assert.ok(!masks.has(signature.join()),'duplicate mask for material '+material);
     masks.add(signature.join());

@@ -49,7 +49,7 @@ export const strata:Record<number,number> = {
   [Material.Clay]:0xb77b55, [Material.Obsidian]:0x33244f,
   [Material.Grass]:0x7d994d, [Material.Dirt]:0x956447, [Material.Sand]:0xc5a171,
   [Material.Snow]:0xd9e8e4, [Material.Foundation]:0x777368,
-  [Material.Ice]:0x77bad1, [Material.Wood]:0xa46e40, [Material.Gravel]:0x88857d
+  [Material.Ice]:0x77bad1, [Material.Wood]:0xa46e40, [Material.Gravel]:0x88857d,[Material.Tungsten]:0x229899
 };
 
 // Materials can coexist on any map, including the Sandbox test chamber.
@@ -60,9 +60,10 @@ export function geology(chunk:Chunk,timberHull=false) {
   // Use timber for both the faces and the contour, including a cut in the deck.
   const surface=(v:Vertex):Vertex=>timberHull && v.material===Material.Bedrock && v.x>=54 && v.y>17
     ? {...v,material:Material.Wood} : v;
-  const minerals:number[]=[],ground:number[]=[],weather:number[]=[];
+  const minerals:number[]=[],ground:number[]=[],weather:number[]=[],tungsten:number[]=[];
   function finish(m:number,count:number,edge=0) {
     for(let i=0;i<count;i++) {
+      tungsten.push(Number(m===Material.Tungsten));
       minerals.push(Number(m===Material.Clay),Number(m===Material.Obsidian),edge,Number(m===Material.Sand));
       ground.push(Number(m===Material.Grass),Number(m===Material.Dirt),Number(m===Material.Foundation),Number(m===Material.Bedrock));
       weather.push(Number(m===Material.Snow),Number(m===Material.Ice),Number(m===Material.Wood),Number(m===Material.Gravel));
@@ -128,6 +129,7 @@ export function geology(chunk:Chunk,timberHull=false) {
   }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(f.positions,3));
+  geometry.setAttribute('tungsten',new T.Uint8BufferAttribute(tungsten,1));
   geometry.setAttribute('minerals',new T.Float32BufferAttribute(minerals,4));
   geometry.setAttribute('ground',new T.Uint8BufferAttribute(ground,4));
   geometry.setAttribute('weather',new T.Uint8BufferAttribute(weather,4));
@@ -144,11 +146,15 @@ const LAVA_COLORS=[0xf66c2d,0xffdc81,0xffa345];
 const waterToSwamp=Array.from({length:17},(_,i)=>WATER_COLORS.map((color,j)=>
   new T.Color(color).lerp(new T.Color(SWAMP_COLORS[j]),i/16).getHex()));
 
-export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, icy=false,marsh=false) {
+type WaterStyle=boolean | ((patch:FluidPatch)=>boolean);
+export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, cold:WaterStyle=false,green:WaterStyle=false) {
   const f = new Facets();
   const z=LIQUID_FRONT;
   const waterData:number[]=[];
-  for(const {face,surface,lip,mud=0,waterline} of patches) {
+  for(const patch of patches) {
+    const {face,surface,lip,mud=0,waterline}=patch;
+    const icy=typeof cold==='boolean' ? cold : cold(patch);
+    const marsh=typeof green==='boolean' ? green : green(patch);
     const start=f.positions.length;
     const [body,edge,top]=hot ? LAVA_COLORS : icy ? ICY_WATER_COLORS : marsh ? MARSH_COLORS :
       waterToSwamp[Math.min(16,Math.round(mud*16))];
@@ -244,20 +250,21 @@ export function lavaGlow(texture:T.Texture,width:number,height:number) {
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const matrix=new T.Matrix4(),amber=new T.Color(0xff751e),tint=new T.Color();
 
-  return {mesh,rebuild(lava:Float32Array) {
+  return {mesh,rebuild(lava:Float32Array,area={width,height,left:1,right:width-2}) {
+    const {width:stride,height:rows,left,right}=area;
     mesh.count=0;
-    for(let y=1;y<height-1;y+=2) for(let x=1;x<width-1;x+=2) {
+    for(let y=1;y<rows-1;y+=2) for(let x=left|1;x<=right;x+=2) {
       let heat=0,centerX=0,centerY=0;
-      for(let row=y;row<Math.min(y+2,height-1);row++) for(let col=x;col<Math.min(x+2,width-1);col++) {
-        const i=col+row*width,amount=lava[i];
+      for(let row=y;row<Math.min(y+2,rows-1);row++) for(let col=x;col<Math.min(x+2,stride-1);col++) {
+        const i=col+row*stride,amount=lava[i];
         if(amount<.08) continue;
         // Light the boundary of the lava, including banks and thin falling streams.
-        if(lava[i-1]>.40 && lava[i+1]>.40 && lava[i-width]>.40 && lava[i+width]>.40) continue;
+        if(lava[i-1]>.40 && lava[i+1]>.40 && lava[i-stride]>.40 && lava[i+stride]>.40) continue;
         heat+=amount;
         centerX+=(col+.5)*amount;
         centerY+=(row+.5)*amount;
       }
-      if(!heat) continue;
+      if(!heat || mesh.count>=mesh.instanceMatrix.count) continue;
       const strength=Math.min(1,heat/.95);
       const radius=(2.65+3.1*Math.sqrt(strength))*(.89+.22*noise(x,y));
       const offsetX=(noise(x+13,y)-.5)*.8,offsetY=(noise(x,y+21)-.5)*.65;

@@ -6,12 +6,19 @@ type Bolt={position:Point;direction:Point;remaining:number};
 export const KEEP={floor:27,west:77,east:84,cage:87.5,portal:91.95,wall:94};
 
 export class WizardDuel {
-  readonly boss=new PatrolMonster('wizard',{x:KEEP.east,y:KEEP.floor,left:KEEP.west,right:KEEP.east});
+  readonly boss:PatrolMonster;
+  readonly arena:typeof KEEP;
+  constructor(arena=KEEP) {
+    this.arena=arena;
+    this.boss=new PatrolMonster('wizard',{x:arena.east,y:arena.floor,left:arena.west,right:arena.east});
+  }
   readonly bolts:Bolt[]=[];
   aim:Point|null=null;
   fired=false;
   blink=0;
   engaged=false;
+  // In Open World the same wizard escapes the throne room, then fights below.
+  courtWarp=-1;
   rescue=0;
   private nextBlink=4;
 
@@ -42,7 +49,7 @@ export class WizardDuel {
     this.blink=Math.max(0,this.blink-dt*3);
     if(!boss.hearts) {
       this.clearMagic();
-      if(!boss.visible && (this.rescue>0 || Math.hypot(player.x-KEEP.cage,player.y-KEEP.floor-1)<2))
+      if(this.arena===KEEP && !boss.visible && (this.rescue>0 || Math.hypot(player.x-KEEP.cage,player.y-KEEP.floor-1)<2))
         this.rescue=Math.min(1,this.rescue+dt/1.5);
       return 0;
     }
@@ -61,7 +68,8 @@ export class WizardDuel {
 
     if(boss.hearts<=this.nextBlink) {
       this.nextBlink-=2;
-      boss.x=player.x<(KEEP.east+KEEP.west)/2 ? KEEP.east : KEEP.west;
+      const {east,west}=this.arena;
+      boss.x=player.x<(east+west)/2 ? east : west;
       boss.facing=Math.sign(player.x-boss.x) || 1;
       this.blink=1;
       this.aim=null;

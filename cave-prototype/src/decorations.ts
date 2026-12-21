@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { CAVE_BACK, facetMaterial, LIQUID_FRONT, noise, strata } from './art.ts';
-import { Material, WIDTH, HEIGHT, type Cave } from './cave.ts';
+import { Material, type Cave } from './cave.ts';
 import type { Edge } from './contour.ts';
 import { waterCrossing, type FluidSurface } from './fluid-surface.ts';
 import type { MountainSettings } from './mountain-levels.ts';
@@ -120,12 +120,12 @@ export class Decorations {
     this.tufts.length=this.drips.length=0;
     const interior=mountain?.interior;
     if(customScenery || mountain && !interior) return;
-    const supports:Edge[][]=Array.from({length:WIDTH},()=>[]);
+    const supports:Edge[][]=Array.from({length:cave.width},()=>[]);
     const wantsDrips:{x:number;y:number;phase:number}[]=[];
     for(const chunk of cave.chunks.values()) for(const edge of chunk.edges) {
       const [a,b]=edge,dx=b.x-a.x;
       const x=(a.x+b.x)*.5,y=(a.y+b.y)*.5;
-      if(dx===0 || x<2 || x>WIDTH-2 || y<2 || y>HEIGHT-2) continue;
+      if(dx===0 || x<2 || x>cave.width-2 || y<2 || y>cave.height-2) continue;
       if(interior && (x<interior.left || x>interior.right || y<interior.floor || y>interior.ceiling)) continue;
       const chance=noise(x,y+21),variation=noise(y,x+9);
       if(dx>0) {
@@ -158,8 +158,8 @@ export class Decorations {
         }
       } else if((surface===undefined || y<surface-.5) && chance>.79 && dx<=-.5 && a.material!==Material.Wood) {
         const col=Math.floor(x);
-        if(cave.solid[col+Math.floor(y-.35)*WIDTH]) continue;
-        const room=cave.solid[col+Math.floor(y-.95)*WIDTH] ? .24 : .96;
+        if(cave.solid[col+Math.floor(y-.35)*cave.width]) continue;
+        const room=cave.solid[col+Math.floor(y-.95)*cave.width] ? .24 : .96;
         const length=Math.min(room,.32+variation*.72);
         this.tint.set(strata[a.material]).lerp(mineralTint,.52);
         this.place(this.stalactites,x,y+.07,-.16+variation*.24,.66+.56*chance,length,1,0,0,this.tint);
@@ -190,11 +190,11 @@ export class Decorations {
     }
     this.lanes.length=0;
     if(!allowFish)return;
-    for(let row=1;row<HEIGHT-1;row+=2) {
+    for(let row=1;row<cave.height-1;row+=2) {
       let start=0;
-      for(let x=1;x<WIDTH;x++) {
-        const i=x+row*WIDTH;
-        const wet=x<WIDTH-1 && !cave.solid[i] && cave.water[i]>.68 && cave.swamp[i]<.24;
+      for(let x=cave.left;x<=cave.right+1;x++) {
+        const i=x+row*cave.width;
+        const wet=x<=cave.right && !cave.solid[i] && cave.water[i]>.68 && cave.swamp[i]<.24;
         if(wet) {
           if(!start) start=x;
           continue;
@@ -221,7 +221,7 @@ export class Decorations {
     }
     if(this.surface!==undefined) for(let i=0;i<leaves.instanceMatrix.count;i++) {
       const phase=noise(i,5), sway=time*(.73+.89*phase)+i*2.29;
-      const x=sway%(WIDTH+5)-2;
+      const x=sway%(cave.width+5)-2;
       const y=this.surface+.5+noise(i,2)*4.3+.32*Math.sin(time*1.8+i*2.4);
       if(!inView(x,y)) continue;
       const size=.62+noise(i,6)*.65;

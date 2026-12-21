@@ -36,6 +36,7 @@
           <div id="health" role="img" aria-label="3 of 3 hearts"><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span></div>
           <span id="spin-hud" class="ability" role="img" aria-label="Spin jump" title="Spin jump" hidden></span>
           <span id="roll-hud" class="ability" role="img" aria-label="Ball roll" title="Ball roll" hidden></span>
+          <span id="boost-hud" class="ability" role="img" aria-label="Ball boost" title="Ball boost · Jump at speed" hidden></span>
           <span id="boots-hud" class="ability" role="img" aria-label="Gravity boots" title="Gravity boots" hidden></span>
           <div id="key-hud" role="img" title="Keys carried" hidden><span aria-hidden="true"></span></div>
         </div>
@@ -94,6 +95,8 @@
       <div id="game-mode" role="group" aria-label="Game mode">
         <button type="button" data-mode="story" aria-pressed="true">Story</button>
         <button type="button" data-mode="sandbox" aria-pressed="false">Sandbox</button>
+        <button type="button" data-sandbox="world" hidden>Open World</button>
+        <button type="button" data-sandbox="classic" hidden>Classic Cave</button>
       </div>
       <p id="mode-summary"></p>
       <div id="character-picker" role="radiogroup" aria-label="Choose your character" hidden></div>

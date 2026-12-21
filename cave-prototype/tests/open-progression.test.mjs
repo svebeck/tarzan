@@ -1,0 +1,987 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import RAPIER from '@dimforge/rapier2d-compat';
+import {Game} from '../src/game.ts';
+import {resumeWorld,snapshot} from '../src/open-world-save.ts';
+import {arenas,camps,treasures,mapAir} from '../src/exploration.ts';
+import {portals,safeLanding} from '../src/relic-portals.ts';
+import {Material} from '../src/cave.ts';
+import {openWorld} from '../src/open-world.ts';
+
+await RAPIER.init();
+function play(name,run){
+  test(name,()=>{
+    const {game:g}=resumeWorld(1479);
+    const step=(n=1,axis=0,input={})=>{for(let i=0;i<n;i++)g.step(axis,input);};
+    const place=(x,y)=>{g.player.setTranslation({x,y},true);g.player.setLinvel({x:0,y:0},true);step();};
+    try{run(g,g.expedition,step,place);}finally{g.dispose();}
+  });
+}
+
+test('world generation keeps finds clear and the shafts open except the mining shelf and five drill plugs',()=>{
+  const plugs=new Map([[113,53],[463,53],[235,27],[449,28],[574,54]]);
+  for(const seed of [0,1479,0xffffffff,...Array.from({length:50},(_,i)=>i*1171)]){
+    const {level}=openWorld(seed);
+    const {solid,width:w,lava}=level.layout;
+    for(let x=148;x<187;x++){
+      assert.ok(solid[x+38*w],`seed ${seed}, missing nest floor at ${x}`);
+      assert.equal(lava[x+39*w],0,`seed ${seed}, lava in the nest at ${x}`);
+    }
+    for(const {x,y} of [...camps,...treasures,...arenas,...level.pickups]){
+      const cell=Math.floor(x)+w*Math.floor(y);
+      assert.equal(solid[cell],0,`seed ${seed}, ${x} ${y}`);
+      assert.ok(solid[cell-w],`no support in seed ${seed}, ${x} ${y}`);
+    }
+    for(const {from:{x,y}} of portals){
+      for(const col of [x-1,x]){
+        assert.equal(solid[col+(y-1)*w],Material.Bedrock);
+        for(let row=y;row<y+3;row++){
+          const i=col+row*w;
+          assert.equal(solid[i]+level.layout.lava[i]+level.layout.water[i],0,'unsafe arch at '+x+' seed '+seed);
+        }
+      }
+      assert.ok(!arenas.some(a=>Math.abs(a.x-x)<=a.rx && y>=a.y-3 && y<=a.y+a.ry));
+    }
+    for(const ladder of level.ladders)for(let y=ladder.bottom;y<=ladder.top;y++)
+      for(let x=ladder.x-1;x<=ladder.x;x++){
+        if(ladder.x===151 && (y===93 || y===78)){
+          assert.equal(solid[x+w*y],Material.Stone);
+          continue;
+        }
+        if((ladder.x===155 || ladder.x===226 || ladder.x===180 && ladder.top===39) && y===ladder.top-1){
+          assert.equal(solid[x+w*y],Material.Wood);
+          continue;
+        }
+        const seal=plugs.get(ladder.x);
+        if(y===seal || y===seal+1){
+          assert.equal(solid[x+w*y],Material.Tungsten);
+          continue;
+        }
+        assert.equal(solid[x+w*y],0,`seed ${seed}, ladder ${x} ${y}`);
+      }
+  }
+});
+
+play('forward shovel swings reveal the journal but leave the pickaxe behind stone',(g,e,step)=>{
+  step(180,1);
+  assert.ok(e.chart[141+98*640]);
+  assert.equal(e.chart[320+39*640],0);
+  assert.ok(!e.relics.has('map'));
+  for(let n=0;n<4;n++){
+    const t=g.digTarget(1,0,'shovel');
+    assert.ok(t);assert.ok(g.dig(t.x,t.y,'shovel'));
+    step(28,1);
+  }
+  step(36,1);
+  assert.ok(e.relics.has('map') && !g.owned.has('pickaxe'));
+  assert.equal(e.chart[152+94*640],mapAir);
+  assert.equal(g.hearts,3);
+});
+
+play('all eight arenas have local fights, reset on retreat and pay out once',(g,e,step,place)=>{
+  assert.equal(e.bosses.size,8);
+  for(const [boss,a] of e.bosses){
+    place(a.x-3,a.y+.9);
+    assert.equal(g.activeBoss,boss,a.id);
+    boss.hearts=.5;
+    place(141.5,99);
+    assert.equal(g.activeBoss,undefined);
+    assert.equal(boss.hearts,boss.rules.hearts);
+    place(a.x-3,a.y+.9);
+    boss.hearts=0;step(2);
+    assert.ok(e.won.has(a.id));
+    assert.ok(!g.activeBoss);
+    const relic=treasures.find(t=>t.id===a.reward);
+    place(relic?.x ?? a.x,relic?.y ?? a.y+.8);
+    assert.ok(e.relics.has(a.reward) || g.owned.has(a.reward),a.id);
+    place(141.5,99);
+    assert.equal(boss.hearts,0);
+  }
+  assert.equal(g.maxOxygen,24);
+  assert.equal(new Set(g.pickups.map(p=>p.kind)).size,g.pickups.length);
+});
+
+play('the low tomb drain blocks a standing miner and admits a ball',(g,e,step,place)=>{
+  place(332,78);step(60,1);
+  assert.ok(g.player.translation().x<333);
+  g.owned.add('roll');g.requestStance('roll');step(25,1);
+  assert.ok(g.rolling && !g.ballBoost);
+  step(58,1);
+  assert.ok(g.player.translation().x>342);
+  assert.ok(g.owned.has('ballBoost') && g.ballBoost);
+  assert.ok(!g.activeBoss,'the first boost runs outside the throne room');
+});
+
+function shovelTo(g,step,x){
+  const dir=Math.sign(x-g.player.translation().x);
+  for(let i=0;(x-g.player.translation().x)*dir>.05;i++){
+    assert.ok(i<500,'blocked digging to '+x);
+    if(i%18===6){
+      for(const y of [0,.5,1,-.5]){
+        const t=g.digTarget(dir,y,'shovel',true);
+        if(t && g.dig(t.x,t.y,'shovel',{x:dir,y},true))break;
+      }
+    }
+    step(1,dir);
+  }
+}
+
+play('missing the boosted jump leaves a dry channel and a shovel route to the throne room',(g,e,step,place)=>{
+  g.owned.add('roll');
+  g.owned.add('shovel');
+  place(329,77.9);
+  step(9);
+  g.requestStance('roll');
+  for(let i=0;g.player.translation().x<348.95;i++){
+    assert.ok(i<200);
+    step(1,1);
+  }
+  step(45,1);
+  g.requestStance('stand');
+  step(22);
+  assert.equal(Math.floor(g.player.translation().y),74);
+  assert.ok(!g.activeBoss && g.ballBoost);
+  shovelTo(g,step,367);
+  step(88,0,{vertical:1});
+  assert.equal(Math.floor(g.player.translation().y),79);
+  assert.equal(g.hearts,3);
+  assert.equal(g.respawns,0);
+  step(18,1);
+  assert.equal(g.activeBoss?.boss,'pharaoh');
+});
+
+play('excavating the dune reaches the causeway without Ball Roll',(g,e,step,place)=>{
+  g.owned.add('pickaxe');
+  g.owned.add('shovel');
+  place(352.5,100.9);
+  step(9);
+  const guard=g.monsters.find(m=>m.kind==='mummy' && !m.boss && m.x>340 && m.x<360);
+  for(let i=0;i<180 && guard.hearts;i++){
+    if(i%21===1)g.strikeMonster({x:Math.sign(guard.x-g.player.translation().x),y:0},'pickaxe',true);
+    step();
+  }
+  assert.equal(guard.hearts,0);
+  for(let x=352;x>=346 && g.player.translation().y>82;x--){
+    if(x<352){
+      shovelTo(g,step,x);
+      step(12);
+    }
+    for(let i=0;i<20;i++){
+      const t=g.digTarget(0,-1,'shovel',true);
+      step(t && g.dig(t.x,t.y,'shovel',{x:0,y:-1},true) ? 21 : 10);
+    }
+  }
+  assert.equal(Math.floor(g.player.translation().y),77);
+  assert.ok(!g.owned.has('roll') && !g.activeBoss);
+  shovelTo(g,step,367);
+  step(88,0,{vertical:1});
+  assert.equal(Math.floor(g.player.translation().y),79);
+  assert.equal(g.respawns,0);
+});
+
+test('a v7 save retains the Pharaoh victory and excavations when the tomb expands',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,7).level);
+  let data;
+  try{
+    old.cave.change(149,86,Material.Air);
+    old.owned.add('drill');
+    old.expedition.won.add('pharaoh');
+    data=structuredClone({...snapshot(old,seed,140,'drill'),version:7});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,data);
+  try{
+    assert.equal(game.cave.solid[149+86*640],Material.Air);
+    assert.equal(game.cave.solid[382+79*640],Material.Tungsten);
+    assert.ok(game.owned.has('drill') && game.expedition.won.has('pharaoh'));
+    game.player.setTranslation({x:375,y:79.9},true);
+    game.step(0);
+    assert.ok(!game.activeBoss);
+  }finally{game.dispose();}
+});
+
+play('only a boosted ball converts speed into extra jump height, even with spin jump',(g,e,step,place)=>{
+  g.owned.add('roll');g.owned.add('spin');
+  function launch(){
+    place(134,98.8);g.requestStance('roll');step(45,1);
+    assert.ok(g.rolling && g.player.linvel().x>16);
+    const start=g.player.translation().y;
+    g.jump();step(1,1);
+    assert.ok(g.jumped);
+    step(24,1);
+    return g.player.translation().y-start;
+  }
+  const ordinary=launch();
+  assert.ok(ordinary>1 && ordinary<2);
+  place(338.5,77.5);
+  assert.ok(g.ballBoost);
+  assert.ok(launch()>ordinary+1.5);
+  const resumed=resumeWorld(1479,structuredClone(snapshot(g,1479,42,'hands'))).game;
+  try {assert.ok(resumed.ballBoost);} finally {resumed.dispose();}
+});
+
+play('finding boost first does not grant ball form',(g,e,step,place)=>{
+  g.owned.add('ballBoost');
+  g.requestStance('roll');step(10,1,{roll:true});
+  assert.ok(!g.rolling && !g.ballBoost);
+  g.owned.add('roll');g.requestStance('roll');step();
+  assert.ok(g.rolling && g.ballBoost);
+});
+
+play('from the sled bearing to the crown via the hidden stair chapel and bell shaft',(g,e,step,place)=>{
+  // Return visit after the summit. Use the actual portal, with no repositioning
+  // or encounter state changes once we arrive at the bearing.
+  for(const id of ['pickaxe','shovel','roll','spin','jet','grapple','drill'])g.owned.add(id);
+  e.relics.add('glider');
+  place(598,99.85);step(9);
+  const pos=()=>g.player.translation();
+  function walk(x,input={},strike=false){
+    const dir=Math.sign(x-pos().x);
+    for(let i=0;i<460 && (x-pos().x)*dir>.05;i++){
+      if(strike && i%21===6)g.strikeMonster({x:dir,y:0},'pickaxe',true);
+      step(1,dir,input);
+    }
+    assert.ok(Math.abs(pos().x-x)<.15,'walk to '+x);
+  }
+  assert.ok(e.relics.has('runner'));
+  walk(601);step(344,0,{vertical:1});
+  step(15,-1);
+  g.requestStance('roll');step(18,-1);
+  g.requestStance('stand');step(105,0,{vertical:1});
+  walk(604);step(68);
+  const glide={stroke:true};
+  step(122,0,{jet:true});step(85,-1,glide);step(200,0,glide);
+  assert.ok(e.discovered.has('sky') && !e.discovered.has('stair'));
+  assert.equal(e.usePortal(g),undefined);
+  assert.ok(g.crossPortal(e.usePortal(g)));step(10);
+  const bolt=e.shortcuts.find(s=>s.id==='stair').door;
+  assert.equal(bolt.lift,0);
+  walk(295);step(63);
+  assert.equal(bolt.lift,1);
+  walk(282,glide);step(40);
+  walk(301,{},true);step(105,0,glide);
+  assert.equal(e.checkpoint.x,288);
+  walk(293);step(105,0,glide);
+  assert.ok(g.grounded && pos().y>51 && pos().y<52);
+  walk(304);step(154,0,glide);
+  const wizard=g.duel.boss;
+  assert.equal(g.activeBoss,wizard);
+  let blinked=false;
+  for(let i=0;i<960 && wizard.hearts;i++){
+    const dx=wizard.x-pos().x,dir=Math.sign(dx);
+    if(i%21===5)g.strikeMonster({x:dir,y:0},'pickaxe',true);
+    if(g.duel.charge>.78 && g.grounded)g.jump();
+    step(1,Math.abs(dx)>1.65?dir:0);
+    if(g.duel.blink>0)blinked=true;
+  }
+  assert.ok(blinked && e.won.has('wizard'));
+  walk(302);step(22);
+  assert.equal(g.keysCarried,1);
+  assert.ok(!g.keyDoor.unlocked);
+  walk(311);step(350,0,{vertical:-1});
+  walk(304);step(20);
+  assert.equal(e.checkpoint.x,304);
+  walk(313.5);step(45,1,{drill:true,drillAim:{x:1,y:0}});
+  walk(321);
+  assert.equal(g.keyDoor.lift,1);
+  assert.equal(g.keysCarried,0);
+  const king=g.activeBoss;
+  assert.ok(king.king);
+  const court=g.monsters.filter(m=>m.kind==='knight' && m.y<20);
+  let impacts=0;
+  for(let i=0;i<2200 && king.hearts;i++){
+    const distance=m=>Math.abs(m.x-pos().x);
+    const nearest=court.filter(m=>m.hearts).sort((a,b)=>distance(a)-distance(b))[0];
+    const dir=Math.sign(nearest.x-pos().x),t=king.attackTime;
+    if(i%21===5)g.strikeMonster({x:dir,y:0},'pickaxe',true);
+    const gap=Math.abs(e.slam.origin-pos().x)-e.slam.radius;
+    const overhead=t!==null && t>.38 && t<.61 && distance(king)<6;
+    if(g.grounded && (overhead || e.slam.radius>0 && gap>0 && gap<3))g.jump();
+    step(1,distance(nearest)>1.65?dir:0);
+    if(e.slam.impact)impacts++;
+  }
+  assert.ok(impacts>=2 && e.won.has('king'));
+  assert.ok(!e.relics.has('crown'));
+  walk(339,{},true);step(15);
+  assert.ok(e.relics.has('crown') && !g.dead && !g.respawns);
+  const {game}=resumeWorld(1479,structuredClone(snapshot(g,1479,66,'pickaxe')));
+  try{
+    assert.ok(game.expedition.relics.has('crown'));
+    assert.equal(game.monsters.find(m=>m.king).hearts,0);
+    assert.ok(game.expedition.shortcuts.find(s=>s.id==='stair').door.unlocked);
+    assert.ok(game.expedition.linked(portals.find(p=>p.from.id==='stair')));
+    assert.ok(game.keyDoor.unlocked && !game.keysCarried);
+  }finally{game.dispose();}
+});
+
+play('the vault walls isolate the fight and retreat clears a travelling shockwave',(g,e,step,place)=>{
+  place(353,13.8);step(60);
+  assert.ok(!g.activeBoss);
+  place(332,13.8);step(46);
+  const king=g.activeBoss;
+  assert.ok(king.king && e.slam.radius>0);
+  king.hit(1,'grapple');
+  assert.ok(king.hearts<king.rules.hearts);
+  place(317,13.8);
+  assert.ok(!g.activeBoss && e.slam.radius<0);
+  assert.equal(king.hearts,king.rules.hearts);
+  place(332,13.8);step(85);
+  assert.ok(g.hearts<3,'a stationary player takes damage from the travelling wave');
+});
+
+play('the vault requires a bore and a physical key, then stays open after reloading',(g,e,step,place)=>{
+  place(312,13.9);step(50,1);g.owned.add('pickaxe');
+  assert.equal(g.cave.solid[314+13*640],Material.Tungsten);
+  assert.equal(g.dig(314,13,'pickaxe'),false);
+  g.owned.add('drill');step(45,1,{drill:true,drillAim:{x:1,y:0}});step(45,1);
+  assert.ok(g.keyDoor.needsKey && !g.keyDoor.unlocked);
+  assert.ok(g.player.translation().x<318);
+  place(298,40);g.duel.boss.hearts=0;step();
+  place(302,39.8);
+  assert.equal(g.keysCarried,1);
+  assert.equal(g.keyDoor.unlocked,false);
+  place(316,13.9);step(80,1);
+  assert.equal(g.keyDoor.lift,1);assert.equal(g.keysCarried,0);
+  assert.ok(g.player.translation().x>319);
+  const restored=resumeWorld(1479,structuredClone(snapshot(g,1479,45,'drill'))).game;
+  try{
+    assert.equal(restored.keyDoor.lift,1);
+    assert.equal(restored.duel.boss.hearts,0);
+    assert.equal(restored.keysCarried,0);
+    assert.equal(restored.cave.solid[314+13*640],0);
+  }finally{restored.dispose();}
+});
+
+play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids and permanent upgrades',(g,e,step,place)=>{
+  for(const t of treasures.filter(t=>t.id.startsWith('heart') || ['map','glider','echo'].includes(t.id)))place(t.x,t.y);
+  assert.equal(g.maxHearts,6);
+  place(198,119);g.activeBoss.hearts=0;step();
+  assert.ok(!g.owned.has('spin'));
+  place(222,98.8);
+  e.pins.push({x:177,y:98});
+  const save=structuredClone(snapshot(g,1479,38,'hands'));
+  const r=resumeWorld(1479,save).game;
+  try{
+    assert.equal(r.hearts,6);
+    assert.equal(r.player.translation().x,222);
+    assert.deepEqual(r.expedition.chart,e.chart);
+    assert.deepEqual(r.expedition.pins,e.pins);
+    assert.deepEqual(r.cave.water,g.cave.water);
+    assert.deepEqual(r.cave.swamp,g.cave.swamp);
+    assert.deepEqual(r.cave.lava,g.cave.lava);
+    assert.ok(r.expedition.relics.has('map'));
+    assert.equal(r.pickups.filter(p=>p.kind==='spin').length,1);
+    r.player.setTranslation({x:196,y:118.8},true);r.step(0);
+    assert.ok(r.owned.has('spin'));
+  }finally{r.dispose();}
+});
+
+play('a missed jump from Bear Ridge lands on a safe bridge with a ladder back up',(g,e,step,place)=>{
+  g.monsters.find(m=>m.boss==='bear').setSummoned(false);
+  place(199,118.82);
+  const pos=()=>g.player.translation();
+  for(let f=0;f<80 && pos().x<204.85;f++)step(1,1);
+  g.jump();
+  step(85,1);
+  assert.ok(g.grounded && pos().y>115 && pos().y<116);
+  assert.equal(g.hearts,3);
+  assert.ok(!e.relics.has('heart1'));
+  for(let f=0;f<132 && pos().x>207.1;f++)step(1,-1);
+  step(128,0,{vertical:1});
+  step(20,-1);
+  assert.ok(pos().x<206 && pos().y>118);
+});
+
+test('a v5 save retains earned Spin Jump and excavations while gaining the canopy cables',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,5).level);
+  let data;
+  try{
+    old.cave.change(149,86,Material.Air);
+    old.owned.add('spin');
+    old.expedition.won.add('bear');
+    data=structuredClone({...snapshot(old,seed,180,'hands'),version:5});
+  }finally{old.dispose();}
+  const {game,level}=resumeWorld(seed,data);
+  try{
+    assert.ok(game.owned.has('spin') && game.expedition.won.has('bear'));
+    assert.equal(game.cave.solid[149+86*game.cave.width],Material.Air);
+    assert.equal(game.cave.solid[153+126*game.cave.width],Material.Wood);
+    assert.equal(level.ziplines.filter(l=>l.left>=146).length,2);
+    assert.ok(game.ladders.some(l=>l.x===171 && l.bottom===111));
+  }finally{game.dispose();}
+});
+
+play('spin jump and jet thrust reach the canopy and summit heart ledges',(g,e,step,place)=>{
+  g.owned.add('spin');
+  place(204.9,118.82);step(9);g.jump();step(90,1);
+  assert.ok(e.relics.has('heart1'));
+  g.owned.add('jet');
+  place(604,131);step(110,0,{jet:true});step(72,-1);
+  assert.ok(e.relics.has('heart3'));
+});
+
+play('cove timber sinks under load, refloats and follows a drained lagoon',(g,e,step,place)=>{
+  const log=g.driftwood[0];
+  place(log.x,log.rest+1.25);
+  step(40);
+  assert.ok(log.y<log.rest-.18);
+  place(41,95.8);
+  step(120);
+  assert.equal(log.y,log.rest);
+  for(let y=87;y<93;y++)g.cave.water.fill(0,y*g.cave.width+43,y*g.cave.width+63);
+  step(270);
+  assert.ok(log.y<log.rest-2);
+  assert.ok(g.cave.solid[Math.floor(log.x)+(Math.round(log.y)-1)*g.cave.width]);
+});
+
+test('a v6 captain victory survives the rebuilt coast and restores the unclaimed hook only once',()=>{
+  const seed=1479,old=new Game(seed,openWorld(seed,6).level);
+  let data;
+  try{
+    old.expedition.won.add('captain');
+    old.cave.change(149,86,Material.Air);
+    data=structuredClone({...snapshot(old,seed,100,'pickaxe'),version:6});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,data);
+  try{
+    assert.equal(game.cave.solid[149+86*game.cave.width],Material.Air);
+    assert.ok(game.ladders.some(l=>l.x===30 && l.top===95));
+    assert.equal(game.pickups.filter(p=>p.kind==='grapple').length,1);
+    game.player.setTranslation({x:17,y:95.8},true);
+    game.step(0);
+    assert.ok(game.owned.has('grapple') && !game.activeBoss);
+    game.player.setTranslation({x:41,y:95.8},true);
+    game.step(0);
+    const saved=resumeWorld(seed,structuredClone(snapshot(game,seed,110,'grapple'))).game;
+    try{
+      assert.equal(saved.player.translation().x,41);
+      assert.ok(saved.owned.has('grapple'));
+      // Owned pickup records stay in the world. Revisiting the mast
+      // must not award the hook a second time or restart the fight.
+      saved.player.setTranslation({x:17,y:95.8},true);
+      saved.step(0);
+      assert.ok(!saved.activeBoss);
+      assert.ok(!saved.pickedUp.includes('grapple'));
+    }finally{saved.dispose();}
+  }finally{game.dispose();}
+});
+
+play('recover the gravity boots and climb back out of the flooded ruin',(g,e,step,place)=>{
+  place(35,95);step(200,0,{vertical:-1});step(90,1);
+  assert.ok(g.owned.has('gravityBoots'));
+  step(70,-1);step(210,0,{vertical:1});
+  assert.ok(g.player.translation().y>95);
+  assert.equal(g.respawns,0);
+});
+
+for(const gate of portals){
+  const {from,to,relic}=gate;
+  play('install '+relic.label+' at '+from.name+' and travel both ways after discovery',(g,e,step,place)=>{
+    place(from.x,from.y+.9);step(8);
+    assert.ok(e.discovered.has(from.id));
+    e.relics.add('coral');
+    assert.equal(e.usePortal(g),undefined);
+    assert.equal(e.installed.size,0);
+    place(relic.x,relic.y);
+    assert.ok(e.relics.has(relic.id));
+    place(from.x,from.y+.9);step(8);
+    assert.equal(e.usePortal(g),undefined);
+    assert.ok(e.installed.has(relic.id));
+    assert.equal(e.findsCount,2);
+    e.survey(g,to,true);
+    if(to.shortcut){
+      assert.ok(e.unknownReturn(gate));
+      assert.equal(e.usePortal(g),gate);
+      assert.ok(g.crossPortal(gate));
+      assert.equal(e.unknownReturn(gate),false);
+      step(8);
+    }else{
+      assert.equal(e.usePortal(g),undefined);
+      assert.equal(g.crossPortal(gate),false);
+      place(to.x,to.y+.9);step(8);
+    }
+    assert.ok(e.linked(gate));
+    g.hearts=2;
+    for(const end of [from,to]){
+      const trip=e.usePortal(g);
+      assert.equal(trip.to,end);
+      assert.ok(g.crossPortal(trip));
+      step(45,0,{vertical:1});
+      assert.ok(g.grounded && Math.abs(g.player.translation().x-end.x)<.1);
+      assert.equal(g.hearts,2);
+      assert.equal(g.respawns,0);
+    }
+    assert.equal(e.won.size,0);
+    assert.equal(g.keyDoor.unlocked,false);
+    const restored=resumeWorld(1479,structuredClone(snapshot(g,1479,60,'hands'))).game;
+    try{
+      assert.ok(restored.expedition.linked(gate));
+      assert.ok(!restored.expedition.available(relic.id));
+      assert.equal(restored.expedition.discovered.size,2);
+    }finally{restored.dispose();}
+  });
+}
+for(const id of ['camp','timber','shore']){
+  play('emerge behind the '+id+' barrier, reopen the old route and climb to daylight',(g,e,step,place)=>{
+    const gate=portals.find(p=>p.to.id===id);
+    const bolt=e.shortcuts.find(s=>s.id===id);
+    if(bolt){
+      place(bolt.x-bolt.inside*1.3,bolt.y+.9);
+      step(26,bolt.inside);
+      assert.equal(bolt.door.lift,0);
+      assert.match(e.hint(g,g.player.translation()),/Bolted/);
+    }
+    g.owned.add('pickaxe');g.owned.add('shovel');
+    place(gate.relic.x,gate.relic.y);
+    place(gate.from.x,gate.from.y+.9);step(8);
+    assert.ok(!e.notice.includes(gate.to.name));
+    e.usePortal(g);
+    assert.ok(!e.discovered.has(id));
+    assert.ok(!e.notice.includes(gate.to.name));
+    assert.ok(!e.hint(g,g.player.translation()).includes(gate.to.name));
+    assert.ok(g.crossPortal(e.usePortal(g)));
+    step(15);
+    const mine=(dx,dy,tool)=>{
+      const t=g.digTarget(dx,dy,tool);
+      assert.ok(t && g.dig(t.x,t.y,tool,{x:dx,y:dy}));
+    };
+    if(id==='camp'){
+      step(120,1);
+    }else if(id==='timber'){
+      step(70,-1);step(75,0,{vertical:1});
+      for(let i=0;i<6;i++){mine(0,1,'pickaxe');step(18,0,{vertical:1});}
+    }else{
+      step(52,1);
+      for(let i=0;i<4;i++){mine(1,0,'shovel');step(23,1);}
+      step(33,1);
+    }
+    step(185,0,{vertical:1});
+    assert.ok(g.player.translation().y>98);
+    assert.equal(g.respawns,0);
+    if(bolt)assert.equal(bolt.door.lift,1);
+    const restored=resumeWorld(1479,structuredClone(snapshot(g,1479,67,'hands'))).game;
+    try{
+      assert.ok(restored.expedition.linked(gate));
+      if(bolt)assert.equal(restored.expedition.shortcuts.find(s=>s.id===id).door.lift,1);
+      if(id==='timber')assert.equal(restored.cave.solid[225+97*640],0);
+      if(id==='shore')assert.equal(restored.cave.solid[76+88*640],0);
+    }finally{restored.dispose();}
+  });
+}
+
+test('migrate a v2 surface portal to its underground return without losing edits or closing a known link',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,2).level);
+  let save;
+  try{
+    old.cave.change(156,96,Material.Air);
+    old.expedition.relics.add('amber');
+    old.expedition.installed.add('amber');
+    old.expedition.discovered.add('keep');old.expedition.discovered.add('camp');
+    save=structuredClone({...snapshot(old,seed,10,'hands'),version:2});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    assert.equal(game.cave.solid[156+96*640],0);
+    assert.ok(safeLanding(game,portals[0].from));
+    assert.ok(game.expedition.linked(portals[0]));
+    assert.equal(game.expedition.shortcuts[0].door.lift,1);
+    assert.equal(game.expedition.shortcuts[1].door.lift,0);
+  }finally{game.dispose();}
+});
+
+test('v3 worlds gain the mine and retain excavations, gear and portal shortcuts',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,3).level);
+  let data;
+  try{
+    old.cave.change(152,94,Material.Air);
+    old.owned.add('shovel');
+    old.owned.add('pickaxe');
+    old.expedition.shortcuts[0].door.restoreOpen();
+    data=structuredClone({...snapshot(old,seed,10,'pickaxe'),version:3});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,data);
+  try{
+    assert.equal(game.cave.solid[152+94*640],Material.Air);
+    assert.equal(game.cave.solid[211+85*640],Material.Clay);
+    assert.equal(game.cave.solid[151+78*640],Material.Stone);
+    assert.ok(game.owned.has('pickaxe'));
+    assert.equal(game.expedition.shortcuts[0].door.lift,1);
+  }finally{game.dispose();}
+});
+
+test('a v4 mine keeps its checkpoint and edits while gaining the route to Silk Hollow',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,4).level);
+  let data;
+  try{
+    old.cave.change(149,86,Material.Air);
+    old.owned.add('pickaxe');
+    old.player.setTranslation({x:237,y:79.8},true);
+    old.step(0);
+    data=structuredClone({...snapshot(old,seed,140,'pickaxe'),version:4});
+    // The v4 save predates the new bolt.
+    data.unbolted=[];
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,data);
+  try{
+    assert.equal(game.player.translation().x,237);
+    assert.ok(game.owned.has('pickaxe'));
+    assert.equal(game.cave.solid[149+86*640],Material.Air);
+    assert.equal(game.cave.solid[178+56*640],Material.Air);
+    assert.ok(game.ladders.some(l=>l.x===185 && l.bottom===39));
+    assert.equal(game.expedition.shortcuts.find(s=>s.id==='roots').door.lift,0);
+  }finally{game.dispose();}
+});
+
+play('the webbed camp survives a defeat and the root passage opens only from inside',(g,e,step,place)=>{
+  g.owned.add('pickaxe');
+  place(156.9,56.8);step(32,1);
+  const gate=e.shortcuts.find(s=>s.id==='roots').door;
+  assert.ok(gate.needsKey && !gate.unlocked && g.player.translation().x<158.5);
+  place(145,51.8);
+  place(160,39.8);
+  const queen=g.activeBoss;
+  queen.hearts=2;
+  g.takeDamage(3,'web');
+  for(let i=0;i<200 && !g.respawns;i++)step();
+  assert.equal(g.respawns,1);
+  assert.equal(g.player.translation().x,145);
+  assert.equal(queen.hearts,queen.rules.hearts);
+  assert.ok(g.owned.has('pickaxe'));
+  place(183,56.8);step(40,-1);
+  assert.ok(g.player.translation().x>=182);
+  place(160,56.8);step(40,-1);
+  assert.equal(gate.lift,1);
+  const {game}=resumeWorld(1479,structuredClone(snapshot(g,1479,210,'pickaxe')));
+  try{
+    assert.equal(game.player.translation().x,145);
+    assert.equal(game.expedition.shortcuts.find(s=>s.id==='roots').door.lift,1);
+  }finally{game.dispose();}
+});
+
+play('older saves keep collected relics without activating unexplored portals',(g,e,step,place)=>{
+  const {relic,from}=portals[0];
+  place(relic.x,relic.y);
+  const old=structuredClone(snapshot(g,1479,20,'hands'));
+  delete old.discovered;
+  delete old.installed;
+  const r=resumeWorld(1479,old).game;
+  try{
+    assert.equal(r.expedition.discovered.size,0);
+    assert.equal(r.expedition.installed.size,0);
+    r.player.setTranslation({x:from.x,y:from.y+.9},true);
+    for(let i=0;i<10;i++)r.step(0);
+    r.expedition.usePortal(r);
+    assert.ok(r.expedition.installed.has(relic.id));
+    assert.equal(r.expedition.linked(portals[0]),false);
+  }finally{r.dispose();}
+});
+
+play('a visited arch requires a separate press after installation and rejects a submerged destination',(g,e,step,place)=>{
+  const gate=portals[0],{from,to,relic}=gate;
+  place(to.x,to.y+.9);step(8);
+  place(from.x,from.y+.9);step(8);
+  e.relics.add(relic.id);
+  assert.equal(e.usePortal(g),undefined);
+  assert.equal(e.usePortal(g),gate);
+  g.cave.water[to.x+to.y*g.cave.width]=1;
+  assert.ok(!safeLanding(g,to));
+  assert.equal(e.usePortal(g),undefined);
+  assert.equal(g.crossPortal(gate),false);
+  assert.equal(g.player.translation().x,from.x);
+});
+
+play('swing from the tomb exit, defeat the River Coil, dive for the roost and glide to the mountains',(g,e,step,place)=>{
+  const pos=()=>g.player.translation();
+  function cross(x){
+    const dir=Math.sign(x-pos().x);
+    for(let i=0;(x-pos().x)*dir>.05;i++){
+      assert.ok(i<500,'blocked en route to '+x);
+      step(1,dir);
+    }
+  }
+  g.owned.add('pickaxe');
+  place(385,99.9);
+  step(9);
+  const launches=[391,403.6],caught=[];
+  for(let i=0;i<460 && pos().x<421.95;i++){
+    const vine=g.jungle.held;
+    if(g.grounded && pos().x>launches[0]){
+      g.jump();
+      launches.shift();
+    }
+    if(vine && pos().x>vine.x+1.95){
+      caught.push(vine.x);
+      g.jump();
+    }
+    step(1,1,{vertical:1});
+  }
+  assert.deepEqual(caught,[395.5,408.5]);
+  assert.equal(e.checkpoint.x,422);
+  assert.ok(!e.available('tank'));
+  cross(429);
+  g.jump();
+  step(42,1);
+  const serpent=g.monsters.find(m=>m.boss==='serpent');
+  let dodges=0;
+  for(let i=0;i<1200 && serpent.hearts;i++){
+    const dx=serpent.x-pos().x,d=Math.abs(dx),t=serpent.attackTime;
+    let axis=d>1.5 ? Math.sign(dx) : 0;
+    if(!e.active || serpent.dive)axis=1;
+    else if(t!==null && !serpent.exposed){
+      axis=0;
+      if(g.grounded && t>=.29 && d<4 && t<.97){
+        g.jump();
+        dodges++;
+        axis=Math.sign(dx);
+      }
+      if(!g.grounded)axis=-serpent.facing;
+    }
+    if(serpent.exposed && i%20===5)g.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
+    step(1,axis);
+  }
+  assert.ok(dodges && e.won.has('serpent'));
+  assert.equal(g.hearts,3);
+  cross(447);
+  step(44);
+  assert.ok(e.relics.has('tank'));
+  cross(459.5);
+  step(18);
+  for(let i=0;i<790 && pos().y>85.6;i++)step();
+  cross(481);
+  assert.ok(g.inWater && pos().y<87);
+  let air=g.oxygen;
+  for(let i=0;i<340 && pos().y<106.8;i++){
+    step(1,0,{vertical:1,stroke:true});
+    air=Math.min(air,g.oxygen);
+  }
+  assert.ok(air>6 && air<12,'the swim uses more than one standard air supply');
+  cross(477);
+  g.jump();
+  for(let i=0;i<130 && pos().x>467.05;i++){
+    const vine=g.jungle.held;
+    if(vine && pos().x<vine.x-1.6){
+      caught.push(vine.x);
+      g.jump();
+    }
+    step(1,-1,{vertical:1});
+  }
+  assert.equal(caught.at(-1),472.5);
+  step(124,0,{vertical:1});
+  cross(479);
+  step(150,0,{vertical:1});
+  cross(476);
+  step(20);
+  assert.ok(e.relics.has('glider'));
+  g.jump();
+  for(let i=0;i<480;i++){
+    step(1,1,{stroke:true});
+    if(i>20 && g.grounded)break;
+  }
+  assert.ok(g.grounded && pos().x>510 && pos().y>102);
+  assert.equal(g.respawns,0);
+  assert.equal(g.hearts,3);
+});
+
+play('missed swings and a missed shaft jump have recovery ladders',(g,e,step,place)=>{
+  place(388,99.9);
+  step(9);
+  const ladders=new Set();
+  for(let i=0;i<600 && g.player.translation().x<421.95;i++){
+    step(1,1,{vertical:1,stroke:true});
+    if(g.ladder)ladders.add(g.ladder.x);
+  }
+  assert.deepEqual([...ladders],[399,414]);
+  assert.equal(e.checkpoint.x,422);
+  for(let i=0;i<100 && g.player.translation().x<430.95;i++)step(1,1);
+  step(24);
+  assert.equal(Math.floor(g.player.translation().y),91);
+  step(105,0,{vertical:1});
+  assert.ok(g.player.translation().y>97 && !g.respawns);
+});
+
+play('gravity boots can reach both spring ladders from the bed without swimming',(g,e,step,place)=>{
+  g.owned.add('gravityBoots');
+  for(const [x,dir,ladder] of [[460,-1,458],[478,1,481]]){
+    place(x,85);
+    for(let i=0;i<100 && (ladder-g.player.translation().x)*dir>.05;i++)step(1,dir);
+    step(175,0,{vertical:1});
+    assert.ok(g.player.translation().y>95 && !g.respawns);
+  }
+});
+
+test('a v8 jungle save keeps its camp, tank and defeated serpent when the spring opens',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,8).level);
+  let data;
+  try{
+    old.player.setTranslation({x:422,y:97.8},true);
+    old.step(0);
+    old.expedition.won.add('serpent');
+    old.expedition.relics.add('tank');
+    old.cave.change(421,95,Material.Air);
+    data=structuredClone({...snapshot(old,seed,180,'hands'),version:8});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,data);
+  try{
+    assert.equal(game.player.translation().x,422);
+    assert.equal(game.maxOxygen,24);
+    assert.equal(game.cave.solid[421+95*640],Material.Air);
+    assert.ok(game.cave.isWaterAt(470,85));
+    assert.equal(game.jungle.plan.vines.length,3);
+    game.player.setTranslation({x:447,y:95.9},true);
+    game.step(0);
+    assert.ok(!game.activeBoss && game.expedition.won.has('serpent'));
+  }finally{game.dispose();}
+});
+
+test('a v9 save moves an unclaimed jet pack to the new summit and preserves the old mountain camp',()=>{
+  const seed=1479,old=new Game(seed,openWorld(seed,9).level);
+  let data;
+  try{
+    old.player.setTranslation({x:535,y:113.8},true);
+    old.step(0);
+    old.expedition.won.add('yeti');
+    old.cave.change(534,111,Material.Air);
+    data=structuredClone({...snapshot(old,seed,180,'hands'),version:9});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,data);
+  try{
+    assert.equal(game.player.translation().x,535);
+    assert.equal(game.cave.solid[534+111*640],Material.Air);
+    game.player.setTranslation({x:630,y:136.8},true);
+    game.step(0);
+    assert.ok(!game.activeBoss && game.owned.has('jet'));
+  }finally{game.dispose();}
+});
+
+test('a v10 return to the crypt keeps the key and excavation while adding the secret chapel',()=>{
+  const seed=1479,old=new Game(seed,openWorld(seed,10).level);
+  let data;
+  try{
+    old.player.setTranslation({x:304,y:13.8},true);
+    old.step(0);
+    old.expedition.won.add('wizard');
+    old.expedition.relics.add('key');
+    old.expedition.relics.add('runner');
+    old.cave.change(315,13,Material.Air);
+    data=structuredClone({...snapshot(old,seed,180,'hands'),version:10});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,data);
+  try{
+    assert.equal(game.player.translation().x,304);
+    assert.ok(game.expedition.won.has('wizard') && game.keysCarried===1);
+    assert.ok(!game.keyDoor.unlocked);
+    assert.equal(game.cave.solid[315+13*640],Material.Air);
+    const arch=portals.find(p=>p.from.id==='sky');
+    assert.ok(safeLanding(game,arch.to) && safeLanding(game,arch.from));
+    assert.ok(game.expedition.relics.has(arch.relic.id));
+    assert.ok(!game.expedition.linked(arch));
+  }finally{game.dispose();}
+});
+
+function hike(g,step,x){
+  for(let i=0;i<460 && g.player.translation().x<x-.05;i++)step(1,1);
+  assert.ok(Math.abs(g.player.translation().x-x)<.15,'walk to '+x);
+}
+
+play('the mountain tunnel leads from the glider landing through the seam and across Mirror Lake',(g,e,step,place)=>{
+  e.relics.add('glider');
+  g.owned.add('pickaxe');g.owned.add('drill');
+  place(517.4,109.9);step(9);
+  hike(g,step,526);g.jump();step(50,1);
+  hike(g,step,540);
+  for(let i=0;i<190 && g.player.translation().x<548;i++){
+    if(i%21===6)g.strikeMonster({x:1,y:0},'pickaxe',true);
+    step(1,1);
+  }
+  assert.equal(g.cave.solid[554+118*640],Material.Tungsten);
+  for(let i=0;i<260 && g.player.translation().x<559;i++){
+    step(1,1,{drill:g.player.translation().x<556,drillAim:{x:1,y:0}});
+  }
+  assert.ok(g.player.translation().x>=559 && g.player.translation().y<120);
+  hike(g,step,564);
+  for(let i=0;i<580 && g.player.translation().x<604;i++){
+    if(i%21===6)g.strikeMonster({x:1,y:0},'pickaxe',true);
+    if(i%25===1 && (g.grounded || g.inWater))g.jump();
+    step(1,1,{stroke:true});
+  }
+  hike(g,step,606);step(45);
+  assert.deepEqual(e.checkpoint,{x:606,y:130.9});
+  assert.equal(g.respawns,0);
+});
+
+play('spin over the mountain seam, glide across the lake and recover a missed jump over the shaft',(g,e,step,place)=>{
+  e.relics.add('glider');g.owned.add('spin');
+  place(548,118.8);step(125,0,{vertical:1});
+  hike(g,step,551);g.jump();step(42,1);
+  hike(g,step,559);g.jump();step(319,1,{stroke:true});
+  assert.ok(e.gliding && g.player.translation().x>591);
+  step(174,1);
+  assert.ok(g.grounded && Math.abs(g.player.translation().y-122.8)<.1);
+  step(7,-1);step(90,0,{vertical:1});
+  hike(g,step,606);
+  assert.equal(e.checkpoint.x,606);
+  assert.equal(g.respawns,0);
+});
+
+play('a Yeti throw lands on snow even with Jump held and preserves damage through the climb',(g,e,step,place)=>{
+  e.relics.add('glider');
+  place(625.9,136.9);step(9);
+  const boss=g.yeti.boss;
+  boss.hit(1,'grapple');
+  const hp=boss.hearts;
+  step(65,1,{stroke:true});
+  assert.ok(g.yeti.thrown && !e.gliding);
+  step(69,1,{stroke:true});
+  assert.ok(g.grounded && Math.abs(g.player.translation().x-615)<.2);
+  assert.equal(g.groundMaterial,Material.Snow);
+  assert.equal(g.hearts,3);
+  hike(g,step,620);step(155,0,{vertical:1});
+  assert.ok(g.player.translation().y>137 && g.activeBoss===boss);
+  assert.equal(boss.hearts,hp);
+});
+
+for(const grapple of [false,true])play('beat the summit Yeti with '+(grapple?'the hook':'snowballs')+' and fly to the heart',(g,e,step,place)=>{
+  e.relics.add('glider');
+  if(grapple){g.owned.add('spin');g.owned.add('grapple');}
+  place(606,130.9);step(9);
+  hike(g,step,620);step(155,0,{vertical:1});
+  hike(g,step,622);step(8);
+  assert.ok(!g.pickups.some(p=>p.kind==='jet'));
+  let target=622.2;
+  for(let i=0;i<1500 && g.yeti.boss.hearts;i++){
+    if(g.yeti.event==='windup'){target=target<624?625.5:622.2;g.jump();}
+    const dx=target-g.player.translation().x;
+    if(grapple){
+      if(g.grounded && !g.grapple.deployed)g.useGrapple({x:1,y:0});
+    }else if(i%25===0 && g.scoopSnowball())g.throwSnowball({x:1,y:0});
+    step(1,Math.abs(dx)<.35?0:Math.sign(dx));
+  }
+  hike(g,step,630);step(15);
+  assert.ok(e.won.has('yeti') && g.owned.has('jet'));
+  step(94,-1,{jet:true});step(72,-1,{stroke:true});step(145,0,{stroke:true});
+  assert.ok(g.grounded && g.player.translation().y>143);
+  step(61,-1,{jet:true});step(84,-1,{stroke:true});step(245,0,{stroke:true});
+  assert.ok(e.relics.has('heart3') && !g.respawns);
+  const {game}=resumeWorld(1479,structuredClone(snapshot(g,1479,50,'hands')));
+  try{
+    assert.ok(game.owned.has('jet') && game.expedition.won.has('yeti'));
+    assert.equal(game.expedition.checkpoint.x,606);
+    // Collected gear stays registered, but cannot trigger a second pickup.
+    assert.equal(game.pickups.filter(p=>p.kind==='jet').length,1);
+    game.player.setTranslation({x:630,y:136.8},true);
+    game.step(0);
+    assert.ok(!game.activeBoss && !game.pickedUp.includes('jet'));
+  }finally{game.dispose();}
+});
+
+play('gliding slows descent only while jump is held',(g,e,step,place)=>{
+  place(476,123.8);
+  place(500,137);step(55,0,{stroke:true});
+  assert.ok(e.gliding && g.player.linvel().y> -3);
+  step(20);assert.ok(!e.gliding && g.player.linvel().y< -6);
+});

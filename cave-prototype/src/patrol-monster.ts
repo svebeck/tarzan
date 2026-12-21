@@ -1,13 +1,13 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import type { Pickup } from './upgrades.ts';
-import { Material, WIDTH, type Cave } from './cave.ts';
+import { Material, type Cave } from './cave.ts';
 import { Cannon } from './cannon.ts';
 import { CaptainArsenal } from './captain.ts';
 import { CeilingAmbush, type Roost } from './ceiling.ts';
 import { FallingIcicle } from './icicles.ts';
 
 export type WorldBoss='bear'|'serpent'|'captain'|'pharaoh';
-export type PatrolArea = {boss?:WorldBoss;summon?:boolean;bowGun?:boolean;mortar?:boolean;x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean;icicle?:boolean};
+export type PatrolArea = {king?:boolean;boss?:WorldBoss;summon?:boolean;bowGun?:boolean;mortar?:boolean;x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean;icicle?:boolean};
 const STAGGER_SECONDS=.32;
 // Recover, plant the feet, then brace against a repeated frontal swing.
 const GUARD_SECONDS=.42;
@@ -43,6 +43,8 @@ const monsters={
     windup:.85,duration:2.5,halfWidth:1.55,halfHeight:2.15,strikeY:2.18,centerY:2.2},
   swordsman:{hearts:2,speed:1.55,height:1.53,contact:.66,trigger:2.1,reach:1.75,attackHeight:1.29,
     windup:.41,duration:1.25,halfWidth:.47,halfHeight:.81,strikeY:.82,centerY:.82},
+  knight:{hearts:4,speed:1.28,height:1.92,contact:.78,trigger:2.68,reach:2.32,attackHeight:1.72,
+    windup:.66,duration:1.74,halfWidth:.58,halfHeight:.98,strikeY:1,centerY:1},
   axeman:{hearts:3,speed:1.05,height:1.58,contact:.7,trigger:2.32,reach:1.98,attackHeight:1.58,
     windup:.74,duration:1.86,halfWidth:.51,halfHeight:.83,strikeY:.83,centerY:.83},
   archer:{hearts:2,speed:0,height:1.5,contact:.64,trigger:7.6,reach:0,attackHeight:0,
@@ -109,6 +111,8 @@ const bosses={
   captain:{...overhead,hearts:11,speed:2.3,height:3.35,contact:1.05,trigger:3.2,reach:3.15,attackHeight:2.45,
     halfWidth:.88,halfHeight:1.64,strikeY:1.42,centerY:1.66}
 };
+const kingRules={...monsters.knight,hearts:14,speed:1.55,height:2.55,halfWidth:1,halfHeight:1.18,
+  centerY:1.26,strikeY:1.24,trigger:3.3,reach:2.95,attackHeight:2.25,windup:.64};
 const captainStab={...bosses.captain,windup:stab.windup,duration:stab.duration,reach:3.85,attackHeight:1.85};
 
 export class PatrolMonster {
@@ -141,12 +145,14 @@ export class PatrolMonster {
   }
   private sabreMove:typeof overhead | typeof stab=overhead;
   get sabre() { return this.kind==='pirate' ? this.sabreMove : undefined; }
+  get king() { return this.area.king===true; }
   get boss() {return this.area.boss;}
   get summoned() {return !!this.area.summon;}
   get arenaLeft() {return this.area.left;}
   get rush() {return this.boss==='bear' ? 1.04 : this.boss==='serpent' ? .64 :
     this.kind==='ram' ? .72 : this.kind==='bear' ? .32 : 0;}
   get rules() {
+    if(this.king) return kingRules;
     if(this.boss) return this.boss==='captain' && this.sabreMove===stab ? captainStab : bosses[this.boss];
     return this.sabre ?? (this.caveTroll ? caveTrollRules : monsters[this.kind]); }
   readonly caveTroll:boolean;
@@ -287,6 +293,13 @@ export class PatrolMonster {
       if(!this.hearts) this.attackElapsed=null;
       return true;
     }
+    // A committed mace slam cannot be stun-locked with the hook or drill.
+    if(this.king && this.attackElapsed!==null){
+      this.hearts=Math.max(0,this.hearts-(weapon==='grapple' ? .5 : 1));
+      this.stagger=STAGGER_SECONDS;
+      if(!this.hearts)this.attackElapsed=null;
+      return true;
+    }
     if(this.boss==='pharaoh' && weapon==='drill') {
       if(this.counter && this.attackElapsed!==null) return false;
       if(++this.drillHits===3) {
@@ -334,10 +347,10 @@ export class PatrolMonster {
     this.ceiling=undefined;
     if(this.hearts && melee) {
       this.facing=-direction;
-      this.guardTimer=GUARD_DELAY+GUARD_SECONDS;
+      this.guardTimer=(this.king ? STAGGER_SECONDS : GUARD_DELAY)+GUARD_SECONDS;
     }
     this.stagger=STAGGER_SECONDS;
-    const weight=this.boss ? .2 : this.kind==='webSpider' || this.kind==='wizard' || this.kind==='gunner' ? .34 :
+    const weight=this.boss || this.king ? .2 : this.kind==='webSpider' || this.kind==='wizard' || this.kind==='gunner' ? .34 :
       this.kind==='troll' || this.kind==='crab' || this.kind==='shark' ? .68 : 1;
     this.vx=direction*speed*weight*1.22;
     this.vy=lift*weight;
@@ -427,14 +440,14 @@ export class PatrolMonster {
       if(next<this.area.left || next>this.area.right || !supported(next)) this.vx=0;
       if(this.boss==='bear' && this.vx && cave) {
         const x=Math.floor(next+this.facing*1.35),y=Math.floor(this.y+.2);
-        if(cave.solid[x+y*WIDTH]===Material.Wood) cave.openGate(x,y,3);
+        if(cave.solid[x+y*cave.width]===Material.Wood) cave.openGate(x,y,3);
       }
     } else if(this.attackElapsed!==null) {
       // Accelerate into the impact and stop on the planted front foot.
       // The web boss only needs a small step to launch its shot.
       const duration=this.sabre?.drive ?? (this.kind==='spider' ? .14 : this.kind==='shark' ? .26 : .19);
       const phase=1+(this.attackElapsed-this.rules.windup-.035)/duration;
-      const travel=this.kind==='scorpion' ? .64 : this.kind==='vampire' ? 1.32 : this.kind==='axeman' ? .65 :
+      const travel=this.kind==='scorpion' ? .64 : this.kind==='vampire' ? 1.32 : this.kind==='knight' ? .82 : this.kind==='axeman' ? .65 :
         this.kind==='webSpider' ? .16 : this.kind==='wolf' ? 1.58 : this.kind==='mummy' ? .82 : this.kind==='piranha' ? .68 :
         this.kind==='shark' ? this.biteTravel : this.sabre ? this.sabre.travel : this.countering ? (this.kind==='spider' ? 1.06 : .68) : .37;
       this.vx=phase>0 && phase<1 ? this.facing*travel*this.attackRate*Math.sin(phase*Math.PI)*Math.PI/(2*duration) : 0;
@@ -485,7 +498,7 @@ export class PatrolMonster {
       this.y+=this.vy*dt;
     }
     if((this.kind==='gnome' || this.kind==='ram' || this.kind==='bear') && this.hearts)
-      this.inSnow=!!landed && cave?.solid[Math.floor(this.x)+Math.floor(this.y-.1)*WIDTH]===Material.Snow;
+      this.inSnow=!!landed && cave?.solid[Math.floor(this.x)+Math.floor(this.y-.1)*cave.width]===Material.Snow;
     if(!this.hearts) {
       this.defeatTime+=dt;
       if(landed || this.defeat>0 || this.defeatTime>=1.25) {

@@ -31,11 +31,59 @@ Frostbite Summit ends the mountain climb. Dig and roll through the tunnel, spin 
 
 When you respawn, surviving bosses return to full health. Defeated bosses stay down.
 
-The map timer counts active play and pauses in menus and during cutscenes and portal travel. Story shows each map’s time at its exit and adds up those times when you get home. The current map time and completed splits are saved with Story progress. In Sandbox, landing on obsidian stops the timer.
+The map timer counts active play and pauses in menus and during cutscenes and portal travel. Story shows each map’s time at its exit and adds up those times when you get home. The current map time and completed splits are saved with Story progress. In Classic Cave, landing on obsidian stops the timer.
 
 The miner has three hearts. In the Long Seam, strike the patrolling spider twice with a tool or jump over it. A bite costs one heart. Lava costs one heart every quarter second. After you escape the lava, the fire still costs one heart per second until water or fast movement puts it out. Once oxygen runs out underwater, each additional second costs one heart. A hard landing can take one, two, or all three hearts, and deep water cushions a fall.
 
 ### Sandbox
+
+**Open World** starts at a forest camp with empty hands. Head right to the shovel, descend to the first landing, then dig right through the dirt for the map. Follow the old mine east through the sand and the flooded cutting. Take the far ladder down and follow the lower track west past the camp and across the starting shaft. Climb up to the tool room, collect the pickaxe and break through to the shaft. Mine down to reach the first cave gallery. You can also explore the surface in either direction.
+
+Open the field journal with **M**, controller **View** or the Map button. Pan with arrows, a stick or a drag. Zoom with the mouse wheel or bumpers. Press **P** or controller **A** to place or remove a pin at the crosshair. The journal remembers terrain, camps, entrances, bosses and uncollected finds you have seen.
+
+At the foot of the starter shaft, look east for the wooden hatch. Break through and follow the webs west to a camp above the Spider Queen. Once you win Ball Roll, climb the east ladder and roll west through the narrow channel to Root Amber. Cut through the clay and open the bolt from inside to return to the first gallery. You can also discover the amber by digging down from above.
+
+With the pickaxe, climb out of the mine and head east to the forest ladders. Cross the hanging bridge west, chop through the trunk and ride the cable to the camp on Bear Ridge. Jump over the charging bear and hit it from behind to earn **Spin Jump**. A running leap takes you to the heart container and the cable to the desert. If you miss, follow the lower bridge back to the ladder.
+
+Head west to **Smuggler’s Cove**. Cross on sinking logs or swim to the island camp. The ladder by the island leads down to the gravity boots. The ship’s ladder leads up to Captain Black Gale. Defeat him and collect the **grappling hook** under the lantern. Fire straight up, reel in, jump right onto the spar and catch the zipline back to the pier.
+
+East of the castle, climb down the oasis well. Shovel west through the **Sand Vault** and take the ladder down to the camp. Roll east through the low passage to pick up **Ball Boost**. Build speed until the trail lights up and jump at the gold marks. If you miss, climb back up for another run or dig east underneath the gap.
+
+You can also dig into the causeway from the dune between the obelisks. Defeat the **Sun King** and take the drill beneath the winged sun. Bore through the turquoise tungsten on the right, then climb to the jungle or descend into the dungeons.
+
+Swing across **Mangrove Crossing** by holding Up in the air near each vine and jumping off on the forward swing. If you miss, swim to the rungs. Rest by the jungle arch, then head east. Jump the River Coil’s lunge and strike while it recovers. Take the air tank at the shrine and let it fill before diving beneath the roots. Gravity boots let you walk along the bottom to the far ladder.
+
+Climb out of the spring, swing west from the wet ladder and climb to the **glider** in the treetop. Hold Jump while falling to glide east into the mountains.
+
+At Silver Pass, drill through the seam to reach Mirror Lake or climb the ladder, spin jump onto the ridge and glide over the ice. Rest at High Camp before climbing to the Yeti. Dodge between the ice and snow, then throw snowballs or fire the hook. If he throws you back down, climb out of the snowbank to resume the fight. Take the **jet pack** from the summit and fly west, stopping on the high ice ledge to refuel on your way to the heart.
+
+Three heart containers and an echo crystal for surveying hidden chambers are scattered through the world.
+
+Find the **Sled bearing** below the summit and fit it into the arch on the Sky ledges beside the heart. The arch leads to a hidden chapel. Walk east to unbolt the door from inside, descend the stairs to the west and drop down the broken bell shaft east of the campfire.
+
+Dodge the wizard’s bolts and collect the **royal vault key** in his gallery. Take the east ladder down, rest at the crypt fire and drill east through the tungsten. Approach the door with the key. Jump or fly over the Usurper King’s shockwaves and claim the crown between the banners. You can keep exploring after the fight.
+
+You can also reach the castle on foot. At the desert moat, cross the drawbridge and climb to the throne room, or scale the outer towers to reach the battlements. The east wing stairs lead down to the dungeons. Look for cracked masonry near the gate for a shortcut. You can also reach the dungeons from the forest by climbing down the first ladder and heading east through the caves.
+
+The field journal tracks **12 lost relics**. Each find restores your hearts and stays checked on the chart. The echo crystal can reveal pockets under soft seams. Look for an old mine passage near the first shaft, the split aqueduct under the jungle and the flooded chapel below the beach.
+
+- In Copper Run, roll off the ore ramp. At Broken Mill, time a westward jump. In Glacier Run, build speed on the downhill ice. Lower paths lead back for another try.
+- In the flooded ruins, the air tank buys time to dig a return passage. With gravity boots, use the ladders to climb out. Spin jump onto the high ruins to find shorter routes up.
+- In the loft, mine and frost chimney, reel up to the wood beams and glide across. Return with the jet pack for a direct approach. Bore through the turquoise ore in the lift shafts to connect galleries permanently.
+
+Five relics also power two-way portals. Stand in the arch and press **Up** to fit the matching relic at either end. Press **Up** again to travel. The dungeon, jungle and mountain arches can send you back to a hidden room on an earlier route. Lift the bolt from inside or dig your way out to open a permanent shortcut. The deep crypt link requires a visit to both ends first. The field journal shows visited portals as rings and keeps secret landings hidden until you arrive. Installed relics still count toward the twelve finds.
+
+| Relic | Portal pair |
+| --- | --- |
+| Root amber | Forest camp ↔ Castle dungeons |
+| Diver’s bell | Beach ↔ Jungle |
+| Frost plume | East forest ↔ Mountains |
+| Mill gear | Castle crypt ↔ Frost Chimney |
+| Sled bearing | Castle stairs ↔ Sky ledges |
+
+The world covers 640 × 160 tiles. Distant terrain keeps its edits while physics and rendering follow the player. **New world** changes the underground layout. Open World autosaves one world in this browser using IndexedDB. Continue resumes at your last camp with your gear, excavations, fluids, pins and boss victories. Visit a fire to recover health. Restart replaces this world with a fresh copy of the same seed. Classic Cave stays in memory for the current tab only.
+
+#### Classic Cave
 
 You start on a sloped ledge with Hands equipped. Walk uphill to pick up the pickaxe, then hold **E** as you approach a wall to cut a tunnel you can walk through. The pickaxe reaches one tile in any direction. Click or touch to aim. Left and right swings can hit two adjacent tiles in the same column at the miner’s height. Holding a vertical and horizontal direction together targets the diagonal corner and the two tiles that share its inside edges. Straight up and down, each swing hits one tile. Clay takes one strike, stone two, and obsidian three. The outer bedrock rim holds the world closed.
 
@@ -61,7 +109,7 @@ Use a standard gamepad layout (Steam Input's Gamepad template on Deck). Press a 
 | Right stick click | Toggle target tiles |
 | Menu / Start | Pause or resume |
 
-Use the D-pad or left stick to move the cyan focus outline. In Story, **Restart level** keeps your chapter. **Restart story** asks for confirmation before replacing your save. In Sandbox, **New cave** generates another layout. The game pauses if the active controller disconnects or the game window loses focus during controller play.
+Use the D-pad or left stick to move the cyan focus outline. In Story, **Restart level** keeps your chapter. **Restart story** asks for confirmation before replacing your save. In Classic Cave, **New cave** generates another layout. The game pauses if the active controller disconnects or the game window loses focus during controller play.
 
 ### Keyboard, mouse and touch
 
@@ -90,7 +138,7 @@ Touchscreens have movement, jump/swim, and tool controls. The miner sinks slowly
 
 ## Power-ups
 
-Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. The pickaxe and ball roll sit uphill to the right of spawn, and spin jump sits downhill to the left. Look for the shovel, jet pack, drill, and grappling hook on dry ledges in Sandbox. In Story, recover the pickaxe in the Burrow and the shovel in the Sluice.
+Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. The pickaxe and ball roll sit uphill to the right of spawn, and spin jump sits downhill to the left. Look for the shovel, jet pack, drill, and grappling hook on dry ledges in Classic Cave. In Story, recover the pickaxe in the Burrow and the shovel in the Sluice.
 
 | Pickup | How to use it |
 | --- | --- |

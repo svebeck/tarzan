@@ -8,6 +8,25 @@ function mirror(rows:string[]) {
   return rows.map(row=>row+[...row].reverse().join(''));
 }
 
+export function kingRig() {
+  const king=pixelRig();
+  king.piece(mirror([
+    '.....kkkkkkkkkk','...kkhhhhlhhhhh','..khhhkhhhhhkhh','.khklhhhlkhhhll',
+    '.klhhlhkhlhlloy','kRkllhhhllloyRR','kRRrklllooyRRRR','kRrkkkooyRRRRRr',
+    'krkkryoyRRRRRrr','kkppkyyRRRRrrrr','kpppkyyRRrrrrrr','kcpckoyrrrrkkkk',
+    '.kkkroykkkkkyyy','..krroykkkkkyVy','..krroyrrrddyyy','..krroyrrrddddd',
+    '.krrroyrrdddddd','.krddoydddddddk','kddddyoyyyyyyyk','kddkkkddddkkkkk',
+    'kkk..kccccck...','....kkyyccck...','...kkkkkkkkk...'
+  ]),0,23,0,15);
+  const crown=king.piece(mirror([
+    '........ky','ky...kykko','kyo.kkyyoy','.kyyoyoyyy','.koyyyyoVr',
+    '.koyoyyyVr','.kcyyyyyyy','..kkdccccc','..kcpkkkpp','..kcppkykk',
+    '.kppppccpp','.kcppkkkcp','..kcknnnkk','..knnkhhhh','...knnkkkk',
+    '....knnsnn','.....knnsn','.......knn','.........k'
+  ]),-2,20,.02,10,14);
+  return {king,crown};
+}
+
 export function royalCourt() {
   const group=new T.Group();
   const passengers=new T.Group();
@@ -26,24 +45,10 @@ export function royalCourt() {
       chain.rect(2,i+2,4,6,'#170f1c');chain.rect(3,i+6,2,10,'#54445b');
     }
   }
-  const king=pixelRig();
+  const {king,crown}=kingRig();
   passengers.add(king.group);
   king.group.position.set(16.6,.1,.15);
   king.group.scale.setScalar(1.62);
-  king.piece(mirror([
-    '.....kkkkkkkkkk','...kkhhhhlhhhhh','..khhhkhhhhhkhh','.khklhhhlkhhhll',
-    '.klhhlhkhlhlloy','kRkllhhhllloyRR','kRRrklllooyRRRR','kRrkkkooyRRRRRr',
-    'krkkryoyRRRRRrr','kkppkyyRRRRrrrr','kpppkyyRRrrrrrr','kcpckoyrrrrkkkk',
-    '.kkkroykkkkkyyy','..krroykkkkkyVy','..krroyrrrddyyy','..krroyrrrddddd',
-    '.krrroyrrdddddd','.krddoydddddddk','kddddyoyyyyyyyk','kddkkkddddkkkkk',
-    'kkk..kccccck...','....kkyyccck...','...kkkkkkkkk...'
-  ]),0,23,0,15);
-  const crown=king.piece(mirror([
-    '........ky','ky...kykko','kyo.kkyyoy','.kyyoyoyyy','.koyyyyoVr',
-    '.koyoyyyVr','.kcyyyyyyy','..kkdccccc','..kcpkkkpp','..kcppkykk',
-    '.kppppccpp','.kcppkkkcp','..kcknnnkk','..knnkhhhh','...knnkkkk',
-    '....knnsnn','.....knnsn','.......knn','.........k'
-  ]),-2,20,.02,10,14);
   const knights=[14.45,18.75].map((x,i)=>{
     const {group:guard,piece}=pixelRig();
     passengers.add(guard);

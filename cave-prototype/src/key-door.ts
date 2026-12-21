@@ -1,24 +1,32 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 
-const height=4;
 const halfWidth=.42;
 
 export class KeyDoor {
   readonly x:number;
   readonly y:number;
+  private readonly height:number;
   unlocked=false;
   lift=0;
   needsKey=false;
   private readonly barrier:RAPIER.Collider;
 
-  constructor(world:RAPIER.World,x:number,y:number) {
+  constructor(world:RAPIER.World,x:number,y:number,height=4) {
+    this.height=height;
     this.x=x;
     this.y=y;
     this.barrier=world.createCollider(RAPIER.ColliderDesc.cuboid(halfWidth,height/2)
       .setTranslation(x,y+height/2).setFriction(0));
   }
 
+  restoreOpen() {
+    this.unlocked=true;
+    this.lift=1;
+    this.barrier.setEnabled(false);
+  }
+
   step(world:RAPIER.World,player:RAPIER.Vector,foot:number,hasKey:boolean,dt:number) {
+    const height=this.height;
     let opening=false;
     if(!this.unlocked) {
       const dx=this.x-player.x;

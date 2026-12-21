@@ -1,0 +1,540 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import RAPIER from '@dimforge/rapier2d-compat';
+import {Game} from '../src/game.ts';
+import {Cave,Material} from '../src/cave.ts';
+import {CHUNK_SIZE} from '../src/contour.ts';
+import {fluidRibbons} from '../src/fluid-surface.ts';
+import {openWorld,locationAt,regions,keep} from '../src/open-world.ts';
+
+await RAPIER.init();
+
+test('after clearing the mine and starter plugs the surface, all ladder mouths and all three castle galleries share a connected air space',()=>{
+  for(const seed of [0,1479,27456,0xffffffff]) {
+    const {level,surface}=openWorld(seed);
+    const {width,solid,water,lava}=level.layout;
+    for(const x of [150,151]){
+      assert.equal(solid[x+93*width],Material.Stone);
+      solid[x+93*width]=Material.Air;
+      assert.equal(solid[x+78*width],Material.Stone);
+      solid[x+78*width]=Material.Air;
+    }
+    for(const x of [225,226]){
+      assert.equal(solid[x+97*width],Material.Wood);
+      solid[x+97*width]=Material.Air;
+    }
+    for(const hatch of level.ladders.filter(l=>l.x===155 || l.x===180 && l.top===39)){
+      for(const x of [hatch.x-1,hatch.x])solid[x+(hatch.top-1)*width]=Material.Air;
+    }
+    // The new mine ladders are deliberately separated by soft seams.
+    const soft=[Material.Dirt,Material.Clay,Material.Gravel,Material.Sand];
+    for(let y=79;y<=97;y++)for(let x=107;x<260;x++){
+      const i=x+y*width;
+      if(soft.includes(solid[i]))solid[i]=Material.Air;
+    }
+    // The west burial passage is deliberately packed with loose sand.
+    for(let x=324;x<329;x++)for(let y=82;y<84;y++){
+      assert.equal(solid[x+y*width],Material.Sand);
+      solid[x+y*width]=Material.Air;
+    }
+    const visited=new Uint8Array(solid.length);
+    const start=Math.floor(level.spawn.x)+Math.floor(level.spawn.y)*width;
+    const todo=[start];
+    visited[start]=1;
+    while(todo.length) {
+      const i=todo.pop();
+      for(const j of [i-1,i+1,i-width,i+width]) {
+        if(!visited[j] && !solid[j]) {visited[j]=1;todo.push(j);}
+      }
+    }
+    function check(x,y) {
+      assert.ok(visited[x+y*width],`unreachable at ${x},${y} in seed ${seed}`);
+    }
+    for(const {start,name} of regions) {
+      const x=name==='Jungle' ? 422 : start+20;
+      check(x,surface[x]+1);
+      assert.equal(locationAt(surface,x,surface[x]+1),name);
+    }
+    for(const {x,bottom,top} of level.ladders) {
+      for(let y=bottom;y<=top;y++) {
+        // A drill plug can be approached from both directions.
+        if(solid[x+y*width]===Material.Tungsten)continue;
+        check(x-1,y);check(x,y);
+      }
+    }
+    for(const y of [13,39,66]) {
+      for(const x of [keep.left-2,keep.left+2,keep.right-2,keep.right+2]) check(x,y);
+      assert.equal(locationAt(surface,keep.left+2,y),'Castle dungeons');
+    }
+    assert.ok(!solid.some((s,i)=>s && (water[i] || lava[i])));
+  }
+});
+
+function fromMine(visit){
+  const {level,surface}=openWorld(1479);
+  const game=new Game(1479,level);
+  try {
+    let ticks=0,sandFell=false;
+    function step(axis,input) {
+      assert.ok(++ticks<17000,`route timed out at ${JSON.stringify(game.player.translation())}`);
+      game.step(axis,input);
+      if(game.cave.nearbySand>0)sandFell=true;
+      assert.ok(!game.dead);
+      return game.player.translation();
+    }
+    function place() {
+      const {x,y}=game.player.translation();
+      return locationAt(surface,x,y);
+    }
+    assert.equal(place(),'Forest');
+    const advance=(n,axis=0,input)=>{for(let i=0;i<n;i++)step(axis,input);};
+    assert.equal(game.owned.size,0);
+    advance(180,1);
+    assert.deepEqual([...game.owned],['shovel']);
+    assert.equal(game.dig(151,93,'pickaxe'),false);
+    // Traverse the cuttings with normal collision, targeting and cooldowns.
+    function digAcross(target,tool='shovel',jumps=[],swimLeft=0,swimRight=0){
+      const dir=Math.sign(target-game.player.translation().x);
+      for(let f=0;;f++){
+        const {x}=game.player.translation();
+        if((target-x)*dir<=.04)break;
+        assert.ok(f<3800,`stuck at ${x} heading for ${target}`);
+        if(game.grounded && jumps.some(a=>(x-a)*dir>=0 && (x-a)*dir<.7))game.jump();
+        if(f%18===7){
+          for(const dy of tool==='shovel'?[0,.5,1,-.5]:[0]){
+            const t=game.digTarget(dir,dy,tool,true);
+            if(t && game.dig(t.x,t.y,tool,{x:dir,y:dy},true))break;
+          }
+        }
+        step(dir,{swim:x>swimLeft && x<swimRight});
+      }
+    }
+    digAcross(179.8);
+    assert.ok(game.expedition.relics.has('map'));
+    assert.ok(!game.owned.has('pickaxe'));
+    advance(112,0,{vertical:-1});
+    digAcross(256.9,'shovel',[],214,218);
+    assert.ok(sandFell);
+    advance(126,0,{vertical:-1});
+    digAcross(109.2,'shovel',[227.5,222.5],218,230);
+    assert.ok(!game.owned.has('pickaxe'));
+    assert.equal(game.cave.solid[151+78*game.cave.width],Material.Stone);
+    advance(105,0,{vertical:1});
+    digAcross(146.5);
+    assert.ok(game.owned.has('pickaxe'));
+    digAcross(151,'pickaxe');
+    visit(game,step,advance,place);
+  } finally { game.dispose(); }
+}
+
+function exitMine(game,advance){
+  const climb=n=>advance(n,0,{vertical:1});
+  advance(14);
+  climb(114);
+  for(let i=0;i<4;i++){
+    const t=game.digTarget(0,1,'pickaxe',true);
+    assert.ok(game.dig(t.x,t.y,'pickaxe',{x:0,y:1},true));
+    climb(21);
+  }
+  climb(100);
+}
+
+test('cross both sinking logs, board the Black Gale, beat the captain and hook up to the return cable',()=>{
+  fromMine((game,step,advance,place)=>{
+    exitMine(game,advance);
+    const pos=()=>game.player.translation();
+    const logs=new Set();
+    function west(to,jumps){
+      for(let f=0;pos().x>to+.05;f++){
+        assert.ok(f<1500,`stuck heading to ${to}`);
+        if(game.grounded && jumps.some(x=>pos().x<=x && pos().x>x-.5))game.jump();
+        const foe=game.monsters.find(m=>m.y>90 && !m.boss && m.hearts && pos().x>m.x && pos().x-m.x<1.6);
+        if(foe && f%18===6)game.strikeMonster({x:-1,y:0},'pickaxe',true);
+        step(foe ? 0 : -1);
+        for(const log of game.driftwood)if(log.load>0)logs.add(log);
+      }
+    }
+    west(68,[82.2]);
+    west(40,[59.2,52.8,48.2]);
+    assert.equal(logs.size,2);
+    for(const log of logs)assert.equal(game.cave.waterSurfaceAt(log.x,91),93);
+    assert.deepEqual(game.expedition.checkpoint,{x:41,y:95.9});
+    west(30,[37.4]);
+    advance(90,0,{vertical:1});
+    assert.equal(game.ladder?.x,30);
+    assert.ok(!game.activeBoss,'the captain waits until the player boards');
+    assert.ok(!game.owned.has('grapple'));
+    const captain=game.monsters.find(m=>m.boss==='captain');
+    for(let f=0;f<580 && captain.hearts;f++){
+      const dx=captain.x-pos().x;
+      if(f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
+      step(Math.abs(dx)>1.6 ? Math.sign(dx) : 0);
+    }
+    assert.ok(game.expedition.won.has('captain'));
+    while(Math.abs(pos().x-17)>.05)step(Math.sign(17-pos().x));
+    advance(10);
+    assert.ok(game.owned.has('grapple'));
+    game.useGrapple({x:0,y:1});
+    advance(120,0,{grappleReel:1});
+    assert.ok(game.grapple.attached && pos().y>102);
+    game.jump();
+    advance(47,1);
+    assert.equal(place(),'Crow’s nest');
+    advance(7,0,{vertical:1});
+    assert.ok(game.zipline);
+    for(let f=0;f<360 && game.zipline;f++)step(0,{vertical:1});
+    advance(28);
+    assert.ok(!game.zipline && game.grounded && pos().x>=65 && pos().x<71);
+    assert.equal(game.respawns,0);
+  });
+});
+
+test('climb the canopy from the mine, dodge the bear, earn Spin Jump and ride to the dunes',()=>{
+  fromMine((game,step,advance,place)=>{
+    const pos=()=>game.player.translation();
+    const climb=n=>advance(n,0,{vertical:1});
+    function cross(target,jumps=[],cut=false){
+      for(let f=0;pos().x<target-.05;f++){
+        assert.ok(f<400,`stuck heading to ${target}`);
+        if(game.grounded && jumps.some(x=>pos().x>=x && pos().x<x+.6))game.jump();
+        if(cut && f%18===6){
+          const t=game.digTarget(1,0,'pickaxe',true);
+          if(t)game.dig(t.x,t.y,'pickaxe',{x:1,y:0},true);
+        }
+        step(1);
+      }
+    }
+    function ride(){
+      climb(10);
+      assert.ok(game.zipline);
+      for(let f=0;f<230 && game.zipline;f++)climb(1);
+      advance(25);
+      assert.ok(!game.zipline && game.grounded);
+    }
+    exitMine(game,advance);
+    cross(162);
+    climb(135);
+    cross(171,[166.1]);
+    climb(100);
+    const bandit=game.monsters.find(m=>m.kind==='bandit');
+    while(pos().x>150.05){
+      if(bandit.hearts && pos().x-bandit.x<1.6){
+        game.strikeMonster({x:-1,y:0},'pickaxe',true);
+        advance(21);
+      }else step(-1);
+    }
+    assert.equal(bandit.hearts,0);
+    climb(140);
+    assert.equal(place(),'Crown walk');
+    cross(164,[157.2],true);
+    ride();
+    const e=game.expedition;
+    assert.deepEqual(e.checkpoint,{x:180,y:118.9});
+    const bear=game.activeBoss;
+    assert.equal(bear?.boss,'bear');
+    assert.ok(!game.owned.has('spin'));
+    let lastJump=-300;
+    for(let f=0;f<495 && bear.hearts;f++){
+      const dx=bear.x-pos().x,d=Math.abs(dx),front=dx*bear.facing<0;
+      if(front && bear.attackTime>.68 && bear.attackTime<1.6 && d<8 && game.grounded && f-lastJump>55){
+        game.jump();
+        lastJump=f;
+      }
+      if(!front && f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
+      step(front && d>7.5 || !front && d>1.7 || f-lastJump<16 ? Math.sign(dx) : 0);
+    }
+    assert.ok(e.won.has('bear'));
+    cross(196);
+    assert.ok(game.owned.has('spin'));
+    cross(224,[204.85,215.95]);
+    assert.ok(e.relics.has('heart1'));
+    ride();
+    assert.equal(place(),'Desert');
+    assert.equal(game.hearts,4);
+  });
+});
+
+test('walk from the forest, defeat the Spider Queen, roll back through the roots and reach the Sun King via the castle without warping',()=>{
+  fromMine((game,step,advance,place)=>{
+    advance(16);
+    advance(105,0,{vertical:-1});
+    for(let i=0;i<4;i++){
+      const target=game.digTarget(0,-1,'pickaxe',true);
+      assert.equal(target?.y,78);
+      assert.ok(game.dig(target.x,target.y,'pickaxe',{x:0,y:-1},true));
+      advance(21,0,{vertical:-1});
+    }
+    advance(190,0,{vertical:-1});
+    assert.equal(place(),'Caves');
+    // Side trip from the first mine gallery, without a warp or granted gear.
+    function walkTo(target,mine=false){
+      const dir=Math.sign(target-game.player.translation().x);
+      for(let f=0;(target-game.player.translation().x)*dir>.06;f++){
+        assert.ok(f<240,`stuck heading to ${target}`);
+        if(mine && f%18===7){
+          const t=game.digTarget(dir,0,'pickaxe',true);
+          if(t)game.dig(t.x,t.y,'pickaxe',{x:dir,y:0},true);
+        }
+        step(dir);
+      }
+    }
+    const e=game.expedition;
+    walkTo(154.94);advance(20);
+    for(let i=0;i<6;i++){
+      const target=game.digTarget(0,-1,'pickaxe',true);
+      assert.equal(game.cave.solid[target.x+target.y*game.cave.width],Material.Wood);
+      assert.ok(game.dig(target.x,target.y,'pickaxe',{x:0,y:-1},true));
+      advance(19,0,{vertical:-1});
+    }
+    advance(249,0,{vertical:-1});
+    assert.equal(place(),'Silk Hollow');
+    walkTo(141,true);
+    advance(95,0,{vertical:-1});
+    walkTo(149);
+    assert.deepEqual(e.checkpoint,{x:145,y:51.9});
+    advance(203,0,{vertical:-1});
+    const queen=game.activeBoss;
+    assert.equal(queen?.kind,'webSpider');
+    for(let f=0;f<500 && queen.hearts;f++){
+      const dx=queen.x-game.player.translation().x;
+      // Either tool can finish the fight if the Queen steals the other.
+      if(f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},game.owned.has('pickaxe')?'pickaxe':'shovel',true);
+      step(Math.abs(dx)>1.9 ? Math.sign(dx) : 0);
+    }
+    assert.ok(e.won.has('webSpider'));
+    walkTo(163);
+    assert.ok(game.owned.has('roll') && game.owned.has('pickaxe') && !game.ballBoost);
+    walkTo(185);
+    advance(280,0,{vertical:1});
+    walkTo(183);
+    advance(10);
+    game.requestStance('roll');
+    walkTo(171);
+    assert.ok(game.rolling && e.relics.has('amber'));
+    advance(22);
+    game.requestStance('stand');
+    advance(12);
+    walkTo(155,true);
+    assert.equal(e.shortcuts.find(s=>s.id==='roots').door.lift,1);
+    advance(160,0,{vertical:1});
+    assert.equal(place(),'Caves');
+    while(game.player.translation().x<286) {
+      const {x}=game.player.translation();
+      if(game.grounded && (x>178 && x<186 || x>206.2 && x<208 || x>260.5 && x<261.9)) game.jump();
+      step(1);
+    }
+    assert.equal(place(),'Castle dungeons');
+    assert.ok(game.player.translation().y>66);
+    function ascendStairs(){
+      walkTo(287);
+      advance(84,0,{vertical:1});
+      assert.ok(game.climbing && game.player.translation().y>71);
+      while(step(1).x<314) {}
+    }
+    ascendStairs();
+    assert.equal(place(),'Castle gate');
+    while(step(-1).x>282) {}
+    assert.equal(place(),'Castle dungeons');
+    assert.equal(game.hearts,3);
+
+    // Leave the underground gallery and enter the well just east of the drawbridge.
+    ascendStairs();
+    const pos=()=>game.player.translation();
+    for(let i=0;pos().x<331.95;i++){
+      if(i%21===6)game.strikeMonster({x:1,y:0},'pickaxe',true);
+      step(1);
+    }
+    advance(177,0,{vertical:-1});
+    for(let i=0;pos().x>321.05;i++){
+      assert.ok(i<500,'sand passage');
+      if(i%18===6){
+        for(const y of [0,.5,1,-.5]){
+          const t=game.digTarget(-1,y,'shovel',true);
+          if(t && game.dig(t.x,t.y,'shovel',{x:-1,y},true))break;
+        }
+      }
+      step(-1);
+    }
+    advance(82,0,{vertical:-1});
+    walkTo(329);
+    advance(16);
+    assert.deepEqual(e.checkpoint,{x:329,y:77.9});
+    game.requestStance('roll');
+    walkTo(348);
+    assert.ok(game.ballBoost && !game.activeBoss);
+    game.jump();
+    advance(55,1);
+    assert.ok(pos().x>361 && pos().y>=79,'land across the gap');
+    advance(10);
+    game.requestStance('stand');
+    advance(12);
+    const king=game.activeBoss;
+    assert.equal(king?.boss,'pharaoh');
+    assert.ok(!game.owned.has('drill'));
+    let summoned=false;
+    for(let i=0;i<650 && king.hearts;i++){
+      const army=game.monsters.filter(m=>m.summoned && m.hearts);
+      if(army.length)summoned=true;
+      const nearest=[king,...army].sort((a,b)=>Math.abs(a.x-pos().x)-Math.abs(b.x-pos().x))[0];
+      const dx=nearest.x-pos().x;
+      if(i%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
+      step(Math.abs(dx)>1.65 ? Math.sign(dx) : 0);
+    }
+    assert.ok(summoned && e.won.has('pharaoh'));
+    walkTo(375);
+    advance(10);
+    assert.ok(game.owned.has('drill'));
+    walkTo(380);
+    assert.equal(game.cave.solid[382+79*game.cave.width],Material.Tungsten);
+    while(pos().x<384.97)step(1,{drill:pos().x<383.9,drillAim:{x:1,y:0}});
+    advance(266,0,{vertical:1});
+    assert.equal(place(),'Jungle');
+  });
+});
+
+test('streamed terrain keeps a bounded working set and rebuilds edited ground on return',()=>{
+  const {level}=openWorld(1479);
+  const cave=new Cave(1479,level.layout);
+  cave.focus(level.spawn);
+  const cell=141+97*cave.width;
+  const id=Math.floor(141/CHUNK_SIZE)+Math.floor(97/CHUNK_SIZE)*Math.ceil((cave.width-1)/CHUNK_SIZE);
+  const original=cave.chunks.get(id);
+  assert.equal(cave.solid[cell],Material.Grass);
+  assert.ok(cave.dig(141,97,141.5,98.8,'shovel'));
+  assert.equal(cave.solid[cell],Material.Air);
+  const edited=cave.chunks.get(id);
+  assert.notDeepEqual(edited.edges,original.edges);
+  cave.focus({x:152,y:98});
+  assert.equal(cave.chunks.get(id),edited);
+  for(let x=3;x<cave.width;x+=CHUNK_SIZE) {
+    cave.focus({x,y:45});
+    assert.ok(cave.chunks.size<=25);
+    assert.ok(cave.right-cave.left+1<=5*CHUNK_SIZE);
+    assert.ok(!cave.chunks.has(id));
+  }
+  cave.focus(level.spawn);
+  assert.equal(cave.solid[cell],Material.Air);
+  assert.deepEqual(cave.chunks.get(id).edges,edited.edges);
+  assert.equal(level.layout.solid[cell],Material.Grass);
+});
+
+test('flooded tunnel ribbons stop safely at both edges of the active window',()=>{
+  const width=140,height=8;
+  const solid=new Uint8Array(width*height).fill(Material.Stone);
+  const water=new Float32Array(solid.length);
+  solid.fill(Material.Air,width*2,width*4);
+  water.fill(1,width*2,width*4);
+  const ribbons=fluidRibbons(water,solid,width,height,0,false,undefined,undefined,{left:32,right:111});
+  assert.ok(ribbons.length>0);
+  assert.ok(ribbons.every(r=>r.left.x>=31 && r.right.x<=113));
+});
+
+test('a remote lava death reloads the forest colliders before the player resumes',()=>{
+  const {level}=openWorld(1479);
+  const game=new Game(1479,level);
+  try {
+    const {lava,width}=game.cave;
+    const i=lava.findIndex((amount,j)=>amount && j%width===555);
+    assert.ok(i>=0);
+    game.player.setTranslation({x:555.5,y:Math.floor(i/width)+.9},true);
+    for(let n=0;n<240 && !game.respawns;n++) game.step(0);
+    assert.equal(game.respawns,1);
+    assert.equal(game.respawnReason,'lava');
+    assert.ok(game.cave.left<level.spawn.x && game.cave.right>level.spawn.x);
+    for(let n=0;n<40;n++) game.step(0);
+    assert.ok(game.grounded);
+    assert.ok(Math.abs(game.player.translation().y-level.spawn.y)<.5);
+  } finally { game.dispose(); }
+});
+
+test('liquid outside the active strip waits, then resumes without loss',()=>{
+  const {level}=openWorld(1479);
+  const cave=new Cave(1479,level.layout);
+  const i=601+145*cave.width;
+  cave.water[i]=1;
+  cave.focus(level.spawn);
+  cave.flow();
+  assert.equal(cave.water[i],1);
+  cave.focus({x:600,y:138});
+  const total=()=>cave.water.reduce((a,b)=>a+b,0);
+  const before=total();
+  for(let n=0;n<7;n++) cave.flow();
+  assert.equal(cave.water[i],0);
+  assert.ok(Math.abs(total()-before)<.001);
+});
+function fromForestToBridge(visit) {
+  const {level,surface}=openWorld(1479);
+  // Return visit after the regional encounters.
+  level.startingGear=['jet','spin','drill'];
+  const game=new Game(1479,level);
+  let ticks=0,sandFell=false;
+  function step(axis,input) {
+    assert.ok(++ticks<2200,'castle route timed out');
+    game.step(axis,input);
+    assert.ok(!game.dead);
+    return game.player.translation();
+  }
+  const position=()=>game.player.translation();
+  const place=()=>locationAt(surface,position().x,position().y);
+  try {
+    assert.ok(game.bridgeAngle< -1.5);
+    let lowering=false;
+    while(position().x<275.6) {
+      const {x}=position();
+      if(game.grounded && (x>147 && x<149 || x>170 && x<172 || x>249 && x<253)) game.jump();
+      step(1,{jet:x>170 && x<179 || x>249 && x<254});
+      if(game.bridgeAngle> -1.4 && game.bridgeAngle<-.1) lowering=true;
+      if(x>267 && x<275) {
+        assert.ok(game.grounded && position().y>96);
+        assert.equal(game.bridgeAngle,0);
+      }
+    }
+    assert.ok(lowering);
+    assert.equal(game.hearts,3);
+    visit(game,step,position,place);
+  } finally { game.dispose(); }
+}
+
+test('cross the moving drawbridge and get past the first black knight to the throne',()=>{
+  fromForestToBridge((game,step,position,place)=>{
+    while(step(1).x<283.6) {}
+    assert.equal(place(),'Castle gate');
+    for(let i=0;i<117;i++) step(0,{vertical:1});
+    assert.equal(place(),'Royal chambers');
+    while(position().x<301.1) {
+      const {x}=position();
+      if(game.grounded && x>290 && x<292) game.jump();
+      step(1,{jet:x>292 && x<296});
+    }
+    for(let i=0;i<65;i++) step(0);
+    assert.ok(game.grounded && position().y>106);
+    assert.equal(place(),'Throne room');
+    assert.equal(game.monsters.filter(m=>m.kind==='knight' && m.y>100 && m.hearts).length,2);
+  });
+});
+
+test('the outside ladder reaches the west tower without entering the guard rooms',()=>{
+  fromForestToBridge((game,step,position,place)=>{
+    for(let i=0;i<312;i++) step(0,{vertical:1});
+    assert.ok(game.climbing && position().y>119);
+    game.jump();
+    for(let i=0;i<58;i++) step(1);
+    for(let i=0;i<55;i++) step(0);
+    assert.equal(place(),'Battlements');
+    assert.ok(game.grounded && position().y>119);
+  });
+});
+
+test('drilling through the cracked gate floor exposes a climbable shortcut to the dungeons',()=>{
+  fromForestToBridge((game,step,position,place)=>{
+    while(step(1).x<280.7) {}
+    const tile=281+95*game.cave.width;
+    assert.equal(game.cave.solid[tile],Material.Stone);
+    for(let i=0;i<24;i++) step(0,{drill:true,drillAim:{x:0,y:-1}});
+    assert.equal(game.cave.solid[tile],Material.Air);
+    for(let i=0;i<340;i++) step(0,{vertical:-1});
+    assert.ok(position().y<67);
+    assert.equal(place(),'Castle dungeons');
+    assert.equal(game.hearts,3);
+  });
+});

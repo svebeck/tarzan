@@ -46,8 +46,8 @@ function makeEffect(kind:Upgrade, duration:number, build:(mesh:AddMesh,sparks:Ad
   }};
 }
 
-function rollEffect() {
-  return makeEffect('roll',.76,(mesh,sparks,root)=>{
+function rollEffect(kind:'roll'|'ballBoost') {
+  return makeEffect(kind,.76,(mesh,sparks,root)=>{
     const arcs=new T.Group();
     root.add(arcs);
     for(let i=0;i<3;i++){
@@ -57,7 +57,7 @@ function rollEffect() {
     }
     const ring=mesh(new T.TorusGeometry(.54,.014,4,36),.48);
     arcs.add(ring);
-    // The full wheel turns as one piece while the amber sparks peel off.
+    // The full wheel turns as one piece while the sparks peel off.
     sparks(12,(spark,i,t)=>{
       const angle=i*TWO_PI/12-t*3.5;
       const radius=.56+t*(.55+(i%3)*.10);
@@ -234,7 +234,7 @@ function gravityBootsEffect() {
 export class PickupEffects {
   readonly group=new T.Group();
   private readonly flights=new Set<Animation>();
-  private readonly effects={roll:rollEffect(),spin:spinEffect(),jet:jetEffect(),pickaxe:pickaxeEffect(),shovel:shovelEffect(),
+  private readonly effects={roll:rollEffect('roll'),ballBoost:rollEffect('ballBoost'),spin:spinEffect(),jet:jetEffect(),pickaxe:pickaxeEffect(),shovel:shovelEffect(),
     drill:drillEffect(),grapple:grappleEffect(),gravityBoots:gravityBootsEffect()};
   private readonly all=Object.values(this.effects);
 

@@ -1,0 +1,101 @@
+import {portals} from './relic-portals.ts';
+import {Game} from './game.ts';
+import {openWorld,worldWidth,worldHeight,worldVersion,type WorldVersion} from './open-world.ts';
+import {arenas,type Relic,type Point,type Encounter,camps} from './exploration.ts';
+import {type Upgrade,type Tool,upgrades} from './upgrades.ts';
+
+export type WorldSave={
+  version:WorldVersion;unbolted?:string[];seed:number;elapsed:number;tool:Tool;
+  gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;
+  discovered?:string[];installed?:string[];
+  visited:number[];camp:number;chart:Uint8Array;pins:Point[];
+  solid:Uint8Array;water:Float32Array;swamp:Float32Array;lava:Float32Array;
+};
+
+// IDB structured-clones the typed arrays at put(). No world serialization
+// or scan on the render path. Encounters always resume from a safe camp.
+export function snapshot(game:Game,seed:number,elapsed:number,tool:Tool):WorldSave {
+  const e=game.expedition!;
+  const {solid,water,swamp,lava}=game.cave;
+  const gear=[...game.owned];
+  if(game.stolenPickup)gear.push(game.stolenPickup.kind);
+  return {version:worldVersion,unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,tool,solid,water,swamp,lava,chart:e.chart,pins:e.pins,
+    discovered:[...e.discovered],installed:[...e.installed],
+    visited:[...e.visited],camp:e.camp,relics:[...e.relics],won:[...e.won],wizardFled:e.wizardFled,opened:!!game.keyDoor?.unlocked};
+}
+
+export function resumeWorld(seed:number,save?:WorldSave) {
+  const {level}=openWorld(seed);
+  if(save){
+    if((!Number.isInteger(save.version) || save.version<1 || save.version>worldVersion) || save.seed!==seed ||
+        [save.solid,save.water,save.lava,save.swamp,save.chart].some(a=>a.length!==worldWidth*worldHeight))
+      throw Error('Incompatible exploration save');
+    const {solid,water,swamp,lava}=save;
+    if(save.version<worldVersion){
+      // Three-way merge the old seed, changed cells and new geology once.
+      // Keep excavations and simulated fluids wherever the player changed them.
+      const base=openWorld(seed,save.version).level.layout, next=level.layout;
+      const chart=save.chart.slice();
+      for(let i=0;i<solid.length;i++){
+        const edited=solid[i]!==base.solid[i];
+        if(edited)next.solid[i]=solid[i];
+        if(edited || !next.solid[i] && (water[i]!==base.water[i] || lava[i]!==base.lava[i] || swamp[i]!==base.swamp![i])){
+          next.water[i]=water[i];next.lava[i]=lava[i];next.swamp![i]=swamp[i];
+        }
+        if(next.solid[i]!==solid[i] || next.water[i]!==water[i] || next.lava[i]!==lava[i])chart[i]=0;
+      }
+      save={...save,chart};
+    }else Object.assign(level.layout,{solid,water,swamp,lava});
+    level.startingGear=save.gear.filter(k=>Object.hasOwn(upgrades,k));
+    const camp=camps[save.camp];
+    if(camp)level.spawn={x:camp.x,y:camp.y+.9};
+  }
+  const game=new Game(seed,level);
+  if(save){
+    const e=game.expedition!;
+    e.camp=save.camp;
+    e.wizardFled=save.wizardFled;
+    if(game.duel && e.wizardFled)game.duel.courtWarp=1;
+    for(const i of save.visited)e.visited.add(i);
+    for(const id of save.relics)e.relics.add(id);
+    for(const {from,relic} of portals){
+      if(save.discovered?.includes(from.id))e.discovered.add(from.id);
+      if(save.installed?.includes(relic.id) && e.relics.has(relic.id))e.installed.add(relic.id);
+    }
+    for(const {id,door} of e.shortcuts){
+      // A previously visited surface arch remains accessible after migration.
+      if(save.unbolted?.includes(id) || save.version<3 && e.discovered.has(id))door.restoreOpen();
+    }
+    e.chart.set(save.chart);
+    e.pins.push(...save.pins);
+    for(const a of arenas)if(save.won.includes(a.id))e.victory(game,a);
+    for(const [boss,a] of e.bosses)if(e.won.has(a.id))boss.setSummoned(false);
+    game.restoreVault(e.relics.has('key'),save.opened);
+    game.hearts=game.maxHearts;
+    game.oxygen=game.maxOxygen;
+  }
+  return {level,game};
+}
+
+export async function worldStorage(){
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+    const req=indexedDB.open('basalt-open-world',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('worlds');
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+    req.onblocked=()=>reject(Error('Storage blocked'));
+  });
+  const save=await new Promise<WorldSave|undefined>((resolve,reject)=>{
+    const req=db.transaction('worlds').objectStore('worlds').get('current');
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+  return {save,write(data:WorldSave){
+    return new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction('worlds','readwrite');
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error);
+      tx.objectStore('worlds').put(data,'current');
+    });
+  }};
+}

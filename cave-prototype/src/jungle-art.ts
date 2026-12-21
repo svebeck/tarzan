@@ -3,7 +3,6 @@ import { pixelRig } from './forest-enemies.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { deathFinish, fallPose, topple } from './death-art.ts';
 import type { Jungle } from './jungle.ts';
-import type { JunglePlan } from './jungle-levels.ts';
 import { WIDTH } from './cave.ts';
 
 const nut=[
@@ -225,7 +224,7 @@ function hangingVine(height:number) {
   return rows;
 }
 
-export function jungleArt(junglePlan:JunglePlan) {
+export function jungleArt(junglePlan:Jungle['plan']) {
   const {group,piece}=pixelRig();
   const vines=junglePlan.vines.map(vine=>{
     const mesh=piece(hangingVine(Math.round(vine.length*22)),vine.x*22,vine.y*22,.83,12);

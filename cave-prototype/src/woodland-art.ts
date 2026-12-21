@@ -24,6 +24,146 @@ export function panel(root:T.Group,x:number,y:number,z:number,w:number,h:number,
   return {rect,mesh};
 }
 
+// Share the story forest's tree painter without allocating a world-sized texture.
+function forestPainter(rect:ReturnType<typeof panel>['rect'],surface:Uint8Array,s:number,tropical=false){
+  function crown(cx:number,cy:number,limbs=true) {
+    if(limbs)for(const dir of [-1,1]) for(let i=0;i<72;i++){
+      const h=cy-60+i*.68+5*Math.sin(i/13),w=Math.ceil(24-i*.29);
+      rect(cx+i*dir,h,1,w,'#311527');
+      rect(cx+i*dir,h+w-3,1,4,'#65302b');
+      if(i>22 && noise(i,dir)<.12) rect(cx+i*dir,h-13,1,16,'#3c512a');
+    }
+    const leaves=tropical ? ['#08252c','#0c4138','#12623e','#339445','#7fbc34','#d2ec55'] :
+      ['#41132c','#6e1932','#ac2630','#dc4823','#ff8823','#ffd34c'];
+    for(let i=0;i<88;i++){
+      const dx=noise(i+cx,34)*164-82;
+      const y=cy-19+noise(i,5)*44-Math.abs(dx)*.3;
+      const radius=9+noise(i,13)*18;
+      for(let j=-radius;j<radius;j+=2){
+        const half=Math.floor(Math.sqrt(radius*radius-j*j)*.68);
+        const top=y+half+noise(i,j)*5;
+        const depth=half*2+4+Math.floor(noise(i,j)*5);
+        for(let k=0;k<depth;k+=2) {
+          const tone=Math.floor(4*(1-k/depth)+noise(j,k+i)*1.95);
+          rect(cx+dx+j,top-k,3,3,leaves[tone]);
+          if(k>depth-4 && noise(j,i)>.65) rect(cx+dx+j,top-k-3,2,2,leaves[tone+1]);
+        }
+      }
+    }
+  }
+  function supportTree(cx:number,cy:number) {
+    const base=surface[Math.floor(cx/s)]*s;
+    const bark=['#221022','#38152a','#57212a','#7f3026','#ad4a21'];
+    for(let v=base;v<cy;v++) {
+      const radius=Math.round(12+noise(cx,3)*5+(cy-v)*.025+Math.max(0,base+20-v)*.7);
+      const bend=3*Math.sin(v*.047+cx);
+      for(let u=-radius;u<=radius;u++) {
+        const groove=Math.floor((u+2*Math.sin(v*.094+u*.14))/4);
+        const light=.5-u/radius*.4+noise(groove,cx)*.7+noise(u,Math.floor(v/18))*.45;
+        const tone=Math.abs(u)>radius-2 ? 0 : Math.floor(light*2.35);
+        rect(cx+bend+u,v,1,1,bark[tone]);
+      }
+    }
+    crown(cx,cy);
+  }
+  function brace(cx:number,y:number,radius:number,dirs=[-1,1]){
+    for(const dir of dirs) for(let i=0;i<radius;i++) {
+      const v=y-13-(radius-i)*.76;
+      rect(cx+i*dir,v,2,9,'#211023');rect(cx+i*dir,v+2,2,5,'#803324');
+      rect(cx+i*dir,v+6,2,1,'#da702c');
+    }
+  }
+  return {crown,supportTree,brace};
+}
+
+// The roots run behind the diggable soil and taper into the spring.
+// Keep their tips above the through lane so they don't read as hazards.
+function springRoots(root:T.Group){
+  const s=16;
+  const {rect}=panel(root,470,82,LIQUID_FRONT+.02,24,14,s);
+  for(const [x,tip,dx] of [[462,86,2],[464,85,-2],[465,86,1],[468,87,2],[470,86,-1],
+    [472,87,2],[473,85,-1],[476,85,1],[477,86,2]]){
+    const len=(95-tip)*s;
+    for(let i=0;i<len;i++){
+      const t=i/len;
+      const u=(x-458+dx*t*t)*s+Math.sin(i*.08+x)*3;
+      const v=13*s-i,w=Math.ceil(1+8*(1-t));
+      rect(u-w,v,w*2,1,'#0e2024');
+      rect(u-w+1,v,w,1,'#563129');
+      if(w>3)rect(u-w+2,v,1,1,'#996341');
+      if(i%27===0 && w>2){
+        const d=i%2 ? 1 : -1;
+        for(let j=0;j<w*4;j++)rect(u+d*j*.48,v-j,2,1,'#163433');
+      }
+    }
+  }
+}
+
+// Reuse the canopy silhouettes with cooler foliage and low, spreading limbs.
+// The two surface ropes attach to this tree, independent of excavated tiles.
+export function mangroveTrees(root:T.Group,surface:Uint8Array){
+  springRoots(root);
+  const s=12;
+  for(const [x,base,top] of [[402,90,115],[475,90,130]]){
+    const {rect}=panel(root,x,base,-1.15,32,top-base+9,s);
+    const paint=(u:number,v:number,w:number,h:number,tint:string)=>rect(u-(x-16)*s,v-base*s,w,h,tint);
+    const {supportTree,crown,brace}=forestPainter(paint,surface,s,true);
+    supportTree(x*s,top*s);
+    if(x===402){
+      for(const [end,y] of [[395.5,110],[408.5,111]]){
+        const d=Math.sign(end-x);
+        for(let i=0;i<94;i++){
+          const v=y*s+5-48*(1-i/80)**2;
+          const u=x*s+d*i;
+          const h=21-Math.floor(i/7);
+          paint(u,v,1,h,'#101722');
+          paint(u,v+2,1,h-3,i%9<3 ? '#432130' : '#582639');
+          paint(u,v+h-3,1,2,'#95482c');
+          paint(u,v+h,1,3+Math.floor(noise(i,y)*4),'#498438');
+        }
+        crown(end*s,(y+4)*s,false);
+      }
+    }else{
+      // The rope is tied to a living limb behind the cuttable walkway.
+      paint(471*s,113*s-4,4*s,10,'#2c1625');
+      paint(471*s+1,113*s-2,4*s,4,'#65302b');
+      for(const [height,end] of [[106,479],[107,467],[114,469],[114,479],[123,473.5],[123,477.5]]){
+        brace(x*s,(height+.2)*s,Math.abs(end-x)*s,[Math.sign(end-x)]);
+      }
+      crown(468*s,129*s,false);
+      crown(483*s,130*s,false);
+    }
+  }
+}
+
+export function canopyTrees(root:T.Group,surface:Uint8Array,anchors:Anchors){
+  const s=12,left=138,bottom=88,width=96;
+  const {rect}=panel(root,left+width/2,bottom,-1.2,width,56,s);
+  // Sink each root flare to the downhill edge of its trunk.
+  const bases=surface.map((_,x)=>Math.min(...surface.subarray(Math.max(0,x-3),x+4)));
+  const {supportTree,brace,crown}=forestPainter((x,y,w,h,tint)=>rect(x-left*s,y-bottom*s,w,h,tint),bases,s);
+  for(const [x,y] of [[150,133],[163,136],[172,124],[180,127],[192,128],[202,125],[214,128],[224,132]]){
+    supportTree(x*s,y*s);
+  }
+  crown(154*s,135*s);
+  // Paint each cuttable section independently so holes follow the pickaxe.
+  const bark=['#311326','#55202a','#813125','#aa4924','#d87632','#f5a747'];
+  for(let y=126;y<131;y++)for(let x=153;x<155;x++){
+    const {mesh,rect:paint}=panel(root,x+.5,y,.69,1,1,s);
+    anchors.push({group:mesh,cell:x+y*surface.length});
+    for(let i=0;i<s;i++)for(let j=0;j<s;j++){
+      const u=(x-153)*s+i,v=y*s+j;
+      const ridge=Math.floor((u+1.6*Math.sin(v*.19+u*.16))/3);
+      const shade=Math.floor(2.4*(1-u/24)+noise(ridge,22)*2+noise(u,Math.floor(v/6)));
+      paint(i,j,1,1,bark[u===0 || u===23 ? 0 : shade]);
+    }
+  }
+  for(const [x,y,r] of [[150,117,3],[150,126,2.7],[163,110,4],[163,127,3],[172,111,3],
+      [171,117,1.8],[180,118,2],[192,117,4],[202,117,3.8],[214,115,3],[224,117,3],[214,120,3],[224,122,1.9]]){
+    brace(x*s,(y+.32)*s,r*s);
+  }
+}
+
 export function woodlandArt(root:T.Group,plan:ForestPlan,anchors:Anchors,lines:readonly Zipline[]) {
   // A single rear plane keeps earth behind excavated tiles. Root strands,
   // timbers and foliage are painted once, independent of terrain rebuilds.
@@ -47,45 +187,7 @@ export function woodlandArt(root:T.Group,plan:ForestPlan,anchors:Anchors,lines:r
       }
     }
   }
-  function crown(cx:number,cy:number) {
-    for(const dir of [-1,1]) for(let i=0;i<72;i++){
-      const h=cy-60+i*.68+5*Math.sin(i/13),w=Math.ceil(24-i*.29);
-      rect(cx+i*dir,h,1,w,'#311527');
-      rect(cx+i*dir,h+w-3,1,4,'#65302b');
-      if(i>22 && noise(i,dir)<.12) rect(cx+i*dir,h-13,1,16,'#3c512a');
-    }
-    const leaves=['#41132c','#6e1932','#ac2630','#dc4823','#ff8823','#ffd34c'];
-    for(let i=0;i<88;i++){
-      const dx=noise(i+cx,34)*164-82;
-      const y=cy-19+noise(i,5)*44-Math.abs(dx)*.3;
-      const radius=9+noise(i,13)*18;
-      for(let j=-radius;j<radius;j+=2){
-        const half=Math.floor(Math.sqrt(radius*radius-j*j)*.68);
-        const top=y+half+noise(i,j)*5;
-        const depth=half*2+4+Math.floor(noise(i,j)*5);
-        for(let k=0;k<depth;k+=2) {
-          const tone=Math.floor(4*(1-k/depth)+noise(j,k+i)*1.95);
-          rect(cx+dx+j,top-k,3,3,leaves[tone]);
-          if(k>depth-4 && noise(j,i)>.65) rect(cx+dx+j,top-k-3,2,2,leaves[tone+1]);
-        }
-      }
-    }
-  }
-  function supportTree(cx:number,cy:number) {
-    const base=plan.surface[Math.floor(cx/s)]*s;
-    const bark=['#221022','#38152a','#57212a','#7f3026','#ad4a21'];
-    for(let v=base;v<cy;v++) {
-      const radius=Math.round(12+noise(cx,3)*5+(cy-v)*.025+Math.max(0,base+20-v)*.7);
-      const bend=3*Math.sin(v*.047+cx);
-      for(let u=-radius;u<=radius;u++) {
-        const groove=Math.floor((u+2*Math.sin(v*.094+u*.14))/4);
-        const light=.5-u/radius*.4+noise(groove,cx)*.7+noise(u,Math.floor(v/18))*.45;
-        const tone=Math.abs(u)>radius-2 ? 0 : Math.floor(light*2.35);
-        rect(cx+bend+u,v,1,1,bark[tone]);
-      }
-    }
-    crown(cx,cy);
-  }
+  const {crown,supportTree,brace}=forestPainter(rect,plan.surface,s);
   // Two pulleys attach to the same bare trunk at a transfer. There is
   // deliberately no horizontal brace that could be mistaken for a deck.
   lines.forEach((line,i)=>{
@@ -97,11 +199,7 @@ export function woodlandArt(root:T.Group,plan:ForestPlan,anchors:Anchors,lines:r
     if(bridge) continue;
     const cx=(left+right)*s/2;
     supportTree(cx,(y+6+noise(left,7)*2)*s);
-    for(const dir of [-1,1]) for(let i=0;i<(right-left)*s*.43;i++) {
-      const v=y*s-13-((right-left)*s*.43-i)*.76;
-      rect(cx+i*dir,v,2,9,'#211023');rect(cx+i*dir,v+2,2,5,'#803324');
-      rect(cx+i*dir,v+6,2,1,'#da702c');
-    }
+    brace(cx,y*s,(right-left)*s*.43);
   }
   for(const tree of plan.trees) {
     const cy=tree.top*s;
@@ -125,11 +223,11 @@ export function woodlandArt(root:T.Group,plan:ForestPlan,anchors:Anchors,lines:r
   }
 }
 
-function timberWalk(root:T.Group,{left,right,y,bridge}:ForestPlan['decks'][number],anchors:Anchors) {
+export function timberWalk(root:T.Group,{left,right,y,bridge}:ForestPlan['decks'][number],anchors:Anchors,stride=WIDTH) {
   const ink='#241020';
   for(let x=left;x<right;x++) {
     const {rect:r,mesh}=panel(root,x+.5,y-1,.69,1,1,22);
-    anchors.push({group:mesh,cell:x+(y-1)*WIDTH});
+    anchors.push({group:mesh,cell:x+(y-1)*stride});
     const n=bridge ? 2 : 1,w=22/n;
     r(0,1,22,21,ink);
     for(let i=0;i<2;i++) {
@@ -306,7 +404,7 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
     if(level.alpine?.id===124)continue; // Ice rungs appear only during the freeze.
     if(level.island?.id===210 && bottom===26)continue; // The mast moves with its ship.
     const height=top-bottom+1;
-    const flooded=level.flood?.kind==='water' || !!level.layout.water[Math.floor(x)+bottom*WIDTH];
+    const flooded=level.flood?.kind==='water' || !!level.layout.water[Math.floor(x)+bottom*(level.layout.width ?? WIDTH)];
     // The lagoon is opaque behind the cutaway. Put the rungs inside its
     // translucent front layer so players can see the climb back to shore.
     const z=level.island?.id===202 ? .67 : flooded ? LIQUID_FRONT+.03 : -.24;

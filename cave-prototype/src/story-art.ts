@@ -425,6 +425,7 @@ export function storyArt(texture:T.Texture) {
       shot.position.set(bolt.position.x,bolt.position.y,1.93);
       shot.rotation.z=Math.atan2(bolt.direction.y,bolt.direction.x);
     });
+    if(duel.arena!==KEEP){cage.visible=false;return;}
     cage.visible=boss.visible;
     cage.scale.y=1-boss.defeat;
     violet.color.setHex(Math.sin(time*7)>0 ? 0xcd78ff : 0xb352ff);
@@ -450,7 +451,22 @@ export function storyArt(texture:T.Texture) {
       wizard.rotation.z=0;
     }
     magic.visible=false;
-    if(!chapter) return;
+    if(!chapter) {
+      if(duel && duel.boss.visible){
+        root.visible=true;
+        outside.visible=portal.group.visible=gate.visible=escapePortal.group.visible=false;
+        lessonCue.visible=spell.visible=strikeLight.visible=lostGear.group.visible=false;
+        wife.group.visible=child.group.visible=spider.visible=false;
+        for(const troll of trolls)troll.group.visible=false;
+        showDuel(duel,time,0);
+        if(duel.courtWarp<1){
+          wizard.position.set(301.5,106.08,1.08);
+          wizard.scale.x=-1;
+          wizardWarp.update(T.MathUtils.smoothstep(duel.courtWarp,.32,1),301.5,107,1);
+        }
+      }
+      return;
+    }
     lostGear.update(chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
     const lesson=chapter.movementLesson;
     lessonCue.visible=!!lesson && intro===null && !hookAscent;

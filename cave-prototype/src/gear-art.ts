@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {spritePart} from './pixel-sheet.ts';
 import { CHILLED_COLOR, glow, HIT_FLASH_COLOR, MUD_STAIN_COLOR } from './art.ts';
 import { upgrades, type Upgrade } from './upgrades.ts';
 
@@ -164,9 +165,22 @@ export function rollingMinerModel(texture:T.Texture) {
   }};
 }
 
+// A rising gold shell with a blue exhaust plume, shared with the HUD.
+export const ballBoostPixels=[
+  '.....kkkk.....','...kkwyygkk...','..kwygccccgk..','.kwgckkWWkgck.',
+  '.kyckkWWWkcck.','.kgckWWWWWWkk.','.kcckkkWWkkck.','..kBckkWWkBk..',
+  '..kaBggyygBak.','.klakkggkkaLk.','.kakklWWlk.ak.',
+  '.kk.kLllLk..k.','....ktlltk....','.....kaak.....','......kk......'
+] as const;
+
 // Each collectible has the silhouette of the equipment it unlocks.
 export function gearModel(kind: Upgrade) {
   if(kind==='roll') return ballShell().group;
+  if(kind==='ballBoost') {
+    const group=new T.Group();
+    group.add(spritePart([ballBoostPixels,14,15,7,7.5]));
+    return group;
+  }
   if(kind==='drill') return drillModel().group;
   if(kind==='shovel') {
     const group=shovelModel();
@@ -225,7 +239,7 @@ export function gearModel(kind: Upgrade) {
 
 export function pickupMarker(kind:Upgrade, texture:T.Texture) {
   const group=new T.Group();
-  const ring=new T.Mesh(new T.TorusGeometry(.62,.022,6,36),
+  const ring=new T.Mesh(new T.TorusGeometry(kind==='ballBoost' ? .4 : .62,.022,6,36),
     new T.MeshBasicMaterial({color:upgrades[kind].color}));
   group.add(ring,gearModel(kind),glow(texture,new T.Color(upgrades[kind].color).getHex(),
     2.4,2.4,0,0,-.12,.46));

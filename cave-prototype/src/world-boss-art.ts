@@ -120,9 +120,10 @@ export function driftwoodArt(scene:T.Scene) {
   }};
 }
 
-export function galleon(root:T.Group) {
-  // The deck collider spans x54–97. Everything below and behind it is scenery.
-  const {rect:r}=panel(root,75,20,-.52,48,30,12);
+export function galleon(root:T.Group,coastal=false) {
+  // The sandbox cutter has a shorter hull. Keep the source pixel grid
+  // intact and fit its rail to the deck at y=95.
+  const {rect:r}=coastal ? panel(root,17.5,90,-.52,24,15,24) : panel(root,75,20,-.52,48,30,12);
   const ink='#21152b',gold='#ecaa43';
   for(let i=0;i<90;i++) {
     const inset=Math.round((90-i)**2/115);
@@ -138,21 +139,32 @@ export function galleon(root:T.Group) {
       r(x-66-s,h-43-i,132+2*s,1,i%26===0?'#532136':i>62?'#8f2139':'#bd3043');
       r(x-63-s,h-43-i,4,1,'#fc7e48');
     }
+    if(coastal){
+      for(const a of [-1,1])for(let i=0;i<78;i++){
+        const w=Math.round(66+11*Math.sin(i/25));
+        const edge=x+a*w;
+        r(edge-(a>0?9:0),h-43-i,10,1,a>0?'#781e39':'#e54738');
+        r(x+a*(w-15),h-43-i,2,1,'#88203b');
+        r(x+a*(24+Math.round(4*Math.sin(i/25))),h-43-i,2,1,'#9b223b');
+        if(i>57)r(edge-(a>0?20:0),h-43-i,20,1,'#692039');
+      }
+    }
     r(x-85,h-42,170,7,ink);r(x-84,h-39,168,2,gold);
-    r(x-70,h-8,70,31,ink);
+    const flag=coastal && x===463 ? x : x-70;
+    r(flag,h-8,70,31,ink);
     for(let i=0;i<2;i++) {
       const a=i?1:-1;
       for(let j=0;j<90;j++) r(x+a*j,h-41-j*2,2,3,ink);
       for(let j=0;j<20;j++) r(x-37+a*(j-10)*2,h-34+j,3,2,'#ede3be');
     }
     for(const [j,row] of ['..#####..','.#######.','##..#..##','##..#..##','.#######.','..#.#.#..'].entries())
-      [...row].forEach((p,i)=>{if(p==='#')r(x-50+i*3,h-14-j*3,3,3,'#ffe9b6');});
+      [...row].forEach((p,i)=>{if(p==='#')r(flag+20+i*3,h+14-j*3,3,3,'#ffe9b6');});
   }
   for(let x=34;x<550;x+=26) {r(x,100,6,22,ink);r(x,120,7,4,gold);}
   r(34,116,512,5,ink);r(34,119,512,2,gold);
   // The rear plane is hidden by the solid deck. Fit the gunwale and ports
   // to the front of the reinforced timber, below the diggable top course.
-  const {rect:trim}=panel(root,75.5,26,.72,43,2,22);
+  const {rect:trim}=coastal ? panel(root,17.5,93,.72,21.5,1,44) : panel(root,75.5,26,.72,43,2,22);
   for(const y of [5,36]) {
     trim(2,y,942,5,ink);trim(3,y+1,940,3,'#9b4b28');trim(4,y+3,938,1,gold);
   }
