@@ -46,22 +46,66 @@ function forestPainter(rect:ReturnType<typeof panel>['rect'],surface:Uint8Array,
         for(let k=0;k<depth;k+=2) {
           const tone=Math.floor(4*(1-k/depth)+noise(j,k+i)*1.95);
           rect(cx+dx+j,top-k,3,3,leaves[tone]);
-          if(k>depth-4 && noise(j,i)>.65) rect(cx+dx+j,top-k-3,2,2,leaves[tone+1]);
+          if(k<4 && noise(j,i)>.74)rect(cx+dx+j+1,top-k+2,2,1,leaves[5]);
+          if(k>depth-4 && noise(j,i)>.65){
+            const x=cx+dx+j,v=top-k;
+            rect(x,v-2,2,2,leaves[tone+1]);
+            rect(x+1,v-3,2,1,leaves[tone+2]);
+            if(noise(i,j)>.7)rect(x+3,v-5,1,2,leaves[tone+2]);
+          }
         }
       }
     }
   }
   function supportTree(cx:number,cy:number) {
     const base=surface[Math.floor(cx/s)]*s;
-    const bark=['#221022','#38152a','#57212a','#7f3026','#ad4a21'];
+    const bark=tropical
+      ? ['#121627','#24192d','#3d2133','#522a35','#6d3941','#985442','#b4734a']
+      : ['#231126','#39142a','#542035','#762931','#923829','#b4572c','#dd8040'];
+    const bend=(v:number)=>3*Math.sin(v*.047+cx);
+    const radiusAt=(v:number)=>Math.round(12+noise(cx,3)*5+(cy-v)*.025+Math.max(0,base+20-v)*.7);
+    // Flaring roots taper into the soil, even across a shaft entrance.
+    for(let i=0;i<7;i++){
+      const side=i-3,len=11+noise(i,cx)*15;
+      for(let j=0;j<len;j++){
+        const w=Math.ceil(6*(1-j/len)),u=cx+bend(base)+side*(7+j*.17)+2*Math.sin(i+j/5);
+        rect(u-w,base-j,2*w,1,bark[0]);
+        rect(u-w+1,base-j,Math.max(1,w),1,bark[i<3 ? 3 : 2]);
+      }
+    }
     for(let v=base;v<cy;v++) {
-      const radius=Math.round(12+noise(cx,3)*5+(cy-v)*.025+Math.max(0,base+20-v)*.7);
-      const bend=3*Math.sin(v*.047+cx);
+      const radius=radiusAt(v);
       for(let u=-radius;u<=radius;u++) {
-        const groove=Math.floor((u+2*Math.sin(v*.094+u*.14))/4);
-        const light=.5-u/radius*.4+noise(groove,cx)*.7+noise(u,Math.floor(v/18))*.45;
-        const tone=Math.abs(u)>radius-2 ? 0 : Math.floor(light*2.35);
-        rect(cx+bend+u,v,1,1,bark[tone]);
+        const ridge=u+2*Math.sin(v*.094+u*.14)+Math.sin(v*.023+cx);
+        const groove=Math.floor(ridge/4);
+        const light=2.3-u/radius*1.35+noise(groove,cx)*1.7;
+        const fleck=noise(u,Math.floor(v/6));
+        let tone=Math.floor(light+fleck*.8);
+        if(ridge-4*groove<1 && noise(groove,Math.floor(v/16))>.27)tone-=2;
+        if(fleck<.06)tone--;
+        if(v>cy-64)tone-=Math.floor((v-cy+64)/18);
+        if(Math.abs(u)>radius-2)tone=u<0 ? 1 : 0;
+        rect(cx+bend(v)+u,v,1,1,bark[Math.max(0,Math.min(6,tone))]);
+      }
+    }
+    // Old branch scars surrounded by concentric grain and shelf fungi.
+    for(let v=base+24;v<cy-62;v+=49+Math.floor(noise(cx,v)*38)){
+      const side=noise(v,cx)>.5 ? 1 : -1;
+      const x=cx+bend(v)+side*radiusAt(v)*.52;
+      for(let j=-10;j<=14;j++){
+        const r=Math.round(5*Math.max(0,1-Math.abs(j)/(j<0 ? 11 : 15)));
+        const u=x+Math.sin(j*.19);
+        rect(u-r,v+j,2*r+1,1,bark[side>0 ? 1 : 2]);
+        rect(u-r-1,v+j,1,1,bark[side>0 ? 3 : 5]);
+        if(r>1)rect(u-r+1,v+j,2*r-2,1,bark[side>0 ? 2 : 4]);
+        if(r>2)rect(u-1,v+j,3,1,bark[1]);
+      }
+      const moss=tropical ? ['#163633','#347543','#90ad43'] : ['#441525','#a34228','#ee9843'];
+      for(let i=0;i<3;i++){
+        const y=v-9+i*4,w=3+Math.floor(noise(i,v)*5);
+        const u=cx+bend(y)+side*(radiusAt(y)-3)+(side<0 ? -w : 0);
+        rect(u+1,y,w-1,2,moss[0]);rect(u,y+1,w+1,2,moss[0]);
+        rect(u+1,y+2,w-1,2,moss[1]);rect(u+2,y+3,w-3,1,moss[2]);
       }
     }
     crown(cx,cy);
@@ -275,12 +319,28 @@ export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=fa
       r(x,h-5,22,10,ink);r(x,h-3,22,6,'#924324');r(x,h+1,22,2,gold);
     } else {
       r(u-6,h-76,13,90,ink);r(u-4,h-76,9,88,'#8a3922');r(u-4,h-76,2,88,'#d66820');
+      for(let i=0;i<5;i++){
+        r(u-1,h-71+i*11,1,8,'#5f2224');r(u+3,h-67+i*11,1,5,'#b85323');
+      }
       for(const v of [-69,-18,8]) {
         r(u-8,h+v,17,7,ink);r(u-6,h+v+2,13,4,'#af5522');r(u-6,h+v+5,12,1,shine);
+        for(const pin of [-5,3]){
+          r(u+pin,h+v+1,3,4,ink);r(u+pin,h+v+3,2,1,shine);
+        }
       }
     }
-    r(u-10,h-8,21,17,ink);r(u-8,h-6,17,13,'#80321d');
-    r(u-6,h-4,13,9,gold);r(u-4,h-3,9,7,ink);
+    // Brass pulley, iron backing plate and a pin through the axle.
+    for(let j=-10;j<=10;j++){
+      const radius=Math.round(Math.sqrt(110-j*j));
+      r(u-radius,h+j,2*radius+1,1,ink);
+      if(radius<5)continue;
+      r(u-radius+2,h+j,2*radius-3,1,j>4 ? gold : '#8f4026');
+      r(u-radius+2,h+j,2,1,j>1 ? shine : '#d77428');
+      if(Math.abs(j)<7)r(u-radius+4,h+j,2*radius-7,1,'#371d35');
+    }
+    r(u-4,h-3,9,7,ink);r(u-3,h-4,7,9,ink);
+    r(u-3,h-2,7,5,'#826270');r(u-2,h-3,5,7,'#826270');
+    r(u-2,h+1,4,2,'#ffecbf');r(u-1,h-1,3,2,ink);
   }
   const rope=panel(root,(left+right)/2,end-3.45,-.17,right-left+2,start-end+5,22);
   rope.mesh.geometry.dispose();

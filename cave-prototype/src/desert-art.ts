@@ -7,7 +7,44 @@ import {windCenter,oilState,type DesertPlan} from './desert-maps.ts';
 
 type Paint=ReturnType<typeof panel>['rect'];
 
-function sanctuary(root:T.Group,room:DesertPlan['ruins'][number]) {
+// Gold leaf on the brow, alternating lapis and bronze bands on the headdress.
+// Keep the recess darker than the live pharaoh and the drill pickup.
+const mask=[
+  '.........bbbbbbb.........',
+  '......bbbgggygggbbb......',
+  '.....bgyyclgyglcyygb.....',
+  '....bgcaatcgygctaacgb....',
+  '...bgtTtaatgygtaatTtgb...',
+  '...bcgyyygggcgggyyygcb...',
+  '..btcgggcccccccccgggctb..',
+  '..bTaacgggcccccccggaaTb..',
+  '..bcybcbbcccccbbbcgbycb..',
+  '..btakkkkbcgcgbkkkkkatb..',
+  '..bTacgcgkggycgkgcgcaTb..',
+  '..bccbkkkbcgygcbkkkbccb..',
+  '..btaccccgcgygccccccatb..',
+  '..bTacccgcgcycgcccgcaTb..',
+  '..bccbcgcgcbbbcgcgcbccb..',
+  '..btacbggcccccggggbcatb..',
+  '.bcTaacbgccbbbcggbcaaTcb.',
+  '.btccgcgbcgcccgcbgcgcctb.',
+  '.bTtaatcgbbcccbbgctaatTb.',
+  '.bggccgcgggtttgggcgccggb.',
+  'bbtTtttacgctatcgcatttTtbb',
+  'bccccccbtgctatcgtbccccccb',
+  'bgggggbctgctgtcgtcbgggggb',
+  '.bttttbctgcbgbcgtcbttttb.',
+  '..bgggcttagggggattcgggb..',
+  '...bbbggcttaaattcggbbb...',
+  '......bbggctttcggbb......',
+  '........bbgggggbb........'
+];
+const enamel:Record<string,string>={
+  k:'#211228',b:'#4d2231',c:'#a65332',g:'#d88a3a',y:'#ffcd68',
+  t:'#123144',T:'#175066',a:'#267b86',l:'#57ae9b'
+};
+
+function sanctuary(root:T.Group,room:DesertPlan['ruins'][number],ladderX?:number) {
   const {left,right,y,height,enclosed}=room;
   const w=(right-left)*16,h=height*16;
   const {rect:r}=panel(root,(left+right)/2,y-.5,-1.34,right-left,height+1,16);
@@ -15,19 +52,46 @@ function sanctuary(root:T.Group,room:DesertPlan['ruins'][number]) {
   if(enclosed) {
     r(0,0,w,h+16,'#160e20');
     for(let j=0;j<h+16;j+=10) for(let i=-(j%20?12:0);i<w;i+=24) {
-      r(i,j,23,9,noise(i,j)>.5?'#382030':'#432435');
-      r(i,j+8,22,1,'#563040');
+      const worn=noise(i,j);
+      r(i,j,23,9,worn>.5?'#382030':'#432435');
+      r(i+1,j+8,21,1,'#563040');r(i,j+1,1,7,'#4d293c');
+      r(i+1,j,22,1,'#281629');
+      if(worn>.55){
+        const chip=Math.floor(noise(i+2,j)*17);
+        r(i+chip,j+7,4,2,'#321d30');r(i+chip+2,j+6,3,1,'#5d3441');
+        r(i+chip+3,j+4,2,2,'#351c2d');
+      }else r(i+3,j+6,7,1,'#4c2835');
     }
     for(let x=48;x<w;x+=96) {
       // A recessed, gold-edged burial niche with a striped funerary mask.
-      r(x-17,6,34,52,edge);r(x-14,6,28,49,'#140c1c');
-      for(let j=0;j<12;j++) r(x-16+j,57+j,32-2*j,1,edge);
-      for(let j=0;j<38;j++) {
-        const d=6+Math.floor(j/7);
-        r(x-d,8+j,d*2,1,j%6<2?'#915333':'#583342');
+      if(ladderX!==undefined && Math.abs(left+x/16-ladderX)<2)continue;
+      for(let j=0;j<20;j++){
+        const d=Math.round(19*Math.sqrt(1-(j/20)**2));
+        r(x-d,48+j,2*d+1,1,'#693341');
+        r(x-d+1,48+j,2*d-1,1,edge);
+        if(d>3 && j<17)r(x-d+3,48+j,2*d-5,1,'#140c1c');
       }
-      r(x-9,43,18,10,blue);r(x-6,40,12,11,gold);
-      r(x-5,46,10,2,edge);r(x-1,39,2,9,'#a0582e');
+      r(x-19,6,39,42,edge);r(x-16,6,33,42,'#140c1c');
+      for(const side of [-1,1]){
+        r(x+side*18,9,1,39,'#703440');
+        r(x+side*17,42,1,6,'#ac5934');
+      }
+      for(let j=0;j<31;j++){
+        const d=7+Math.floor(j/6);
+        r(x-d,8+j,d*2+1,1,'#492332');
+        r(x-d+1,8+j,d*2-2,1,j%5===0 ? '#945038' : '#753536');
+        r(x-d+1,8+j,2,1,'#a85b33');
+      }
+      r(x-3,9,7,25,edge);r(x-2,10,5,24,'#1c4d59');
+      for(let j=12;j<31;j+=6){
+        r(x-1,j,3,1,gold);r(x,j+1,1,3,'#c87339');
+        r(x+1,j+2,1,1,blue);
+      }
+      mask.forEach((row,j)=>{
+        for(let i=0;i<row.length;i++)if(row[i]!=='.')r(x-12+i,56-j,1,1,enamel[row[i]]);
+      });
+      r(x-14,6,29,4,edge);r(x-13,9,27,1,'#be6c36');
+      r(x-11,7,22,1,'#7a3d37');
     }
   }
   const span=Math.max(2,Math.round(w/107));
@@ -41,7 +105,16 @@ function sanctuary(root:T.Group,room:DesertPlan['ruins'][number]) {
       r(x-d+1+wear,j+1,2*d-3-wear,10,enclosed?'#733544':'#a45137');
       r(x-d+1+wear,j+1,3,10,enclosed?'#a95b3a':'#e18841');
       r(x+d-4,j+1,3,10,'#542235');
-      r(x-2,j+4,3,4,'#592438');
+      r(x-d+2+wear,j+9,2*d-6-wear,1,enclosed?'#864046':'#c26533');
+      r(x-d+4+wear,j+1,1,8,'#642636');
+      r(x+d-5,j+1,1,8,enclosed?'#623242':'#813336');
+      const rune=j/11%3;
+      r(x-2,j+3,5,1,'#502131');
+      r(x-1+rune,j+4,1,4,'#502131');
+      r(x-1,j+6,3,1,'#502131');r(x-1,j+5,3,1,'#9b4c39');
+      if(!rune){
+        r(x-d,j,2*d,3,edge);r(x-d+1,j+1,2*d-2,1,'#c97e40');
+      }
     }
     if(!broken) {
       r(x-15,top-5,30,9,edge);r(x-14,top-2,28,3,blue);
@@ -52,15 +125,18 @@ function sanctuary(root:T.Group,room:DesertPlan['ruins'][number]) {
         for(let u=4;u<len-3;u+=10) r(x+u,h+9,6,4,blue);
       }
     }
-    r(x-13,5,26,10,edge);r(x-12,12,24,2,gold);r(x-10,8,20,3,'#883d37');
+    r(x-13,5,26,10,edge);r(x-12,12,24,2,'#c78342');r(x-10,8,20,3,'#883d37');
+    r(x-11,15,22,3,edge);r(x-10,16,20,1,blue);
+    r(x-12,11,24,1,'#844232');r(x-10,10,20,1,'#c06a39');
+    for(let i=-9;i<10;i+=4)r(x+i,8,2,2,edge);
   }
 }
 
 // The same recessed masonry as the story ruins. Keep the four panels
 // behind the cuttable walls so excavation reveals the old burial niches.
 export function sunTombArt(root:T.Group) {
-  for(const [left,right,y,height] of [[318,333,77,11],[333,350,77,9],[350,361,74,14],[361,383,79,10]]){
-    sanctuary(root,{left,right,y,height,enclosed:true});
+  for(const [left,right,y,height,ladderX] of [[318,333,77,11,321],[333,350,77,9],[350,361,74,14,351],[361,383,79,10,367]]){
+    sanctuary(root,{left,right,y,height,enclosed:true},ladderX);
   }
   const {rect:r}=panel(root,375,82.6,-.81,8,4,16);
   const gold='#e8a343',ink='#271126';

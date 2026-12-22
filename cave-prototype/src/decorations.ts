@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {spriteMap} from './pixel-sheet.ts';
 import { CAVE_BACK, facetMaterial, LIQUID_FRONT, noise, strata } from './art.ts';
 import { Material, type Cave } from './cave.ts';
 import type { Edge } from './contour.ts';
@@ -37,18 +38,11 @@ function grassGeometry() {
   return silhouettes(...blades);
 }
 
-function bushGeometry() {
-  const growth:Shape[]=[];
-  for(const [x,y,radius,color] of [
-    [-.40,.29,.45,0x536e3c],[.42,.34,.47,0x667940],[-.03,.47,.52,0x75864a],
-    [-.36,.41,.31,0x7f924e],[.38,.48,.28,0x8b994d],[.04,.59,.32,0x81924a],
-  ]) {
-    growth.push({color,depth:growth.length*.07,points:Array.from({length:8},(_,i)=>{
-      const angle=Math.PI*i/4, r=radius*(.86+.25*noise(x,i));
-      return [x+Math.cos(angle)*r,Math.max(0,y+Math.sin(angle)*r)];
-    })});
-  }
-  return silhouettes(...growth);
+// One transparent, nearest-filtered sprite per batch. Place the pivot at
+// the soil line or ceiling so the same contour anchors survive excavation.
+function relief(rows:string[],w:number,h:number,count:number,ceiling=false){
+  const shape=new T.PlaneGeometry(w,h).translate(0,ceiling ? -h/2 : h/2,0);
+  return instances(shape,count,false,new T.MeshBasicMaterial({map:spriteMap(rows),alphaTest:.5,side:T.DoubleSide}));
 }
 
 function instances(geometry:T.BufferGeometry,capacity:number,animated=false,material=facetMaterial) {
@@ -68,21 +62,39 @@ const mineralTint=new T.Color(0x9badaa);
 export class Decorations {
   readonly root=new T.Group();
   private readonly grass=instances(grassGeometry(),240,true);
-  private readonly bushes=instances(bushGeometry(),32);
+  private readonly bushes=relief([
+    '.............ff.F..........',
+    '..........jfFFffFfj........',
+    '.........fFFFfjfffjf.......',
+    '........jfFffjfFFffj..f....',
+    '....fj..fffjjFFfffjjfFf....',
+    '...fFFfjfjfFffjjjfFFFfj....',
+    '..jfFffjfFfffjFffjfffjjj...',
+    '..ffjjFffjjjfFFfjJjfjFFff..',
+    '.jfFffjjJjffFffjfjJjfFfffj.',
+    '.fFffjJjfFFfffjjJjffjfjjjj.',
+    'jfjjjJffFfjjfjJJffFfjJJfjJj',
+    '.JjfjjjfjjJJjjffjjfjjjfjjJ.',
+    'jfjJJfjjJjjfjJjfjjJjfjjJJj.',
+    '.JJfjJjfjJJjjJJjJjJjjJJjJ..',
+    '...JJJ..JJJJJJJJJJJJ..J....'
+  ],1.8,1,32);
   private readonly leaves=instances(silhouettes(
     {color:0xffffff,points:[[-.12,-.025],[-.06,.051],[.033,.061],[.12,.025],[.052,-.015]]},
     {color:0xbba273,points:[[-.12,-.025],[.052,-.015],[.12,.025],[.044,-.058],[-.063,-.064]]},
   ),48,true);
-  private readonly stalactites=instances(silhouettes(
-    {color:0x858785,points:[[-.27,.065],[.25,.065],[.12,-.38],[-.045,-1],[-.16,-.50]]},
-    {color:0xb4bab0,depth:.045,points:[[-.12,.065],[.04,.065],[-.045,-1],[-.16,-.50]]},
-  ),320);
-  private readonly mushrooms=instances(silhouettes(
-    {color:0xd9cdae,points:[[-.045,0],[.045,0],[.036,.23],[-.042,.23]]},
-    {color:0x733e50,depth:.028,points:[[-.20,.20],[-.15,.30],[-.06,.38],[.09,.38],[.18,.29],[.21,.20]]},
-    {color:0xbf7d83,depth:.056,points:[[-.14,.29],[-.06,.38],[.09,.38],[.16,.31],[.05,.34],[-.04,.33]]},
-    {color:0xedc191,depth:.084,points:[[-.055,.27],[-.021,.28],[-.014,.31],[-.052,.32]]},
-  ),320);
+  private readonly stalactites=relief([
+    'dmmmMhhMMmmmd','dmMMhWMMmmmd.','.dmMhMhMmmd..','.dmMhMMmmd...',
+    '.dmMhhMmmd...','..dmhMMmmd...','..dmhMMmd....','..dmhMmmd....',
+    '...dMhMmd....','...dMhMmd....','...dMhmd.....','...dMhmd.....',
+    '...dMhmd.....','....mMmd.....','....mMd......','....mMd......',
+    '....mMd......','....mm.......','.....m.......','.....m.......'
+  ],.56,1,320,true);
+  private readonly mushrooms=relief([
+    '....vvvv....','..vRppssRv..','.vpppRsphRv.','.vsRRRssRRv.',
+    'vRpRRRrRRRbv','vbbpppppbbdv','.vvvbnnbvvv.','....vnpv....',
+    '....vhpd....','....vnpdv...','...vdppdv...'
+  ],.49,.45,320);
   private readonly drops=instances(new T.SphereGeometry(1,5,4),64,true,new T.MeshBasicMaterial({color:0x8fc7c8}));
   private readonly rings=instances(new T.RingGeometry(.76,1,11),64,true,
     new T.MeshBasicMaterial({color:0x90c0bb,side:T.DoubleSide,transparent:true,opacity:.46,depthWrite:false}));
@@ -147,7 +159,9 @@ export class Decorations {
             const size=.40+.40*variation;
             // Root bushes in the rear of the same turf cap as the front grass blades.
             const z=CAVE_BACK+.22+variation*.36;
-            this.place(this.bushes,x,y-.06,z,size*1.25,size);
+            const spread=noise(x,35),flip=noise(y,x+1)<.5 ? Math.PI : 0;
+            this.tint.setHex(spread<.32 ? 0xb9f9ee : spread<.68 ? 0xffdcab : 0xffffff);
+            this.place(this.bushes,x,y-.06,z,size*(.92+.48*spread),size,1,0,flip,this.tint);
           }
         } else if((surface===undefined || y<surface-1.6) && chance>.85 && dx>=.5 &&
             a.material!==Material.Ice && a.material!==Material.Snow && a.material!==Material.Wood && !cave.isWaterAt(x,y+.22)) {

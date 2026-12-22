@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {pixels} from './pixel-sheet.ts';
 import { glow, noise } from './art.ts';
 import { Material, WIDTH } from './generator.ts';
 import { snapPixel as snap } from './render-scale.ts';
@@ -57,15 +58,32 @@ export function trailProp(kind:Prop,theme:Environment) {
       const y=x===16 ? 74 : 78;
       rect(x,y,7,8,dark);rect(x+1,y+2,5,5,bark);rect(x+3,y+5,3,2,gold);
     }
-  } else if(kind==='fern' || kind==='reeds') {
+  } else if(kind==='fern') {
+    // Layer low fronds over the upright leaves. The ribs catch the light,
+    // with an uneven fringe of separate leaflets along each stem.
+    for(const [reach,rise,fall] of [[-12,31,9],[7,32,5],[19,27,13],[-24,22,14],[25,18,14],[-9,19,6],[9,17,8]]){
+      const dir=Math.sign(reach);
+      for(let j=0;j<=24;j++){
+        const t=j/24,x=reach*t,y=rise*t*(2-t)-fall*t*t;
+        const len=Math.round((1-t)*5+Math.sin(Math.PI*t)*3);
+        if(j%3===1){
+          line(x,y,x+dir*len,y-len*.85,green[0],3);
+          line(x,y+1,x+dir*len,y-len*.65,green[2],2);
+          line(x,y,x-dir,y+len*.75,green[1],3);
+          line(x+dir,y+1,x,y+len*.75,green[3],2);
+        }
+        rect(x,y,2,2,green[1]);rect(x,y+1,2,1,green[t>.62 ? 4 : 3]);
+      }
+    }
+  } else if(kind==='reeds') {
     for(let i=0;i<23;i++){
       const x=noise(i,1)*18-9,dx=(noise(i,5)-.5)*41,h=7+noise(i,3)*17;
       for(let j=0;j<h;j++){
-        const t=j/h,w=kind==='fern' ? Math.ceil(5*Math.sin(t*Math.PI)) : 2;
+        const t=j/h,w=2;
         const u=x+dx*t*t;
         rect(u,j,w+1,1,green[0]);rect(u+1,j,w,1,green[t>.75 ? 4 : 1+i%3]);
       }
-      if(kind==='reeds' && i%5===1) {
+      if(i%5===1) {
         rect(x,h-1,1,11,green[3]);rect(x-1,h+7,3,7,bark);rect(x,h+10,1,4,gold);
       }
     }
@@ -130,16 +148,38 @@ export function trailProp(kind:Prop,theme:Environment) {
     }
   } else {
     const h=kind==='post' ? 16 : kind==='torch' ? 23 : 55;
-    rect(-4,0,8,h,dark);rect(-3,0,6,h-1,bark);rect(1,0,2,h-1,wood);
-    for(const y of [h-10,h-6,h-3]) {
-      rect(-5,y,10,3,dark);rect(-4,y+1,8,1,gold);
+    // A hewn timber with iron straps, lit from the hanging side.
+    rect(-4,0,8,h,dark);
+    rect(-3,0,6,h-1,bark);rect(-1,0,4,h-1,wood);
+    rect(2,7,1,h-8,'#ce763a');
+    for(let i=8;i<h-6;i+=13){
+      rect(-1,i,1,6,bark);rect(0,i+5,1,4,bark);
+      rect(1,i-2,1,4,'#e68c44');
+    }
+    for(const y of [5,h-10,h-4]) {
+      rect(-5,y,10,4,dark);rect(-4,y+1,8,2,'#51405a');
+      rect(-3,y+2,6,1,'#886061');rect(2,y+2,2,1,'#e6a367');
+      rect(-2,y+1,1,1,dark);
     }
     if(kind==='lantern'){
-      line(1,h-19,15,h-5,bark,3);
-      rect(-6,h-6,32,5,dark);rect(-5,h-3,30,2,wood);
-      rect(20,41,2,10,dark);rect(14,26,14,16,dark);
-      rect(16,28,10,12,gold);rect(18,30,6,9,sun);
-      rect(13,40,16,3,dark);rect(15,43,12,1,gold);
+      line(2,h-21,16,h-7,dark,4);
+      line(3,h-20,16,h-7,bark,3);line(4,h-18,15,h-7,wood);
+      rect(-6,h-6,33,6,dark);rect(-5,h-5,31,4,bark);
+      rect(-4,h-3,29,2,wood);rect(7,h-2,11,1,'#eea659');
+      for(const x of [-3,1,19,22]){
+        rect(x,h-7,2,8,dark);rect(x,h-5,1,5,'#b27648');rect(x,h-2,1,2,'#ffd174');
+      }
+      const lantern=pixels([
+        '........kkk........','........kgk........','........kkk........',
+        '.......kBcBk.......','......kcyggck......','....kkBBgcBBbkk....',
+        '...kBccgyggccBbk...','..kcgyypwwpyygcBk..','.kkbbbccggccbbbkkk.',
+        '..kBkOOgggggOOkBk..','...kcOOywwwyOOck...','...kbOgywwwygObk...',
+        '...kbOywwwwwyObk...','...kBgywwwwwygBk...','...kBggywWwyggBk...',
+        '...kBcOOyyyOOcBk...','..kkbBcccccccBbkk..','..kBcgpyyyyyggcBk..',
+        '...kkbBccgccBbkk...','.....kkbbcbbkk.....','.......kkgkk.......',
+        '........kck........','.........k.........'
+      ]);
+      ctx.drawImage(lantern,64+12,144-(h-6));
     }
     if(kind==='torch') for(let i=0;i<6;i++) {
       rect(-4-i,18+i,9+2*i,1,i%3 ? bark : gold);
