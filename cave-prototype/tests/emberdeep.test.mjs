@@ -207,7 +207,7 @@ test('The Tollworks uses the pool surface for lighting beneath the submerged lau
   for(let i=0;i<position.count;i++) {
     if(position.getX(i)<50 || position.getX(i)>60 || position.getY(i)>30) continue;
     if(position.getX(i)<55) underRamp++;
-    assert.equal(position.getY(i)+depth.getX(i),34);
+    assert.equal(position.getY(i)+depth.getX(i),33.5);
   }
   assert.ok(underRamp>0);
   geometry.dispose();

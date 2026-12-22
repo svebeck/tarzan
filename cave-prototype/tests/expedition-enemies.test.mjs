@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
 import {resumeWorld,snapshot} from '../src/open-world-save.ts';
 import {openWorld} from '../src/open-world.ts';
+import {mineRoosts,mineGold} from '../src/shovel-mine.ts';
 
 await RAPIER.init();
 
@@ -47,10 +48,17 @@ test('gallery ambushes hang from solid ceilings over dry gaps across seeds',()=>
     for(const {x,roof} of roosts){
       const top=Math.floor(x)+roof*width;
       assert.ok(solid[top]);
-      for(let j=1;j<=6;j++){
+      const mine=mineRoosts.some(r=>r.x===x && r.roof===roof);
+      if(mine)assert.ok(solid[top-6*width]);
+      for(let j=1;j<=(mine?5:6);j++){
         const i=top-j*width;
         assert.equal(solid[i]+water[i]+swamp[i]+lava[i],0);
       }
+    }
+    for(const [,x,y] of mineGold){
+      const i=Math.floor(x)+y*width;
+      assert.equal(solid[i]+water[i]+swamp[i]+lava[i],0);
+      assert.ok(solid[i-width]);
     }
   }
 });

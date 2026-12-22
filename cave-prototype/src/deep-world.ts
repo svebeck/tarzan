@@ -10,6 +10,7 @@ export const vents=[
   {x:429,bottom:29,top:53,width:4},{x:463,bottom:31,top:58,width:5}
 ];
 export const falls=[{x:413,top:82,bottom:55},{x:451,top:94,bottom:55}];
+export const drownedCity={left:4,right:94,top:65};
 export const roots=[[107,76],[117,81],[129,86],[141,82],[153,87],[165,91]];
 export const spires=[[514,12,10],[535,22,10],[554,34,8],[573,47,9],[555,59,7],
   [534,71,7],[552,85,6],[572,78,8],[592,94,10],[611,64,9],[623,44,7]];
@@ -90,6 +91,7 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
     cavern(x,y,w,h);
     box(x-6,y-3,6,1,M.Wood);box(x+2,y+5,6,1,M.Wood);
   }
+  guard('maggot',103,151,0);
   // A timber span carries the route back from the spider’s nest.
   box(194,163,10,1,M.Wood);
   for(const [x,tier,dy] of [[86,0,-8],
@@ -123,12 +125,14 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
   box(9,65,66,5);
   box(76,70,19,12);box(78,75,18,3,M.Stone);
   ladder(76,60,78);ladder(93,78,depth+floors[2][93]);
-  fill(4,94,14,65);
+  fill(drownedCity.left,drownedCity.right,14,drownedCity.top);
   // Air under closed caps, with the opening beneath the waterline.
   for(const [x,y] of [[23,34],[45,48],[63,41]]){
     box(x,y,8,4,M.Foundation);box(x+1,y,6,3);
   }
   guard('piranha',52,54,5);guard('piranha',40,42,3);
+  guard('eel',14,60,5);
+  guard('eel',50,56,4.5);
 
   // Hollow Roots. Overlapping vaults reveal the same suspended cabins
   // from the canopy and from the stream on the floor.
@@ -142,6 +146,7 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
   for(const [x,y,w] of [[115,66,7],[127,73,6],[141,69,7],[153,75,6],[164,79,10],[126,51,9],[140,55,7]]){
     box(x,y-1,w,1,M.Wood);
   }
+  guard('maggot',129,51,0);
   if(natural){
     // Deep scour pools under the roots, separated by exposed mud banks.
     // Backfill the old ellipses below the stream to leave no hollow dam.
@@ -239,6 +244,10 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
   box(239,16,11,8);
   box(152,6,3,17,M.Stone);box(247,9,4,13,M.Stone);
   fill(155,247,4,20,lava);
+  guard('lavaFly',176,21.8,2.1);
+  guard('lavaFly',192,21.8,1.8);
+  // Leave the eastern dive line at x=230 clear of both the fly and the overhang.
+  guard('lavaFly',227.1,21.8,1.2);
   ladder(239,21,38);
   box(238,20,5,1,M.Bedrock);
   box(160,19,6,1,M.Bedrock);box(160,20,6,5);
@@ -325,6 +334,7 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
   }
   ladder(361,10,25);ladder(386,71,86);
   if(natural)fill(361,363,10,17);
+  guard('eel',369,13,6);
   box(379,47,5,1,M.Wood);box(365,82,5,1,M.Wood);
   // A missed grapple ends in the plunge pool. The old haulway winds
   // back above the royal vault, even if the miner has no way to fly.
@@ -382,6 +392,8 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
     box(x-1,top+1,4,6,M.Foundation);
   }
   fill(400,500,17,55);
+  guard('eel',431,49,5);
+  guard('eel',465,45,5);
   guard('piranha',452,43,3);guard('snake',442,66,2);
   // Crystal Spires. The refuelling route switches direction twice and
   // the eastern wall hides a landing accessible from the tallest needle.

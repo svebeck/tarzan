@@ -19,7 +19,7 @@ import { stormParticles, stormSky, sandstormSky } from './storm-art.ts';
 import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
-import {pixelMap,pixels,spriteMap} from './pixel-sheet.ts';
+import {alignActorSprites,pixelMap,pixels,spriteMap} from './pixel-sheet.ts';
 import {ballBoostPixels} from './gear-art.ts';
 import { climbingMiner } from './climber.ts';
 
@@ -963,6 +963,7 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   torso.add(clothes,lantern,...tails.map(tail=>tail.mesh));
   arm.add(hand);
   grip.add(tool);
+  alignActorSprites(avatar.group);
   function equip(id:Character) {
     climber.equip(id);
     const outfit=outfits.find(item=>item.id===id)!;
@@ -1013,8 +1014,39 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   }};
 }
 
+// Small silhouettes for the passive abilities, using the pickup colours.
+const badges={
+  'spin-hud':[
+    '.....kkkk.....','...kkwLLLkk...','..kwLFFfFLLk.k','.kwFjk..kFLkkk',
+    '.kFjk.kk.kLLLk','kLFk.kwLk.kkkk','kLFkkwLFFk....','....kLFFjkkFLk',
+    'kkkk.kFjk.kFLk','kLLLk.kk.kjFk.','kkkLFk..kjFLk.','k.kLLFffFLFk..',
+    '...kkLLFFkk...','.....kkkk.....'
+  ],
+  'roll-hud':[
+    '....kkkkkk....','..kkwyyyggkk..','.kwygcbbcgOgk.','.kygBkkkBygck.',
+    'kyykktlltkccBk','kygktlWWltkgck','kgBklWwwWlkggk','kgcklWwwWlkByk',
+    'kcgktlWWltkcYk','kBcBktlltkkygk','.kcgBkkkBgYgk.','.kOgycbbcgckk.',
+    '..kkgOOOcckk..','....kkkkkk....'
+  ],
+  'boost-hud':ballBoostPixels,
+  'boots-hud':[
+    '.kkkkk..kkkkk.','.khWXk..khWXk.','.kXZik..kXZik.','.khXXk..khXXk.',
+    '.kXZZk..kXZZk.','.kXZZk..kXZZk.','.kXgYk..kXgYk.','.kZZikk.kZZikk',
+    '.kXhhXk.kXhhXk','.kXXXXk.kXXXXk','.kiiiik.kiiiik','.kkkkkk.kkkkkk'
+  ],
+  fuel:[
+    '..kkk....kkk..','.khWlk..khWlk.','kWllakkkkWllak','klTTTkmmklTTTk',
+    'kWllakMMkWllak','khlaatMMkhlaak','khlaakmmkhlaak','khlaakmmkhlaak',
+    'klaatkmmklaatk','kTTTtkkkkTTTtk','.kMmk....kMmk.','.khMk....khMk.',
+    '.kkkk....kkkk.'
+  ]
+};
+
+export const abilityPixels={jet:badges.fuel,spin:badges['spin-hud'],roll:badges['roll-hud'],
+  ballBoost:badges['boost-hud'],gravityBoots:badges['boots-hud']};
+
 function pixelHud() {
-  const icons:Record<string,string[]>={
+  const icons={
     hands:[
       '...p.p.p....','..pppppp.p..','..spspsppp..','..spspspsp..','..spwpppsp..',
       'p.sppppppp..','sppppppppp..','.sppppppps..','..spppppss..','...ssppss...','....ssss....'
@@ -1041,33 +1073,6 @@ function pixelHud() {
     icon.setAttribute('aria-hidden','true');
     document.querySelector('#tool-select [data-tool="'+name+'"]')!.replaceChildren(icon);
   }
-  // Small silhouettes for the passive abilities, using the pickup colours.
-  const badges={
-    'spin-hud':[
-      '.....kkkk.....','...kkwLLLkk...','..kwLFFfFLLk.k','.kwFjk..kFLkkk',
-      '.kFjk.kk.kLLLk','kLFk.kwLk.kkkk','kLFkkwLFFk....','....kLFFjkkFLk',
-      'kkkk.kFjk.kFLk','kLLLk.kk.kjFk.','kkkLFk..kjFLk.','k.kLLFffFLFk..',
-      '...kkLLFFkk...','.....kkkk.....'
-    ],
-    'roll-hud':[
-      '....kkkkkk....','..kkwyyyggkk..','.kwygcbbcgOgk.','.kygBkkkBygck.',
-      'kyykktlltkccBk','kygktlWWltkgck','kgBklWwwWlkggk','kgcklWwwWlkByk',
-      'kcgktlWWltkcYk','kBcBktlltkkygk','.kcgBkkkBgYgk.','.kOgycbbcgckk.',
-      '..kkgOOOcckk..','....kkkkkk....'
-    ],
-    'boost-hud':ballBoostPixels,
-    'boots-hud':[
-      '.kkkkk..kkkkk.','.khWXk..khWXk.','.kXZik..kXZik.','.khXXk..khXXk.',
-      '.kXZZk..kXZZk.','.kXZZk..kXZZk.','.kXgYk..kXgYk.','.kZZikk.kZZikk',
-      '.kXhhXk.kXhhXk','.kXXXXk.kXXXXk','.kiiiik.kiiiik','.kkkkkk.kkkkkk'
-    ],
-    fuel:[
-      '..kkk....kkk..','.khWlk..khWlk.','kWllakkkkWllak','klTTTkmmklTTTk',
-      'kWllakMMkWllak','khlaatMMkhlaak','khlaakmmkhlaak','khlaakmmkhlaak',
-      'klaatkmmklaatk','kTTTtkkkkTTTtk','.kMmk....kMmk.','.khMk....khMk.',
-      '.kkkk....kkkk.'
-    ]
-  };
   for(const [id,rows] of Object.entries(badges)){
     const icon=pixels(rows);
     icon.setAttribute('aria-hidden','true');

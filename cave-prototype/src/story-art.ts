@@ -1,3 +1,5 @@
+import {snapActor} from './render-scale.ts';
+import {alignActorSprites} from './pixel-sheet.ts';
 import * as T from 'three';
 import { glow } from './art.ts';
 import { gearModel, lostGearEffect, shovelModel } from './gear-art.ts';
@@ -140,6 +142,7 @@ export function storyArt(texture:T.Texture) {
   const trollWarps=[portalWarp(trolls[0].group,wife.group),portalWarp(trolls[1].group,child.group),portalWarp(trolls[2].group,toolBag)];
   const spiderWarp=portalWarp(spider), wizardWarp=portalWarp(wizard);
   const wizardDeath=deathFinish(wizard);
+  alignActorSprites(actors);
   const speech={text:'',x:0,y:0};
   function say(text:string,x:number,y:number) {
     speech.text=text;
@@ -389,6 +392,7 @@ export function storyArt(texture:T.Texture) {
     wizard.position.set(boss.x,boss.y+(boss.hearts ? .07+.053*Math.sin(time*5) : 0),1.08);
     wizard.scale.set(boss.facing,1,1);
     if(!boss.hearts) topple(wizard,boss,1.14,.47);
+    snapActor(wizard);
     // Preserve the pointing pose through the volley and let the staff
     // rebound with the cape following a beat later.
     const sinceShot=(boss.attackTime ?? -1)-boss.rules.windup;

@@ -2,6 +2,7 @@ import { type PatrolKind, patrol } from './enemy-catalog.ts';
 import type {AuthoredLevel} from './game.ts';
 import {Material as M} from './generator.ts';
 import {buildTransit} from './deep-transit.ts';
+import {mineGold} from './shovel-mine.ts';
 
 export const chambers=[
   {name:'Buried Workshop',entry:[197,69],id:'spade',x:215,y:74.8,label:'Gravedigger · Faster, stronger swings stun foes'},
@@ -16,6 +17,7 @@ export const chambers=[
 export const stalls=[{x:173,y:65},{x:318,y:63},{x:531,y:26}];
 // Stable cache IDs are independent of array order and of camp/portal IDs.
 export const caches=[
+  ...mineGold,
   ['belfry',11,86,6],['hut',171,65,4],['loft',203,69,5],['forge',252,48,8],
   ['silk',129,90,7],['frost',617,75,9],['coals',136,26,8],['apse',103,19,6],
   ['jail',322,68,5],['prism',519,100,9],['landing',483,66,4],['roots',160,48,5]
@@ -68,12 +70,14 @@ export function carveDepths(level:AuthoredLevel) {
   box(237,45,13,5);pool(237,42,13,3,true);
   track(239,[46,49],'press',1,3.8);track(246,[45.5,49.5],'press',1,4);
   ledge(242,48,2,M.Foundation);guard('axeman',257,48,3);guard('swordsman',233,48,2);
+  guard('lavaFly',239.5,45.55,1.65);
   // The nursery sits above the existing timber grapple route. Missed
   // swings drop onto the branches or the water below.
   arch(109,89,48,10);
   ledge(109,91,9,M.Wood);ledge(126,90,7,M.Wood);ledge(144,92,13,M.Wood);
   box(118,98,6,2,M.Wood);box(136,99,6,2,M.Wood);
   guard('spider',114,91,2);guard('spider',130,90,2);
+  guard('maggot',147,92,0);
   // Observatory. Three small frost shelves between staggered overhangs.
   arch(612,64,24,27);ledge(611,64,9,M.Ice);
   ledge(627,69,6,M.Ice);ledge(614,75,7,M.Ice);
@@ -90,6 +94,7 @@ export function carveDepths(level:AuthoredLevel) {
     box(x-1,22,6,4,M.Obsidian);pool(x,23,4,3,true);
   }
   box(127,26,2,1,M.OilShale);
+  guard('lavaFly',140,26.1,1.45);
   // Cathedral. A submerged S-bend with an air pocket in a sealed dome.
   box(86,15,22,20,M.Stone);box(108,15,13,10,M.Stone);
   pool(81,30,17,4);pool(94,19,4,11);pool(98,19,21,5);

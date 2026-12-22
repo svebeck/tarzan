@@ -22,7 +22,16 @@ export class KeyDoor {
   restoreOpen() {
     this.unlocked=true;
     this.lift=1;
+    this.needsKey=false;
     this.barrier.setEnabled(false);
+  }
+
+  restoreClosed() {
+    this.unlocked=this.needsKey=false;
+    this.lift=0;
+    this.barrier.setHalfExtents({x:halfWidth,y:this.height/2});
+    this.barrier.setTranslation({x:this.x,y:this.y+this.height/2});
+    this.barrier.setEnabled(true);
   }
 
   step(world:RAPIER.World,player:RAPIER.Vector,foot:number,hasKey:boolean,dt:number) {

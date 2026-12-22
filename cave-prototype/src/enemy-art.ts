@@ -1,10 +1,14 @@
 import type { Scene } from 'three';
+import {alignActorSprites} from './pixel-sheet.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import type { EnemyProjectiles } from './enemy-projectiles.ts';
 import type { EnemyKind, WorldBoss } from './enemy-catalog.ts';
 import { pixelRig, forestEnemy } from './forest-enemies.ts';
 import { patrolSpiderModel } from './spider-art.ts';
 import { batModel } from './bat-art.ts';
+import { maggotModel } from './maggot-art.ts';
+import { lavaFlyModel } from './lava-fly-art.ts';
+import { eelModel } from './eel-art.ts';
 import { iceGnome, snowRam } from './mountain-enemies.ts';
 import { desertEnemy } from './desert-enemies.ts';
 import { castleEnemy, arrowPixels } from './castle-enemies.ts';
@@ -33,6 +37,9 @@ export function enemyModel(skin:Skin):MonsterView{
   switch(skin){
     case 'bear':case 'serpent':case 'captain':case 'pharaoh':return worldBossArt(skin);
     case 'bat':case 'iceBat':return batModel(skin==='iceBat');
+    case 'maggot':return maggotModel();
+    case 'lavaFly':return lavaFlyModel();
+    case 'eel':return eelModel();
     case 'gnome':return iceGnome();
     case 'ram':return snowRam();
     case 'bandit':case 'wolf':return forestEnemy(skin);
@@ -62,6 +69,7 @@ export function enemyViews(scene:Scene){
       used.set(skin,index+1);
       if(!pool[index]){
         const view=enemyModel(skin);
+        alignActorSprites(view.group);
         pool.push(view);
         scene.add(view.group);
       }

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {palette} from './pixel-palette.ts';
+import {ART_PIXELS,CAMERA_DISTANCE,CAMERA_LIFT} from './render-scale.ts';
 
 type Rows=readonly string[];
 // Rows are the final pixels. Size and pivot are in the rig's local 22 px/tile
@@ -29,6 +30,45 @@ export function pixels(rows:Rows) {
 
 export function spriteMap(rows:Rows) {
   return pixelMap(new T.CanvasTexture(pixels(rows)));
+}
+
+// Keep the middle of a native-size cutout registered to the pixel grid as
+// its parent leans or breathes. An odd-sized face centers on a pixel, an
+// even-sized one between pixels. Only the draw matrix changes, never the
+// pivots, child attachments, physics or subsequent world-space queries.
+export function alignActorSprites(actor:T.Object3D) {
+  actor.traverse(mesh=>{
+    if(!(mesh instanceof T.Mesh) || !(mesh.geometry instanceof T.PlaneGeometry) ||
+       !(mesh.material instanceof T.MeshBasicMaterial) || !mesh.material.alphaTest ||
+       mesh.material.map?.magFilter!==T.NearestFilter)return;
+    const {width,height,widthSegments,heightSegments}=mesh.geometry.parameters;
+    const source=mesh.material.map.image;
+    // Thin articulated strips (legs, cuffs, etc.) share their joint's motion.
+    if(widthSegments!==1 || heightSegments!==1 || Math.min(source.width,source.height)<8)return;
+    if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
+    const center=mesh.geometry.boundingSphere!.center;
+    let x=0,y=0;
+    mesh.onBeforeRender=()=>{
+      const m=mesh.matrixWorld.elements;
+      x=m[12];y=m[13];
+      const image=mesh.material.map?.image;
+      // Leave stretched limbs, partial UVs and scaled bosses on the rig's
+      // shared grid. Their endpoints must follow the animation exactly.
+      if(!image || Math.abs(Math.hypot(m[0],m[1])*width*ART_PIXELS-image.width)>.01 ||
+         Math.abs(Math.hypot(m[4],m[5])*height*ART_PIXELS-image.height)>.01)return;
+      const cx=x+m[0]*center.x+m[4]*center.y;
+      const cy=y+m[1]*center.x+m[5]*center.y-m[14]*CAMERA_LIFT/CAMERA_DISTANCE;
+      const swapped=Math.abs(m[1])>Math.abs(m[0]);
+      const px=cx*ART_PIXELS-(swapped ? image.height : image.width)/2;
+      const py=cy*ART_PIXELS-(swapped ? image.width : image.height)/2;
+      m[12]+=(Math.round(px)-px)/ART_PIXELS;
+      m[13]+=(Math.round(py)-py)/ART_PIXELS;
+    };
+    mesh.onAfterRender=()=>{
+      const m=mesh.matrixWorld.elements;
+      m[12]=x;m[13]=y;
+    };
+  });
 }
 
 export function recolor(rows:Rows,swap:Record<string,string>) {

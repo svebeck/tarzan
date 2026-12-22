@@ -129,6 +129,10 @@ const tongues=[
   ]
 ];
 
+export function treasurePixels(t:typeof treasures[number]){
+  return icons['icon' in t ? t.icon : t.label==='Heart container' ? 'heart' : t.id];
+}
+
 export function explorationArt(texture:T.Texture){
   const group=new T.Group();
   const vaultTrim=royalSockets(),depths=depthArt(group);
@@ -167,7 +171,7 @@ export function explorationArt(texture:T.Texture){
     return {gate,rig,socket,field};
   });
   const items=treasures.map(t=>{
-    const rig=pixelRig(),rows=icons['icon' in t?t.icon:t.id==='heart1'||t.id==='heart2'||t.id==='heart3'||t.id==='heart4'||t.id==='heart5'||t.id==='heart6'||t.id==='heart7'?'heart':t.id];
+    const rig=pixelRig(),rows=treasurePixels(t);
     const match=portals.find(g=>g.relic.id===t.id);
     if(match){
       rig.group.add(socketRim(match.color).group);

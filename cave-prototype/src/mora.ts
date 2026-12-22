@@ -10,10 +10,45 @@ export const wares=[
   {id:'gold',name:'Golden Tonic',cost:15,seconds:0,help:'Two bonus hearts until lost or killed.'}
 ] as const;
 type Brew=typeof wares[number]['id'];
-export type Purse={taken:string[];coins:number;active?:Brew;remaining:number;lock:number;bonus:number};
+type Footing={x:number;y:number};
+type Backpack=Footing & {coins:number};
+export type Purse={taken:string[];coins:number;lost?:Backpack;active?:Brew;remaining:number;lock:number;bonus:number};
+
+// Coordinates are tile centres at floor height. Check the actual terrain,
+// including unloaded chunks, since digging or a flood can spoil old footing.
+function dry(g:Game,x:number,y:number){
+  const {width,height,solid,water,lava}=g.cave;
+  if(x<0 || x>=width || y<1 || y+1>=height)return false;
+  const i=Math.floor(x)+y*width;
+  return !!solid[i-width] && !solid[i] && !solid[i+width] &&
+    water[i]<.1 && water[i+width]<.1 && !lava[i] && !lava[i+width];
+}
 export class Purveyor {
   taken=new Set<string>();
   coins=0;
+  lost?:Backpack;
+  private readonly trail:Footing[]=[];
+  rememberGround(g:Game,x:number,feet:number){
+    const y=Math.round(feet);
+    x=Math.floor(x)+.5;
+    if(Math.abs(feet-y)>.28 || !dry(g,x,y))return;
+    if(this.trail[0]?.x===x && this.trail[0].y===y)return;
+    this.trail.unshift({x,y});
+    if(this.trail.length>16)this.trail.pop();
+  }
+  private refuge(g:Game){
+    const p=g.expedition!.checkpoint ?? g.spawn;
+    return {x:p.x,y:Math.floor(p.y-.1)};
+  }
+  drop(g:Game){
+    this.reset();
+    const coins=Math.floor(this.coins/2);
+    this.coins-=coins;
+    const spot=this.trail.find(p=>dry(g,p.x,p.y)) ?? this.refuge(g);
+    // A second death forfeits the old pack even when the new one is empty.
+    this.lost=coins ? {...spot,coins} : undefined;
+    this.trail.length=0;
+  }
   active?:Brew;
   remaining=0;
   lock=0;
@@ -47,6 +82,22 @@ export class Purveyor {
   reset(){this.bonus=this.remaining=this.lock=this.hiccup=0;this.active=undefined;}
   tick(g:Game,dt:number){
     const p=g.player.translation(),e=g.expedition!;
+    if(this.lost){
+      if(!dry(g,this.lost.x,this.lost.y)){
+        const refuge=this.refuge(g);
+        if(refuge.x!==this.lost.x || refuge.y!==this.lost.y){
+          this.lost={...refuge,coins:this.lost.coins};
+          e.revision++;
+        }
+      }
+      const {x,y,coins}=this.lost;
+      if(Math.hypot(p.x-x,p.y-y-.55)<.94){
+        this.coins+=coins;
+        this.lost=undefined;
+        e.notice='Backpack recovered · +'+coins+' gold';
+        e.revision++;
+      }
+    }
     for(const [id,x,y,n] of caches){
       if(Math.abs(x-p.x)>1 || Math.abs(y+.75-p.y)>1 || this.taken.has(id))continue;
       this.taken.add(id);this.coins+=n;
@@ -67,11 +118,12 @@ export class Purveyor {
     this.active=undefined;e.revision++;
   }
   save():Purse{
-    const {coins,active,remaining,lock,bonus}=this;
-    return {taken:[...this.taken],coins,active,remaining,lock,bonus};
+    const {coins,lost,active,remaining,lock,bonus}=this;
+    return {taken:[...this.taken],coins,lost,active,remaining,lock,bonus};
   }
   restore(data:Purse){
     this.taken=new Set(data.taken);
+    this.lost=data.lost;
     this.coins=data.coins;this.active=data.active;this.remaining=data.remaining;
     this.lock=data.lock;this.bonus=data.bonus;
   }

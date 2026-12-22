@@ -117,7 +117,7 @@ export function terrainEscape(kind:Exclude<EscapeKind,'bridge'|'boat'>,game:Game
       // The party is already ashore. They clear the oil and slip into the next spring.
       return route(stagger-.12,[
         [x,26,(73.3-x)/7.4],[73.3,26,1.15,'jump'],[82.1,26,.34],
-        [84,26,.82,'swim'],[88-i*.34,24,0],
+        [84,25.5,.82,'swim'],[88-i*.34,24,0],
       ]);
     }
     case 'pipes': {

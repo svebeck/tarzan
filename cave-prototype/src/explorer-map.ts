@@ -5,7 +5,7 @@ import {Material as M} from './generator.ts';
 import {glowcaps} from './deep-materials.ts';
 import {portals,safeLanding} from './relic-portals.ts';
 import {chambers,stalls} from './forgotten-depths.ts';
-import {enhancements} from './depths-art.ts';
+import {backpack,enhancements} from './depths-art.ts';
 import {depth} from './world-depth.ts';
 import {finds} from './underworld.ts';
 import {locationAt} from './open-world.ts';
@@ -52,6 +52,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   stage.append(button,dialog);
   const canvas=dialog.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
   const land=document.createElement('canvas'),ink=land.getContext('2d')!;
+  const pack=pixels(backpack);
   const journal=dialog.querySelector<HTMLElement>('.royal-journal')!;
   const legend=dialog.querySelector<HTMLElement>('#material-legend')!;
   const toggle=dialog.querySelector<HTMLButtonElement>('[data-act=legend]')!;
@@ -92,7 +93,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     route.textContent=e.won.has(s.id) ? s.name+' seal · '+(fitted ? 'Installed in the Royal Vault' :
       game.keyDoor?.unlocked ? 'Collected' : 'Bring it to the Royal Vault below the castle.') : s.route;
   }
-  let game:Game,hero:HTMLCanvasElement,cx=0,cy=0,zoom=12,drag:number|undefined,lastX=0,lastY=0;
+  let game:Game,hero:HTMLCanvasElement,cx=0,cy=0,zoom=4,drag:number|undefined,lastX=0,lastY=0;
   function home(){
     const p=game.player.translation();cx=p.x;cy=p.y;draw();
   }
@@ -165,6 +166,18 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       mark(from.x,from.y+1,active?'◎':'○',color,true);
     }
     for(const pin of e.pins)mark(pin.x,pin.y,'×','#ed9afd',true);
+    const lost=e.purse.lost;
+    if(lost){
+      // Point toward distant packs even before their part of the map is revealed.
+      const dx=(lost.x-cx)*zoom,dy=(cy-lost.y-.5)*zoom;
+      const scale=Math.max(1,Math.abs(dx)/(x0-20),Math.abs(dy)/(y0-20));
+      const x=Math.round(x0+dx/scale),y=Math.round(y0+dy/scale);
+      ctx.save();
+      ctx.shadowColor='#ffc949';ctx.shadowBlur=6;
+      ctx.drawImage(pack,x-16,y-15,32,30);
+      ctx.restore();
+      if(Math.hypot(dx,dy)<35)notes.unshift('Lost backpack · '+lost.coins+' gold');
+    }
     const p=game.player.translation();
     ctx.fillStyle='#ffebae';
     for(const d of [-11,8]){ctx.fillRect(x0+d,y0,4,1);ctx.fillRect(x0,y0+d,1,4);}

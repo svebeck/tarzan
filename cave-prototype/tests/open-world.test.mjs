@@ -7,6 +7,7 @@ import {CHUNK_SIZE} from '../src/contour.ts';
 import {fluidRibbons} from '../src/fluid-surface.ts';
 import {openWorld,locationAt,regions,keep} from '../src/open-world.ts';
 import {postFoot} from '../src/woodlands.ts';
+import {mineRoosts,mineSpider,mineHeart} from '../src/shovel-mine.ts';
 
 await RAPIER.init();
 
@@ -139,9 +140,13 @@ function fromMine(visit){
   const game=new Game(1479,level);
   try {
     let ticks=0,sandFell=false;
+    // Resting at a fire renews the ambush, so track the actor across rests.
+    const ambushes=mineRoosts.map(r=>game.monsters.find(m=>m.ceiling?.home.x===r.x && m.ceiling.home.roof===r.roof));
+    const seen=new Set();
     function step(axis,input) {
       assert.ok(++ticks<20000,`route timed out at ${JSON.stringify(game.player.translation())}`);
       game.step(axis,input);
+      for(const m of ambushes)if(m.ceiling?.phase==='dive' || m.ceiling?.phase==='lower')seen.add(m);
       if(game.cave.nearbySand>0)sandFell=true;
       assert.ok(!game.dead);
       return game.player.translation();
@@ -156,14 +161,22 @@ function fromMine(visit){
     advance(180,1);
     assert.deepEqual([...game.owned],['shovel']);
     assert.equal(game.dig(151,189,'pickaxe'),false);
+    const hopper=game.monsters.find(m=>m.kind==='spider' && m.arenaLeft===mineSpider.left);
     // Traverse the cuttings with normal collision, targeting and cooldowns.
     function digAcross(target,tool='shovel',jumps=[],swimLeft=0,swimRight=0){
       const dir=Math.sign(target-game.player.translation().x);
       for(let f=0;;f++){
-        const {x}=game.player.translation();
+        const {x,y}=game.player.translation();
         if((target-x)*dir<=.04)break;
         assert.ok(f<3800,`stuck at ${x} heading for ${target}`);
         if(game.grounded && jumps.some(a=>(x-a)*dir>=0 && (x-a)*dir<.7))game.jump();
+        const foe=game.monsters.find(m=>m.hearts && (m.kind==='spider'||m.kind==='bat') &&
+          Math.abs(m.x-x)<1.55 && Math.abs(m.center.y-y)<1.2);
+        if(foe){
+          if(f%21===6)game.strikeMonster({x:foe.x-x,y:foe.center.y-y},tool,true);
+          step(0);
+          continue;
+        }
         if(f%18===7){
           for(const dy of tool==='shovel'?[0,.5,1,-.5]:[0]){
             const t=game.digTarget(dir,dy,tool,true);
@@ -181,9 +194,15 @@ function fromMine(visit){
     advance(64,0,{vertical:-1});
     digAcross(256.9,'shovel',[],214,218);
     assert.ok(sandFell);
+    assert.equal(hopper.hearts,0);
+    assert.ok(game.expedition.relics.has(mineHeart.id));
+    assert.equal(game.hearts,4);
+    assert.equal(game.expedition.purse.coins,3);
     advance(126,0,{vertical:-1});
     digAcross(109.2,'shovel',[227.5,222.5],218,230);
     assert.ok(!game.owned.has('pickaxe'));
+    assert.equal(seen.size,3);
+    assert.equal(game.expedition.purse.coins,6);
     assert.equal(game.cave.solid[151+174*game.cave.width],Material.Stone);
     advance(105,0,{vertical:1});
     digAcross(146.5);
@@ -332,7 +351,7 @@ test('climb the canopy from the mine, dodge the bear, earn Spin Jump and ride to
     assert.ok(e.relics.has('heart1'));
     ride();
     assert.equal(place(),'Desert');
-    assert.equal(game.hearts,4);
+    assert.equal(game.hearts,5);
   });
 });
 
@@ -417,7 +436,7 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     assert.equal(place(),'Castle gate');
     while(step(-1).x>282) {}
     assert.equal(place(),'Castle dungeons');
-    assert.equal(game.hearts,3);
+    assert.equal(game.hearts,4);
 
     // Leave the underground gallery and enter the well just east of the drawbridge.
     ascendStairs();

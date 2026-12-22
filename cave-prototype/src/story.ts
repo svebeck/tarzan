@@ -3,6 +3,8 @@ import {sealedSpringSuccessor} from './desert-maps.ts';
 import {buildKeyExit} from './key-exits.ts';
 import {expedition,routes,caves,snows,forests,swamps,deserts,islands,castles,entryGear} from './expedition.ts';
 import { HEIGHT, Material, WIDTH, profile } from './generator.ts';
+import {recessPools} from './cave.ts';
+import {patrol} from './enemy-catalog.ts';
 import type { AuthoredLevel } from './game.ts';
 import { stampUnityMap, type UnityScene } from './story-unity-maps.ts';
 import { isEquipment, upgrades, type Equipment, type Pickup, type Tool, type Upgrade } from './upgrades.ts';
@@ -306,6 +308,7 @@ export function emberdeepLevel(scene:EmberScene='cave'):StoryChapter {
     name:'Emberdeep',objective:'Dig down through the clay to cool the lava',
     portal:{x:31.05,y:28.88},
     level:{layout,spawn:{x:16.5,y:28.81},crates:[],pickups:[],startingGear:['pickaxe','shovel'],
+      patrols:[patrol('maggot',27.5,27),patrol('lavaFly',21.5,25.65,2.2),patrol('eel',11,25.9,3.3)],
       roosts:[{kind:'bat',x:23.5,roof:34},{kind:'spider',x:27.5,roof:33}]}
   };
 }
@@ -383,6 +386,7 @@ function hangingGallery(startingGear:readonly Upgrade[]):StoryChapter {
     name:storyChapterName(HANGING_GALLERY_CHAPTER),objective:'Aim up and right to hook the overhang. Swing across and jump to release',
     portal:{x:51.5,y:30.88},
     level:{layout,spawn:{x:12.5,y:29.81},crates:[],startingGear,
+      patrols:[patrol('maggot',52.5,30),patrol('lavaFly',28,23.7,3.2)],
       roosts:[{kind:'bat',x:37.5,roof:42},{kind:'spider',x:45.5,roof:38}],
       pickups:startingGear.includes('grapple') ? [] : [{kind:'grapple',x:16.5,y:29.83}]}
   };
@@ -416,6 +420,7 @@ function floodedMine(startingGear:readonly Upgrade[]):StoryChapter {
     name:storyChapterName(FLOODED_MINE_CHAPTER),objective:'Drill through the submerged obsidian, then swim up to the far bank',
     portal:{x:42.5,y:24.88},preferredTool:'drill',
     level:{layout,trial:new CaveTrial('mine'),spawn:{x:12.5,y:24.81},crates:[],startingGear,
+      patrols:[patrol('eel',19.5,19.1,3.2)],
       pickups:startingGear.includes('drill') ? [] : [{kind:'drill',x:14.5,y:24.83}]}
   };
 }
@@ -441,6 +446,7 @@ function cinderShaft(startingGear:readonly Upgrade[]):StoryChapter {
     portal:{x:40.5,y:44.88},
     portalEscape:{kind:'pack'},
     level:{layout,spawn:{x:13.5,y:12.81},crates:[],startingGear,
+      patrols:[patrol('maggot',26,25),patrol('lavaFly',27.5,11.6,1.8)],
       roosts:[{kind:'bat',x:35.5,roof:51}],
       pickups:startingGear.includes('jet') ? [] : [{kind:'jet',x:20.5,y:12.83}]}
   };
@@ -603,6 +609,7 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
   return {
     name:storyChapterName(index),objective,portal,
     level:{layout,spawn,pickups:[],crates:[],startingGear,spider,
+      patrols:scene===5 ? [patrol('eel',21,21.5,4.6)] : undefined,
       ladders:scene===3 ? [{x:54.5,bottom:30,top:36},{x:66.5,bottom:30,top:36}] : undefined,
       roosts:scene===3 ? [{kind:'bat',x:39.5,roof:36},{kind:'spider',x:74.5,roof:36}] :
         scene===5 ? [{kind:'bat',x:30.5,roof:35}] : [{kind:'bat',x:33.5,roof:34}]}
@@ -658,6 +665,7 @@ function tollworks(startingGear:readonly Upgrade[],introPending:boolean):StoryCh
     portal:{x:89.5,y:36.88},level:{layout,spawn:{x:14.5,y:32.81},startingGear,crates:[crateHome],
       pickups:pickups.filter(pickup=>introPending || !startingGear.includes(pickup.kind)),
       troll:{x:86.25,y:36,left:84.45,right:87.45,caveTroll:true},
+      patrols:[patrol('eel',58.5,28,4.5)],
       roosts:[{kind:'bat',x:74.5,roof:49}],
       crateGate:{plate:{x:23.5,y:32},crateHome,tiles:{x:31,y:32,height:7}}}
   };
@@ -753,7 +761,7 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
     level:{layout,spawn:{x:10.5,y:22.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
       roosts:[{kind:'bat',x:49.5,roof:38},{kind:'spider',x:70.5,roof:41}],
       patrols:[{kind:'spider',x:38.7,y:26,left:36.1,right:40.2,
-        carriedPickup:{kind:'drill',x:37.5,y:26.83}}],
+        carriedPickup:{kind:'drill',x:37.5,y:26.83}},patrol('lavaFly',24,20.55,2.6)],
       webSpider:{arenaLeft,x:87.8,y:43,left:86.2,right:90.8,dropSpots:[{x:80.5,y:43.85},{x:83,y:43.85},{x:93,y:43.85}]}}
   };
 }
@@ -763,6 +771,8 @@ export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],int
   const {level,portal}=chapter;
   if(level.key && portal && !level.keyDoor && level.flood?.kind!=='lava' && level.alpine?.id!==127)
     buildKeyExit(chapter,index);
+  // The Meltwater Shelf's floating gate needs the volume of both reservoirs.
+  if(!level.flood && level.alpine?.id!==121)recessPools(level.layout);
   return chapter;
 }
 

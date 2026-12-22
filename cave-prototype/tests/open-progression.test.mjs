@@ -8,6 +8,8 @@ import {portals,safeLanding} from '../src/relic-portals.ts';
 import {Material} from '../src/cave.ts';
 import {openWorld} from '../src/open-world.ts';
 import {seals} from '../src/royal-seals.ts';
+import {mineFire,mineGold,mineHeart,mineSpider,mineRoosts} from '../src/shovel-mine.ts';
+import {raised} from '../src/world-depth.ts';
 
 await RAPIER.init();
 function play(name,run){
@@ -151,6 +153,127 @@ play('forward shovel swings reveal the journal but leave the pickaxe behind ston
   assert.ok(e.relics.has('map') && !g.owned.has('pickaxe'));
   assert.equal(e.chart[152+190*640],mapAir);
   assert.equal(g.hearts,3);
+});
+
+play('camp and death reset patrols while new tools and heart containers persist',(g,e,step,place)=>{
+  const tool=kind=>g.pickups.find(p=>p.kind===kind);
+  const spider=g.monsters.find(m=>m.kind==='spider' && m.arenaLeft===mineSpider.left);
+  const bat=g.monsters.find(m=>m.kind==='bat' && m.x===mineRoosts[0].x);
+  const kill=m=>{m.hearts=1;assert.ok(g.damageMonster(m,1,'shovel'));assert.equal(m.hearts,0);};
+  const collect=p=>place(p.x,p.y);
+  collect(tool('shovel'));
+  kill(spider);
+  place(mineFire.x,raised(mineFire).y+.8);
+  assert.equal(spider.hearts,spider.rules.hearts);
+  kill(bat);
+  collect(tool('pickaxe'));
+  collect(raised(mineHeart));
+  for(const [,x,y] of mineGold)place(x,y+.8);
+  step(15);
+  assert.equal(e.purse.coins,6);
+  e.purse.active='frog';e.purse.remaining=30;
+  const save=()=>structuredClone(snapshot(g,1479,123,'pickaxe'));
+  const check=r=>{
+    assert.deepEqual([...r.owned],['shovel','pickaxe']);
+    assert.equal(r.maxHearts,4);
+    assert.equal(r.hearts,4);
+    assert.equal(r.expedition.purse.coins,3);
+    assert.equal(r.expedition.purse.lost.coins,3);
+    assert.equal(r.expedition.purse.taken.size,2);
+    assert.equal(r.brew,undefined);
+    const restored=r.monsters[g.monsters.indexOf(bat)];
+    assert.equal(restored.hearts,restored.rules.hearts);
+    assert.equal(restored.ceiling.phase,'rest');
+  };
+  g.takeDamage(4,'bite');
+  const {game:duringDeath}=resumeWorld(1479,save());
+  try{check(duringDeath);}finally{duringDeath.dispose();}
+  for(let i=0;i<60 && g.dead;i++)step();
+  check(g);
+  const {x,y}=e.purse.lost;
+  place(x,y+.8);step();
+  assert.equal(e.purse.coins,6);
+  assert.equal(e.purse.lost,undefined);
+});
+
+play('a guardian stays defeated and its seal and reward survive death before resting',(g,e,step,place)=>{
+  const [bear,arena]=[...e.bosses].find(([,a])=>a.id==='bear');
+  const win=()=>{
+    bear.setSummoned(false);
+    e.victory(g,arena);
+    place(arena.x,arena.y+.8);
+    assert.ok(g.owned.has('spin'));
+    assert.equal(e.sealCount,1);
+  };
+  win();
+  g.respawn('fall');
+  assert.equal(bear.hearts,0);
+  assert.equal(e.sealCount,1);
+  assert.ok(g.owned.has('spin'));
+  place(mineFire.x,raised(mineFire).y+.8);
+  g.respawn('fall');
+  assert.equal(bear.hearts,0);
+  assert.equal(e.sealCount,1);
+  assert.ok(g.owned.has('spin'));
+  assert.equal(g.pickups.filter(p=>p.kind==='spin').length,1);
+});
+
+play('a fall drops gold on dry ground, another death replaces it even with zero to drop',(g,e,step,place)=>{
+  const {purse}=e;
+  purse.coins=7;
+  place(146,194.8);step(20);
+  place(170,-3);
+  assert.equal(g.respawns,1);
+  assert.equal(purse.coins,4);
+  assert.equal(purse.lost.coins,3);
+  assert.ok(Math.abs(purse.lost.x-146)<=.5 && purse.lost.y===194);
+  place(143,194.8);step(20);
+  g.takeDamage(3,'lava',.8);
+  assert.equal(purse.coins,2);
+  assert.equal(purse.lost.coins,2);
+  assert.ok(Math.abs(purse.lost.x-143)<=.5);
+  for(let i=0;i<180 && g.dead;i++)step();
+  assert.equal(purse.coins,2);
+  purse.coins=1;
+  g.respawn('fall');
+  assert.equal(purse.coins,1);
+  assert.equal(purse.lost,undefined);
+});
+
+play('opening mine rewards and the lost pack survive Continue without paying out twice',(g,e,step,place)=>{
+  step(180,1);
+  for(const [,x,y] of mineGold)place(x,y+.8);
+  assert.equal(e.newReward,undefined);
+  place(mineHeart.x,raised(mineHeart).y);
+  assert.equal(e.newReward.id,mineHeart.id);
+  e.newReward=undefined;
+  step();
+  assert.equal(e.newReward,undefined);
+  place(mineFire.x,raised(mineFire).y+.8);
+  assert.equal(e.checkpoint.x,mineFire.x);
+  const spider=g.monsters.find(m=>m.kind==='spider' && m.arenaLeft===mineSpider.left);
+  place(spider.x,spider.y+.8);
+  for(let i=0;i<800 && !g.respawns;i++)step(1,Math.sign(spider.x-g.player.translation().x));
+  assert.equal(g.respawns,1);
+  assert.equal(g.hearts,4);
+  assert.equal(e.purse.coins,3);
+  const {game:r}=resumeWorld(1479,structuredClone(snapshot(g,1479,50,'shovel')));
+  try{
+    assert.equal(r.hearts,4);
+    assert.equal(r.expedition.newReward,undefined);
+    assert.equal(r.player.translation().x,mineFire.x);
+    assert.ok(!r.expedition.available(mineHeart.id));
+    const pack=r.expedition.purse.lost;
+    assert.deepEqual(pack,e.purse.lost);
+    r.player.setTranslation({x:pack.x,y:pack.y+.8},true);
+    r.step(0);
+    assert.equal(r.expedition.purse.lost,undefined);
+    for(const [,x,y] of mineGold){
+      r.player.setTranslation({x,y:y+.8},true);
+      r.step(0);
+    }
+    assert.equal(r.expedition.purse.coins,6);
+  }finally{r.dispose();}
 });
 
 play('upper castle knights brace against a second shovel hit and counter the third',(g,e,step,place)=>{
@@ -581,7 +704,7 @@ play('an early vault visit has a return climb through the bell shaft without fli
 
 play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids and permanent upgrades',(g,e,step,place)=>{
   for(const t of treasures.filter(t=>t.id.startsWith('heart') || ['map','glider','echo'].includes(t.id)))place(t.x,t.y);
-  assert.equal(g.maxHearts,10);
+  assert.equal(g.maxHearts,11);
   place(198,215);g.activeBoss.hearts=0;step();
   assert.ok(!g.owned.has('spin'));
   place(222,194.8);
@@ -589,7 +712,7 @@ play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids a
   const save=structuredClone(snapshot(g,1479,38,'hands'));
   const r=resumeWorld(1479,save).game;
   try{
-    assert.equal(r.hearts,10);
+    assert.equal(r.hearts,11);
     assert.equal(r.player.translation().x,222);
     assert.deepEqual(r.expedition.chart,e.chart);
     assert.deepEqual(r.expedition.pins,e.pins);

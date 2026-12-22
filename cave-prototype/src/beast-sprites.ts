@@ -329,9 +329,10 @@ const parts={
   viper:[viper,17,15,6,8],
   coil:[coil,9,8,4.5,4],
   mask:face,shell:abdomen,queenMask:face,queenShell:abdomen,
-  smallMask:[smallMask,31,26,15,12],smallShell:[smallShell,36,33,18,16],
-  iceMask:[recolor(smallMask,frost),31,26,15,12],
-  iceShell:[recolor(smallShell,frost),36,33,18,16],
+  // Patrol spiders render at half scale. Keep every eye and shell pixel.
+  smallMask:[smallMask,32,26,16,12],smallShell:[smallShell,36,34,18,16],
+  iceMask:[recolor(smallMask,frost),32,26,16,12],
+  iceShell:[recolor(smallShell,frost),36,34,18,16],
   crown:[crown,21,21,10,15],
   wraps:[wraps,18,21,9,0]
 } as const satisfies Record<string,SpritePart>;

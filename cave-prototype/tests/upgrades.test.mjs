@@ -21,7 +21,7 @@ function collect(game,kind) {
   assert.ok(game.owned.has(kind));
 }
 
-test('upgrades require contact, survive lava, and reset in a fresh cave', () => {
+test('upgrades require contact and return to their ledges on death before a checkpoint', () => {
   const game=new Game(324);
   try {
     ticks(game,25,0,{roll:true,jet:true,drill:true});
@@ -38,7 +38,9 @@ test('upgrades require contact, survive lava, and reset in a fresh cave', () => 
     assert.equal(game.deathCause,'lava');
     ticks(game,DEATH_TICKS);
     assert.equal(game.respawns,1);
-    assert.equal(game.owned.size,game.pickups.length);
+    assert.equal(game.owned.size,0);
+    collect(game,'jet');
+    assert.deepEqual([...game.owned],['jet']);
     const fresh=new Game(324);
     try { assert.deepEqual(fresh.pickups,game.pickups); assert.equal(fresh.owned.size,0); }
     finally { fresh.dispose(); }

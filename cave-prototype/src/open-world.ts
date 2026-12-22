@@ -1,18 +1,19 @@
 import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
 import {Material as M,ridge} from './generator.ts';
+import {recessPools} from './cave.ts';
 import type {AuthoredLevel} from './game.ts';
 import type {Ladder} from './woodlands.ts';
 import {carveUnderworld,carveSilkHollow,galleryName,silkCamp} from './underworld.ts';
 import {carveDepths} from './forgotten-depths.ts';
 import {classicPortals} from './relic-portals.ts';
-import {carveShovelMine,shapeStarterMine,mineFire,toolCache} from './shovel-mine.ts';
+import {carveShovelMine,shapeStarterMine,mineFire,toolCache,mineSpider,mineRoosts} from './shovel-mine.ts';
 import {carveRoyalPassage,insideVault,vault} from './royal-vault.ts';
 import {carveHighPass,liftHead,summit,summitFire} from './high-pass.ts';
 import {growMangrove,mangrove,riverCoil} from './river-coil.ts';
 import {carveSunTomb,tombFire,sunKing} from './sun-tomb.ts';
 import {growCanopy,lookout,canopyLines} from './forest-canopy.ts';
 import {depth,upperHeight,deepName} from './world-depth.ts';
-import {expandWorld} from './deep-world.ts';
+import {expandWorld,drownedCity} from './deep-world.ts';
 import {deepMaterials} from './deep-materials.ts';
 import {upperCamps,coveFire} from './exploration.ts';
 
@@ -85,8 +86,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18;
-export const worldVersion=18;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19;
+export const worldVersion=19;
 
 // Choose real overhangs in the finished galleries, clear of ladders and pools.
 function galleryRoosts(level:AuthoredLevel){
@@ -589,6 +590,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     ...[380,372,378,370].map(x=>({kind:'mummy' as const,summon:true,x,y:sunKing.y,left:369,right:381}))
   );
   if(version>=18){
+    patrols.push(mineSpider);
     // The gunner watches the landward approach. Falling off the logs
     // puts you in the shark's lane below the pier.
     patrols.push({kind:'shark',x:54,y:90.5,left:49,right:58});
@@ -615,7 +617,11 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     expandWorld(level,seed,floors,version>=14);
     if(version>=13)deepMaterials(level.layout);
     if(version>=15)carveDepths(level);
-    if(version>=18)level.roosts=galleryRoosts(level);
+    if(version>=18)level.roosts=[...galleryRoosts(level),...mineRoosts];
+    // Preserve the flooded city's surfacing ledge and the floating log crossing.
+    if(version>=19)recessPools(level.layout,(left,right,top)=>
+      (top===drownedCity.top && left<drownedCity.right && right>drownedCity.left) ||
+      !!level.driftwood?.some(log=>Math.floor(log.y)===top && log.x>=left && log.x<right));
     return {surface:level.surface!,level};
   }
   return {surface,level};

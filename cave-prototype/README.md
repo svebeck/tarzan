@@ -31,7 +31,7 @@ Beyond the Wizard’s Lock, a slip at Whitecap Pass sends your gear down the mou
 
 Frostbite Summit ends the mountain climb. Dig and roll through the tunnel, spin jump to the ice, hook the overhang, then fly up and drill through the obsidian. When the yeti raises a snowball, jump to the other pillar. Fire the hook from either pillar or use Hands twice on snow to scoop and throw. Get too close and he’ll toss you back down the mountain. He keeps the damage you’ve dealt. Defeat him to open the portal.
 
-When you respawn, surviving bosses return to full health. Defeated bosses stay down.
+In Story, death returns you to the last checkpoint or the level entrance. Pickups since the checkpoint return to their original locations. Regular enemies return and unfinished boss fights reset. Defeated bosses stay down and dug tunnels stay open.
 
 The map timer counts active play and pauses in menus and during cutscenes and portal travel. Story shows each map’s time at its exit and adds up those times when you get home. The current map time and completed splits are saved with Story progress.
 
@@ -88,7 +88,7 @@ Climb out of the spring, swing west from the wet ladder and climb to the **glide
 
 At Silver Pass, drill through the seam to reach Mirror Lake or climb the ladder, spin jump onto the ridge and glide over the ice. Rest at High Camp before climbing to the Yeti. Dodge between the ice and snow, then throw snowballs or fire the hook. If he throws you back down, climb out of the snowbank to resume the fight. Take the **jet pack** from the summit and fly west, stopping on the high ice ledge to refuel on your way to the heart.
 
-Three heart containers and an echo crystal for surveying hidden chambers are scattered through the world.
+Eight heart containers can raise your maximum health from three to eleven. The first is on the quarry ledge in the shovel mine. Look for two gold chests along the way to the pickaxe. The echo crystal helps you survey hidden chambers.
 
 Find the **Sled bearing** below the summit and fit it into the arch on the Sky ledges beside the heart. The arch leads to a hidden chapel. Walk east to unbolt the door from inside, descend the stairs to the west and drop down the broken bell shaft east of the campfire.
 
@@ -96,7 +96,7 @@ Dodge the wizard’s bolts and collect the **royal vault key** in his gallery. T
 
 You can also reach the castle on foot. At the desert moat, cross the drawbridge and jump from the raised landing onto the stairs to the throne room. Double back up the tower stairs through the royal chambers to reach the battlements. The east wing stairs lead down to the dungeons. Look for cracked masonry near the gate for a shortcut. You can also reach the dungeons from the forest by climbing down the first ladder and heading east through the caves.
 
-The field journal tracks **12 lost relics**. Each find restores your hearts and stays checked on the chart. The echo crystal can reveal pockets under soft seams. Look for an old mine passage near the first shaft, the split aqueduct under the jungle and the flooded chapel below the beach.
+The field journal tracks **12 lost relics**. Each find restores your hearts and stays on the chart. The echo crystal can reveal pockets under soft seams. Look for an old mine passage near the first shaft, the split aqueduct under the jungle and the flooded chapel below the beach.
 
 - In Copper Run, roll off the ore ramp. At Broken Mill, time a westward jump. In Glacier Run, build speed on the downhill ice. Lower paths lead back for another try.
 - In the flooded ruins, the air tank buys time to dig a return passage. With gravity boots, use the ladders to climb out. Spin jump onto the high ruins to find shorter routes up.
@@ -112,11 +112,15 @@ Five relics also power two-way portals. Stand in the arch and press **Up** to fi
 | Mill gear | Castle crypt ↔ Frost Chimney |
 | Sled bearing | Castle stairs ↔ Sky ledges |
 
-The world covers 640 × 256 tiles. Distant terrain keeps its edits while physics and rendering follow the player. **New world** changes the underground layout. Expedition autosaves one world in this browser using IndexedDB. Continue resumes at your last camp with your gear, excavations, fluids, pins and boss victories. Visit a fire to recover health. Restart replaces this world with a fresh copy of the same seed.
+In Expedition, death returns you to camp. You keep gear, heart containers, relics, defeated bosses, shortcuts, excavations and map progress. Temporary brews expire. Regular enemies return when you die or rest at a campfire.
+
+**Lost backpack** · Half your gold, rounded down, drops on your last safe footing. Look for the pack on the map and walk over it to recover the gold. If the ground disappears or floods, the pack moves to camp. Die again before reaching it and the previous pack is lost.
+
+The world covers 640 × 256 tiles. Distant terrain keeps its edits while physics and rendering follow the player. **New world** changes the underground layout. Expedition autosaves one world in this browser using IndexedDB. Continue resumes at your last camp. Visit a fire to recover health and set your respawn point. Restart replaces this world with a fresh copy of the same seed.
 
 ### Goldshaft (coming soon)
 
-This mode is disabled for now. The plan is to dig for gold in a procedurally generated mine, return to the surface to upgrade your gear and jetpack fuel, then venture deeper past enemies and bosses.
+This mode is disabled for now. The plan is to dig for gold in a procedurally generated mine, return to the surface to bank it and upgrade your gear and jetpack fuel, then venture deeper past enemies and bosses. Death will return you to the surface and cost you all unbanked gold.
 
 ### Controller and Steam Deck
 
@@ -177,7 +181,7 @@ Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling h
 | Grappling hook | Fire at rock. Use Up and Down to adjust the rope and Space to jump off. |
 | Gravity Boots | Run and jump normally on the cave floor underwater. You still need to surface for air. |
 
-On touchscreens, tap a tool in the loadout and use the direction buttons to aim. Upgrades survive a respawn. Restarting or generating a cave puts them back on their ledges.
+On touchscreens, tap a tool in the loadout and use the direction buttons to aim. In Story, reach a checkpoint to keep new upgrades after death.
 
 ## Sharing enemies across modes
 

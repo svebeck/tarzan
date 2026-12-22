@@ -1,3 +1,4 @@
+import {snapActor} from './render-scale.ts';
 import * as T from 'three';
 import { pixelRig } from './forest-enemies.ts';
 import { deathFinish, topple } from './death-art.ts';
@@ -85,6 +86,7 @@ export function yetiArt() {
     body.position.set(boss.x,boss.y,1.05);
     body.rotation.z=.075*snap-.045*raise-.08*boss.hitFlash;
     if(!boss.hearts) topple(body,boss,1.45,.95);
+    snapActor(body);
     head.position.set((-2.6+raise-1.6*snap)/22,(41.5+.65*breath+raise)/22,.16);
     head.rotation.z=-.1*raise+.11*snap;
     for(const {arm,hand,side} of arms) {

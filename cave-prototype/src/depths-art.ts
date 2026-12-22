@@ -12,6 +12,23 @@ export const enhancements={
  cooler:['....kk........','...kygkk......','..kgllalkk....','.kylLWLLalikk.','kglLWlaatihhhk','kglaattihhhMk.','kTatqyhhhMkk..','kktkgwhMkk....','..kygMkk......','...kkk........'],
  mask:['.kkk.......kyk','kgggkkkkkk.klk','kgyyygyyyykklk','kylWlgllWlkklk','kyaaTgTaaakklk','.kyykokyykkklk','..kkkMkkkk.klk','....kghk..kalk','....kMMkkkalk.','.....kTllllk..','......kkkkk...']
 };
+export const backpack=[
+ '......kkkk......',
+ '.....kyccgk.....',
+ '....kkk..kkk....',
+ '..kkyyyyyyggkk..',
+ '.kywwwggggcccbk.',
+ '.kgggBccccBbbbk.',
+ '.kcBBbywwybBBbk.',
+ 'kkbbbbgyygbbbbkk',
+ 'kckkkkkyykkkkkck',
+ 'kgkBcckkkkccBkgk',
+ 'kBkbyyyyyyggbkBk',
+ 'kbkbgccBBccgbkbk',
+ '.kkbgbBBBBbgbkk.',
+ '..kbbccccccbbk..',
+ '...kkkkkkkkkk...'
+];
 const mora=[
  '..............kkkkkk.....',
  '............kkQQUuuvk....',
@@ -106,6 +123,8 @@ export function depthArt(parent:T.Group){
     return {g,pot,steam};
   });
   const gold=caches.map(([,x,y])=>piece(parent,chest,x,y,.5,1.32));
+  const pack=piece(parent,backpack,0,0,.62);
+  const glint=piece(parent,['..y..','..w..','ywwwy','..w..','..y..'],0,0,.64);
   let last:Game|undefined;
   return (g:Game,x:number,y:number,time:number)=>{
     if(g!==last){
@@ -132,6 +151,13 @@ export function depthArt(parent:T.Group){
       steam.position.x=.93+.1*Math.sin(time*5);
       pot.material.color.setScalar(.9+.1*Math.sin(time*6));
     });
-    gold.forEach((m,i)=>m.visible=!g.expedition!.purse.taken.has(caches[i][0]) && Math.abs(m.position.x-x)<32 && Math.abs(m.position.y-y)<22);
+    const {lost,taken}=g.expedition!.purse;
+    gold.forEach((m,i)=>m.visible=!taken.has(caches[i][0]) && Math.abs(m.position.x-x)<32 && Math.abs(m.position.y-y)<22);
+    pack.visible=!!lost;
+    glint.visible=!!lost && time%1.2<.45;
+    if(lost){
+      pack.position.set(lost.x,lost.y,.62);
+      glint.position.set(lost.x+.22,lost.y+.54+Math.floor(time%1.2*10)/22,.64);
+    }
   };
 }

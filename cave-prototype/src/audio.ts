@@ -1,4 +1,9 @@
 import { effectSounds, type ActiveEffect, type EffectSound } from './effect-sounds.ts';
+import {Soundtrack} from './music.ts';
+import {EnemyAmbience,type EnemySound} from './enemy-ambience.ts';
+import {enemySample,enemySampleRate} from './enemy-sounds.ts';
+import type {Game} from './game.ts';
+import type {Theme} from './score.ts';
 
 const sounds={
   ...effectSounds,
@@ -29,6 +34,13 @@ const CAVE_ECHO_EFFECTS=new Set<Sound>([
 export class GameAudio {
   private context?:AudioContext;
   private master?:GainNode;
+  private musicBus?:GainNode;
+  private music?:Soundtrack;
+  private musicEnabled=true;
+  private theme?:Theme;
+  private candidate?:Theme;
+  private changedAt=0;
+  private caveMusic?:PlayingSound;
   private effectsBus?:EffectsBus;
   private submergedBus?:EffectsBus;
   private caveEcho?:{input:BiquadFilterNode;level:GainNode};
@@ -40,6 +52,8 @@ export class GameAudio {
   private playing=new Set<PlayingSound>();
   private effectsVersion=0;
   private effects=new Set<PlayingSound>();
+  private ambience=new EnemyAmbience();
+  private enemySounds=new Map<EnemySound,AudioBuffer>();
   private activeEffects=new Map<ActiveEffect,ActiveSound>();
   // Menu controls stay audible while the gameplay audio context is suspended.
   private readonly menuSounds={
@@ -57,6 +71,10 @@ export class GameAudio {
       this.master=this.context.createGain();
       this.master.gain.value=this.muted ? 0 : .8;
       this.master.connect(this.context.destination);
+      this.musicBus=this.context.createGain();
+      this.musicBus.gain.value=this.musicEnabled ? 1 : 0;
+      this.musicBus.connect(this.master);
+      this.music=new Soundtrack(this.context,this.musicBus);
       this.effectsBus=this.createEffectsBus(this.underwater);
       this.submergedBus=this.createEffectsBus(true);
       this.caveEcho=this.createCaveEcho();
@@ -119,6 +137,33 @@ export class GameAudio {
     }
   }
 
+  setMusicEnabled(enabled:boolean){
+    this.musicEnabled=enabled;
+    if(this.musicBus)this.musicBus.gain.setTargetAtTime(enabled ? 1 : 0,this.musicBus.context.currentTime,.05);
+  }
+
+  updateMusic(environment:Theme){
+    const ctx=this.context;
+    if(!ctx || this.paused)return;
+    // Let cinematic music take over. Require a short stay across a boundary
+    // so jumps at a cave mouth don't keep restarting both arrangements.
+    const next=this.scene==='raid' || this.scene==='duel' ? undefined : environment;
+    if(next!==this.candidate){
+      this.candidate=next;
+      this.changedAt=ctx.currentTime;
+    }
+    if(next!==this.theme && (!next || !this.theme || ctx.currentTime-this.changedAt>=.85)){
+      this.theme=next;
+      if(this.caveMusic)this.fadeOut(this.caveMusic,.32);
+      this.caveMusic=undefined;
+      if(next==='cave')void this.load('cave',ctx).then(buffer=>{
+        if(buffer && this.theme==='cave' && !this.caveMusic)
+          this.caveMusic=this.startSound('cave',buffer,0,true,.55,undefined,1,this.musicBus);
+      });
+    }
+    this.music?.play(this.theme==='cave' ? undefined : this.theme);
+  }
+
   playMenu(cue:'select'|'confirm') {
     if(this.muted || document.hidden) return;
     this.lastMenuSound?.pause();
@@ -141,7 +186,7 @@ export class GameAudio {
       this.play('woodlandBirds',true);
       this.play('woodland',true);
     } else if(scene==='duel') this.play('raid',true);
-    else this.play(scene,scene==='cave' || scene==='rain');
+    else if(scene!=='cave')this.play(scene,scene==='rain');
   }
 
   updateCaveAmbience(dt:number) {
@@ -176,6 +221,33 @@ export class GameAudio {
       if(age>.17 || age>=buffer.duration) return;
       this.startSound(sound,buffer,age,false,.008,this.effects,strength,this.effectDestination(submerged));
     });
+  }
+
+  updateEnemies(game:Game,player:{x:number;y:number}){
+    const ctx=this.context;
+    if(!ctx || this.paused || this.muted || game.dead || this.scene==='raid')return;
+    const cue=this.ambience.update(game.simulationTime,player,game.monsters,game.cave,game.activeBoss);
+    if(!cue)return;
+    let buffer=this.enemySounds.get(cue.sound);
+    if(!buffer){
+      const sample=enemySample(cue.sound);
+      buffer=ctx.createBuffer(1,sample.length,enemySampleRate);
+      buffer.getChannelData(0).set(sample);
+      this.enemySounds.set(cue.sound,buffer);
+    }
+    const source=ctx.createBufferSource(),gain=ctx.createGain(),pan=ctx.createStereoPanner();
+    source.buffer=buffer;
+    source.playbackRate.value=cue.rate;
+    pan.pan.value=cue.pan;
+    gain.gain.value=.16*cue.strength;
+    source.connect(gain).connect(pan).connect(this.effectDestination(cue.submerged));
+    const playing={source,gain};
+    this.effects.add(playing);
+    source.onended=()=>{
+      this.effects.delete(playing);
+      source.disconnect();gain.disconnect();pan.disconnect();
+    };
+    source.start();
   }
 
   setEffectActive(sound:ActiveEffect,active:boolean,strength=1,submerged=false) {
@@ -219,6 +291,7 @@ export class GameAudio {
   }
 
   clearEffects() {
+    this.ambience=new EnemyAmbience();
     this.effectsVersion++;
     for(const playing of this.effects) this.fadeOut(playing,.018);
     this.effects.clear();
@@ -261,7 +334,7 @@ export class GameAudio {
       const offset=loop ? 0 : now-requested;
       if(offset>=buffer.duration) return;
       const fade=sound==='woodland' || sound==='woodlandBirds' ? .14 : loop ? .42 : .025;
-      this.startSound(sound,buffer,offset,loop,fade,this.playing);
+      this.startSound(sound,buffer,offset,loop,fade,this.playing,1,sound==='raid' ? this.musicBus : this.master);
     });
   }
 

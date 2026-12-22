@@ -25,10 +25,11 @@ export function snapshot(game:Game,seed:number,elapsed:number,tool:Tool):WorldSa
   const {solid,water,swamp,lava}=game.cave;
   const gear=[...game.owned];
   if(game.stolenPickup)gear.push(game.stolenPickup.kind);
-  return {version:worldVersion,bootsOff:game.bootsOff,unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,tool,solid,water,swamp,lava,chart:e.chart,pins:e.pins,
-    purse:e.purse.save(),oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
-    discovered:[...e.discovered],installed:[...e.installed],socketed:[...e.socketed],vaultSeen:e.vaultSeen,
-    visited:[...e.visited],camp:e.camp,relics:[...e.relics],won:[...e.won],wizardFled:e.wizardFled,opened:!!game.keyDoor?.unlocked};
+  return {version:worldVersion,bootsOff:game.bootsOff && gear.includes('gravityBoots'),unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,
+    tool:tool==='hands' || gear.includes(tool) ? tool : 'hands',solid,water,swamp,lava,chart:e.chart,pins:e.pins,
+    ...e.progress(),oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
+    discovered:[...e.discovered],vaultSeen:e.vaultSeen,visited:[...e.visited],camp:e.camp,
+    wizardFled:e.wizardFled,opened:!!game.keyDoor?.unlocked};
 }
 
 export function resumeWorld(seed:number,save?:WorldSave) {
@@ -72,7 +73,7 @@ export function resumeWorld(seed:number,save?:WorldSave) {
       if(tile && Number.isFinite(age))tile.age=age;
     }
     game.bootsOff=!!save.bootsOff;
-    e.camp=save.camp;
+    e.resumeCamp(save.camp);
     e.wizardFled=save.wizardFled;
     if(game.duel && e.wizardFled)game.duel.courtWarp=1;
     for(const i of save.visited)e.visited.add(i);

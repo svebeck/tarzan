@@ -1,7 +1,63 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OrthographicCamera, Vector3 } from 'three';
-import { RenderScale, positionPixelCamera, resizePixelCamera } from '../src/render-scale.ts';
+import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Texture, Vector3 } from 'three';
+import { RenderScale, positionPixelCamera, resizePixelCamera, snapActor } from '../src/render-scale.ts';
+import {alignActorSprites,pixelMap} from '../src/pixel-sheet.ts';
+
+test('a moving rig translates by whole art pixels without moving any joints',()=>{
+  const camera=new OrthographicCamera(-16,16,10,-10,.1,110);
+  const {width,height}=resizePixelCamera(camera,1280/800);
+  const rig=new Group(),hand=new Group();
+  rig.add(hand);
+  hand.position.set(.29,.74,.15);
+  hand.rotation.z=.31;
+  for(const z of [1,1.05,1.08])for(const facing of [-1,1]){
+    rig.scale.set(facing*.5,.5,.5);
+    rig.rotation.z=-.13;
+    let start;
+    for(let i=0;i<32;i++){
+      rig.position.set(414.27+i/80,96.8-i/210,z);
+      positionPixelCamera(camera,414+i/170,97+i/300);
+      snapActor(rig);
+      const p=hand.getWorldPosition(new Vector3()).project(camera);
+      start??=p;
+      for(const d of [(p.x-start.x)*width/2,(p.y-start.y)*height/2])
+        assert.ok(Math.abs(d-Math.round(d))<1e-8);
+      assert.deepEqual(hand.position.toArray(),[.29,.74,.15]);
+    }
+  }
+});
+
+test('native cutouts keep their texel centers registered during a lean, then restore their attachment matrix',()=>{
+  const camera=new OrthographicCamera();
+  const {width,height}=resizePixelCamera(camera,1);
+  positionPixelCamera(camera,146,184);
+  const root=new Group();
+  root.position.set(146.1,184.04,1.06);
+  for(const [w,h] of [[15,14],[24,21],[16,13]]){
+    const map=pixelMap(new Texture({width:w,height:h}));
+    const plane=new PlaneGeometry(w/22,h/22).translate(.123,.22,0);
+    root.add(new Mesh(plane,new MeshBasicMaterial({map,alphaTest:.5})));
+  }
+  alignActorSprites(root);
+  for(const facing of [1,-1])for(const angle of [-.04,.01,.055,Math.PI/2]){
+    root.scale.x=facing;
+    root.rotation.z=angle;
+    root.updateMatrixWorld();
+    for(const mesh of root.children){
+      const before=mesh.matrixWorld.clone();
+      mesh.onBeforeRender();
+      const p=mesh.geometry.boundingSphere.center.clone().applyMatrix4(mesh.matrixWorld).project(camera);
+      const image=mesh.material.map.image;
+      const swapped=angle===Math.PI/2;
+      const x=p.x*width/2-(swapped ? image.height : image.width)/2;
+      const y=p.y*height/2-(swapped ? image.width : image.height)/2;
+      assert.ok(Math.abs(x-Math.round(x))<1e-8 && Math.abs(y-Math.round(y))<1e-8);
+      mesh.onAfterRender();
+      assert.deepEqual(mesh.matrixWorld,before);
+    }
+  }
+});
 
 test('tilted camera pans preserve the art pixel grid across viewport sizes',()=>{
   const camera=new OrthographicCamera(-16,16,10,-10,.1,110);

@@ -74,14 +74,15 @@ export function moraUI(stage:HTMLElement,current:()=>Game,pause:()=>void,resume:
       }
       revision=e?.revision ?? -1;prior=g;
     }
-    hud.hidden=!p || blocked || (!p.taken.size && !p.active && !p.lock);
+    hud.hidden=!p || blocked || (!p.taken.size && !p.active && !p.lock && !p.lost && !p.coins);
     button.hidden=blocked || !p?.near(g);
     const action=pad?'↑  Trade with Mora':'Trade with Mora  ↑';
     if(!button.hidden && button.textContent!==action)button.textContent=action;
     if(!p || hud.hidden)return;
     const effect=wares.find(w=>w.id===p.active);
     const text='◆ '+p.coins+' G'+(p.lock?' · Cooling '+Math.ceil(p.lock)+'s':p.bonus?' · ♥ +'+p.bonus:
-      effect?' · '+effect.name+' '+Math.ceil(p.remaining)+'s':'')+(p.hiccup?' · Hic!':'');
+      effect?' · '+effect.name+' '+Math.ceil(p.remaining)+'s':'')+(p.hiccup?' · Hic!':'')+
+      (p.lost?' · Pack '+p.lost.coins+' G':'');
     if(hud.textContent!==text)hud.textContent=text;
   }
   const stride=()=>rows[0].offsetTop===rows[1].offsetTop ? 2 : 1;

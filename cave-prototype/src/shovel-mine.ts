@@ -1,7 +1,22 @@
 import {Material as M,ridge} from './generator.ts';
+import {patrolBetween} from './enemy-catalog.ts';
+import {depth} from './world-depth.ts';
 
 export const toolCache={x:146.5,y:86.8};
 export const mineFire={x:237,y:79};
+export const mineHeart={id:'heart8',x:247,y:88.8,label:'Heart container'} as const;
+// Patrols and treasures are raised with the upper world. Roosts and
+// chests are placed after the deep caves have been added.
+export const mineSpider=patrolBetween('spider',176.6,183.2,86);
+export const mineRoosts=[
+  {kind:'bat',x:238.5,roof:depth+92},
+  {kind:'spider',x:189.5,roof:depth+84},
+  {kind:'bat',x:135.5,roof:depth+84}
+] as const;
+export const mineGold=[
+  ['hopper',195.5,depth+86,3],
+  ['haul-road',177.5,depth+81,3]
+] as const;
 type Carvers={
   box:(x:number,y:number,w:number,h:number,m:number)=>void;
   fillWater:(left:number,right:number,bed:number,top:number)=>void;

@@ -53,6 +53,12 @@ const monsters={
     windup:.46,duration:1.45,halfWidth:.52,halfHeight:.72,strikeY:.72,centerY:.72},
   mummy:{hearts:2,speed:1.15,height:1.56,contact:.65,trigger:2.18,reach:1.4,attackHeight:1.28,
     windup:.64,duration:1.65,halfWidth:.46,halfHeight:.84,strikeY:.85,centerY:.85},
+  maggot:{hearts:1,speed:1.55,height:.56,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.52,halfHeight:.28,strikeY:.28,centerY:.28},
+  lavaFly:{hearts:1,speed:0,height:.58,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.4,halfHeight:.27,strikeY:.29,centerY:.29},
+  eel:{hearts:2,speed:1.75,height:.5,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.76,halfHeight:.21,strikeY:.25,centerY:.25},
   bat:{hearts:1,speed:0,height:.64,contact:0,trigger:6,reach:.64,attackHeight:.62,
     windup:.34,duration:1,halfWidth:.52,halfHeight:.36,strikeY:.33,centerY:.33},
   crab:{hearts:2,speed:1.04,height:1,contact:.94,trigger:2.08,reach:1.86,attackHeight:1.02,
@@ -155,7 +161,9 @@ export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;icy:boolean;ca
       if(m.icy)return 5;
       return heightAboveDeepCaves<30 ? 3 : 2;
     case 'bat':return m.icy ? 3 : 2;
+    case 'maggot':case 'lavaFly':return deep ? 2 : 1;
     case 'piranha':return deep ? 2 : 1;
+    case 'eel':return deep ? 3 : 2;
     case 'bear':return 8;
     case 'shark':return 5;
     case 'archer':case 'monkey':case 'gunner':return 4;

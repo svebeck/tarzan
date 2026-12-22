@@ -1288,6 +1288,13 @@ test('the Old Quarry key opens a real door on the return walk from the bridge', 
     assert.equal(game.trailLocked,false);
     assert.equal(game.hearts,3);
     assert.equal(game.respawns,0);
+    game.respawn('fall');
+    assert.ok(game.trial.open && game.needsKey && game.trailLocked);
+    assert.equal(game.keyDoor.lift,0);
+    assert.ok(game.monster.hearts>0);
+    game.player.setTranslation(game.key,true);
+    game.step(0);
+    assert.equal(game.keysCarried,1);
   } finally { game.dispose(); }
 });
 
@@ -1473,7 +1480,7 @@ test('the Tollworks crate and ball launch lead to the shovel and the small troll
     advanceUntil(game,()=>game.owned.has('shovel'),160,1);
     assert.ok(!game.rolling);
     assert.deepEqual([...game.owned],['roll','shovel']);
-    const troll=game.monster;
+    const troll=game.monsters.find(enemy=>enemy.caveTroll);
     assert.ok(troll?.caveTroll && troll.x>83 && troll.x<chapter.portal.x);
     assert.equal(troll.hearts,2);
     assert.equal(game.cave.solid[82+36*WIDTH],Material.Dirt);
@@ -1696,6 +1703,26 @@ test('the Last Fault drops the player onto rocks, then restores the bridge and b
     advanceUntil(game,()=>reachedPortal(game,chapter),340,1);
     assert.ok(!game.trailLocked && game.respawns===1);
   } finally { game.dispose(); }
+});
+
+test('a checkpoint restores the drill to its carrier and removes the loose drop',()=>{
+  const game=new Game(undefined,chapterNamed('The Wizard’s Lock',['shovel','roll','spin']).level);
+  try{
+    const spider=game.monsters.find(m=>m.carriedPickup?.kind==='drill');
+    for(let i=0;i<2;i++){
+      spider.hearts=1;
+      assert.ok(game.damageMonster(spider,1,'shovel'));
+      const drop=game.pickups.find(p=>p.kind==='drill');
+      game.player.setTranslation(drop,true);
+      game.step(0);
+      assert.ok(game.owned.has('drill'));
+      game.respawn('fall');
+      assert.equal(spider.carriedPickup.kind,'drill');
+      assert.equal(spider.hearts,spider.rules.hearts);
+      assert.ok(!game.pickups.some(p=>p.kind==='drill'));
+      assert.deepEqual([...game.owned],['shovel','roll','spin']);
+    }
+  }finally{game.dispose();}
 });
 
 test('the Wizard’s Lock patrol drops the drill and the final seal leads into the spider arena', () => {

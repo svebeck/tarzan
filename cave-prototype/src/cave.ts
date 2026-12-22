@@ -36,6 +36,27 @@ type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertic
 // Swamp is the muddy portion of the water volume, so it moves and mixes with it.
 export type CaveLayout = {width?:number; height?:number; solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; waterline?:Uint8Array; chutes?:readonly Chute[]};
 
+// A bank bevel ends halfway down its top tile. Set the initial volume
+// here so swimming, lava contact and the rendered surface all agree.
+export function recessPools(layout:CaveLayout,fixedWater?:(left:number,right:number,top:number)=>boolean) {
+  const {width:w=WIDTH,solid,water,lava,swamp}=layout;
+  for(const mass of [water,lava]) {
+    if(mass===water && (layout.waterline || layout.chutes?.length))continue;
+    // Both ends must meet rock and at least one must have an exposed lip.
+    // A covered or partial cell breaks the run, preserving submerged passages.
+    const full=(i:number)=>mass[i]===1 && !solid[i] && !solid[i+w] && !water[i+w] && !lava[i+w];
+    for(let i=w;i<solid.length-w;i++) {
+      if(!full(i) || i%w===0 || !solid[i-1])continue;
+      const start=i;
+      while(i%w!==0 && full(i))i++;
+      if(i%w===0 || !solid[i] || (solid[start-1+w] && solid[i+w]))continue;
+      if(mass===water && fixedWater?.(start%w,i%w,Math.floor(i/w)+1))continue;
+      mass.fill(.5,start,i);
+      if(mass===water && swamp)for(let j=start;j<i;j++)swamp[j]*=.5;
+    }
+  }
+}
+
 export function inPickaxeReach(x:number,y:number,px:number,py:number) {
   return Math.max(Math.abs(x-Math.floor(px)),Math.abs(y-Math.floor(py)))<=PICKAXE_REACH;
 }

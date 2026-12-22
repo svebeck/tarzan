@@ -5,9 +5,37 @@ import {Game} from '../src/game.ts';
 import {Material as M} from '../src/cave.ts';
 import {openWorld,worldVersion} from '../src/open-world.ts';
 import {snapshot,resumeWorld} from '../src/open-world-save.ts';
+import {lavaDepthAt} from '../src/fluid-surface.ts';
 import {finds} from '../src/underworld.ts';
 
 await RAPIER.init();
+
+test('Haul Road and Silk Hollow fill to the lower bevel, including on an existing save',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,18).level);
+  let save;
+  try{
+    const c=old.cave;
+    assert.equal(c.waterSurfaceAt(218.5,176),177);
+    c.water[218+176*c.width]=.25;
+    save=structuredClone({...snapshot(old,seed,10,'hands'),version:18});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    const c=game.cave;
+    assert.equal(c.waterSurfaceAt(218.5,176),176.25,'keep prior changes to the water');
+    c.focus({x:221,y:177});
+    for(let i=0;i<30;i++)c.flow();
+    for(const x of [222.5,224.5,227.5,229.5]){
+      assert.equal(c.waterSurfaceAt(x,175),176.5);
+      assert.ok(c.isWaterAt(x,176.49) && !c.isWaterAt(x,176.51));
+    }
+    const heat=y=>lavaDepthAt(c.lava,c.solid,c.width,c.height,0,{x:150.5,y});
+    assert.equal(heat(129.6),null);
+    assert.ok(heat(129.4)>0);
+  }finally{game.dispose();}
+});
+
 // Isolate a return visit with the gear a player brings to each route.
 // After entering the room, use normal movement and collision throughout.
 function visit(x,y,gear,run,seed=1479){

@@ -1,12 +1,20 @@
-import type { OrthographicCamera } from 'three';
+import type { Object3D, OrthographicCamera } from 'three';
 
 export const CAMERA_LIFT=5;
 export const CAMERA_DISTANCE=35;
 const CAMERA_COS=CAMERA_DISTANCE/Math.hypot(CAMERA_DISTANCE,CAMERA_LIFT);
-const ART_PIXELS=22;
+export const ART_PIXELS=22;
 
 export function snapPixel(value:number) {
   return Math.round(value*ART_PIXELS)/ART_PIXELS;
+}
+
+// Move the entire posed rig together. Rounding each joint independently
+// would pull hands off tools and open seams between moving limbs.
+export function snapActor({position:p}:Object3D) {
+  const tilt=p.z*CAMERA_LIFT/CAMERA_DISTANCE;
+  p.x=snapPixel(p.x);
+  p.y=snapPixel(p.y-tilt)+tilt;
 }
 
 export function positionPixelCamera(camera:OrthographicCamera,center:number,focusY:number) {

@@ -1,4 +1,5 @@
 export const effectSounds={
+  eelShock:{url:new URL('./assets/audio/effects/eel-shock.wav',import.meta.url),gain:.65},
   gateCreak:{url:new URL('./assets/audio/effects/gate-creak.wav',import.meta.url),gain:.65},
   pistol:{url:new URL('./assets/audio/effects/pistol.wav',import.meta.url),gain:.56},
   grenade:{url:new URL('./assets/audio/effects/grenade.wav',import.meta.url),gain:.68},

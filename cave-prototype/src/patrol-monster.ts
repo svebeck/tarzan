@@ -6,6 +6,8 @@ import { Cannon } from './cannon.ts';
 import { CaptainArsenal } from './captain.ts';
 import { CeilingAmbush, type Roost } from './ceiling.ts';
 import { FallingIcicle } from './icicles.ts';
+import { SurfaceCrawl } from './surface-crawl.ts';
+import { LavaOrbit } from './lava-orbit.ts';
 
 import { bossId, enemyRules, overhead, stab, type EnemyKind, type MonsterRules, type PatrolArea } from './enemy-catalog.ts';
 export { PATROL_SPIDER_SCALE, SPIDER_BITE_WINDUP, SPIDER_BITE_DURATION, TROLL_BASH_WINDUP,
@@ -33,6 +35,9 @@ export type MonsterAttack = keyof typeof KNOCKBACK;
 export type MonsterWeapon = Exclude<MonsterAttack,'snowball'|'grapple'>;
 
 export class PatrolMonster {
+  crawler?:SurfaceCrawl;
+  private orbit?:LavaOrbit;
+  get contactOnly(){return !!(this.crawler || this.orbit) || this.kind==='eel';}
   x:number;
   y:number;
   facing=-1;
@@ -95,6 +100,7 @@ export class PatrolMonster {
   lureX?:number;
   readonly arsenal?:CaptainArsenal;
   ceiling?:CeilingAmbush;
+  private readonly roost?:Roost;
   readonly icicle?:FallingIcicle;
   inSnow=false;
   get concealed() {
@@ -109,9 +115,11 @@ export class PatrolMonster {
 
   constructor(kind:EnemyKind,area:PatrolArea,roost?:Roost) {
     this.kind=kind;
+    if(kind==='maggot')this.crawler=new SurfaceCrawl();
+    if(kind==='lavaFly')this.orbit=new LavaOrbit(area);
+    this.roost=roost;
     this.icy=area.icy ?? false;
-    if(roost)this.ceiling=new CeilingAmbush(roost);
-    else if(kind==='bat')this.ceiling=new CeilingAmbush({kind,x:area.x,roof:area.y+1},area);
+    this.ceiling=this.ambush(area);
     if(area.king)this.slam=new RoyalSlam(area.y,area.shockBounds ?? area);
     if(kind==='gunner') this.cannon=new Cannon(area.bowGun,area.mortar);
     if(area.boss==='captain') this.arsenal=new CaptainArsenal();
@@ -130,11 +138,31 @@ export class PatrolMonster {
     if(this.summoned) this.setSummoned(false);
   }
 
+  private ambush(area:PatrolArea) {
+    if(this.roost)return new CeilingAmbush(this.roost);
+    if(this.kind==='bat')return new CeilingAmbush({kind:'bat',x:area.x,roof:area.y+1},area);
+  }
+
+  restoreSpawn() {
+    if(this.crawler)this.crawler=new SurfaceCrawl();
+    if(this.orbit)this.orbit=new LavaOrbit(this.area);
+    this.cannon?.clear();
+    this.carriedPickup=this.area.carriedPickup;
+    this.justFading=this.nextStab=false;
+    this.sabreMove=overhead;
+    this.lureX=undefined;
+    this.biteTravel=0;
+    this.ceiling=this.ambush(this.area);
+    this.inSnow=this.kind==='gnome';
+    this.setSummoned(true);
+    this.stagger=0;
+  }
+
   get center() { return {x:this.x,y:this.y+this.rules.centerY}; }
-  get fish() { return this.kind==='piranha' || this.kind==='shark'; }
+  get fish() { return this.kind==='piranha' || this.kind==='shark' || this.kind==='eel'; }
   get ready() { return this.hearts>0 && this.stagger===0; }
   get guarding() { return this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
-  get canAttack() { return this.ready && !this.guardTimer && this.attackElapsed===null && !this.arsenal?.aiming; }
+  get canAttack() { return !this.contactOnly && this.ready && !this.guardTimer && this.attackElapsed===null && !this.arsenal?.aiming; }
   get countering() { return this.counter && this.attackElapsed!==null; }
   get blockFlash() { return Math.min(1,this.blockedTime/.13); }
   get guardPose() {
@@ -165,7 +193,7 @@ export class PatrolMonster {
 
   resetBoss() {
     this.arsenal?.clear();
-    // A won fight stays won even if the player dies on the way to the portal.
+    // Only unfinished fights reset.
     if(!this.hearts) return;
     this.hearts=this.rules.hearts;
     this.drillHits=this.dive=0;
@@ -181,7 +209,10 @@ export class PatrolMonster {
 
   strikePoint(world:RAPIER.World,origin:RAPIER.Vector,direction:RAPIER.Vector) {
     if(Math.hypot(direction.x,direction.y)<.001) return null;
-    const {halfWidth,halfHeight,strikeY}=this.rules;
+    const {strikeY,halfWidth:w,halfHeight:h}=this.rules;
+    const angle=this.crawler?.angle ?? 0;
+    const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
+    const halfWidth=c*w+s*h,halfHeight=c*h+s*w;
     const center={x:this.x,y:this.y+strikeY};
     const x=center.x-origin.x,y=center.y-origin.y;
     const nearX=Math.sign(x)*Math.max(0,Math.abs(x)-halfWidth);
@@ -197,7 +228,7 @@ export class PatrolMonster {
     for(const angle of [aim,toward(x,y),toward(nearX,nearY)]) {
       const dx=Math.cos(angle),dy=Math.sin(angle);
       const ray=new RAPIER.Ray(origin,{x:dx,y:dy});
-      const distance=this.hurtbox.castRay(ray,center,0,TOOL_REACH,true);
+      const distance=this.hurtbox.castRay(ray,center,this.crawler?.angle ?? 0,TOOL_REACH,true);
       if(distance>=0 && !world.castRay(ray,distance,true,RAPIER.QueryFilterFlags.ONLY_FIXED))
         return {x:origin.x+dx*distance,y:origin.y+dy*distance};
     }
@@ -206,7 +237,11 @@ export class PatrolMonster {
 
   projectileHit(shape:RAPIER.Shape,origin:RAPIER.Vector,velocity:RAPIER.Vector,limit:number) {
     const center={x:this.x,y:this.y+this.rules.strikeY};
-    return shape.castShape(origin,0,velocity,this.hurtbox,center,0,{x:0,y:0},0,limit,true)?.time_of_impact;
+    return shape.castShape(origin,0,velocity,this.hurtbox,center,this.crawler?.angle ?? 0,{x:0,y:0},0,limit,true)?.time_of_impact;
+  }
+
+  touches(shape:RAPIER.Shape,position:RAPIER.Vector) {
+    return shape.intersectsShape(position,0,this.hurtbox,this.center,this.crawler?.angle ?? 0);
   }
 
   private damage(weapon:MonsterAttack,enhanced:boolean) {
@@ -314,7 +349,7 @@ export class PatrolMonster {
     const heavyGuard=this.expedition && this.kind==='knight';
     const stun=enhanced && weapon==='shovel' && !this.boss && !this.king && this.kind!=='wizard' && this.kind!=='webSpider';
     this.startStagger(stun ? .6 : STAGGER_SECONDS);
-    if(this.hearts && melee) {
+    if(this.hearts && melee && !this.contactOnly) {
       this.facing=-direction;
       this.guardTimer=this.stagger+(this.king || heavyGuard ? 0 : GUARD_DELAY)+GUARD_SECONDS;
     }
@@ -368,6 +403,26 @@ export class PatrolMonster {
     }
     const terrain=RAPIER.QueryFilterFlags.ONLY_FIXED;
     this.stagger=Math.max(0,this.stagger-dt);
+    if(this.orbit && this.hearts){
+      const {x,y,facing}=this.orbit.advance(this.area,dt);
+      this.x=x;
+      this.y=y;
+      this.facing=facing;
+      this.vx=this.vy=0;
+      return;
+    }
+    if(this.crawler && this.hearts && cave){
+      const travel=this.rules.speed*dt;
+      const center=this.crawler.advance(cave,this.center,this.rules.centerY,travel);
+      if(center){
+        this.x=center.x;
+        this.y=center.y-this.rules.centerY;
+        this.facing=Math.sign(Math.cos(this.crawler.angle)) || this.facing;
+        this.stride+=travel*9;
+        this.vx=this.vy=0;
+        return;
+      }
+    }
     if(this.ceiling && cave) {
       if(this.ceiling.step(this,world,cave,dt,player)) return;
       this.ceiling=undefined;
@@ -375,6 +430,7 @@ export class PatrolMonster {
     const floorAt=(x:number,y:number,distance:number)=>
       world.castRayAndGetNormal(new RAPIER.Ray({x,y},{x:0,y:-1}),distance,true,terrain);
     const swimmer=this.fish || this.kind==='crocodile';
+    const eel=this.kind==='eel';
     const surface=swimmer && cave ? cave.waterSurfaceAt(this.x,this.y+.1) : -1;
     const supported=(x:number)=>{
       if(surface>=0) return cave!.isWaterAt(x,this.y+.1);
@@ -398,7 +454,7 @@ export class PatrolMonster {
       this.vx=0;
       this.vy=Math.min(0,this.vy);
     } else if((this.kind==='wizard' || this.kind==='gunner' || this.kind==='archer' || this.kind==='monkey' && this.attackElapsed!==null ||
-        this.fish && surface<0) && this.ready) {
+        this.fish && (surface<0 || eel && surface<this.y+.45)) && this.ready) {
       // Plant ranged attackers while casting or throwing. Stranded fish stop swimming.
       this.vx=0;
     } else if(this.rush && this.attackElapsed!==null) {
@@ -432,8 +488,8 @@ export class PatrolMonster {
       if(Math.abs(distance)>.1)this.facing=Math.sign(distance);
     } else if(this.guardTimer>0 && this.ready) {
       this.vx=0;
-    } else if(this.ready) {
-      const ahead=this.x+this.facing*.36;
+    } else if(this.ready && !this.crawler) {
+      const ahead=this.x+this.facing*(eel ? this.rules.halfWidth+.06 : .36);
       if((ahead<this.area.left && this.facing<0) || (ahead>this.area.right && this.facing>0) ||
         !supported(ahead))
         this.facing*=-1;
@@ -442,12 +498,21 @@ export class PatrolMonster {
       this.vx*=Math.exp(-dt*5);
     }
     const distance=Math.abs(this.vx)*dt;
-    const wall=distance>0 && world.castRay(new RAPIER.Ray(this.center,{x:Math.sign(this.vx),y:0}),distance+.31,true,terrain);
+    const wall=distance>0 && world.castRay(new RAPIER.Ray(this.center,{x:Math.sign(this.vx),y:0}),distance+(eel ? this.rules.halfWidth : .31),true,terrain);
     if(!wall) {
       this.x+=this.vx*dt;
       this.stride+=distance*12;
-    } else if(this.canAttack) this.facing*=-1;
-    if(this.hearts && surface>=0) {
+    } else if(this.canAttack || eel) this.facing*=-1;
+    if(this.hearts && surface>=0 && (!eel || surface>=this.y+.45)) {
+      if(eel){
+        // Patrol at the authored depth. Follow a receding surface and
+        // let the normal gravity path strand the eel when the pool empties.
+        const target=Math.min(surface-.58,this.area.y+.23*Math.sin(this.stride*.13));
+        const next=this.y+(target-this.y)*Math.min(1,dt*9);
+        if(cave!.isWaterAt(this.x,next+.04) && cave!.isWaterAt(this.x,next+.46))this.y=next;
+        this.vy=0;
+        return;
+      }
       // Keep shark knockback within the deep channel, away from shallow shelves.
       if(this.kind==='shark' && this.lureX===undefined) this.x=Math.max(this.area.left,Math.min(this.area.right,this.x));
       const targetY=this.kind==='shark' ? this.area.y+.16*Math.sin(this.stride*.15) :

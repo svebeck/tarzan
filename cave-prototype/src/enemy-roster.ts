@@ -1,7 +1,8 @@
 import type { Vector } from '@dimforge/rapier2d-compat';
-import type { Patrol, PatrolArea } from './enemy-catalog.ts';
+import {patrol,type Patrol,type PatrolArea} from './enemy-catalog.ts';
+import {SHELF,type Cave} from './cave.ts';
+import {sandboxRoosts,type Roost} from './ceiling.ts';
 import { PatrolMonster } from './patrol-monster.ts';
-import type { Roost } from './ceiling.ts';
 import { WizardDuel, type WizardArena } from './wizard-duel.ts';
 import { YetiFight, type Summit } from './yeti.ts';
 
@@ -15,6 +16,22 @@ export type EnemyPlan={
   wizard?:boolean|WizardArena;
   yeti?:Summit;
 };
+
+export function generatedEnemies(cave:Cave):EnemyPlan{
+  const {width:w,solid}=cave;
+  const fly=patrol('lavaFly',26,SHELF+1.45,2.7);
+  const eel=patrol('eel',6.5,SHELF+1.3,1.9);
+  const roosts=sandboxRoosts(cave);
+  // Find a dry ledge in a side gallery, beyond the starting slope.
+  for(let x=72;x<w-3;x++){
+    for(let y=cave.height-4;y>2;y--){
+      const i=x+y*w;
+      if(solid[i] || solid[i+1] || solid[i-1] || !solid[i-w] || !solid[i-w+1] || !solid[i-w-1])continue;
+      return {patrols:[fly,eel,patrol('maggot',x+.5,y)],roosts};
+    }
+  }
+  return {patrols:[fly,eel,patrol('maggot',18.5,SHELF)],roosts};
+}
 
 // Keep arena controllers paired with their actual actors. No scene, biome
 // or game mode is required to construct the same roster in another room.

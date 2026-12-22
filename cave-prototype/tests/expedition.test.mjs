@@ -284,7 +284,7 @@ test('a loaded raft sinks, releases its rider on jump and resurfaces',()=>{
   } finally {game.dispose();}
 });
 
-test('living bosses gate exits and reset after death, defeated bosses stay down',()=>{
+test('Story bosses reset unfinished fights and stay defeated on death',()=>{
   for(const [ids,name] of [[forests,'bear'],[swamps,'serpent'],[deserts,'pharaoh'],[islands,'captain']]) {
     const game=play(ids.at(-1));
     try {

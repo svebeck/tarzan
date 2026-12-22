@@ -6,6 +6,7 @@ import {raiderPart} from '../src/raider-sprites.ts';
 import {captainSprites} from '../src/captain-sprites.ts';
 import {pixelRig} from '../src/forest-enemies.ts';
 import {palette} from '../src/pixel-palette.ts';
+import {PATROL_SPIDER_SCALE} from '../src/enemy-catalog.ts';
 
 // Record the actual pixels drawn without an image decoder or a GPU.
 const colors=new Set(Object.values(palette));
@@ -53,6 +54,16 @@ test('the wizard’s detachable brim and face reassemble exactly',()=>{
   assert.ok(hat.ink.size && face.ink.size);
   assert.equal(hat.ink.size+face.ink.size,all.ink.size);
   assert.deepEqual(new Map([...hat.ink,...face.ink]),all.ink);
+});
+
+test('small cave and ice spiders preserve one art pixel per drawn texel',()=>{
+  for(const name of ['smallMask','smallShell','iceMask','iceShell']){
+    const mesh=beastPart(name,0,0,0);
+    const {width,height}=mesh.geometry.parameters;
+    const {image}=mesh.material.map;
+    assert.equal(width*22*PATROL_SPIDER_SCALE,image.width);
+    assert.equal(height*22*PATROL_SPIDER_SCALE,image.height);
+  }
 });
 
 test('fighters reuse drawings without sharing hit flashes or recoloring siblings',()=>{

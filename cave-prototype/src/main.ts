@@ -2,10 +2,10 @@
 import { bossNames } from './enemy-catalog.ts';
 import {moraUI} from './mora-ui.ts';
 import {explorerMap} from './explorer-map.ts';
-import {explorationArt,usurper} from './exploration-art.ts';
+import {explorationArt,treasurePixels,usurper} from './exploration-art.ts';
 import {resumeWorld,worldStorage,snapshot} from './open-world-save.ts';
 import type {Passage} from './relic-portals.ts';
-import {treasures} from './exploration.ts';
+import {heartContainers,treasures} from './exploration.ts';
 import {openWorld,locationAt,alpineAt,keep} from './open-world.ts';
 import {depth as worldDepth} from './world-depth.ts';
 import * as T from 'three';
@@ -27,7 +27,7 @@ import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
 import { Decorations } from './decorations.ts';
 import { caveLight } from './cave-light.ts';
-import { CAMERA_DISTANCE, CAMERA_LIFT, resizePixelCamera, positionPixelCamera } from './render-scale.ts';
+import { CAMERA_DISTANCE, CAMERA_LIFT, resizePixelCamera, positionPixelCamera, snapActor } from './render-scale.ts';
 import {watercourseHint} from './watercourses.ts';
 import { Weather } from './weather.ts';
 import { mountainWeather } from './mountain-weather.ts';
@@ -36,6 +36,7 @@ import { MOUNTAIN_GEAR_LOSS, MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START, mounta
 import {frostfangIntroSeconds,sledArrival,sledLaunch} from './story-sled.ts';
 import { grappleModels, heatedDrillModel, pickupMarker, rollingMinerModel, shovelModel } from './gear-art.ts';
 import { PickupEffects } from './pickup-effects.ts';
+import { liftedTools, pickupPose } from './pickup-pose.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
 import {oilFireView} from './desert-art.ts';
 import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
@@ -51,10 +52,11 @@ import {
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, LONG_SEAM_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
   PORTAL_PACK_SECONDS, PORTAL_PACK_WARP, portalPackInView, familyEscapeTime,
   STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
-  atStoryPortal, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
+  atStoryPortal, emberSceneFor, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
 import { enemyViews, projectileArt, slamArt } from './enemy-art.ts';
+import {shockArcs} from './eel-art.ts';
 import { spiderWebArt } from './spider-art.ts';
 import { brassKeyPixels, castleArt, keyDoorArt } from './castle-art.ts';
 import { pixels } from './pixel-sheet.ts';
@@ -63,7 +65,8 @@ import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { thunderDue } from './canopy.ts';
 import { GameAudio } from './audio.ts';
-import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, guardMarker, pixelJetpack } from './emberdeep.ts';
+import { expeditionTheme } from './score.ts';
+import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, guardMarker, pixelJetpack, abilityPixels } from './emberdeep.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
 import { cableY, woods, ziplineHang } from './woodlands.ts';
@@ -116,7 +119,7 @@ const bossName=bossHealth.querySelector('.boss-name')!;
 const bossMeter=bossHealth.querySelector('progress')!;
 const bossCount=bossHealth.querySelector('.boss-count')!;
 const health=document.querySelector<HTMLElement>('#health')!;
-for(let i=health.children.length;i<10;i++) {
+for(let i=health.children.length;i<MAX_HEARTS+heartContainers.length;i++) {
   const extra=health.firstElementChild!.cloneNode(true) as HTMLElement;
   extra.style.display='none';health.append(extra);
 }
@@ -253,6 +256,15 @@ async function start() {
   }) : null;
   const soundChoice=document.querySelector<HTMLInputElement>('#game-sound')!;
   const audio=new GameAudio();
+  const musicChoice=document.querySelector<HTMLInputElement>('#game-music')!;
+  const musicKey='basalt-hollow-music';
+  try { musicChoice.checked=localStorage.getItem(musicKey)!=='off'; } catch { /* Storage is optional. */ }
+  audio.setMusicEnabled(musicChoice.checked);
+  musicChoice.onchange=()=>{
+    audio.setMusicEnabled(musicChoice.checked);
+    audio.playMenu('select');
+    try { localStorage.setItem(musicKey,musicChoice.checked ? 'on' : 'off'); } catch { /* Storage is optional. */ }
+  };
   const hintsKey='basalt-hollow-level-hints';
   const hintsChoice=document.querySelector<HTMLInputElement>('#game-hints')!;
   const hintsButton=document.querySelector<HTMLButtonElement>('#toggle-hints')!;
@@ -305,7 +317,8 @@ async function start() {
   const texture=glowTexture();
   const extras=explorationArt(texture),king=usurper();
   const shock=slamArt();
-  scene.add(extras.group,king.group,shock.group);
+  const discharge=shockArcs();
+  scene.add(extras.group,king.group,shock.group,discharge.group);
   chart.button.onclick=()=>{
     if(!controlsLocked() && game.expedition?.relics.has('map') && !game.dead){
       clearInput();chart.show(game,usingPad,journalHero(dialogue.character));updateAudioPause();
@@ -397,6 +410,15 @@ async function start() {
   stunStars.visible=false;
   const portalScreen=new T.Vector3();
   const pickupEffects=new PickupEffects();
+  const showcase=pickupPose(texture);
+  scene.add(showcase.group);
+  const liftSeconds=.94;
+  let lift:{age:number;pose:(t:number)=>void;finish:()=>void}|undefined;
+  function endLift(){
+    lift=undefined;
+    showcase.group.visible=false;
+    status.style.visibility=speechBubble.style.visibility='';
+  }
   const lavaBurn=lavaBurnEffect(texture);
   const oilView=oilFireView(texture);
   scene.add(oilView.root);
@@ -906,7 +928,7 @@ async function start() {
   function itemUseHeld() { return !game.zipline && (padHeld(Pad.use) || pressed || useKeys.some(code=>held.has(code))); }
   function jetHeld() { return padHeld(Pad.jet) || held.has('KeyF') || mouseJetHeld; }
   function jumping() { return padHeld(Pad.jump) || held.has('Space'); }
-  function controlsLocked() { return shop.dialog.open || chart.open || menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
+  function controlsLocked() { return !!lift || shop.dialog.open || chart.open || menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
     pad.consume(Pad.use);
     pressed=drillTap=keyPressHandled=false;
@@ -1125,7 +1147,7 @@ async function start() {
     lavaTint.visible=false;
     bursts.length=0;waterSurfaces=[];nextSplash=nextBubble=nextSteamHiss=nextDrownCue=nextDrillSparks=flashLife=0;
     waterFlowVolume=lavaFlowVolume=sandVolume=0;
-    ripples.clear();bubbles.clear();pickupEffects.clear();
+    ripples.clear();bubbles.clear();pickupEffects.clear();endLift();
     jetpack.nozzle.visible=false;
     jetSparks=0;
     trailDistance=0;
@@ -1171,9 +1193,9 @@ async function start() {
   function updateAudioPause() { audio.setPaused(menu.open || shop.dialog.open || chart.open || document.hidden); }
   function captureStoryGear(continuingMap=true) {
     if(!storySave || game!==storyGame) return;
-    storySave.gear=[...game.owned];
-    if(continuingMap && game.stolenPickup) storySave.gear.push(game.stolenPickup.kind);
-    storySave.equippedTool=tool;
+    storySave.gear=game.dead ? [...game.checkpointProgress.gear] : [...game.owned];
+    if(continuingMap && !game.dead && game.stolenPickup) storySave.gear.push(game.stolenPickup.kind);
+    storySave.equippedTool=tool==='hands' || storySave.gear.includes(tool) ? tool : 'hands';
   }
   function saveStory() {
     if(!storySave || standalone || debug || replayReturn) return;
@@ -1458,6 +1480,7 @@ async function start() {
   function takeStoryGear() {
     if(!storySave || storySave.introSeen) return;
     game.owned.clear();
+    game.rememberCheckpoint();
     tool='hands';pendingEquip=null;updateToolHud();
     storySave.introSeen=true;saveStory();
   }
@@ -2244,7 +2267,27 @@ async function start() {
       last=now;atlas.animate(now);requestAnimationFrame(frame);return;
     }
     const elapsed=last ? now-last : 0;
-    const dt=menu.open ? 0 : Math.min(elapsed/1000,.1);last=now;time+=dt;
+    const dt=menu.open ? 0 : Math.min(elapsed/1000,.1);last=now;
+    if(hasStarted && !menu.open){
+      const {x,y}=game.player.translation();
+      audio.updateMusic(game.surface ? expeditionTheme(game.surface,x,y) : emberSceneFor(chapter));
+    }
+    // The pose and particles get their own clock. No missed physics ticks,
+    // oxygen drain, map time or controller actions accumulate during the lift.
+    if(lift){
+      if(!document.hidden)lift.age+=dt;
+      if(lift.age<liftSeconds){
+        lift.pose(lift.age/liftSeconds);
+        const {x,y}=showcase.group.position;
+        pickupEffects.update(time+lift.age,x,y+.55);
+        renderer.render(scene,camera);
+        requestAnimationFrame(frame);
+        return;
+      }
+      lift.finish();
+      endLift();
+    }
+    time+=dt;
     updateMapClock(elapsed);
     followPortal(dt);
     if(atlas.open) {requestAnimationFrame(frame);return;}
@@ -2442,7 +2485,7 @@ async function start() {
       const lostHeart=game.hearts<heartsBefore;
       if(lostHeart) showHearts(game.hearts,heartsBefore,game.maxHearts);
       const drowning=lostHeart && game.lastDamage==='oxygen';
-      if(lostHeart && !drowning) playWorldEffect('hurt');
+      if(lostHeart && !drowning) playWorldEffect(game.lastDamage==='shock' ? 'eelShock' : 'hurt');
       if(lostHeart && (game.knockdown || game.lastDamage==='sabre' || game.lastDamage==='stab')) {
         const heavy=game.lastDamage!=='stab';
         hitStop=heavy ? 4 : 2;
@@ -2707,6 +2750,7 @@ async function start() {
         nextDrillSparks=time+.035;
       }
       if(alive && game.dead) {
+        if(game===storyGame)saveStory();
         swing=queuedAim=undefined;
         drillSpinUntil=0;
         lastDownTap=-Infinity;
@@ -2733,6 +2777,7 @@ async function start() {
         }
       }
       acc-=STEP;flowFrame++;
+      if(pickupsThisFrame || game.expedition?.newReward){acc=0;break;}
     }
     shop.update(usingPad,controlsLocked() || !hasStarted || game.dead);
     chart.button.hidden=menu.open || !game.expedition?.relics.has('map');
@@ -2787,13 +2832,17 @@ async function start() {
     }
     if(respawns!==game.respawns){
       pickupEffects.clear();
+      for(const marker of markers.values())marker.visible=false;
+      pendingEquip=null;
+      if(tool!=='hands' && !game.owned.has(tool))tool='hands';
+      if(game===storyGame)saveStory();
       updateToolHud();
       if(game.surface || chapter?.mountain!==undefined || game.castle || game.course || game.flood ||
         game.trial?.kind==='fault' || game.trial?.kind==='vault') {
         const point=game.player.translation();
         focus=point.x+1;focusY=point.y+1.5;
       }
-      showStatus({
+      const cause={
         sand:'You sank into quicksand. Hold Up to climb out.',oxygen:'You ran out of oxygen.',lava:'You burned up.',poison:'You succumbed to the poison.',
         fall:'The fall was fatal.',avalanche:'The snow drift buried you.',club:'The troll knocked you out.',web:'You were caught in the spider’s web.',
         icicle:'The falling ice knocked you out.',magic:game.grove?.kind==='storm'?'Struck by lightning. Take cover on a branch.':'The wizard’s spell struck you down.',
@@ -2806,6 +2855,8 @@ async function start() {
         blade:'The bandit struck you down.',
         cactus:'A cactus got you with its spines.',mummy:game.worldBoss ? 'The pharaoh’s army caught you.' : 'A mummy caught you in the dunes.',
         spikes:'You landed on the spikes.',maiden:'The iron maiden snapped shut.',
+        lavaFly:'A lava fly scorched you.',
+        shock:'An electric eel shocked you.',
         pendulum:'Hold Down to duck under the axes.',arrow:'An arrow caught you.',
         knight:'A black knight struck you down.',skeleton:'A skeleton struck you down.',vampire:'A vampire drained your last heart.',
         thorns:'You fell into the thorns.',coconut:'A coconut knocked you out.',
@@ -2813,8 +2864,10 @@ async function start() {
         stab:'A pirate ran you through.',pistol:'Duck under the captain’s pistol shot.',
         grenade:'Move clear of the captain’s grenade.',parrot:'Duck when the parrot swoops down.',
         hazard:'You fell into the abyss.'
-      }[game.respawnReason]);
-      messageUntil=time+1.4;
+      }[game.respawnReason];
+      const lost=game.expedition?.purse.lost;
+      showStatus(lost ? cause+' Backpack dropped · '+lost.coins+' gold' : cause);
+      messageUntil=time+(lost ? 3 : 1.4);
     }
     updateDrillHeatHud();
     const heartLabel=`${game.hearts} of ${game.maxHearts} hearts`;
@@ -2844,6 +2897,7 @@ async function start() {
     const underground=game.surface && p.y<game.surface[Math.floor(p.x)]-3;
     if(game.surface && hasStarted && !menu.open) audio.setScene(underground ? 'cave' : 'woodland');
     if(!portalTravel && chapter?.mountain===undefined && (!game.surface || underground)) audio.updateCaveAmbience(dt);
+    if(hasStarted && !controlsLocked())audio.updateEnemies(game,p);
     // Interpolate the visible avatar between fixed physics ticks. Foot and
     // body height are sampled separately because changing stance moves the capsule center.
     const alpha=hitStop ? 0 : T.MathUtils.clamp(acc/STEP,0,1);
@@ -3129,23 +3183,9 @@ async function start() {
     }
     placeCamera();
 
-    // Both the camera and the newly unlocked HUD slot are now in their final positions.
-    if(game.expedition?.newReward){
-      const reward=game.expedition.newReward;
-      game.expedition.newReward=undefined;
-      const slot=shop.rewardSlot(reward.id);
-      if(slot && !game.dead){
-        const origin=new T.Vector3(reward.x,reward.y,1).project(camera);
-        pickupEffects.flyToSlot('relic',slot,(1+origin.x)*screenWidth/2,(1-origin.y)*screenHeight/2);
-      }
-    }
-    if((acquired || keyPickup) && !game.dead && respawns===game.respawns) {
-      const fly=(kind:Upgrade|'key',point:{x:number;y:number})=>{
-        const origin=new T.Vector3(point.x,point.y,1).project(camera);
-        pickupEffects.flyToSlot(kind,pickupSlots[kind],(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2);
-      };
-      if(keyPickup && keysCarried)fly('key',keyPickup);
-      if(acquired)for(const kind of acquired)fly(kind,markers.get(kind)!.position);
+    if(keyPickup && keysCarried && !game.dead && respawns===game.respawns){
+      const origin=new T.Vector3(keyPickup.x,keyPickup.y,1).project(camera);
+      pickupEffects.flyToSlot('key',keyHud,(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2);
     }
 
     const axis=horizontalMovement(),vertical=verticalMovement();
@@ -3165,12 +3205,14 @@ async function start() {
       }
       if(game.surface) view.group.visible=true;
       view.update(monster,time,alpha*STEP);
+      if(view.group.visible)snapActor(view.group);
       guards[i].update(monster);
     });
     extras.update(game,renderX,renderY,time);
     const ruler=game.king;
     shock.update(game.dead ? undefined : ruler);
-    if(ruler)king.update(ruler,time);else king.group.visible=false;
+    discharge.update(renderX,renderY,game.lastDamage==='shock' ? game.hurtTicks : 0);
+    if(ruler){king.update(ruler,time);snapActor(king.group);}else king.group.visible=false;
     if(game.duel) guards[activeMonsterViews.length].update(game.duel.boss);
     if(game.castle) hallView?.update(game.castle,time);
     shots.update(game.projectiles);
@@ -3306,6 +3348,7 @@ async function start() {
     const strideRock=.075*walkCycle.strideSwing*(1-slideBlend)*(1-.5*crouchBlend);
     avatar.group.position.set(renderX-facing*(swinging ? .29 : riding ? .06 : 0),baseY+.80-.41*game.knockdown-(burn!==null && game.inLava ? .38*collapse : 0),1);
     avatar.group.visible=!game.rolling;
+    snapActor(avatar.group);
     avatar.group.scale.set(facing,1,1);
     avatar.group.rotation.z=dead ? facing*(collapse*1.54+(burn===null ? 0 : Math.sin(burn*29)*.16*(1-soot))) :
       game.spinning ? avatar.group.rotation.z-game.facing*dt*14 :
@@ -3339,10 +3382,12 @@ async function start() {
     avatar.torso.rotation.z=lean;
     avatar.torso.position.set(hipX-Math.sin(lean)*.08+.09*recoil,hipY+Math.cos(lean)*.08+.025*stretch-.06*drive+.12*overhead-.10*flinch,0);
     avatar.head.position.x=-.10*spinTuck;
+    // Let the shoulders rock on each step without rolling the face and lamp.
     avatar.head.rotation.z=T.MathUtils.lerp(avatar.head.rotation.z,curling ? -.56 :
-      posePitch*.28+.18*crouchBlend+(idle?.head ?? 0)*idleWeight+.22*reaction-.14*recoil,poseEase);
+      posePitch*.28+.18*crouchBlend+(idle?.head ?? 0)*idleWeight+.22*reaction-.14*recoil-strideRock,poseEase);
     rollBall.visible=game.rolling;
     rollBall.position.set(renderX+.08*flinch*game.hurtDirection,renderY-.04*flinch,1);
+    if(rollBall.visible)snapActor(rollBall);
     rollBall.scale.set(1+.10*flinch,1-.10*flinch,1);
     const rollSpeed=game.rolling ? v.x*(game.grounded ? Math.hypot(1,game.groundSlope) : 1) : 0;
     if(game.rolling) rollingMiner.update(rollSpeed*dt/game.footOffset,game.ballBoost ? rollSpeed : 0,hurtFlash,chill,mud);
@@ -3686,6 +3731,27 @@ async function start() {
     ripples.update(time);
     moltenSurface.update(time);
     lavaInView=false;
+    const reward=game.expedition?.newReward;
+    if(game.expedition)game.expedition.newReward=undefined;
+    const prize=acquired?.at(-1);
+    if((prize || reward) && !dead && respawns===game.respawns && !portalTravel){
+      const rows=prize ? (isEquipment(prize) ? liftedTools[prize] : abilityPixels[prize]) : treasurePixels(reward!);
+      const heart=reward?.id.startsWith('heart');
+      const color=prize ? upgrades[prize].color : heart ? '#ff4954' : '#ffd85a';
+      const pose=showcase.show(dialogue.character,rows,color,renderX,baseY,isEquipment(prize));
+      pose(0);
+      avatar.group.visible=rollBall.visible=reticle.visible=tileGizmos.visible=false;
+      status.style.visibility=speechBubble.style.visibility='hidden';
+      lift={age:0,pose,finish(){
+        const origin=showcase.light.getWorldPosition(new T.Vector3()).project(camera);
+        const x=(origin.x+1)*screenWidth/2,y=(1-origin.y)*screenHeight/2;
+        if(acquired)for(const kind of acquired)pickupEffects.flyToSlot(kind,pickupSlots[kind],x,y);
+        if(reward){
+          const slot=heart ? heartIcons[game.maxHearts-1] : shop.rewardSlot(reward.id);
+          if(slot)pickupEffects.flyToSlot('relic',slot,x,y);
+        }
+      }};
+    }
     renderer.render(scene,camera);
     if(!loading.hidden) {
       finishLoading();

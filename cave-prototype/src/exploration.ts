@@ -12,7 +12,7 @@ import {summit,summitFire,iceHeart} from './high-pass.ts';
 import {riverCoil,gliderRoost} from './river-coil.ts';
 import {sunKing,tombFire} from './sun-tomb.ts';
 import {lookout} from './forest-canopy.ts';
-import {mineFire} from './shovel-mine.ts';
+import {mineFire,mineHeart} from './shovel-mine.ts';
 import {finds,silkCamp} from './underworld.ts';
 import { Material } from './generator.ts';
 
@@ -26,6 +26,7 @@ export const upperCamps=[
 export const camps=[...upperCamps.map(raised),...deepCamps];
 export const treasures=[...([
   ...finds,
+  mineHeart,
   {id:'map',x:154.6,y:94.8,label:'Cartographer’s map'},
   {id:'echo',x:112,y:39.8,label:'Echo crystal · Reveals nearby chambers on the map'},
   {id:'glider',x:gliderRoost.x,y:gliderRoost.y+.8,label:'Glider · Hold jump while falling'},
@@ -44,6 +45,7 @@ export const treasures=[...([
   {id:'crown',x:339,y:13.8,label:'The crown is yours · Keep exploring!'}
 ] as const;
 export type Relic=typeof treasures[number]['id'];
+export const heartContainers=treasures.filter(t=>t.id.startsWith('heart'));
 export const arenas=[...([
   {id:'bear',x:196,y:118,rx:14,ry:7,reward:'spin'},
   {id:'webSpider',x:163,y:39,rx:16,ry:9,reward:'roll'},
@@ -60,7 +62,7 @@ export const mapWater=240,mapLava=241,mapAir=242,mapMarsh=243,mapMud=244;
 const rays=Array.from({length:112},(_,i)=>({x:Math.cos(i*Math.PI/56),y:Math.sin(i*Math.PI/56)}));
 
 // Only the local arena simulates a boss. Its prize stays at its pedestal,
-// independently of knockback, terrain edits, deaths or leaving the region.
+// independently of knockback, terrain edits or leaving the region.
 export class Expedition {
   readonly bosses=new Map<PatrolMonster,Encounter>();
   readonly won=new Set<Encounter['id']>();
@@ -99,12 +101,28 @@ export class Expedition {
       if(arena)this.bosses.set(enemy,arena);
     }
   }
-  newReward?:typeof chambers[number];
+  newReward?:typeof treasures[number];
   get findsCount(){return finds.filter(t=>this.relics.has(t.id)).length;}
-  get maxHearts() {return 3+treasures.reduce((count,t)=>count+Number(t.id.startsWith('heart') && this.relics.has(t.id)),0);}
+  get maxHearts() {return 3+heartContainers.reduce((count,t)=>count+Number(this.relics.has(t.id)),0);}
   get checkpoint() {
     const fire=camps[this.camp];
     return fire && {x:fire.x,y:fire.y+.9};
+  }
+  progress(){
+    return {relics:[...this.relics],won:[...this.won],purse:this.purse.save(),
+      installed:[...this.installed],socketed:[...this.socketed]};
+  }
+  onDeath(game:Game){
+    this.purse.drop(game);
+    this.fitting=this.prize=this.newReward=undefined;
+    this.boltClick=this.gliding=false;
+    this.notice='';
+    this.resting=this.camp;
+    this.revision++;
+  }
+  resumeCamp(camp:number){
+    // Continue beside a fire without triggering another rest.
+    this.camp=this.resting=camp;
   }
   available(id:Relic) {
     const guardian=arenas.find(a=>a.reward===id);
@@ -261,6 +279,7 @@ export class Expedition {
       if(fire>=0 && !this.active){
         this.camp=fire;this.visited.add(fire);
         game.hearts=this.maxHearts;
+        game.resetPatrols();
         this.notice='Rested · Camp saved';
         this.revision++;
       }
@@ -268,7 +287,7 @@ export class Expedition {
     for(const t of treasures) {
       if(Math.hypot(t.x-p.x,t.y-p.y)>.94 || !this.available(t.id))continue;
       this.relics.add(t.id);
-      if('entry' in t)this.newReward=t;
+      if(!('icon' in t) && t.id!=='key')this.newReward=t;
       if(t.id.startsWith('heart'))game.hearts=this.maxHearts;
       if(t.id==='key')game.hasKey=true;
       if(t.id==='mask')game.oxygen=game.maxOxygen;

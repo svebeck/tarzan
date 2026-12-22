@@ -19,7 +19,7 @@ import type {RiverTrial} from './river-trial.ts';
 import type {Grove} from './canopy.ts';
 import {oilState,windCenter,within,type DesertPlan} from './desert-maps.ts';
 import type { PatrolMonster, MonsterAttack, MonsterWeapon } from './patrol-monster.ts';
-import { spawnEnemies, type EnemyPlan } from './enemy-roster.ts';
+import { generatedEnemies, spawnEnemies, type EnemyPlan } from './enemy-roster.ts';
 import { Weather } from './weather.ts';
 import type { MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
@@ -34,7 +34,6 @@ import { cableY, ziplineHang, type Ladder, type Zipline } from './woodlands.ts';
 import { Jungle, CROC_BACK, CROC_WIDTH } from './jungle.ts';
 import type { JunglePlan } from './jungle-levels.ts';
 import { FallingIcicle, type IciclePlacement } from './icicles.ts';
-import { sandboxRoosts } from './ceiling.ts';
 
 export const STEP = 1 / 60;
 export const OXYGEN_SECONDS = 12;
@@ -57,6 +56,7 @@ const FIRE_EXTINGUISH_TICKS=12;
 const ATTACK_RECOVERY_TICKS=66;
 const MAUL_TICKS=63;
 const CLUB_STUN_TICKS=42;
+const SHOCK_TICKS=18;
 const WEB_SLOW_TICKS=66;
 export const DRILL_COOLDOWN_SECONDS = 2.5;
 const DRILL_COOLDOWN_TICKS = DRILL_COOLDOWN_SECONDS / STEP;
@@ -90,7 +90,7 @@ type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
 type DamageCause = 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
   | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'pistol' | 'grenade' | 'parrot' | 'cactus' | 'mummy' | 'snowball'
-  | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'knight' | 'skeleton' | 'vampire' | 'ram';
+  | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'knight' | 'skeleton' | 'vampire' | 'ram' | 'lavaFly' | 'shock';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number; hostile?:boolean};
 type CrateGate = {
   plate:RAPIER.Vector;
@@ -212,6 +212,7 @@ export class Game {
     this.hasKey=taken;
     this.keyUsed=opened;
     if(opened)this.keyDoor?.restoreOpen();
+    else this.keyDoor?.restoreClosed();
   }
   get keysCarried() {
     const looseKey=Number(this.hasKey && !this.keyUsed);
@@ -411,7 +412,7 @@ export class Game {
     this.oil=new OilFire(this.cave);
     this.cave.focus(this.spawn);
     this.flood?.rise(this.cave,0);
-    const roster=spawnEnemies(level ?? {roosts:sandboxRoosts(this.cave)},
+    const roster=spawnEnemies(level ?? generatedEnemies(this.cave),
       (x,y)=>!!this.mountain || !!this.surface && alpineAt(x,y));
     this.monsters=roster.monsters;
     this.king=this.monsters.find(m=>m.king);
@@ -474,6 +475,57 @@ export class Game {
     this.setPlayerCollider(this.capsule);
     this.crates=new Crates(this.physics,this.cave,this.pickups,level?.crates);
     this.crateGate=level?.crateGate;
+    this.rememberCheckpoint();
+  }
+
+  private get storyCheckpoint(){
+    return this.alpine?.checkpoint ?? this.trial?.checkpoint ?? this.flood?.checkpoint ?? this.castle?.checkpoint ?? this.runStart;
+  }
+  private lastStoryCheckpoint?:RAPIER.Vector;
+  checkpointProgress!:ReturnType<Game['captureProgress']>;
+
+  private captureProgress(){
+    const gear=[...this.owned];
+    if(this.stolenPickup)gear.push(this.stolenPickup.kind);
+    return {gear,pickups:[...this.pickups],
+      hasKey:this.hasKey,keyUsed:this.keyUsed,opened:!!this.keyDoor?.unlocked,
+      doors:this.castle?.doors.map(d=>({taken:d.taken,opened:d.unlocked}))};
+  }
+  rememberCheckpoint(){
+    this.lastStoryCheckpoint=this.storyCheckpoint;
+    this.checkpointProgress=this.captureProgress();
+  }
+  private checkStoryCheckpoint(){
+    const point=this.storyCheckpoint;
+    const last=this.lastStoryCheckpoint;
+    if(point && (point.x!==last?.x || point.y!==last.y))this.rememberCheckpoint();
+  }
+  private restoreStoryProgress(){
+    const saved=this.checkpointProgress;
+    this.owned.clear();
+    for(const kind of saved.gear)this.owned.add(kind);
+    this.pickups.splice(0,this.pickups.length,...saved.pickups);
+    this.pickedUp.length=0;
+    this.stolenPickup=null;
+    this.restoreVault(saved.hasKey,saved.opened);
+    this.keyUsed=saved.keyUsed;
+    this.keyDoorOpened=false;
+    this.castle?.doors.forEach((door,i)=>{
+      const state=saved.doors![i];
+      door.taken=state.taken;
+      if(state.opened)door.restoreOpen();
+      else door.restoreClosed();
+    });
+  }
+  resetPatrols(){
+    this.projectiles.reset();
+    for(const enemy of this.monsters){
+      if(enemy.summoned || enemy.bossId)continue;
+      enemy.restoreSpawn();
+      const item=enemy.carriedPickup?.kind;
+      if(item && (this.owned.has(item) || this.pickups.some(p=>p.kind===item)))enemy.carriedPickup=undefined;
+      if(enemy.icicle)enemy.icicle.reset(true);
+    }
   }
 
   keyTarget() {
@@ -502,6 +554,7 @@ export class Game {
       this.alpine.checkpoint={x:39,y:27.5};
     }
     this.keyUsed=true;
+    this.checkStoryCheckpoint();
     return target.kind;
   }
 
@@ -1062,8 +1115,17 @@ export class Game {
     this.island?.resetRaft();
     this.flood?.reset(this.cave);
     this.trial?.reset(this.cave);
-    this.expedition?.leave(this);
-    this.player.setTranslation(this.expedition?.checkpoint ?? this.alpine?.checkpoint ?? this.trial?.checkpoint ?? this.flood?.checkpoint ?? this.castle?.checkpoint ?? this.runStart ?? this.spawn,true);
+    if(this.expedition){
+      // Leaving the map bounds can bypass the damage animation.
+      if(!this.deathCause)this.expedition.onDeath(this);
+      this.expedition.leave(this);
+      if(this.stolenPickup)this.owned.add(this.stolenPickup.kind);
+      this.stolenPickup=null;
+      this.pickedUp.length=0;
+    }else this.restoreStoryProgress();
+    this.resetPatrols();
+    for(const enemy of this.monsters)if(enemy.bossId)enemy.resetBoss();
+    this.player.setTranslation(this.expedition?.checkpoint ?? this.lastStoryCheckpoint ?? this.spawn,true);
     if(this.cave.streamed) {
       this.cave.focus(this.player.translation());
       this.rebuild();
@@ -1081,17 +1143,12 @@ export class Game {
     this.chilledUntil=this.muddyUntil=this.dampUntil=0;
     this.inLava=false;
     this.webs?.clear();
-    this.webSpider?.resetBoss();
     this.yeti?.clear();
-    this.yeti?.boss.resetBoss();
-    this.worldBoss?.resetBoss();
     this.summoned=this.waveTime=0;
     for(const soldier of this.army) soldier.setSummoned(false);
     for(const log of this.driftwood) {log.load=0;log.y=log.rest;}
     this.duel?.reset();
     for(const icicle of this.icicles) icicle.reset(this.icicleSupported(icicle));
-    if(this.stolenPickup) this.owned.add(this.stolenPickup.kind);
-    this.stolenPickup=null;
     this.cleanseStatusEffects();
     this.respawns++;
   }
@@ -1110,7 +1167,7 @@ export class Game {
     this.hurtDirection=0;
     if(this.hearts) return;
 
-    this.expedition?.purse.reset();
+    this.expedition?.onDeath(this);
     this.deathCause=cause;
     this.deathTicks=DEATH_TICKS;
     this.fallingTicks=0;
@@ -1234,6 +1291,16 @@ export class Game {
     }
     const {height,contact,trigger,reach,attackHeight}=monster.rules;
     const distance=Math.abs(p.x-monster.x),foot=p.y-this.footOffset;
+    if(monster.contactOnly){
+      if(!monster.hearts || this.attackRecovery || distance>=1.2)return;
+      if(monster.kind==='eel' && !this.cave.isWaterAt(monster.x,monster.center.y))return;
+      const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
+      if(monster.touches(shape,p)){
+        const cause=monster.kind==='eel' ? 'shock' : monster.kind==='lavaFly' ? 'lavaFly' : 'spikes';
+        this.knockBack(cause,Math.sign(p.x-monster.x) || monster.facing);
+      }
+      return;
+    }
     if(monster.kind==='gnome') {
       if(distance>trigger || Math.abs(p.y-monster.y)>4 || !monster.ready) return;
       const position={x:monster.x,y:monster.y+(monster.inSnow ? 1.32 : .9)};
@@ -1325,10 +1392,10 @@ export class Game {
       this.jungle?.release();
       this.riding=undefined;
       this.grapple.release();
-      if(club || maul) {
+      if(club || maul || cause==='shock') {
         this.mauled=maul;
         if(maul) this.facing=-away;
-        this.stunTicks=maul ? MAUL_TICKS : CLUB_STUN_TICKS;
+        this.stunTicks=maul ? MAUL_TICKS : club ? CLUB_STUN_TICKS : SHOCK_TICKS;
         this.jumpBuffer=this.swimStrokeTicks=0;
         this.spinning=this.jetting=this.drilling=this.rollFlight=this.rollLatched=false;
       }
@@ -1683,6 +1750,16 @@ export class Game {
       vy=rising ? Math.min(lavaDrag ? 3.6 : (5.2+1.1*strokePower)*(1-.42*mud)*chillSpeed,Math.max(-2.8,velocity.y)+(26+16*strokePower)*STEP) :
         Math.max(lavaDrag ? -LAVA_SINK_SPEED : -WATER_SINK_SPEED*(1-.45*mud),velocity.y*Math.exp(-STEP*4));
       if(rising) this.spinning=this.rollFlight=false;
+      // Finish the stroke over a half-tile bank when swimming into its bevel.
+      if(rising && axis && waterDrag && !lavaDrag && !mud && canStroke && vy>0) {
+        const probe=start.y-this.bodyWaterOffset;
+        const surface=this.cave.waterSurfaceAt(start.x,probe);
+        const row=Math.floor(surface),x=Math.floor(start.x+Math.sign(axis)*.85);
+        const bank=x+row*this.cave.width;
+        const rise=row+1-surface;
+        if(surface-probe<.12 && rise>0 && rise<=MAX_STEP_UP &&
+            this.cave.solid[bank] && !this.cave.solid[bank+this.cave.width])vy=Math.max(vy,7.5);
+      }
       if(heatSwim){
         if((input.vertical ?? 0)<0)vy=-4;
         else if(rising)vy=Math.min(6,vy+2.6);
@@ -1935,6 +2012,9 @@ export class Game {
       }
     }
     this.updateIcicles(p);
+    if(this.expedition && !this.dead && this.grounded && !this.riding && !this.inWater && !this.inLava && !this.onFire)
+      this.expedition.purse.rememberGround(this,p.x,foot.y);
+    if(!this.dead && !this.expedition)this.checkStoryCheckpoint();
     if(this.grounded) {
       const below=Math.floor(p.x)+Math.floor(p.y-(hit?.timeOfImpact ?? this.footOffset+.06)-.08)*this.cave.width;
       if(!this.cave.streamed && this.airborne && this.cave.solid[below]===Material.Obsidian) this.completed=true;
