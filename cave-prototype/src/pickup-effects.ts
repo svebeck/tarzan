@@ -249,8 +249,8 @@ export class PickupEffects {
     effect.root.visible=true;
   }
 
-  flyToSlot(kind:Upgrade|'key',slot:HTMLElement,x:number,y:number) {
-    const icon=slot.querySelector('canvas');
+  flyToSlot(kind:Upgrade|'key'|'relic',slot:HTMLElement,x:number,y:number) {
+    const icon=slot.querySelector<HTMLCanvasElement>('canvas.better-tool') ?? slot.querySelector('canvas');
     if(!icon) return;
     const bounds=icon.getBoundingClientRect();
     if(!bounds.width) return;
@@ -265,7 +265,7 @@ export class PickupEffects {
       copy.setAttribute('aria-hidden','true');
       Object.assign(copy.style,{left:bounds.left+'px',top:bounds.top+'px',
         width:bounds.width+'px',height:bounds.height+'px',
-        color:kind==='key' ? '#ffd34d' : upgrades[kind].color});
+        color:kind==='key' || kind==='relic' ? '#ffd34d' : upgrades[kind].color});
       document.body.append(copy);
       const dx=x-bounds.left-bounds.width/2,dy=y-bounds.top-bounds.height/2;
       // Ease the arc along with the travel so it settles at the top row

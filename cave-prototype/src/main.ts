@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {moraUI} from './mora-ui.ts';
 import {explorerMap} from './explorer-map.ts';
 import {explorationArt,usurper} from './exploration-art.ts';
 import {resumeWorld,worldStorage,snapshot} from './open-world-save.ts';
@@ -312,6 +313,8 @@ async function start() {
   let replayReturn:(()=>void)|undefined;
   let replayMaps:ReturnType<typeof debugMaps>|undefined;
   const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
+  const shop=moraUI(stage,()=>game,()=>{clearInput();swing=undefined;audio.setPaused(true);},
+    ()=>{clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();});
   const chart=explorerMap(stage,()=>{
     clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();
   });
@@ -917,7 +920,7 @@ async function start() {
   function itemUseHeld() { return !game.zipline && (padHeld(Pad.use) || pressed || useKeys.some(code=>held.has(code))); }
   function jetHeld() { return padHeld(Pad.jet) || held.has('KeyF') || mouseJetHeld; }
   function jumping() { return padHeld(Pad.jump) || held.has('Space'); }
-  function controlsLocked() { return chart.open || menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
+  function controlsLocked() { return shop.dialog.open || chart.open || menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
     pad.consume(Pad.use);
     pressed=drillTap=keyPressHandled=false;
@@ -1206,7 +1209,7 @@ async function start() {
       if(introTime!==null) audio.preloadRaid();
     }
   }
-  function updateAudioPause() { audio.setPaused(menu.open || chart.open || document.hidden); }
+  function updateAudioPause() { audio.setPaused(menu.open || shop.dialog.open || chart.open || document.hidden); }
   function captureStoryGear(continuingMap=true) {
     if(!storySave || game!==storyGame) return;
     storySave.gear=[...game.owned];
@@ -1422,7 +1425,7 @@ async function start() {
     }
   }
   function openMenu() {
-    if(chart.open)return;
+    if(shop.dialog.open || chart.open)return;
     saveWorld();
     if(menu.open) return;
     if(hasStarted) audio.playMenu('select');
@@ -1609,6 +1612,7 @@ async function start() {
       storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled,game.duel?.familySafe,game.yeti?.boss.hearts===0);
   }
   function useRelicPortal(){
+    if(shop.open())return true;
     const link=game.expedition?.usePortal(game);
     if(!link)return false;
     portalTravel={phase:'depart',elapsed:0,link};
@@ -1981,6 +1985,7 @@ async function start() {
       return;
     }
     if(active) controllerMode(true);
+    if(shop.dialog.open){shop.pad(pad.pressed|pad.nav);return;}
     if(chart.open){chart.pad(pad.pressed,pad.x,pad.vertical);return;}
     if(pad.pressed&Pad.map && !menu.open && !atlas.open){chart.button.click();return;}
     if(!usingPad) return;
@@ -2032,6 +2037,7 @@ async function start() {
   window.addEventListener('wheel',()=>controllerMode(false),{capture:true,passive:true});
   window.addEventListener('keydown',e=>{
     controllerMode(false);
+    if(shop.dialog.open){shop.key(e);return;}
     if(chart.open){chart.key(e);return;}
     if(!menu.open && !atlas.open && e.code==='KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey){
       chart.button.click();return;
@@ -2292,7 +2298,7 @@ async function start() {
 
   function frame(now:number) {
     if(loading.hidden) pollController(now);
-    if(chart.open){last=now;requestAnimationFrame(frame);return;}
+    if(shop.dialog.open || chart.open){last=now;requestAnimationFrame(frame);return;}
     if(atlas.open) {
       last=now;atlas.animate(now);requestAnimationFrame(frame);return;
     }
@@ -2786,6 +2792,7 @@ async function start() {
       }
       acc-=STEP;flowFrame++;
     }
+    shop.update(usingPad,controlsLocked() || !hasStarted || game.dead);
     chart.button.hidden=menu.open || !game.expedition?.relics.has('map');
     const mapLabel=usingPad ? 'Map · View' : touch ? 'Map' : 'Map · M';
     if(!chart.button.hidden && chart.button.textContent!==mapLabel)chart.button.textContent=mapLabel;
@@ -3181,6 +3188,15 @@ async function start() {
     placeCamera();
 
     // Both the camera and the newly unlocked HUD slot are now in their final positions.
+    if(game.expedition?.newReward){
+      const reward=game.expedition.newReward;
+      game.expedition.newReward=undefined;
+      const slot=shop.rewardSlot(reward.id);
+      if(slot && !game.dead){
+        const origin=new T.Vector3(reward.x,reward.y,1).project(camera);
+        pickupEffects.flyToSlot('relic',slot,(1+origin.x)*screenWidth/2,(1-origin.y)*screenHeight/2);
+      }
+    }
     if((acquired || keyPickup) && !game.dead && respawns===game.respawns) {
       const fly=(kind:Upgrade|'key',point:{x:number;y:number})=>{
         const origin=new T.Vector3(point.x,point.y,1).project(camera);

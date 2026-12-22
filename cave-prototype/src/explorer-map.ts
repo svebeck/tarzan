@@ -4,6 +4,8 @@ import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './
 import {Material as M} from './generator.ts';
 import {glowcaps} from './deep-materials.ts';
 import {portals,safeLanding} from './relic-portals.ts';
+import {chambers,stalls} from './forgotten-depths.ts';
+import {enhancements} from './depths-art.ts';
 import {depth} from './world-depth.ts';
 import {finds} from './underworld.ts';
 import {locationAt} from './open-world.ts';
@@ -40,9 +42,11 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     <canvas aria-label="Explored terrain"></canvas>
     <section class="royal-journal"><strong></strong><div></div><output></output></section>
     <div class="chart-key">★ You　 ▲ Camp　 ◆ Find　 ♛ Boss　 ◎ Portal　 × Pin　 <span></span></div>
+    <section id="equipment" aria-label="Enhanced equipment" hidden></section>
     <section id="material-legend" aria-label="Material legend" hidden></section>
     <footer><button data-act="out">−</button><button data-act="in">+</button>
     <button data-act="pin">Pin</button><button data-act="home">Center</button>
+    <button data-act="gear" aria-controls="equipment" aria-pressed="false">Gear</button>
     <button data-act="legend" aria-controls="material-legend" aria-pressed="false" aria-keyshortcuts="L">Materials</button>
     <small></small></footer>`;
   stage.append(button,dialog);
@@ -57,7 +61,13 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     swatch.textContent=name;
     legend.append(swatch);
   }
+  const gear=dialog.querySelector<HTMLElement>('#equipment')!,gearToggle=dialog.querySelector<HTMLButtonElement>('[data-act=gear]')!;
+  function showGear(show:boolean){
+    gear.hidden=!show;gearToggle.setAttribute('aria-pressed',String(show));
+    dialog.classList.toggle('show-equipment',show);
+  }
   function showLegend(show:boolean){
+    if(show)showGear(false);
     legend.hidden=!show;
     toggle.setAttribute('aria-pressed',String(show));
     dialog.classList.toggle('show-materials',show);
@@ -108,6 +118,18 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     for(const l of game.ladders)mark(l.x,l.top,'≡','#e5bc7b');
     for(const [i,c] of camps.entries())mark(c.x,c.y+.5,'▲',e.visited.has(i)?'#ff9638':'#ffe6b4');
     const notes:string[]=[];
+    const landmark=(x:number,y:number,glyph:string,color:string,label:string)=>{
+      if(!e.chart[Math.floor(x)+w*Math.floor(y)])return;
+      mark(x,y,glyph,color);
+      if(Math.hypot(cx-x,cy-y)<2)notes.push(label);
+    };
+    for(const {track} of game.cars){
+      if(track.kind==='crumble')continue;
+      for(const y of track.stops)
+        landmark(track.x+(y===track.stops.at(-1)?track.dx:0),y,'↕','#ffbc70',track.kind==='chain'?'Lift':'Moving platform');
+    }
+    for(const {x,y} of stalls)landmark(x,y,'✦','#ea90ff','Mora · Shop');
+    for(const {entry:[x,y],name} of chambers)landmark(x,y,'Ω','#91ffcc',name);
     for(const a of arenas)if(!e.won.has(a.id))mark(a.x,a.y+1,'♛','#ff846b');
     if(e.vaultSeen && game.keyDoor){
       const {x,y,unlocked}=game.keyDoor;
@@ -161,6 +183,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   function action(name:string){
     if(name==='close'){dialog.close();return;}
     if(name==='home'){home();return;}
+    if(name==='gear'){showLegend(false);showGear(gear.hidden);}
     if(name==='legend')showLegend(legend.hidden);
     if(name==='in')zoom=Math.min(24,zoom*2);
     if(name==='out')zoom=Math.max(1,Math.floor(zoom/2));
@@ -185,6 +208,15 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   return {button,get open(){return dialog.open;},
     show(g:Game,pad:boolean){
       game=g;
+      showGear(false);
+      gear.replaceChildren();
+      for(const c of chambers){
+        if(c.id==='heart6' || c.id==='heart7')continue;
+        const row=document.createElement('span'),owned=g.expedition!.relics.has(c.id);
+        if(owned)row.append(pixels(enhancements[c.id]));
+        row.append(owned ? c.label : '◇  Undiscovered');gear.append(row);
+      }
+      gearToggle.textContent=pad?'Gear (L3)':'Gear (G)';
       const {width,height}=g.cave,e=g.expedition!;
       e.survey(g,g.player.translation());
       selected=-1;
@@ -215,7 +247,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     key(ev:KeyboardEvent){
       ev.preventDefault();
       if(/^Digit[1-6]$/.test(ev.code)){inspect(Number(ev.code.slice(-1))-1);return;}
-      const names:Record<string,string>={Escape:'close',KeyM:'close',KeyP:'pin',KeyL:'legend',Home:'home',Equal:'in',Minus:'out'};
+      const names:Record<string,string>={Escape:'close',KeyM:'close',KeyP:'pin',KeyL:'legend',KeyG:'gear',Home:'home',Equal:'in',Minus:'out'};
       if(names[ev.code]){if(!ev.repeat)action(names[ev.code]);return;}
       cx+=24/zoom*(Number(ev.code==='ArrowRight')-Number(ev.code==='ArrowLeft'));
       cy+=24/zoom*(Number(ev.code==='ArrowUp')-Number(ev.code==='ArrowDown'));draw();
@@ -223,6 +255,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     pad(press:number,x:number,y:number){
       if(press&(Pad.map|Pad.menu|Pad.crouch))action('close');
       else if(press&Pad.roll)action('legend');
+      else if(press&Pad.boots)action('gear');
       else if(press&Pad.use)inspect((selected+1)%seals.length);
       else if(press&Pad.jet)inspect((selected<0?seals.length-1:selected+seals.length-1)%seals.length);
       else if(press&Pad.jump)action('pin');

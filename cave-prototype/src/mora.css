@@ -1,0 +1,38 @@
+#stage #mora,#stage #mora-talk,#stage #purse {
+  background:#1b1024f7;color:#ffe9b8;border:2px solid #bc8056;border-radius:0;
+  box-shadow:0 0 0 3px #100a18; font:bold clamp(12px,1.35vw,17px) monospace;
+}
+#stage #purse,#stage #mora-talk{position:absolute;z-index:6;padding:6px 10px;width:max-content;height:auto}
+#stage #purse{left:2%;top:calc(clamp(92px,17%,138px) + 40px);color:#ffc557;pointer-events:none}
+#stage #mora-talk{left:50%;bottom:26%;transform:translateX(-50%);pointer-events:auto;color:#8efad8;cursor:pointer}
+#stage #mora{width:min(92vw,510px);max-height:92dvh;overflow:auto;padding:clamp(10px,2.5vw,20px)}
+#mora::backdrop{background:#10071baf}
+#mora .mora-heading,#mora section button{display:flex;justify-content:space-between;align-items:center;gap:6px}
+#mora strong{font-size:1.15em;color:#d4a0ff}
+#mora b{color:#ffd74c}
+#mora p{color:#caa8c3}
+#mora section{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+#stage #mora button{background:#301b35;color:#fff4d4;cursor:pointer;border:2px solid #865777;border-radius:0;font:inherit;width:auto;height:auto;padding:10px 7px;pointer-events:auto}
+#stage #mora button[aria-pressed=true],#stage #mora button:hover{border-color:#ffbf59;background:#593037}
+#mora output{display:block;min-height:2.6em;margin:14px 0 6px;line-height:1.3}
+#stage #mora .buy{width:100%;background:#76e3b2;color:#151126;border-color:#bbffe3}
+#stage #mora .buy:disabled{background:#27182d;color:#c3a7af;border-color:#644264}
+#stage #tool-select button.improved,#stage #fuel.improved{border-color:#ffc85b}
+#stage #tool-select button.improved canvas:not(.better-tool),#stage #fuel.improved>canvas:not(.better-tool){display:none}
+#stage #oxygen .better-tool,#stage #fuel .better-tool{order:-1;width:26px;height:auto;image-rendering:pixelated}
+#stage .better-tool{image-rendering:pixelated}
+#stage #explorer-map #equipment:not([hidden]){display:grid;grid-row:3/5;grid-template-columns:repeat(2,1fr);font-size:clamp(10px,1.24vw,15px);gap:4px;padding:4px 0}
+#equipment span{display:flex;align-items:center;gap:6px}
+#equipment canvas{width:20px;image-rendering:pixelated}
+#explorer-map.show-equipment :is(.royal-journal,.chart-key){display:none}
+@media(max-width:570px){
+  #mora section{grid-template-columns:1fr}
+  #stage #mora button{padding:7px}
+  #stage #explorer-map #equipment:not([hidden]){grid-template-columns:1fr}
+  #stage #explorer-map footer{flex-wrap:wrap}
+}
+@media(max-height:500px){
+  #stage #mora button{padding:5px}
+  #mora p,#mora output{margin:5px 0}
+  #stage #purse{top:128px}
+}
