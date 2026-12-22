@@ -932,6 +932,9 @@ export class Game {
     } else {
       this.drillCoast=removed ? .17 : Math.max(0,this.drillCoast-STEP);
     }
+    // The bit can cut overhead, but climbing still needs a ladder, jump
+    // or jet pack. Never carry a previous bore's drive into an upward aim.
+    if(dir.y>0)this.drillCoast=0;
     this.drilling=this.drillCoast>0;
   }
 

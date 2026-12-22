@@ -305,6 +305,40 @@ test('the drill locks a diagonal line through solid terrain, then re-aims and st
   } finally {game.dispose();}
 });
 
+test('overhead drilling cuts the ceiling without lifting the miner, even after steering from a live bore',()=>{
+  for(const aim of [{x:0,y:1},{x:1,y:1},{x:-1,y:1}]){
+    const g=new Game();
+    try{
+      g.owned.add('drill');
+      for(let x=28;x<=50;x++)for(let y=36;y<=52;y++)
+        g.cave.change(x,y,y<=39 ? Material.Bedrock : y>=42 || x===41 ? Material.Stone : Material.Air);
+      moveTo(g,40.5,40.82);ticks(g,6);
+      g.step(1,{drill:true,drillAim:{x:1,y:0}});
+      assert.ok(g.drilling);
+      const mined=g.cave.mined;
+      for(let i=0;i<80;i++){
+        g.step(0,{drill:true,drillAim:aim});
+        assert.ok(g.player.translation().y<41 && !g.jetting);
+      }
+      assert.ok(g.cave.mined>mined);
+      assert.ok(g.grounded);
+    }finally{g.dispose();}
+  }
+});
+
+test('holding the drill up midair cuts a roof and falls back under gravity',()=>{
+  const game=new Game();
+  try{
+    game.owned.add('drill');
+    for(let x=36;x<44;x++)for(let y=36;y<=54;y++)
+      game.cave.change(x,y,y<=39 ? Material.Bedrock : y>=47 ? Material.Stone : Material.Air);
+    moveTo(game,40.5,45.8);
+    const mined=game.cave.mined;
+    ticks(game,60,0,{drill:true,vertical:1});
+    assert.ok(game.cave.mined>mined && game.grounded && game.player.translation().y<41);
+  }finally{game.dispose();}
+});
+
 test('mouse aim steers a held drill without interrupting its thrust', () => {
   const game=new Game();
   try {
