@@ -1,10 +1,14 @@
 import {barSeconds,scoreBar,scores,type Instrument,type Score} from './score.ts';
 
+function percussion(voice:Instrument){
+  return voice==='kick' || voice==='rim' || voice==='sand' || voice==='snare';
+}
+
 // Generate one small sample per instrument. Sustained voices have an integral
 // number of cycles in two seconds, including their detuning and vibrato.
 function sample(ctx:BaseAudioContext,voice:Instrument){
   const rate=24000;
-  const drum=voice==='kick' || voice==='rim' || voice==='sand';
+  const drum=percussion(voice);
   const buffer=ctx.createBuffer(1,drum ? rate/2 : rate*2,rate),data=buffer.getChannelData(0);
   const sin=Math.sin,tau=2*Math.PI;
   let seed=8942,last=0;
@@ -17,6 +21,19 @@ function sample(ctx:BaseAudioContext,voice:Instrument){
       case 'pipe':data[i]=.56*sin(v+.09*sin(2*v))+.14*sin(2*v)+.055*sin(4*v)+.03*sin(5*v);break;
       case 'reed':data[i]=.5*Math.tanh(1.7*sin(v)+.35*sin(2*v)+.2*sin(5*v))+.07*sin(3*v);break;
       case 'organ':data[i]=.4*sin(x)+.23*sin(2*x)+.15*sin(3*x)+.09*sin(4*x)+.06*sin(6*x)+.04*sin(8*x);break;
+      case 'fiddle':{
+        const bow=x+.17*sin(5.5*tau*t);
+        data[i]=.37*sin(bow)+.21*sin(2*bow)+.15*sin(3*bow)+.11*sin(4*bow)
+          +.08*sin(5*bow)+.05*sin(7*bow)+.035*sin(9*bow)+.02*sin(11*bow);
+        break;
+      }
+      case 'accordion':{
+        // Two slightly detuned reeds give each held note a slow beating sound.
+        const reed=x+tau*2*t;
+        data[i]=.29*sin(x)+.24*sin(reed)+.12*sin(2*reed)+.09*sin(2*x)
+          +.12*sin(3*x)+.09*sin(3*reed)+.04*sin(5*x)+.03*sin(6*reed);
+        break;
+      }
       case 'strings':{
         const a=v-tau*t,b=v+tau*1.5*t;
         data[i]=.26*sin(a)+.21*sin(b)+.16*sin(x)+.15*sin(2*a)+.1*sin(3*b)+.08*sin(4*x)
@@ -30,6 +47,7 @@ function sample(ctx:BaseAudioContext,voice:Instrument){
       case 'wood':data[i]=.72*sin(x)*Math.exp(-8*t)+.22*sin(3.96*x)*Math.exp(-26*t);break;
       case 'kick':data[i]=.88*sin(tau*(60*t+2.6*(1-Math.exp(-45*t))))*Math.exp(-13*t);break;
       case 'rim':data[i]=(.43*sin(x*.85)+.23*sin(x*1.7)+.38*noise)*Math.exp(-34*t);break;
+      case 'snare':data[i]=.47*sin(tau*183*t)*Math.exp(-26*t)+(.42*noise+.15*last)*Math.exp(-17*t);break;
       case 'sand':data[i]=.32*(noise-last)*Math.exp(-32*t);break;
     }
     last=noise;
@@ -65,13 +83,14 @@ export class Soundtrack {
       if(this.current){
         const {mix}=this.current;
         mix.gain.cancelScheduledValues(now);
-        mix.gain.setTargetAtTime(0,now,.33);
+        mix.gain.setTargetAtTime(0,now,theme==='captain' ? .105 : .33);
         this.current=undefined;
       }
       if(theme){
         const mix=ctx.createGain();
         mix.gain.value=0;
-        mix.gain.setTargetAtTime(theme==='snow' || theme==='flooded' || theme==='swamp' ? 1.28 : 1,now,.42);
+        const level=theme==='snow' || theme==='flooded' || theme==='swamp' ? 1.28 : 1;
+        mix.gain.setTargetAtTime(level,now,theme==='captain' ? .065 : .42);
         mix.connect(this.output);
         this.current={theme,mix,bar:0,next:now+.055};
       }
@@ -86,14 +105,16 @@ export class Soundtrack {
       let buffer=this.samples.get(voice);
       if(!buffer){buffer=sample(ctx,voice);this.samples.set(voice,buffer);}
       const source=ctx.createBufferSource(),env=ctx.createGain(),pan=ctx.createStereoPanner();
-      const drum=voice==='kick' || voice==='rim' || voice==='sand';
+      const drum=percussion(voice);
       source.buffer=buffer;
       source.playbackRate.value=drum ? 1 : 440*2**((n.pitch-69)/12)/256;
-      source.loop=voice==='pipe' || voice==='strings' || voice==='bass' || voice==='reed' || voice==='organ';
+      source.loop=voice==='pipe' || voice==='strings' || voice==='bass' || voice==='reed'
+        || voice==='organ' || voice==='accordion' || voice==='fiddle';
       pan.pan.value=n.pan;
       const time=start+n.beat*beat,release=time+n.length*beat;
-      const attack=voice==='strings' ? .24 : voice==='pipe' || voice==='reed' ? .065 : drum ? .002 : .009;
-      const end=release+(drum ? .05 : voice==='strings' || voice==='bell' ? .56 : .18);
+      const attack=voice==='strings' ? .24 : voice==='pipe' || voice==='reed' ? .065 :
+        voice==='fiddle' ? .033 : voice==='accordion' ? .022 : drum ? .002 : .009;
+      const end=release+(drum ? .05 : voice==='strings' || voice==='bell' ? .56 : song.shanty ? .074 : .18);
       env.gain.setValueAtTime(0,time);
       env.gain.linearRampToValueAtTime(n.level,time+attack);
       env.gain.linearRampToValueAtTime(n.level*.75,release);

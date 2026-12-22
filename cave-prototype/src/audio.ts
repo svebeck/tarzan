@@ -152,7 +152,7 @@ export class GameAudio {
       this.candidate=next;
       this.changedAt=ctx.currentTime;
     }
-    if(next!==this.theme && (!next || !this.theme || ctx.currentTime-this.changedAt>=.85)){
+    if(next!==this.theme && (!next || !this.theme || next==='captain' || ctx.currentTime-this.changedAt>=.85)){
       this.theme=next;
       if(this.caveMusic)this.fadeOut(this.caveMusic,.32);
       this.caveMusic=undefined;

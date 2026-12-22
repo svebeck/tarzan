@@ -1,8 +1,17 @@
-import type {EmberScene} from './story.ts';
+import {emberSceneFor,type EmberScene,type StoryChapter} from './story.ts';
+import type {Game} from './game.ts';
 import {locationAt,surfaceRegion} from './open-world.ts';
 
-export type Theme=EmberScene|'flooded'|'molten';
+export type Theme=EmberScene|'flooded'|'molten'|'ship'|'captain';
 export type Score=Exclude<Theme,'cave'>; // The original cave recording plays unaltered.
+
+export function gameplayTheme(game:Game,chapter:StoryChapter|null,x:number,y:number):Theme{
+  const boss=game.activeBoss;
+  if(boss?.boss==='captain' && boss.hearts && !game.dead)return 'captain';
+  if(game.surface)return expeditionTheme(game.surface,x,y);
+  if(game.worldBoss?.boss==='captain')return 'ship';
+  return emberSceneFor(chapter);
+}
 
 export function expeditionTheme(surface:Uint8Array,x:number,y:number):Theme{
   switch(locationAt(surface,x,y)){
@@ -14,23 +23,41 @@ export function expeditionTheme(surface:Uint8Array,x:number,y:number):Theme{
     case 'Molten Abyss':case 'Ember Vein':case 'Cinder Reef':case 'Royal foundry':return 'molten';
     case 'Glacier Run':case 'Mirror lake':case 'Silver pass':return 'snow';
     case 'Tomb of the Sun':case 'Sand vault':case 'Sun causeway':return 'desert';
-    case 'Smuggler’s cove':return 'island';
+    case 'The Black Gale':case 'Crow’s nest':return 'ship';
+    // The west end of the cove is the approach to the boarding ladder.
+    case 'Smuggler’s cove':return x<46 ? 'ship' : 'island';
     case 'Root spring':return 'swamp';
     default:return y>=surface[Math.floor(x)]-3 ? surfaceRegion(x).sky : 'cave';
   }
 }
-type Voice='pipe'|'strings'|'bell'|'harp'|'reed'|'wood'|'steel'|'bass'|'organ';
-export type Instrument=Voice|'kick'|'rim'|'sand';
+type Voice='pipe'|'strings'|'bell'|'harp'|'reed'|'wood'|'steel'|'bass'|'organ'|'fiddle'|'accordion';
+export type Instrument=Voice|'kick'|'rim'|'sand'|'snare';
 export type Note={beat:number;length:number;pitch:number;voice:Instrument;level:number;pan:number};
 type Song={
   bpm:number;root:number;scale:number[];lead:Voice;pluck:Voice;bed:Voice;
   chords:string;melody:string[];arp:string;bass:string;drums:string;swing:number;
+  shanty?:'deck'|'battle';
 };
 const major=[0,2,4,5,7,9,11],minor=[0,2,3,5,7,8,10],dorian=[0,2,3,5,7,9,10];
+
+// The Black Gale. Four groups of three eighths, with a call on the fiddle
+// and an answer on the concertina. Keep the tune intact for the duel.
+const blackGale={
+  root:62,scale:minor,chords:'1765371563716751',swing:0,
+  melody:[
+    '1-35-65-32-1','2-42--7--5-4','3-66-58--6-3','2--5--5-432-',
+    '3-57--8-97-5','4-52--4--2--','1-35-68-65-3','2--5--5---..',
+    '8--6-58-98-6','7--5-33--5--','7-99-87-54-2','3--1--1--3-5',
+    '6-88-96--5-3','4-57-52--4--','5-72-45-432-','1--5--1---..'],
+};
 
 // Each character is an eighth note. Melody and harmony use scale degrees.
 // A dash sustains a note. Dots leave space for the answering instrument.
 export const scores:Record<Score,Song>={
+  ship:{...blackGale,shanty:'deck',bpm:144,lead:'fiddle',pluck:'harp',bed:'strings',
+    arp:'1..2.31..2.3',bass:'1.....3.....',drums:'k..r.sk..r..'},
+  captain:{...blackGale,shanty:'battle',bpm:192,lead:'fiddle',pluck:'accordion',bed:'strings',
+    arp:'132312132313',bass:'1..3..1.13..',drums:'k.ks.skk.sk.'},
   // Hearthlight
   start:{bpm:88,root:60,scale:major,lead:'pipe',pluck:'harp',bed:'strings',
     chords:'1645154164352645',swing:.08,arp:'1.235.32',bass:'1...3...',drums:'k...r...',
@@ -93,6 +120,7 @@ export function barSeconds(song:Song){return song.arp.length*30/song.bpm;}
 // across the loop so a long stay in a region has quiet stretches too.
 export function scoreBar(song:Song,bar:number){
   const section=Math.floor(bar/8)%4;
+  const battle=song.shanty==='battle';
   const index=(section===1 || section===2 ? 8 : 0)+bar%8;
   const degree=Number(song.chords[index]);
   const steps=song.arp.length,notes:Note[]=[];
@@ -117,18 +145,27 @@ export function scoreBar(song:Song,bar:number){
       note(song.bed,d,d>5 ? -1 : 0,0,steps+.3,.17,(j-1)*.52);
   }
   part(song.arp,(d,i)=>{
-    if(section===0 && bar%2===0 && i%2)return;
-    note(song.pluck,degree+(d-1)*2,degree>4 ? -1 : 0,i,1.8,section===2 ? .5 : .31,i%2 ? -.38 : .34);
+    if(!song.shanty && section===0 && bar%2===0 && i%2)return;
+    note(song.pluck,degree+(d-1)*2,degree>4 ? -1 : 0,i,battle ? .68 : 1.8,
+      battle ? .22 : section===2 ? .5 : .31,i%2 ? -.38 : .34);
   });
   part(song.melody[index],(d,i,n)=>{
-    if(section===2 && bar%2===0)return;
-    note(section===2 ? song.pluck : song.lead,d,0,i,n*.94,.75,.07);
+    if(section===2 && bar%2===0 && !battle)return;
+    const lead=song.shanty && !battle && bar%4>=2 ? 'accordion' : section===2 ? song.pluck : song.lead;
+    note(lead,d,0,i,n*.94,.75,.07);
+    if(battle && (i%3===0 || n>=3))note('fiddle',d,1,i,n*.81,.32,-.34);
     if(song.lead==='bell' && section!==2)note('bell',d,1,i,n,.29,-.25);
     if(section===3 && n>1)note('harp',d,1,i,n,.2,-.3);
   });
-  if(section!==2 || bar%2)for(let i=0;i<steps;i++){
+  if(song.shanty==='deck' && section!==2)for(const i of [3,9]){
+    for(const d of [degree,degree+2])note('accordion',d,d>5 ? -1 : 0,i,1.05,.23,-.35);
+  }
+  if(section!==2 || bar%2 || battle)for(let i=0;i<steps;i++){
     const drum=song.drums[i];
-    if(drum!=='.')note(drum==='k' ? 'kick' : drum==='r' ? 'rim' : 'sand',1,0,i,.8,drum==='k' ? .52 : .28);
+    if(drum==='k')note('kick',1,0,i,.8,battle ? .68 : .52);
+    else if(drum==='s' && battle)note('snare',1,0,i,.85,i%3 ? .24 : .54,.13);
+    else if(drum!=='.')note(drum==='r' ? 'rim' : 'sand',1,0,i,.8,.28);
+    if(battle && bar%4===3 && i>=9)note('snare',1,0,i+.5,.4,.18+(i-9)*.08,-.13);
     if(section===1 && i%2 && i<steps-1)note('sand',1,0,i,.5,.15,.4);
   }
   return notes;

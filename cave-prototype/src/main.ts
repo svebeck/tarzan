@@ -52,7 +52,7 @@ import {
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, LONG_SEAM_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
   PORTAL_PACK_SECONDS, PORTAL_PACK_WARP, portalPackInView, familyEscapeTime,
   STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
-  atStoryPortal, emberSceneFor, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
+  atStoryPortal, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
 import { enemyViews, projectileArt, slamArt } from './enemy-art.ts';
@@ -65,7 +65,7 @@ import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { thunderDue } from './canopy.ts';
 import { GameAudio } from './audio.ts';
-import { expeditionTheme } from './score.ts';
+import { gameplayTheme } from './score.ts';
 import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, guardMarker, pixelJetpack, abilityPixels } from './emberdeep.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
@@ -2270,7 +2270,7 @@ async function start() {
     const dt=menu.open ? 0 : Math.min(elapsed/1000,.1);last=now;
     if(hasStarted && !menu.open){
       const {x,y}=game.player.translation();
-      audio.updateMusic(game.surface ? expeditionTheme(game.surface,x,y) : emberSceneFor(chapter));
+      audio.updateMusic(gameplayTheme(game,chapter,x,y));
     }
     // The pose and particles get their own clock. No missed physics ticks,
     // oxygen drain, map time or controller actions accumulate during the lift.
