@@ -45,6 +45,8 @@ export class Cave {
   readonly streamed:boolean;
   private focusId=-1;
   private active=new Set<number>();
+  private activeBottom=1;
+  private activeTop:number;
   left=1;
   right:number;
   solid: Uint8Array;
@@ -81,6 +83,7 @@ export class Cave {
     const size=this.width*this.height;
     this.columns=Math.ceil((this.width-1)/CHUNK_SIZE);
     this.streamed=this.width>WIDTH || this.height>HEIGHT;
+    this.activeTop=this.height;
     this.right=this.width-2;
     this.damage=new Uint8Array(size);
     this.water=new Float32Array(size);
@@ -121,9 +124,13 @@ export class Cave {
     const center=cx+cy*this.columns;
     if(center===this.focusId) return;
     this.focusId=center;
+    this.activeBottom=Math.max(1,(cy-2)*CHUNK_SIZE);
+    this.activeTop=Math.min(this.height,(cy+3)*CHUNK_SIZE);
     this.left=Math.max(1,(cx-2)*CHUNK_SIZE);
     this.right=Math.min(this.width-2,(cx+3)*CHUNK_SIZE-1);
     this.active.clear();
+    // Re-seed unsupported sand in the newly loaded window only.
+    this.sandColumns=undefined;
     for(let row=Math.max(0,cy-2);row<=cy+2 && row*CHUNK_SIZE<this.height-1;row++)
       for(let col=Math.max(0,cx-2);col<=cx+2 && col<this.columns;col++) {
         const id=row*this.columns+col;
@@ -388,15 +395,17 @@ export class Cave {
     if(!this.sandColumns) {
       // Seed from the layout once. Later terrain edits wake nearby columns.
       this.sandColumns=new Set();
-      for(let tile=this.width;tile<this.solid.length;tile++) {
+      for(let y=this.activeBottom;y<this.activeTop;y++)for(let x=this.left;x<=this.right;x++) {
+        const tile=x+y*this.width;
         if(this.solid[tile]===Material.Sand && !this.solid[tile-this.width]) this.sandColumns.add(tile%this.width);
       }
     }
     let water=false,lava=false;
     for(const x of this.sandColumns) {
+      if(x<this.left || x>this.right)continue;
       let active=false;
       // Visit lower rows first so each tile drops only one row per update.
-      for(let y=1;y<this.height;y++) {
+      for(let y=this.activeBottom;y<this.activeTop;y++) {
         let top=x+y*this.width;
         const below=top-this.width;
         if(this.solid[top]!==Material.Sand || this.solid[below] || this.sandAnchored(top,x)) continue;
@@ -441,14 +450,14 @@ export class Cave {
     const mass=this[liquid];
     let moved=false;
     // Visit lower rows first so new fluid cannot fall twice in one sweep.
-    for (let y = 1; y < this.height; y++) {
+    for (let y=this.activeBottom;y<this.activeTop;y++) {
       for (let x=this.left; x<=this.right; x++) {
         const i = x + y * this.width;
         if(mass[i] && this.transfer(liquid,i,i-this.width,mass[i]*fallRate,listener)) moved=true;
       }
     }
     // Alternate direction to avoid a permanent left/right bias.
-    for (let y = 1; y < this.height; y++) {
+    for (let y=this.activeBottom;y<this.activeTop;y++) {
       for (let n=this.left; n<this.right; n++) {
         const x = this.odd ? this.right-1-(n-this.left) : n;
         const a = x + y * this.width, b = a + 1;
