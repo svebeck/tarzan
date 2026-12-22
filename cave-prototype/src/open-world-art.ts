@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {depth} from './world-depth.ts';
+import {glow} from './art.ts';
 import {underworldArt} from './underworld-art.ts';
 import {citadelArt} from './citadel-art.ts';
 import {keep,regions,worldWidth,citadel} from './open-world.ts';
@@ -17,15 +19,17 @@ type Sky=Environment|'cave'|'snow';
 // One parallax panorama spans the viewport. The buried layer follows the
 // original ground, even after the player mines a shaft straight through it.
 export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,brazier:Brazier) {
-  const root=new T.Group();
+  const scene=new T.Group(),root=new T.Group();
+  scene.add(root);
+  root.position.y=depth;
   const castleView=citadelArt(root);
-  underworldArt(root);
+  const underground=underworldArt(root,light);
   const rock=fetchSky('cave');
   const heights=new T.DataTexture(new Uint8Array(worldWidth),worldWidth,1,T.RedFormat);
   const uniforms={
     west:{value:rock},east:{value:rock},cave:{value:rock},castle:{value:rock},
     heights:{value:heights},view:{value:new T.Vector4()},border:{value:0},
-    castleBounds:{value:new T.Vector4(keep.left,keep.bottom,keep.right,keep.top)}
+    castleBounds:{value:new T.Vector4(keep.left,-depth+8,keep.right,keep.top)}
   };
   const backdrop=new T.Mesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
     uniforms,
@@ -75,8 +79,10 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
           tint=mix(tint,ice,smoothstep(482.,515.,p.x));
           float hotFloor=mix(22.,7.,smoothstep(432.,457.,p.x))+
             14.*smoothstep(520.,545.,p.x);
-          vec3 deep=mix(rock,tint,smoothstep(hotFloor-7.,hotFloor+9.,p.y));
-          deep=mix(deep,texture2D(castle,coord).rgb,hall);
+          float fiery=smoothstep(145.,168.,p.x)*(1.-smoothstep(315.,357.,p.x));
+          vec3 deep=mix(tint,rock,fiery*(1.-smoothstep(-52.,16.,p.y)));
+          deep=mix(deep,rock,(1.-smoothstep(hotFloor-7.,hotFloor+9.,p.y))*smoothstep(-16.,4.,p.y));
+          deep=mix(deep,texture2D(castle,coord).rgb,hall*(1.-fiery*(1.-smoothstep(-66.,-53.,p.y))));
           color=mix(color,deep,smoothstep(0.,4.,depth));
         }
         gl_FragColor=vec4(color,1.);
@@ -94,15 +100,18 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
   const shape=new T.PlaneGeometry(128/22,144/22).translate(0,72/22,0);
   type Prop=Parameters<typeof trailProp>[0];
   const materials=new Map<Prop,T.MeshBasicMaterial>();
-  function prop(kind:Prop,x:number,scale=1,y=active!.surface![x]) {
+  function prop(kind:Prop,x:number,scale=1,y=active!.surface![x]-depth) {
     if(!materials.has(kind)) materials.set(kind,trailProp(kind,'forest'));
     const mesh=new T.Mesh(shape,materials.get(kind));
     mesh.scale.set(scale,Math.abs(scale),1);
     mesh.position.set(x+.5,y-.18,-.56);
+    if(kind==='lantern')mesh.add(glow(light,0xff8427,2.9,2.9,21/22,36/22,.08,.56));
     props.add(mesh);
     anchors.push({mesh,cell:x+(y-1)*worldWidth});
   }
   function terrainChanged(solid:Uint8Array) {
+    underground.terrainChanged(solid,worldWidth);
+    solid=solid.subarray(depth*worldWidth);
     for(const {mesh,x,y} of castleView.standards) mesh.visible=!!solid[x+(y-1)*worldWidth];
     for(const {group,cell} of boards)group.visible=!!solid[cell];
     for(const {mesh,cell} of anchors) mesh.visible=!!solid[cell];
@@ -112,6 +121,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
   let cables:ReturnType<typeof cableArt>[]=[];
   function setLevel(level:AuthoredLevel) {
     if(level===active) return;
+    const profile=level.surface!.map(y=>y-depth);
     if(!active){
       sunTombArt(root);
       for(const [x,y] of torches){
@@ -152,8 +162,8 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
       for(const [left,right,y] of [[15,19,105],[19,25,101],[62,71,96],[52,55,94],[40,42,95]]){
         timberWalk(root,{left,right,y,bridge:false},boards,worldWidth);
       }
-      canopyTrees(root,level.surface!,boards);
-      mangroveTrees(root,level.surface!);
+      canopyTrees(root,profile,boards);
+      mangroveTrees(root,profile);
       for(const [left,right,y] of [[476,480,106],[466,470,107],[468,480,114],[473,478,123]]){
         timberWalk(root,{left,right,y,bridge:false},boards,worldWidth);
       }
@@ -161,7 +171,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
       for(const span of spans)timberWalk(root,{...span,bridge:true},boards,worldWidth);
     }
     active=level;
-    heights.image.data.set(level.surface!);
+    heights.image.data.set(profile);
     heights.needsUpdate=true;
     props.clear();
     anchors.length=0;
@@ -190,7 +200,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     for(const [x,y] of [[292,83],[298,66],[300,58],[292,51],[303,47],[318,39]])prop('lantern',x,.68,y);
     for(const x of [257,290,313,365]) prop('lantern',x,1,13);
     terrainChanged(level.layout.solid);
-    root.remove(fixtures);
+    scene.remove(fixtures);
     fixtures.traverse(obj=>{
       if(obj instanceof T.Mesh) {
         obj.geometry.dispose();
@@ -199,12 +209,14 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
       }
     });
     fixtures=new T.Group();
-    root.add(fixtures);
+    scene.add(fixtures);
     trailMarkers(fixtures,light,level,[],[]);
     cables=(level.ziplines ?? []).map(line=>cableArt(fixtures,light,line));
     uniforms.castle.value=fetchSky('castle');
   }
   function update(cx:number,cy:number,halfWidth:number,halfHeight:number,bridgeAngle:number,time:number) {
+    if(cy-halfHeight<depth)underground.animateWater(time);
+    cy-=depth;
     if(cx>300 && cx<405 && cy<104)for(const flame of flames)flame.update(Math.floor(time*12));
     castleView.update(cx,cy,bridgeAngle);
     const right=borders.reduce((a,b)=>Math.abs(cx-a.start)<Math.abs(cx-b.start) ? a : b);
@@ -221,5 +233,5 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     uniforms.view.value.set(x,y,w,h);
     active?.ziplines?.forEach((line,i)=>cables[i](false,line));
   }
-  return {root,setLevel,update,terrainChanged};
+  return {root:scene,setLevel,update,terrainChanged};
 }

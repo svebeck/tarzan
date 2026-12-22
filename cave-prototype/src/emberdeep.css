@@ -250,6 +250,11 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 }
 .vitals {display:flex;align-items:center;gap:5px;order:-1}
 .ability:not([hidden]) {display:grid;place-items:center;pointer-events:auto}
+#suit-heat {color:#ffd396;font-size:13px}
+#suit-heat meter {width:80px;accent-color:#ff7c37}
+#suit-heat[data-hot] {color:#ff6442}
+#boots-hud[data-toggle] {cursor:pointer}
+#boots-hud[data-off] canvas {opacity:.55;filter:grayscale(1)}
 .ability canvas {display:block;width:clamp(22px,2.1vw,32px);height:auto;filter:drop-shadow(0 2px #220716)}
 #key-hud:not([hidden]) {display:flex;align-items:center;gap:3px;color:#ffe1a5;font-weight:bold}
 #key-hud canvas {display:block;width:clamp(16px,1.8vw,25px);height:auto;filter:drop-shadow(0 2px #220716)}

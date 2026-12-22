@@ -460,9 +460,9 @@ export function storyArt(texture:T.Texture) {
         for(const troll of trolls)troll.group.visible=false;
         showDuel(duel,time,0);
         if(duel.courtWarp<1){
-          wizard.position.set(301.5,106.08,1.08);
+          wizard.position.set(301.5,202.08,1.08);
           wizard.scale.x=-1;
-          wizardWarp.update(T.MathUtils.smoothstep(duel.courtWarp,.32,1),301.5,107,1);
+          wizardWarp.update(T.MathUtils.smoothstep(duel.courtWarp,.32,1),301.5,203,1);
         }
       }
       return;

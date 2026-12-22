@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {glow} from './art.ts';
+import {spriteMap,spritePart} from './pixel-sheet.ts';
 import {portalEffect} from './portal-effect.ts';
 import {liftingGateArt} from './cave-trial-art.ts';
 import {bolts,portals} from './relic-portals.ts';
@@ -9,8 +11,25 @@ import {topple,deathFinish} from './death-art.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 import type {Game} from './game.ts';
 import {camps,treasures} from './exploration.ts';
+import {seals,sealFlightTime} from './royal-seals.ts';
 
 const icons={
+  lining:[
+    '..kkk...kkk..','.kywk...kyyk.','kowykkkkkyyok','kookhhyhhkook',
+    '.kkkoyooykkk.','..krrokorrk..','..krokykork..','..koywwwyok..',
+    '..krrokorrk..','..korryrrok..','..kyyoooyyk..','...kkkkkkk...'
+  ],
+  coil:[
+    '....kkkkkk...','...kwiiiaak..','..kkhyyyyyok.','.kyyooookkkk.',
+    '.kkkwiiiaakk.','.kyyhhhhyyok.','.koookkkkkkk.','..kkwiiiaak..',
+    '.kywyyyyyyok.','.kookkkkookk.','..kik..kak...','..kkk..kkk...'
+  ],
+  thermo:[
+    '....kkkkkkk....','...kywyyyyyk...','..kygkkkkkgok..','..koklhhhkkok..',
+    '..koknnnnkkok..','...kgoyyyogk...','.kkkggkkkggkkk.','kyyookyyykooyyk',
+    'kggkrokhkorkggk','kookrrkykrrkook','kkkkrrooorrkkkk',
+    '...kkygggykk...','...kokkkkkok...','...kkk...kkk...'
+  ],
   bearing:[
     '....kkkkk....','..kkwhhhikk..','.kwhkkkkkikak','.kikoyyyokik.',
     'khkoykkkyokak','kwkykwiikyktk','khkykiatikyak','kikykiitkyktk',
@@ -76,8 +95,43 @@ function socketRim(color:string){
     ],0,8,0,8.5);
     return crest;
 }
+// The same log bed and three cels are shared by every resting place.
+const hearth=[
+  '....kkkk..........kkkk....',
+  '...kpcBBkk......kkBCcBk...',
+  '..kcycBBbbkk..kkbBBccgck..',
+  '..kgbbcBBbbCCCkBBccBbbBk..',
+  '...kkbBccOggggOOcBBbkkk...',
+  '..kkmmkkbBCggCBbkkmmMkk...',
+  '.kMhhMmkkcBCCBkkmMhhMmdk..',
+  'kMmmmddkMhMkkMhhMmddmmMmk.',
+  'kddkkkdmMmmdkmmmdkkkdddk..',
+  '.kk...kkdddkdddddkk.kkk...',
+  '........kkkkkkkkk.........'
+];
+const tongues=[
+  [
+    '................','.........O......','........O.......','.......CO.......',
+    '.......OgC......','...O..COgO......','......OgyO...O..','....C.OyygO..C..',
+    '...COOgwwygCOC..','...OggwwwwgOgO..','..COygwwwwgygO..','..OgyyywwwyygC..',
+    '...OgyyyyyygOC..','...COggyyyyOC...','....COOgggOC....','......CCCCC.....'
+  ],[
+    '......C.........','......O.........','......OO........','...O...gO.......',
+    '.......OgO......','......COyO..O...','....OOOgygC.....','...COgOyygO..C..',
+    '..COygyywyO.O...','..OgwwywwyOOgO..','..COywwwwyyygC..','...OyywwwyygOC..',
+    '...COyyyyyygO...','....OggyyggOC...','.....COggOOC....','......CCCCC.....'
+  ],[
+    '................','................','.....O..........','...........O....',
+    '.......O..O.....','......OO..O.....','..C..COgOggC....','..O.COyygygO....',
+    '..OOggywwygOC...','..COgyywwwygOO..','..OyywwwwwyggC..','..CgyywwwyygO...',
+    '...OggyyyyygOC..','...COggyyyggC...','....COOgggOC....','......CCCCC.....'
+  ]
+];
+
 export function explorationArt(texture:T.Texture){
   const group=new T.Group();
+  const vaultTrim=royalSockets();
+  group.add(vaultTrim.group);
   const shutters=bolts.map(({x,y,inside})=>{
     const lift=liftingGateArt(group,{x,bottom:y,top:y+3,width:.84});
     const latch=pixelRig();
@@ -112,7 +166,7 @@ export function explorationArt(texture:T.Texture){
     return {gate,rig,socket,field};
   });
   const items=treasures.map(t=>{
-    const rig=pixelRig(),rows=icons['icon' in t?t.icon:t.id==='heart1'||t.id==='heart2'||t.id==='heart3'?'heart':t.id];
+    const rig=pixelRig(),rows=icons['icon' in t?t.icon:t.id==='heart1'||t.id==='heart2'||t.id==='heart3'||t.id==='heart4'||t.id==='heart5'?'heart':t.id];
     const match=portals.find(g=>g.relic.id===t.id);
     if(match){
       rig.group.add(socketRim(match.color).group);
@@ -121,12 +175,17 @@ export function explorationArt(texture:T.Texture){
     rig.group.scale.setScalar(1.45);
     group.add(rig.group);return rig.group;
   });
+  const flames=tongues.map(spriteMap);
   const fires=camps.map(c=>{
-    const rig=pixelRig();
-    rig.piece(['..kkk......kkk..','.kgfgkk..kkgguk.','kufkkcokkoockkuk','.kkcckkcckkcckk.','..kkkkkkkkkkkk..'],0,5,0,8);
-    const flame=rig.piece(['....o.....','....oo....','...oyoo...','..ooyyo.o.','o.oywyooyo','ooyywwyyo.','.oywwwyyo.','.ooyyyoo..','..rooor...'],0,4,.02,5,9);
-    rig.group.position.set(c.x,c.y,1.08);group.add(rig.group);
-    return flame;
+    const base=spritePart([hearth,26,11,13,11]);
+    base.position.set(c.x,c.y-.09,-.22);
+    const fire=new T.Mesh(new T.PlaneGeometry(16/22,16/22).translate(0,8/22,0),
+      new T.MeshBasicMaterial({map:flames[0],alphaTest:.5}));
+    fire.position.set(0,6/22,.02);
+    const halo=glow(texture,0xff6821,2.7,2.5,0,.53,.04,.6);
+    base.add(fire,halo);
+    group.add(base);
+    return {fire,halo};
   });
   // A pair of royal standards frame the King's reward on the vault floor.
   for(const x of [335.5,342.5]){
@@ -175,6 +234,7 @@ export function explorationArt(texture:T.Texture){
   return {group,update(g:Game,x:number,y:number,time:number){
     const e=g.expedition;
     group.visible=!!e;if(!e)return;
+    vaultTrim.update(g,x,y);
     for(const {side,mesh} of shock){
       const {origin,radius}=e.slam,front=origin+side*radius;
       mesh.visible=radius>=0 && front>=vault.left && front<vault.right && !g.dead;
@@ -197,9 +257,62 @@ export function explorationArt(texture:T.Texture){
       items[i].visible=e.available(t.id);
       items[i].position.set(t.x,t.y+.085*Math.sin(3*time+i),1.3);
     }
-    fires.forEach((f,i)=>{f.scale.y=(e.camp===i ? 1.65 : 1)+.14*Math.sin(13*time+i);});
+    fires.forEach(({fire,halo},i)=>{
+      const lit=e.camp===i;
+      fire.material.map=flames[Math.floor(time*8+i)%flames.length];
+      fire.scale.set(lit ? 1.25 : 1,lit ? 1.38 : 1,1);
+      halo.material.opacity=(lit ? .86 : .56)+.1*Math.sin(time*13+i);
+    });
     wing.group.visible=e.gliding && !g.dead;
     wing.group.position.set(x,y+1.05,1.6);
+  }};
+}
+
+// Each bronze dog slides out of the gate into its own fixed post. The
+// medallions stay on the posts after the centre of the door lifts.
+function royalSockets(){
+  const {group,piece}=pixelRig();
+  const rim=[
+    '....kkkkkkk....','..kkyyyyyyokk..','.kyhbbbbbbbok..',
+    '.khbnnnnnnnbok.','kybnnnnnnnnnbok','kybnnnnnnnnnbok',
+    'khbnnnnnnnnnbok','khbnnnnnnnnnbok','kybnnnnnnnnnbok',
+    'kybnnnnnnnnnbok','kobnnnnnnnnnbok','.kobnnnnnnnbck.',
+    '..kocbbbbbcok..','...kkoooookk...','.....kkkkk.....'
+  ];
+  const latch=['kkkkkkkkkkkkkk','kyhhhhhhhhhyyk','kocccccccccook','kbddddddddddbk','kkkkkkkkkkkkkk'];
+  const sockets=seals.map((seal,i)=>{
+    const side=i%2 ? 1 : -1,px=side*17,py=71-27*Math.floor(i/2);
+    piece(rim,px,py,.82,7.5,7.5);
+    const bolt=piece(latch,px,py,.79,7,2.5);
+    const icon=spritePart([seal.rows,9,9,4.5,4.5]);
+    icon.position.set(px/22,py/22,.84);
+    const flying=spritePart([seal.rows,16,16,8,8]);
+    group.add(icon,flying);
+    return {id:seal.id,side,icon,bolt,flying};
+  });
+  return {group,update(g:Game,x:number,y:number){
+    const e=g.expedition!,door=g.keyDoor!;
+    const near=Math.abs(x-door.x)<36 && Math.abs(y-door.y)<24;
+    group.visible=near || !!e.prize;
+    if(!group.visible)return;
+    group.position.set(door.x,door.y,0);
+    for(const {id,side,icon,bolt,flying} of sockets){
+      const fixed=e.socketed.has(id),flight=e.fitting?.id===id ? e.fitting : undefined;
+      const t=flight ? flight.time/sealFlightTime : 0;
+      icon.material.color.setScalar(fixed ? 1 : .16);
+      bolt.visible=!door.unlocked && !fixed;
+      bolt.position.x=side*(8+10*T.MathUtils.smoothstep(t,.7,1))/22;
+      flying.visible=!!flight || e.prize?.id===id;
+      if(flight){
+        flying.position.set(T.MathUtils.lerp(flight.start.x-door.x,icon.position.x,t),
+          T.MathUtils.lerp(flight.start.y-door.y,icon.position.y,t)+.58*Math.sin(Math.PI*t),1.85);
+        flying.scale.setScalar(1-.4375*t);
+      }else if(e.prize?.id===id){
+        const age=e.prize.time;
+        flying.position.set(x-door.x,y-door.y+1.05+.4*Math.min(1,age*3),1.85);
+        flying.scale.setScalar(1.35*(1-T.MathUtils.smoothstep(age,1.08,1.35)));
+      }
+    }
   }};
 }
 

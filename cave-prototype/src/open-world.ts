@@ -2,14 +2,17 @@ import {Material as M,ridge} from './generator.ts';
 import type {AuthoredLevel} from './game.ts';
 import type {Ladder} from './woodlands.ts';
 import {carveUnderworld,carveSilkHollow,galleryName,silkCamp} from './underworld.ts';
-import {portals} from './relic-portals.ts';
+import {classicPortals} from './relic-portals.ts';
 import {carveShovelMine,mineFire,toolCache} from './shovel-mine.ts';
 import {carveRoyalPassage,insideVault} from './royal-vault.ts';
 import {carveHighPass,liftHead,summit,summitFire} from './high-pass.ts';
 import {growMangrove,mangrove,riverCoil} from './river-coil.ts';
 import {carveSunTomb,tombFire,sunKing} from './sun-tomb.ts';
 import {growCanopy,lookout,canopyLines} from './forest-canopy.ts';
-import {camps,coveFire} from './exploration.ts';
+import {depth,upperHeight,deepName} from './world-depth.ts';
+import {expandWorld} from './deep-world.ts';
+import {deepMaterials} from './deep-materials.ts';
+import {upperCamps,coveFire} from './exploration.ts';
 
 export const regions=[
   {name:'Beach',sky:'island',start:0},
@@ -21,17 +24,19 @@ export const regions=[
 export const keep={left:253,right:387,bottom:8,top:73};
 export const citadel={left:277,right:325,base:96};
 export const drawbridge={x:citadel.left,y:citadel.base-.25,length:11};
-export const worldWidth=640,worldHeight=160;
+export const worldWidth=640,worldHeight=upperHeight+depth;
 export function surfaceRegion(x:number) {
   for(let i=regions.length-1;i>0;i--) if(x>=regions[i].start) return regions[i];
   return regions[0];
 }
 export function alpineAt(x:number,y:number) {
-  return y>88 && surfaceRegion(x).sky==='snow';
+  return y>88+depth && surfaceRegion(x).sky==='snow';
 }
 export function locationAt(surface:Uint8Array,x:number,y:number) {
-  const ground=surface[Math.max(0,Math.min(surface.length-1,Math.floor(x)))];
   if(insideVault({x,y}))return 'Royal vault';
+  if(y<depth+3)return deepName(x,y);
+  const ground=surface[Math.max(0,Math.min(surface.length-1,Math.floor(x)))]-depth;
+  y-=depth;
   if(x>=285 && x<310 && y>=39 && y<49)return 'Wizard’s gallery';
   if(x>=290 && x<304 && y>=49 && y<66)return 'Bell shaft';
   if(x>=citadel.left && x<citadel.right && y>=keep.top && y<citadel.base) return 'Castle stairs';
@@ -72,11 +77,11 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11;
-export const worldVersion=11;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14;
+export const worldVersion=14;
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
-  const width=worldWidth,height=worldHeight,size=width*height;
+  const width=worldWidth,height=upperHeight,size=width*height;
   const solid=new Uint8Array(size),water=new Float32Array(size),swamp=new Float32Array(size),lava=new Float32Array(size);
   const surface=new Uint8Array(width);
   const ladders:Ladder[]=[];
@@ -378,7 +383,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   }
   // A canopy climb above the marsh. Bare wood takes the hook.
   if(!river)for(const [x,y] of [[463,99],[469,103],[465,110],[470,116],[472,122]])box(x,y,8,1,M.Wood);
-  for(const camp of camps) {
+  for(const camp of upperCamps) {
     if(camp===summitFire && !highPass)continue;
     if(camp===silkCamp || camp===mineFire && !mine || camp===lookout && !canopy || camp===coveFire && !coast || camp===tombFire && !tomb)continue;
     const {x,y}=camp;
@@ -442,8 +447,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     shaft(225,91,98);
   }
   if(!legacy){
-    for(const {from} of portals)
-      if(from.id!=='sky' && from.id!=='stair' && (shortcuts || !from.shortcut))box(from.x-1,from.y-1,2,1,M.Bedrock);
+    for(const {from} of classicPortals)
+      if(from.id!=='sky' && from.id!=='stair' && (shortcuts || !from.shortcut))box(from.x-1,from.y-depth-1,2,1,M.Bedrock);
     // Original exposed pads, only for the v2 save comparison.
     if(!shortcuts)for(const x of [136,78,232])box(x-1,97,2,1,M.Bedrock);
   }
@@ -455,6 +460,10 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   if(version>=11){
     carveRoyalPassage(box);
     shaft(286,66,71);
+    // A return climb from the crypt. Cut through the existing timber
+    // landing, then cross to the second ladder above the broken bell.
+    shaft(293,39,58);
+    shaft(299,58,66);
   }
   if(river)growMangrove(surface,box,shaft,fillWater);
   if(mine)carveShovelMine({box,fillWater,shaft});
@@ -514,5 +523,10 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     driftwood:coast ? [48.6,59.8].map(x=>({x,y:93.16})) : undefined,
     ziplines:coast ? [...canopyLines(),{left:22,right:65,start:104,end:99}] : canopy ? canopyLines() : [{left:177,right:224,start:119,end:105}]
   };
+  if(version>=12){
+    expandWorld(level,seed,floors,version>=14);
+    if(version>=13)deepMaterials(level.layout);
+    return {surface:level.surface!,level};
+  }
   return {surface,level};
 }

@@ -1,5 +1,7 @@
 import {portalAt,safeLanding,type Passage} from './relic-portals.ts';
 import {alpineAt,drawbridge} from './open-world.ts';
+import {depth} from './world-depth.ts';
+import {falls,vents} from './deep-world.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, SPAWN, Material, HAND_REACH, inPickaxeReach, MATERIAL_HARDNESS, digTool, type CaveLayout, type DigMode } from './cave.ts';
 import { lavaDepthAt } from './fluid-surface.ts';
@@ -7,6 +9,7 @@ import { CRATE_HALF, Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
 import { FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
+import { OilFire } from './oil-fire.ts';
 import type {Flood} from './flood.ts';
 import {meltGate, quarryLift, tarnValve, type AlpinePass} from './alpine-pass.ts';
 import { lanternRig, type CaveTrial } from './cave-trials.ts';
@@ -136,6 +139,7 @@ export class Game {
   private bridgeProgress=0;
   get bridgeAngle() {return this.bridge?.rotation() ?? 0;}
   cave: Cave;
+  readonly oil:OilFire;
   physics = new RAPIER.World({ x: 0, y: -25 });
   player: RAPIER.RigidBody;
   readonly pickups: Pickup[];
@@ -271,7 +275,15 @@ export class Game {
   fuel = FUEL_SECONDS;
   oxygen = OXYGEN_SECONDS;
   inWater = false;
-  get weighted() {return this.owned.has('gravityBoots') && !this.island?.bootsOff;}
+  suitHeat=0;
+  bootsOff=false;
+  get weighted() {return this.owned.has('gravityBoots') && !this.island?.bootsOff && !this.bootsOff;}
+  toggleBoots(){
+    if(!this.expedition || !this.owned.has('gravityBoots') || this.dead)return;
+    this.bootsOff=!this.bootsOff;
+    this.expedition.notice=this.bootsOff ? 'Gravity boots off · Swim' : 'Gravity boots on · Walk underwater';
+    this.expedition.revision++;
+  }
   get swimming() { return this.inWater && !this.weighted; }
   private chilledUntil=0;
   private muddyUntil=0;
@@ -385,11 +397,12 @@ export class Game {
       level?.troll ? [new PatrolMonster('troll',level.troll)] :
       level?.spider ? [new PatrolMonster('spider',level.spider)] : [];
     this.duel=level?.wizard ? new WizardDuel(this.surface ?
-      {floor:39,west:288,east:302,wall:307,cage:0,portal:0}:undefined) : null;
+      {floor:39+depth,west:288,east:302,wall:307,cage:0,portal:0}:undefined) : null;
     if(this.duel) patrols.push(this.duel.boss);
     this.yeti=level?.yeti ? new YetiFight(level.yeti) : null;
     if(this.yeti) patrols.push(this.yeti.boss);
     this.cave=new Cave(seed,level?.layout);
+    this.oil=new OilFire(this.cave);
     this.cave.focus(this.spawn);
     this.flood?.rise(this.cave,0);
     const roosts=level ? level.roosts : sandboxRoosts(this.cave);
@@ -424,7 +437,7 @@ export class Game {
     this.physics.timestep = STEP;
     this.rebuild();
     if(this.surface) {
-      const {x,y,length}=drawbridge;
+      const {x,length}=drawbridge,y=drawbridge.y+depth;
       this.bridge=this.physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
         .setTranslation(x,y+length/2).setRotation(-Math.PI/2));
       this.physics.createCollider(RAPIER.ColliderDesc.cuboid(length/2,.25).setFriction(0),this.bridge);
@@ -918,9 +931,10 @@ export class Game {
     // Sample the face before cutting it. The bore can also hit rock beside the ray.
     const face=this.terrainImpact(dir,1.2);
     let cutMaterial:number=Material.Air;
-    const removed=this.cave.drillAhead(p.x,p.y,dir.x,dir.y,material=>{
+    const removed=this.cave.drillAhead(p.x,p.y,dir.x,dir.y,(material,i)=>{
       if(MATERIAL_HARDNESS[material]>MATERIAL_HARDNESS[cutMaterial]) cutMaterial=material;
       if(!submerged) this.heatDrill(material);
+      if(!submerged && material===Material.OilShale && this.drillHeatFraction>=.7)this.oil.drill(i);
     });
     this.drillImpact=face ?? (removed ? {x:p.x+dir.x*1.05,y:p.y+dir.y*1.05,material:cutMaterial} : null);
     // Bridge the small spaces between terrain samples, then release the
@@ -1042,6 +1056,7 @@ export class Game {
     this.player.setGravityScale(1,true);
     this.player.setEnabled(true);
     this.fuel=FUEL_SECONDS;
+    this.suitHeat=0;
     this.oxygen=this.maxOxygen;
     this.hearts=this.maxHearts;
     this.deathCause=this.lastDamage=null;
@@ -1131,15 +1146,21 @@ export class Game {
     const outOfAir=(headUnderwater || buried) && this.oxygen===0;
     this.oxygen=headUnderwater || buried ? Math.max(0,this.oxygen-STEP) : Math.min(this.maxOxygen,this.oxygen+STEP*5);
     const wet=this.inWater || this.cave.isWaterAt(p.x,p.y-this.footOffset+.03);
+    const oilFire=!wet && this.oil.tiles.size>0 && this.oil.contact(p.x,foot,this.onFire,this.jetting);
     if(desert) {
       if(desert.oil.some(b=>within(b,p.x,foot,0,1.1) && oilState(b,this.simulationTime)==='fire')) this.onFire=true;
       if(this.inWater && desert.springs.some(b=>within(b,p.x,foot,6)) && this.hearts<MAX_HEARTS) {
         if(++this.springTicks>=TICKS_PER_SECOND) {this.hearts++;this.springTicks=0;}
       } else this.springTicks=0;
     }
-    if(!this.inLava && Math.hypot(v.x,v.y)>=FIRE_EXTINGUISH_SPEED) this.fastFireTicks++;
+    const exposed=this.inLava || oilFire;
+    if(!exposed && Math.hypot(v.x,v.y)>=FIRE_EXTINGUISH_SPEED) this.fastFireTicks++;
     else this.fastFireTicks=0;
-    this.onFire=!wet && this.fastFireTicks<FIRE_EXTINGUISH_TICKS && (this.inLava || this.onFire);
+    const suited=this.expedition?.relics.has('thermo');
+    if(suited)this.suitHeat=exposed ? Math.min(1,this.suitHeat+STEP/(this.expedition!.relics.has('lining') ? 14 : 9)) :
+      Math.max(0,this.suitHeat-STEP*(wet ? 1 : this.grounded ? .35 : 0));
+    this.onFire=!(suited && exposed && this.suitHeat<1) && !wet &&
+      this.fastFireTicks<FIRE_EXTINGUISH_TICKS && (exposed || this.onFire);
     if(!this.onFire) this.fireTicks=0;
     else this.fireTicks+=this.inLava ? LAVA_DAMAGE_RATE : 1;
     if(this.fireTicks>=TICKS_PER_SECOND) {
@@ -1448,6 +1469,7 @@ export class Game {
       }
     }
     const time=this.frame*STEP;
+    if(this.oil.tiles.size)this.oil.step(STEP);
     if(this.dead) {
       if(this.revision!==this.cave.revision) this.rebuild();
       if(this.deathCause==='oxygen') {
@@ -1488,7 +1510,7 @@ export class Game {
     }
     this.trial?.step(this.cave,this.player.translation(),STEP);
     if(this.bridge && this.bridgeProgress<1) {
-      const {x,y,length}=drawbridge;
+      const {x,length}=drawbridge,y=drawbridge.y+depth;
       const p=this.player.translation();
       if(this.bridgeProgress || (p.x>x-length-8 && p.x<x+7 && p.y>y-7)) {
         const t=this.bridgeProgress=Math.min(1,this.bridgeProgress+STEP/1.12);
@@ -1520,7 +1542,8 @@ export class Game {
     const inWater=this.isBodyInWater(start);
     const bodyMud=inWater ? this.soak(start) : 0;
     this.jetting=wantsThrust && !inWater;
-    const boots=this.weighted;
+    const heatSwim=this.inLava && this.expedition?.relics.has('thermo');
+    const boots=this.weighted && !heatSwim;
     const waterDrag=inWater && !boots;
     const mud=boots ? 0 : Math.max(bodyMud,this.cave.swampAt(start.x,start.y-this.footOffset+.1));
     const lavaDrag=this.inLava && !boots;
@@ -1551,7 +1574,7 @@ export class Game {
     const footY=start.y-this.footOffset;
     const quicksand=this.desert?.sand.find(b=>within(b,start.x,footY,4,.03));
     const slick=this.desert?.oil.some(b=>within(b,start.x,footY,0,.24));
-    const onIce=wasGrounded && (this.groundMaterial===Material.Ice || !!slick);
+    const onIce=wasGrounded && (this.groundMaterial===Material.Ice || this.groundMaterial===Material.OilShale || !!slick);
     const onGravel=wasGrounded && this.groundMaterial===Material.Gravel;
     const inSnow=wasGrounded && this.groundMaterial===Material.Snow;
     const downhill=followingGround && !inWater && !quicksand && !this.riding && Math.abs(this.normal.x)>.25 ? Math.sign(this.normal.x) : 0;
@@ -1634,6 +1657,10 @@ export class Game {
       vy=rising ? Math.min(lavaDrag ? 3.6 : (5.2+1.1*strokePower)*(1-.42*mud)*chillSpeed,Math.max(-2.8,velocity.y)+(26+16*strokePower)*STEP) :
         Math.max(lavaDrag ? -LAVA_SINK_SPEED : -WATER_SINK_SPEED*(1-.45*mud),velocity.y*Math.exp(-STEP*4));
       if(rising) this.spinning=this.rollFlight=false;
+      if(heatSwim){
+        if((input.vertical ?? 0)<0)vy=-4;
+        else if(rising)vy=Math.min(6,vy+2.6);
+      }
     }
     if(this.desert && !this.jetting && !this.drilling && !this.ladder && !this.grapple.attached) {
       if(quicksand) {
@@ -1653,10 +1680,16 @@ export class Game {
       }
     }
     if(this.alpine && inWater)vy=this.alpine.current(start,vy);
+    if(this.expedition && inWater && !boots && !this.ladder && !this.grapple.attached &&
+       vents.some(v=>start.x>=v.x && start.x<v.x+v.width && start.y>=v.bottom && start.y<v.top))
+      vy=Math.max(vy,5);
+    if(this.expedition && !this.ladder && !this.grapple.attached &&
+       falls.some(f=>start.x>=f.x && start.x<f.x+2 && start.y>=f.bottom && start.y<f.top+1))
+      vy=Math.min(vy,Math.max(-7,vy-STEP*26));
     if(this.trial && inWater)vy=this.trial.lift(start,vy);
     if(this.island) ({vx,vy}=this.island.current(start,inWater,input.vertical ?? 0,STEP,vx,vy));
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
-      this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*1.5);
+      this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*(this.expedition?.relics.has('coil') ? 2.4 : 1.5));
     }
     const bank=this.trial?.bank(start,this.rolling,vx,STEP);
     if(bank)({vx,vy}=bank);
@@ -1795,9 +1828,11 @@ export class Game {
       this.litSignals.add(this.zipline);
     if(this.key && !this.hasKey && !this.river?.keySuspended && !this.trial?.keyBlocked && !this.alpine?.keyBuried &&
        Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) this.hasKey=true;
-    if(this.keyDoor?.step(this.physics,p,p.y-this.footOffset,this.hasKey && !this.keyUsed,STEP)) {
+    if(this.keyDoor?.step(this.physics,p,p.y-this.footOffset,this.hasKey && !this.keyUsed &&
+       (!this.expedition || this.expedition.vaultReady),STEP)) {
       this.keyUsed=true;
       this.keyDoorOpened=true;
+      if(this.expedition)this.expedition.revision++;
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);
     for (const pickup of this.pickups) {

@@ -1,7 +1,7 @@
 // Standard Gamepad layout, including Steam Input's Gamepad template.
 export const Pad={
   jump:1<<0, crouch:1<<1, roll:1<<2, hints:1<<3,
-  previous:1<<4, next:1<<5, jet:1<<6, use:1<<7, map:1<<8, menu:1<<9, targets:1<<11,
+  previous:1<<4, next:1<<5, jet:1<<6, use:1<<7, map:1<<8, menu:1<<9, boots:1<<10, targets:1<<11,
   up:1<<12,down:1<<13,left:1<<14,right:1<<15
 } as const;
 const directions=Pad.up|Pad.down|Pad.left|Pad.right;

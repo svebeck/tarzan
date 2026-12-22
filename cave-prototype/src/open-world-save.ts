@@ -1,13 +1,18 @@
+import {depth,upperHeight} from './world-depth.ts';
 import {portals} from './relic-portals.ts';
+import {seals,type SealId} from './royal-seals.ts';
+import {Material} from './generator.ts';
 import {Game} from './game.ts';
 import {openWorld,worldWidth,worldHeight,worldVersion,type WorldVersion} from './open-world.ts';
 import {arenas,type Relic,type Point,type Encounter,camps} from './exploration.ts';
 import {type Upgrade,type Tool,upgrades} from './upgrades.ts';
 
 export type WorldSave={
-  version:WorldVersion;unbolted?:string[];seed:number;elapsed:number;tool:Tool;
+  version:WorldVersion;bootsOff?:boolean;unbolted?:string[];seed:number;elapsed:number;tool:Tool;
   gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;
   discovered?:string[];installed?:string[];
+  oilFires?:[number,number][];
+  socketed?:SealId[];vaultSeen?:boolean;
   visited:number[];camp:number;chart:Uint8Array;pins:Point[];
   solid:Uint8Array;water:Float32Array;swamp:Float32Array;lava:Float32Array;
 };
@@ -19,8 +24,9 @@ export function snapshot(game:Game,seed:number,elapsed:number,tool:Tool):WorldSa
   const {solid,water,swamp,lava}=game.cave;
   const gear=[...game.owned];
   if(game.stolenPickup)gear.push(game.stolenPickup.kind);
-  return {version:worldVersion,unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,tool,solid,water,swamp,lava,chart:e.chart,pins:e.pins,
-    discovered:[...e.discovered],installed:[...e.installed],
+  return {version:worldVersion,bootsOff:game.bootsOff,unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,tool,solid,water,swamp,lava,chart:e.chart,pins:e.pins,
+    oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
+    discovered:[...e.discovered],installed:[...e.installed],socketed:[...e.socketed],vaultSeen:e.vaultSeen,
     visited:[...e.visited],camp:e.camp,relics:[...e.relics],won:[...e.won],wizardFled:e.wizardFled,opened:!!game.keyDoor?.unlocked};
 }
 
@@ -28,23 +34,30 @@ export function resumeWorld(seed:number,save?:WorldSave) {
   const {level}=openWorld(seed);
   if(save){
     if((!Number.isInteger(save.version) || save.version<1 || save.version>worldVersion) || save.seed!==seed ||
-        [save.solid,save.water,save.lava,save.swamp,save.chart].some(a=>a.length!==worldWidth*worldHeight))
+        [save.solid,save.water,save.lava,save.swamp,save.chart].some(a=>a.length!==worldWidth*(save!.version<12 ? upperHeight : worldHeight)))
       throw Error('Incompatible exploration save');
     const {solid,water,swamp,lava}=save;
     if(save.version<worldVersion){
       // Three-way merge the old seed, changed cells and new geology once.
       // Keep excavations and simulated fluids wherever the player changed them.
       const base=openWorld(seed,save.version).level.layout, next=level.layout;
-      const chart=save.chart.slice();
+      const chart=new Uint8Array(worldWidth*worldHeight);
+      const shift=save.version<12 ? depth : 0;
+      const offset=shift*worldWidth;
+      chart.set(save.chart,offset);
       for(let i=0;i<solid.length;i++){
+        const j=i+offset;
         const edited=solid[i]!==base.solid[i];
-        if(edited)next.solid[i]=solid[i];
-        if(edited || !next.solid[i] && (water[i]!==base.water[i] || lava[i]!==base.lava[i] || swamp[i]!==base.swamp![i])){
-          next.water[i]=water[i];next.lava[i]=lava[i];next.swamp![i]=swamp[i];
+        // Never restore the old boundary across a new shaft, nor cut a
+        // hole through a new structural wall from a pre-expansion save.
+        if(edited && next.solid[j]!==Material.Bedrock && i>=2*worldWidth)next.solid[j]=solid[i];
+        if(!next.solid[j] && (edited || water[i]!==base.water[i] || lava[i]!==base.lava[i] || swamp[i]!==base.swamp![i])){
+          next.water[j]=water[i];next.lava[j]=lava[i];next.swamp![j]=swamp[i];
         }
-        if(next.solid[i]!==solid[i] || next.water[i]!==water[i] || next.lava[i]!==lava[i])chart[i]=0;
+        if(next.solid[j])next.water[j]=next.lava[j]=next.swamp![j]=0;
+        if(next.solid[j]!==solid[i] || next.water[j]!==water[i] || next.lava[j]!==lava[i] || next.swamp![j]!==swamp[i])chart[j]=0;
       }
-      save={...save,chart};
+      save={...save,chart,pins:save.pins.map(p=>({...p,y:p.y+shift}))};
     }else Object.assign(level.layout,{solid,water,swamp,lava});
     level.startingGear=save.gear.filter(k=>Object.hasOwn(upgrades,k));
     const camp=camps[save.camp];
@@ -53,6 +66,11 @@ export function resumeWorld(seed:number,save?:WorldSave) {
   const game=new Game(seed,level);
   if(save){
     const e=game.expedition!;
+    for(const [index,age] of save.oilFires ?? []){
+      const tile=game.oil.tiles.get(index);
+      if(tile && Number.isFinite(age))tile.age=age;
+    }
+    game.bootsOff=!!save.bootsOff;
     e.camp=save.camp;
     e.wizardFled=save.wizardFled;
     if(game.duel && e.wizardFled)game.duel.courtWarp=1;
@@ -64,11 +82,13 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     }
     for(const {id,door} of e.shortcuts){
       // A previously visited surface arch remains accessible after migration.
-      if(save.unbolted?.includes(id) || save.version<3 && e.discovered.has(id))door.restoreOpen();
+      if(save.unbolted?.includes(id) || save.opened && id==='return' || save.version<3 && e.discovered.has(id))door.restoreOpen();
     }
     e.chart.set(save.chart);
     e.pins.push(...save.pins);
-    for(const a of arenas)if(save.won.includes(a.id))e.victory(game,a);
+    for(const a of arenas)if(save.won.includes(a.id))e.victory(game,a,true);
+    e.vaultSeen=!!save.vaultSeen || save.opened;
+    for(const {id} of seals)if(e.won.has(id) && (save.opened || save.socketed?.includes(id)))e.socketed.add(id);
     for(const [boss,a] of e.bosses)if(e.won.has(a.id))boss.setSummoned(false);
     game.restoreVault(e.relics.has('key'),save.opened);
     game.hearts=game.maxHearts;

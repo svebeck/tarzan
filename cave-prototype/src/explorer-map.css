@@ -4,7 +4,7 @@
 }
 #chart-button{position:absolute;left:2%;top:clamp(92px,17%,138px);z-index:5}
 #explorer-map[open]{
-  display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto;grid-template-columns:minmax(0,1fr);
   width:min(94vw,1200px);height:88dvh;max-height:92dvh;
   background:#211224;color:#ffe4ad;border:3px solid #bc774f;box-shadow:0 0 0 4px #120b18;
   font:700 clamp(12px,1.7vw,17px) monospace;padding:10px;overflow:hidden;
@@ -12,7 +12,51 @@
 #explorer-map::backdrop{background:#070413db}
 #explorer-map header,#explorer-map footer{position:static;padding:0;background:none;pointer-events:auto;display:flex;align-items:center;gap:8px}
 #explorer-map header{justify-content:space-between;padding-bottom:8px;color:#ffbb56}
-#explorer-map canvas{display:block;grid-row:2;min-width:0;position:static;width:100%;height:100%;touch-action:none;cursor:grab;min-height:0}
+#explorer-map>canvas{display:block;grid-row:2;min-width:0;position:static;width:100%;height:100%;touch-action:none;cursor:grab;min-height:0}
+#explorer-map .royal-journal{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 12px;border-top:2px solid #925443;padding:8px 0;color:#ffbe61}
+.royal-journal div{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+#explorer-map .royal-journal button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:5px 0;background:#160e20;border-color:#554050;color:#ccaf9a}
+#explorer-map .royal-journal canvas{position:static;display:block;width:18px;height:18px;image-rendering:pixelated;filter:grayscale(1) brightness(.46);pointer-events:none}
+#explorer-map .royal-journal .earned{border-color:#bb744a;color:#ffe7c0}
+#explorer-map .earned canvas{filter:none}
+#explorer-map .royal-journal .fitted{box-shadow:inset 0 -3px var(--seal-ink)}
+#explorer-map .royal-journal [aria-pressed=true]{border-color:#ffce68;background:#493023}
+.royal-journal output{grid-column:1/-1;text-align:center;color:#ffdfb1;font-size:clamp(12px,1.5vw,15px)}
+@media(max-width:850px){#explorer-map .royal-journal button{font-size:12px;flex-direction:column;gap:2px}}
+@media(max-width:520px){#explorer-map .royal-journal button{font-size:10px}.royal-journal div{gap:1px}}
+@media(max-height:500px){#explorer-map .royal-journal{padding:3px 0;gap:3px}#explorer-map .royal-journal button{flex-direction:row;padding:2px 0}#explorer-map .chart-key{padding:3px 0}}
 #explorer-map .chart-key{text-align:center;padding:8px 0}
 #explorer-map small{letter-spacing:0;font:13px monospace;margin-left:auto}
-@media(max-width:680px){#explorer-map small,#explorer-map strong{display:none}#explorer-map footer{justify-content:center}}
+#explorer-map header span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#explorer-map.show-materials .royal-journal,#explorer-map.show-materials .chart-key{display:none}
+#explorer-map #material-legend:not([hidden]){
+  grid-row:3/5;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px 10px;
+  padding:10px 0;border-top:2px solid #925443;font-size:clamp(12px,1.4vw,16px)
+}
+#material-legend span{display:flex;align-items:center;gap:7px;line-height:1.15}
+#material-legend span::before{
+  content:"";width:.9em;height:.9em;flex:none;background:var(--swatch);
+  border:1px solid #fff4cc66;box-shadow:0 0 0 1px #0e0914
+}
+#explorer-map [data-act=legend][aria-pressed=true]{border-color:#ffce68;color:#ffdd85;background:#57311f}
+@media(max-width:890px){#explorer-map small{display:none}}
+@media(max-width:890px){#explorer-map #material-legend:not([hidden]){grid-template-columns:repeat(5,1fr)}}
+@media(max-width:660px){
+  #explorer-map footer{gap:4px}
+  #explorer-map footer button{padding:7px 6px;font-size:12px}
+  #explorer-map #material-legend:not([hidden]){grid-template-columns:repeat(4,1fr);gap:5px;font-size:11px}
+  #material-legend span{gap:4px}
+}
+@media(max-width:400px){
+  #explorer-map #material-legend:not([hidden]){grid-template-columns:repeat(3,1fr)}
+  #explorer-map footer button{padding:7px 4px;font-size:11px}
+}
+@media(max-height:500px){
+  #explorer-map #material-legend:not([hidden]){padding:6px 0;row-gap:3px}
+}
+@media(max-width:680px){
+  #explorer-map small,#explorer-map header strong{display:none}
+  #explorer-map footer{justify-content:center}
+  #explorer-map .royal-journal{grid-template-columns:1fr;gap:4px;text-align:center}
+  #explorer-map .chart-key{font-size:11px;word-spacing:-1px}
+}

@@ -1,5 +1,6 @@
 import {worldScenery} from './open-world-art.ts';
 import {keep,citadel} from './open-world.ts';
+import {depth as worldDepth} from './world-depth.ts';
 import type {AuthoredLevel} from './game.ts';
 import * as T from 'three';
 import { snapPixel as snap } from './render-scale.ts';
@@ -347,7 +348,7 @@ export function emberdeepRock(damDemo:boolean) {
         if(lip<1. && grit>.52) stone+=winter ? vec3(.027,.071,.11) : vec3(.07,.013,.007);
       }
       stone*=trailTint;
-      if(castle || (connected && rock.x>=${keep.left}. && rock.x<${keep.right}. && rock.y>=${keep.bottom}. && (rock.y<${keep.top}. || (rock.x>=${citadel.left-1}. && rock.x<${citadel.right+1}.)))){
+      if(castle || (connected && rock.x>=${keep.left}. && rock.x<${keep.right}. && rock.y>=${keep.bottom}. && (rock.y<${keep.top+worldDepth}. || (rock.x>=${citadel.left-1}. && rock.x<${citadel.right+1}.)))){
         // A worn gilt course along the walkway, with reflected lava underneath.
         // Continue the wall's regular bond and gold bands over the breakable
         // core. Only surviving terrain faces carry the cracks.
@@ -418,7 +419,7 @@ export function emberdeepRock(damDemo:boolean) {
     castle.value=theme==='castle';
     keepFires.value=!!chapter?.level.wizard;
     const wall=chapter?.level.upper?.crackedWall;
-    if(world) crackedWall.value.set(280,94,2,2).multiplyScalar(22);
+    if(world) crackedWall.value.set(280,94+worldDepth,2,2).multiplyScalar(22);
     else if(wall) crackedWall.value.set(wall.x,wall.y,wall.w,wall.h).multiplyScalar(22);
     else crackedWall.value.set(0,0,0,0);
     woodland.value=!!chapter?.forest;
@@ -1512,7 +1513,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
       puff.material.opacity=.83*(1-age);
     }
     for(const torch of torches) torch.update(tick);
-    motes.visible=scene==='cave' && (!world?.root.visible || cy<82);
+    motes.visible=scene==='cave' && (!world?.root.visible || cy<82+worldDepth);
     if(scene!=='cave') {
       aura.material.opacity=.6+.12*Math.sin(time*3);
       return;

@@ -1,15 +1,33 @@
 import type {Game} from './game.ts';
 import {Pad} from './controller.ts';
-import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir} from './exploration.ts';
+import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './exploration.ts';
+import {Material as M} from './generator.ts';
+import {glowcaps} from './deep-materials.ts';
 import {portals,safeLanding} from './relic-portals.ts';
+import {depth} from './world-depth.ts';
 import {finds} from './underworld.ts';
 import {locationAt} from './open-world.ts';
 import {upgrades} from './upgrades.ts';
+import {pixels} from './pixel-sheet.ts';
+import {palette as inks} from './pixel-palette.ts';
+import {seals} from './royal-seals.ts';
 import './explorer-map.css';
 
-const palette=['#100b1b','#43344b','#bd6a39','#603375','#715b71','#83b646','#945137',
-  '#f0be6b','#eff7ff','#706076','#6de3fa','#b1794c','#918285','#2dc6aa'];
-palette[mapAir]='#302239';palette[mapWater]='#257ab2';palette[mapLava]='#ff6128';palette[mapMarsh]='#246851';
+const glowcap=245;
+// Use the very same swatches to paint the survey and the legend.
+const materials:[number,string,string][]=[
+  [M.Stone,'Stone','#79657d'],[M.Bedrock,'Bedrock','#46384f'],[M.Foundation,'Masonry','#9c849b'],
+  [M.Obsidian,'Obsidian','#54247a'],[M.Tungsten,'Tungsten','#21b6a4'],
+  [M.Dirt,'Dirt','#995338'],[M.Clay,'Clay','#db7c48'],[M.Sand,'Sand','#f4c578'],
+  [M.Gravel,'Gravel','#afa494'],[M.OilShale,'Oil shale','#41398a'],
+  [M.Wood,'Wood','#bd904e'],[M.Grass,'Grass','#8dbc41'],[glowcap,'Glowcaps','#74ffbf'],
+  [M.Crystal,'Crystal','#cb8aff'],[M.Glass,'Glass','#a4f6db'],[M.Snow,'Snow','#eff7ff'],
+  [M.Ice,'Ice','#78e5ff'],[mapWater,'Water','#257ab2'],[mapMud,'Mud','#845a33'],
+  [mapMarsh,'Swamp','#246851'],[mapLava,'Lava','#ff5521']
+];
+const palette:string[]=[];
+palette[0]='#100b1b';palette[mapAir]='#302239';
+for(const [id,,color] of materials)palette[id]=color;
 
 export function explorerMap(stage:HTMLElement,onClose:()=>void){
   const button=document.createElement('button');
@@ -20,12 +38,50 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   dialog.setAttribute('aria-label','Field journal');
   dialog.innerHTML=`<header><strong>FIELD JOURNAL</strong><span></span><button data-act="close">Close</button></header>
     <canvas aria-label="Explored terrain"></canvas>
-    <div class="chart-key">★ You　 ▲ Camp　 ◆ Find　 ⚔ Boss　 ◎ Portal　 × Pin　 <span></span></div>
+    <section class="royal-journal"><strong></strong><div></div><output></output></section>
+    <div class="chart-key">★ You　 ▲ Camp　 ◆ Find　 ♛ Boss　 ◎ Portal　 × Pin　 <span></span></div>
+    <section id="material-legend" aria-label="Material legend" hidden></section>
     <footer><button data-act="out">−</button><button data-act="in">+</button>
-    <button data-act="pin">Pin</button><button data-act="home">Center</button><small></small></footer>`;
+    <button data-act="pin">Pin</button><button data-act="home">Center</button>
+    <button data-act="legend" aria-controls="material-legend" aria-pressed="false" aria-keyshortcuts="L">Materials</button>
+    <small></small></footer>`;
   stage.append(button,dialog);
   const canvas=dialog.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
   const land=document.createElement('canvas'),ink=land.getContext('2d')!;
+  const journal=dialog.querySelector<HTMLElement>('.royal-journal')!;
+  const legend=dialog.querySelector<HTMLElement>('#material-legend')!;
+  const toggle=dialog.querySelector<HTMLButtonElement>('[data-act=legend]')!;
+  for(const [,name,color] of materials){
+    const swatch=document.createElement('span');
+    swatch.style.setProperty('--swatch',color);
+    swatch.textContent=name;
+    legend.append(swatch);
+  }
+  function showLegend(show:boolean){
+    legend.hidden=!show;
+    toggle.setAttribute('aria-pressed',String(show));
+    dialog.classList.toggle('show-materials',show);
+  }
+  const route=journal.querySelector('output')!;
+  let selected=-1;
+  const badges=seals.map((seal,i)=>{
+    const badge=document.createElement('button');
+    const emblem=pixels(seal.rows);
+    badge.style.setProperty('--seal-ink',inks[seal.ink]);
+    badge.append(emblem,seal.region);
+    badge.onclick=()=>inspect(i);
+    journal.querySelector('div')!.append(badge);
+    return badge;
+  });
+  function inspect(i:number){
+    if(!legend.hidden){showLegend(false);draw();}
+    selected=i;
+    const e=game.expedition!,s=seals[i];
+    for(const [j,badge] of badges.entries())badge.setAttribute('aria-pressed',String(i===j));
+    const fitted=e.socketed.has(s.id);
+    route.textContent=e.won.has(s.id) ? s.name+' seal · '+(fitted ? 'Installed in the Royal Vault' :
+      game.keyDoor?.unlocked ? 'Collected' : 'Bring it to the Royal Vault below the castle.') : s.route;
+  }
   let game:Game,cx=0,cy=0,zoom=12,drag:number|undefined,lastX=0,lastY=0;
   function home(){
     const p=game.player.translation();cx=p.x;cy=p.y;draw();
@@ -52,7 +108,12 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     for(const l of game.ladders)mark(l.x,l.top,'≡','#e5bc7b');
     for(const [i,c] of camps.entries())mark(c.x,c.y+.5,'▲',e.visited.has(i)?'#ff9638':'#ffe6b4');
     const notes:string[]=[];
-    for(const a of arenas)if(!e.won.has(a.id))mark(a.x,a.y+1,'⚔','#ff6262');
+    for(const a of arenas)if(!e.won.has(a.id))mark(a.x,a.y+1,'♛','#ff846b');
+    if(e.vaultSeen && game.keyDoor){
+      const {x,y,unlocked}=game.keyDoor;
+      mark(x,y+1,'▥',unlocked?'#8af9be':'#ffce68',true);
+      if(Math.hypot(cx-x,cy-y-1)<2)notes.push('Royal Vault · '+(unlocked?'Open':e.socketed.size+'/'+seals.length+' seals fitted'));
+    }
     for(const t of [...game.pickups.filter(p=>!game.owned.has(p.kind)),...treasures.filter(t=>e.available(t.id))]){
       const socket='id' in t ? portals.find(g=>g.relic.id===t.id) : undefined;
       mark(t.x,t.y,'◆',socket?.color ?? '#ffdb52');
@@ -60,9 +121,10 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
         notes.push('kind' in t?upgrades[t.kind].name:t.label.split(' · ')[0]);
     }
     for(const t of finds)if(e.relics.has(t.id)){
-      mark(t.x,t.y,'✓','#a8df89',true);
-      if(Math.hypot(cx-t.x,cy-t.y)<2)notes.push(t.label+(e.installed.has(t.id)?' · Installed':' · Found'));
+      mark(t.x,t.y+depth,'✓','#a8df89',true);
+      if(Math.hypot(cx-t.x,cy-t.y-depth)<2)notes.push(t.label+(e.installed.has(t.id)?' · Installed':' · Found'));
     }
+    for(const {door} of e.shortcuts)mark(door.x,door.y+1,'▥',door.unlocked?'#8af9be':'#ffce68');
     for(const gate of portals){
       const {from,to,color,relic}=gate;
       if(!e.discovered.has(from.id))continue;
@@ -85,12 +147,21 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     mark(p.x,p.y,'★','#7effed',true);
     ctx.fillStyle='#ffebae';
     for(const d of [-11,8]){ctx.fillRect(x0+d,y0,4,1);ctx.fillRect(x0,y0+d,1,4);}
-    const explored=e.chart[Math.floor(cx)+w*Math.floor(cy)];
-    dialog.querySelector('header span')!.textContent=notes[0] ?? (explored ? locationAt(game.surface!,cx,cy) : 'Uncharted')+' · '+Math.floor(cx)+' m';
+    const col=Math.floor(cx),row=Math.floor(cy);
+    const explored=col<w && row<h ? e.chart[col+w*row] : 0;
+    const cell=explored===mapAir && isGlowcap(col,row) ? glowcap : explored;
+    const name=legend.hidden ? undefined : materials.find(([id])=>id===cell)?.[1];
+    dialog.querySelector('header span')!.textContent=name ?? notes[0] ?? (explored ? locationAt(game.surface!,cx,cy) : 'Uncharted')+' · '+col+' m';
+  }
+  function isGlowcap(x:number,y:number){
+    const {chart}=game.expedition!,w=game.cave.width;
+    const floor=chart[x+(y-1)*w];
+    return !!floor && floor<mapWater && glowcaps.some(([u,v])=>u===x && v===y);
   }
   function action(name:string){
     if(name==='close'){dialog.close();return;}
     if(name==='home'){home();return;}
+    if(name==='legend')showLegend(legend.hidden);
     if(name==='in')zoom=Math.min(24,zoom*2);
     if(name==='out')zoom=Math.max(1,Math.floor(zoom/2));
     if(name==='pin'){
@@ -116,24 +187,44 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       game=g;
       const {width,height}=g.cave,e=g.expedition!;
       e.survey(g,g.player.translation());
+      selected=-1;
+      journal.querySelector('strong')!.textContent='Seals '+e.sealCount+'/'+seals.length;
+      for(const [i,badge] of badges.entries()){
+        const s=seals[i],owned=e.won.has(s.id);
+        badge.classList.toggle('earned',owned);
+        badge.classList.toggle('fitted',e.socketed.has(s.id));
+        badge.setAttribute('aria-pressed','false');
+        badge.title=s.name+' seal · '+(e.socketed.has(s.id)?'Installed':owned?'Collected':'Missing');
+      }
+      route.textContent=g.keyDoor?.unlocked ? 'Royal Vault open' : e.fitting ? 'Fitting the seals into the vault door.' :
+        e.sealCount===seals.length ? (g.hasKey ? 'Return to the vault beneath the castle.' : 'Find the vault key in the wizard’s gallery.') :
+        (pad?'LT / RT':'Select a region or press 1–6')+' for a guardian clue.';
       dialog.querySelector('.chart-key span')!.textContent=e.findsCount+'/'+finds.length+' relics';
       land.width=width;land.height=height;
       for(let i=0;i<e.chart.length;i++){
         const cell=e.chart[i];if(!cell)continue;
         ink.fillStyle=cell===mapAir && Math.floor(i/width)>=game.surface![i%width] ? '#345266' : palette[cell];ink.fillRect(i%width,height-1-Math.floor(i/width),1,1);
       }
+      for(const [x,y] of glowcaps)if(e.chart[x+y*width]===mapAir && isGlowcap(x,y)){
+        ink.fillStyle=palette[glowcap];ink.fillRect(x,height-1-y,1,1);
+      }
+      toggle.textContent=pad?'Materials (X)':'Materials (L)';
       dialog.querySelector('small')!.textContent=pad?'Stick pan · LB/RB zoom · A pin · Y center · B close':'Drag or arrows · Scroll to zoom · P pin';
       dialog.showModal();home();
     },
     key(ev:KeyboardEvent){
       ev.preventDefault();
-      const names:Record<string,string>={Escape:'close',KeyM:'close',KeyP:'pin',Home:'home',Equal:'in',Minus:'out'};
+      if(/^Digit[1-6]$/.test(ev.code)){inspect(Number(ev.code.slice(-1))-1);return;}
+      const names:Record<string,string>={Escape:'close',KeyM:'close',KeyP:'pin',KeyL:'legend',Home:'home',Equal:'in',Minus:'out'};
       if(names[ev.code]){if(!ev.repeat)action(names[ev.code]);return;}
       cx+=24/zoom*(Number(ev.code==='ArrowRight')-Number(ev.code==='ArrowLeft'));
       cy+=24/zoom*(Number(ev.code==='ArrowUp')-Number(ev.code==='ArrowDown'));draw();
     },
     pad(press:number,x:number,y:number){
       if(press&(Pad.map|Pad.menu|Pad.crouch))action('close');
+      else if(press&Pad.roll)action('legend');
+      else if(press&Pad.use)inspect((selected+1)%seals.length);
+      else if(press&Pad.jet)inspect((selected<0?seals.length-1:selected+seals.length-1)%seals.length);
       else if(press&Pad.jump)action('pin');
       else if(press&Pad.hints)home();
       else if(press&Pad.previous)action('out');
