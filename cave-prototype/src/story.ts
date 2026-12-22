@@ -1,5 +1,6 @@
 import {caveLevel,CaveTrial} from './cave-trials.ts';
 import {sealedSpringSuccessor} from './desert-maps.ts';
+import {storyFires,readFire,type FireSave} from './story-fires.ts';
 import {buildKeyExit} from './key-exits.ts';
 import {expedition,routes,caves,snows,forests,swamps,deserts,islands,castles,entryGear} from './expedition.ts';
 import { HEIGHT, Material, WIDTH, profile } from './generator.ts';
@@ -21,6 +22,7 @@ export function readGameMode(mode:string|null):GameMode {
   return mode==='expedition' ? mode : 'story';
 }
 export type StorySave = {
+  camp?:FireSave;
   chapter:number;introSeen:boolean;gear:Upgrade[];equippedTool:Tool|null;
   weatherSeed?:number;
   familySeen?:boolean;
@@ -194,7 +196,8 @@ export function readStorySave(value:string|null):StorySave|null {
     const sealed=chapter===ENTRY.id && resumesAtNewAct;
     const frostfang=chapter===FROSTFANG_CHAPTER;
     const frostfangSeen=frostfang && !resumesAtNewAct && saved.frostfangIntroSeen===true;
-    return {chapter,introSeen:frostfang ? frostfangSeen : !hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,
+    const camp=!resumesAtNewAct && readFire(chapter,saved.camp);
+    return {chapter,...(camp?{camp}:{}),introSeen:frostfang ? frostfangSeen : !hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,
       ...(Number.isFinite(saved.weatherSeed) && saved.weatherSeed>=0 && saved.weatherSeed<1 ? {weatherSeed:saved.weatherSeed} : {}),
       ...(frostfangSeen ? {frostfangIntroSeen:true as const} : {}),
       ...(!resumesAtNewAct && (!frostfang || frostfangSeen) && saved.familySeen===true ? {familySeen:true} : {}),
@@ -230,7 +233,7 @@ export function completeStoryMap(save:StorySave):StorySave|null {
   if(next===undefined) return null;
   const gear=next===ENTRY.id ? [] : entryGear(next,save.gear);
   const disarmed=next===ENTRY.id || isEquipment(save.equippedTool) && !gear.includes(save.equippedTool);
-  const {familySeen:_,frostfangIntroSeen:__,...progress}=save;
+  const {familySeen:_,frostfangIntroSeen:__,camp:___,...progress}=save;
   return {...progress,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,gear,
     equippedTool:disarmed ? 'hands' : save.equippedTool,
     mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
@@ -768,6 +771,7 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
 
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
   const chapter=buildStoryChapter(index,startingGear,introPending);
+  chapter.level.fires=storyFires[index];
   const {level,portal}=chapter;
   if(level.key && portal && !level.keyDoor && level.flood?.kind!=='lava' && level.alpine?.id!==127)
     buildKeyExit(chapter,index);

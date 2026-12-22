@@ -234,7 +234,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       guard('shark',22,23,6.5);guard('shark',45,23,7.5);
       ladder(29.32,17,26);ladder(53.32,17,29);
       block(54,97,26,28);deck(54,97,29);
-      patrols.push({kind:'gunner',x:56,left:56,right:56,y:29,bowGun:true});
+      patrols.push({kind:'gunner',x:58,left:58,right:58,y:29,bowGun:true});
       guard('gunner',66,29);
       patrols.push(bossPatrol('captain',{vulnerableFromX:54,x:84,y:29,left:69,right:92}));
       supply('jet',90,29);deck(89,97,39,2);exit(94,39);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import R from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
 import {storyChapter,atStoryPortal,completeStoryMap,readStorySave,newStorySave} from '../src/story.ts';
+import {storyFires} from '../src/story-fires.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {resumeWorld,snapshot} from '../src/open-world-save.ts';
 await R.init();
@@ -151,6 +152,36 @@ test('Sand Clock releases sand onto the plate and raises the grate',t=>{
   });
   finish();
 });
+
+for(const [id,sites] of Object.entries(storyFires))for(const f of sites){
+  test(f.id+' heals once, survives Continue and restores a safe landing',t=>{
+    const chapter=Number(id),{g,place}=drive(t,chapter);
+    for(const door of g.castle?.doors??[]){door.taken=true;door.restoreOpen();}
+    if(f.id==='aqueduct')g.hasKey=true;
+    if(f.id==='throne'){g.duel.boss.setSummoned(false);g.hasKey=true;g.keyDoor.restoreOpen();}
+    g.hearts=1;
+    place(f.x,f.y);
+    for(let i=0;i<180;i++)g.step(0);
+    assert.equal(g.camp?.id,f.id);
+    assert.equal(g.hearts,g.maxHearts);
+    g.hearts=2;g.step(0);assert.equal(g.hearts,2);
+    const saved=readStorySave(JSON.stringify({...newStorySave(),camp:g.campSave,gear:g.checkpointProgress.gear,elapsedMs:38456,chapter}));
+    assert.equal(saved.camp.id,f.id);
+    assert.equal(saved.elapsedMs,38456);
+    const {g:r,p}=drive(t,chapter,saved.gear);
+    r.resumeCamp(saved.camp);
+    assert.equal(r.hasKey,g.hasKey);
+    for(const retry of [false,true]){
+      if(retry){r.player.setTranslation({x:f.x,y:-3},true);r.step(0);}
+      for(let i=0;i<180;i++)r.step(0);
+      assert.ok(Math.hypot(p().x-f.x,p().y-f.y-.8)<.15,JSON.stringify(p()));
+      assert.equal(r.hearts,r.maxHearts);
+      assert.equal(r.oxygen,r.maxOxygen);
+      assert.equal(r.activeBoss,null);
+    }
+    assert.ok(!completeStoryMap(saved).camp);
+  });
+}
 
 test('Expedition hardware persists before taking the pickaxe and after a basic hook shot',t=>{
   const seed=1479,{game:g}=resumeWorld(seed);

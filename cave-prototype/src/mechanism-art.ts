@@ -1,6 +1,8 @@
 import * as T from 'three';
 import type {Game} from './game.ts';
 import {panel} from './woodland-art.ts';
+import {hearth,tongues} from './exploration-art.ts';
+import {spriteMap,spritePart} from './pixel-sheet.ts';
 
 const ink='#201326',iron='#584052',light='#b09385',oak='#7b3826',rim='#ce7040',gold='#ffb137',glint='#fff1ab';
 export function mechanismArt(scene:T.Scene,g:Game){
@@ -137,6 +139,18 @@ export function mechanismArt(scene:T.Scene,g:Game){
         if(id==='chute')mesh.scale.x=1-d.progress;
       });
     }
+  }
+  if(g.fires.length){
+    const frames=tongues.map(spriteMap);
+    for(const c of g.fires){
+      const base=spritePart([hearth,26,11,13,11]);
+      base.position.set(c.x,c.y-.09,-.22);
+      const fire=new T.Mesh(new T.PlaneGeometry(16/22,16/22).translate(0,8/22,0),
+        new T.MeshBasicMaterial({map:frames[0],alphaTest:.5}));
+      fire.position.set(0,6/22,.02);base.add(fire);root.add(base);
+      updates.push(t=>{fire.material.map=frames[Math.floor(t*8)%frames.length];fire.scale.setScalar(g.camp?.id===c.id?1.55:.88);});
+    }
+    root.addEventListener('removed',()=>frames.forEach(f=>f.dispose()));
   }
   return {update(time:number){for(const update of updates)update(time);},dispose(){
     scene.remove(root);

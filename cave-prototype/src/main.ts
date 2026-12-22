@@ -1203,8 +1203,9 @@ async function start() {
   function updateAudioPause() { audio.setPaused(menu.open || shop.dialog.open || chart.open || document.hidden); }
   function captureStoryGear(continuingMap=true) {
     if(!storySave || game!==storyGame) return;
-    storySave.gear=game.dead ? [...game.checkpointProgress.gear] : [...game.owned];
-    if(continuingMap && !game.dead && game.stolenPickup) storySave.gear.push(game.stolenPickup.kind);
+    storySave.camp=game.campSave;
+    storySave.gear=game.dead || continuingMap && !!game.camp ? [...game.checkpointProgress.gear] : [...game.owned];
+    if(continuingMap && !game.camp && !game.dead && game.stolenPickup) storySave.gear.push(game.stolenPickup.kind);
     storySave.equippedTool=tool==='hands' || storySave.gear.includes(tool) ? tool : 'hands';
   }
   function saveStory() {
@@ -1272,6 +1273,7 @@ async function start() {
       storyMap.level.patrols=[];
     }
     storyGame=new Game(undefined,storyMap.level);
+    if(save.camp)storyGame.resumeCamp(save.camp);
     storyGame.weather=new Weather(storyMap,save);
     dialogue.enter(save.chapter,save.elapsedMs===0 && (introTime!==null || !hasStoryIntro(save.chapter)));
     demoCleared=false;
@@ -1320,7 +1322,7 @@ async function start() {
     }
     if(game===storyGame && storySave) {
       captureStoryGear();
-      enterStory({...storySave,elapsedMs:0,familySeen:undefined});
+      enterStory({...storySave,camp:undefined,elapsedMs:0,familySeen:undefined});
     }
     else if(game.expedition && !debug)replaceWorld('restart');
   }
@@ -2392,6 +2394,7 @@ async function start() {
       const litBefore=game.litCables,wheelsBefore=game.wheelsLit;
       const pass=game.alpine,lit=pass?.lit.size,passOpen=pass?.open,passReleased=pass?.released;
       const trial=game.trial,wasOpen=trial?.open,wasReleased=trial?.released;
+      const lastFire=game.camp;
       const hadKey=game.hasKey,sealOpen=game.sealOpen,landings=game.landings;
       const engaged=game.duel?.engaged,rescue=game.duel?.rescue ?? 0;
       const jumpHeld=jumping();
@@ -2406,6 +2409,12 @@ async function start() {
         swim:jumpHeld || !onRope && vertical>0,stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
+      if(game.camp!==lastFire){
+        saveStory();
+        playWorldEffect('hookHit',undefined,.6);
+        showStatus(standalone || replayReturn || debug ? 'Campfire · Rested' : 'Campfire · Progress saved');
+        messageUntil=time+1.5;
+      }
       if(game.expedition && wasStolen && !game.stolenPickup)updateToolHud();
       if(game.weather.kind==='thunderstorm' && thunderDue(previousTime,game.simulationTime)) {
         const strength=game.jungle ? .44 : Math.max(.45,1-Math.abs(priorPosition.x-54.5)/70);

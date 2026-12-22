@@ -99,9 +99,11 @@ type CrateGate = {
 };
 import { Expedition } from './exploration.ts';
 
+import type {Fire,FireSave} from './story-fires.ts';
 import {Machinery,type Machine} from './mechanisms.ts';
 export type AuthoredLevel = EnemyPlan & {
   machines?:Machine[];
+  fires?:Fire[];
   tracks?:Track[];
   surface?:Uint8Array;
   layout:CaveLayout;
@@ -140,8 +142,41 @@ export class Game {
   get bridgeAngle() {return this.bridge?.rotation() ?? 0;}
   cave: Cave;
   readonly machinery:Machinery;
+  readonly fires:Fire[];
+  camp?:Fire;
+  private combatStarted=false;
+  get campSave():FireSave|undefined{
+    if(!this.camp)return;
+    const {hasKey,keyUsed,opened,doors}=this.checkpointProgress;
+    return {id:this.camp.id,hasKey,keyUsed,opened,doors};
+  }
+  resumeCamp(saved:FireSave){
+    const fire=this.fires.find(f=>f.id===saved.id);
+    if(!fire)return;
+    this.camp=fire;
+    this.checkpointProgress={...this.captureProgress(),...saved};
+    this.restoreStoryProgress();
+    this.lastStoryCheckpoint=this.storyCheckpoint;
+    this.player.setTranslation(this.storyCheckpoint!,true);
+  }
   get keyHidden(){
     return this.machinery.devices.some(m=>m.id==='chute' && !m.latched);
+  }
+  private restAtFire(){
+    if(!this.fires.length || this.combatStarted || this.onFire || this.yeti?.thrown || this.yeti?.grabbing)return;
+    const p=this.player.translation();
+    for(const f of this.fires){
+      if(this.camp===f || Math.abs(p.x-f.x)>1.65 || Math.abs(p.y-this.footOffset-f.y)>1.65)continue;
+      if(f.id==='keep' && this.camp?.id==='throne' || f.id==='aqueduct' && !this.hasKey || f.id==='throne' && !this.keyDoor?.unlocked ||
+        f.id==='keep' && this.castle?.doors.some(d=>!d.unlocked))continue;
+      if(this.duel?.engaged && this.duel.boss.hearts)return;
+      for(const m of this.monsters)m.cannon?.clear();
+      this.camp=f;
+      this.hearts=this.maxHearts;
+      this.oxygen=this.maxOxygen;
+      this.fuel=this.maxFuel;
+      this.rememberCheckpoint();
+    }
   }
   readonly oil:OilFire;
   physics = new RAPIER.World({ x: 0, y: -25 });
@@ -240,6 +275,7 @@ export class Game {
   get monster() { return this.monsters[0] ?? null; }
   get activeBoss() {
     if(this.expedition)return this.expedition.active;
+    if(this.fires.length && this.protectedAtFire(this.player.translation()))return null;
     if(this.worldBoss?.hearts && this.player.translation().x>=this.worldBoss.arenaLeft-7) return this.worldBoss;
     if(this.yeti?.boss.hearts && this.yeti.inArena(this.player.translation())) return this.yeti.boss;
     if(this.duel?.engaged && this.duel.boss.hearts>0) return this.duel.boss;
@@ -389,6 +425,7 @@ export class Game {
   digCooldown = 0;
 
   constructor(seed?:number,level?:AuthoredLevel) {
+    this.fires=level?.fires ?? [];
     this.machinery=new Machinery(level?.machines);
     for(const m of this.machinery.devices)if(['coal','bell','timber'].includes(m.id))
       this.platforms.push({machine:true,monster:m.deck,height:0,halfWidth:m.width/2+.6});
@@ -498,6 +535,7 @@ export class Game {
   }
 
   private get storyCheckpoint(){
+    if(this.camp)return {x:this.camp.x,y:this.camp.y+.81};
     return this.alpine?.checkpoint ?? this.trial?.checkpoint ?? this.flood?.checkpoint ?? this.castle?.checkpoint ?? this.runStart;
   }
   private lastStoryCheckpoint?:RAPIER.Vector;
@@ -862,6 +900,7 @@ export class Game {
   }
 
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
+    if(this.fires.length && this.protectedAtFire(this.player.translation()) && monster.bossId)return false;
     if(this.expedition?.bosses.has(monster) && this.expedition.active!==monster)return false;
     if(monster.vulnerableFromX!==undefined && this.player.translation().x<monster.vulnerableFromX) return false;
     const relics=this.expedition?.relics;
@@ -1166,6 +1205,7 @@ export class Game {
     this.summoned=this.waveTime=0;
     for(const soldier of this.army) soldier.setSummoned(false);
     for(const log of this.driftwood) {log.load=0;log.y=log.rest;}
+    this.combatStarted=false;
     this.duel?.reset();
     for(const icicle of this.icicles) icicle.reset(this.icicleSupported(icicle));
     this.cleanseStatusEffects();
@@ -1286,7 +1326,12 @@ export class Game {
     if(hit && !this.attackRecovery)this.knockBack(hit.cause,hit.away);
   }
 
+  private protectedAtFire(p:RAPIER.Vector){
+    return this.fires.length>0 && !this.combatStarted && this.fires.some(f=>Math.abs(p.x-f.x)<=2.25 && Math.abs(p.y-f.y)<3);
+  }
+
   private inRange(monster:PatrolMonster,p:RAPIER.Vector) {
+    if(this.protectedAtFire(p) && (monster.bossId || monster.summoned || monster.cannon))return false;
     if(this.expedition?.bosses.has(monster) && monster.hearts)return this.expedition.active===monster;
     return !this.cave.streamed || Math.abs(monster.x-p.x)<=26 && Math.abs(monster.y-p.y)<=24;
   }
@@ -1541,6 +1586,11 @@ export class Game {
   step(axis: number, input: AbilityInput = {}) {
     if(this.machinery.busy){this.machinery.tick(this);return;}
     if(this.cave.streamed) this.cave.focus(this.player.translation());
+    if(!this.combatStarted && this.fires.length && !this.dead){
+      const f=this.fires[0],p=this.player.translation();
+      if(f.id!=='aqueduct' && f.id!=='court' && p.x>f.x+2.25 &&
+         (!this.duel || this.duel.boss.hearts>0))this.combatStarted=true;
+    }
     this.frame++;
     if(this.expedition && !this.dead) {
       if(input.swing || input.drill)this.expedition.purse.breakVeil();
@@ -1840,7 +1890,7 @@ export class Game {
     if(this.army.length && this.worldBoss?.boss==='pharaoh') {
       if(!this.worldBoss.hearts) {
         for(const soldier of this.army) soldier.hearts=0;
-      } else if(start.x>=(this.worldBoss.attackFromX ?? -Infinity) && this.summoned<this.army.length && (this.waveTime-=STEP)<=0) {
+      } else if((!this.fires.length || this.combatStarted) && start.x>=(this.worldBoss.attackFromX ?? -Infinity) && this.summoned<this.army.length && (this.waveTime-=STEP)<=0) {
         this.army[this.summoned++].setSummoned(true);
         this.waveTime=this.summoned%2 ? .55 : 3.2;
       }
@@ -2007,7 +2057,7 @@ export class Game {
     if(!this.dead) this.updateHazards(p,v,headUnderwater,lavaDepth,start.x);
     if(!this.dead && (this.desert || this.course)) this.updateCourse(p);
     if(!this.dead && (!this.expedition || this.expedition.active===this.webSpider)) this.updateSpiderWebs(p);
-    if(!this.dead && this.yeti && (!this.expedition || this.expedition.active===this.yeti.boss)) {
+    if(!this.dead && this.yeti && (!this.fires.length || this.combatStarted) && (!this.expedition || this.expedition.active===this.yeti.boss)) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       this.yeti.step(this.physics,this.player,shape,STEP);
       if(this.yeti.event==='grab') {
@@ -2020,7 +2070,7 @@ export class Game {
       if(this.yeti.grabbing || this.yeti.thrown) this.grounded=false;
       if(this.yeti.event==='hit' && !this.attackRecovery) this.knockBack('snowball',-1);
     }
-    if(!this.dead && this.duel && (!this.expedition || this.expedition.active===this.duel.boss)) {
+    if(!this.dead && this.duel && (!this.castle || !this.duel.boss.hearts || !this.protectedAtFire(p)) && (!this.expedition || this.expedition.active===this.duel.boss)) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       const away=this.duel.step(this.physics,p,shape,STEP);
       if(away && !this.attackRecovery) {
@@ -2037,7 +2087,10 @@ export class Game {
     this.updateIcicles(p);
     if(this.expedition && !this.dead && this.grounded && !this.riding && !this.inWater && !this.inLava && !this.onFire)
       this.expedition.purse.rememberGround(this,p.x,foot.y);
-    if(!this.dead && !this.expedition)this.checkStoryCheckpoint();
+    if(!this.dead && !this.expedition){
+      this.restAtFire();
+      this.checkStoryCheckpoint();
+    }
     if(this.grounded) {
       const below=Math.floor(p.x)+Math.floor(p.y-(hit?.timeOfImpact ?? this.footOffset+.06)-.08)*this.cave.width;
       if(!this.cave.streamed && this.airborne && this.cave.solid[below]===Material.Obsidian) this.completed=true;

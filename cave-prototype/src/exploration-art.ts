@@ -97,7 +97,7 @@ function socketRim(color:string){
     return crest;
 }
 // The same log bed and three cels are shared by every resting place.
-const hearth=[
+export const hearth=[
   '....kkkk..........kkkk....',
   '...kpcBBkk......kkBCcBk...',
   '..kcycBBbbkk..kkbBBccgck..',
@@ -110,7 +110,7 @@ const hearth=[
   '.kk...kkdddkdddddkk.kkk...',
   '........kkkkkkkkk.........'
 ];
-const tongues=[
+export const tongues=[
   [
     '................','.........O......','........O.......','.......CO.......',
     '.......OgC......','...O..COgO......','......OgyO...O..','....C.OyygO..C..',
