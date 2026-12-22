@@ -88,7 +88,7 @@ const halls=[
 ] as const;
 export const castles=halls.map(([rooms,name],index)=>{
   const id=220+index;
-  routes.set(id,{id,world:'castle',rooms,name,index});
+  routes.set(id,{id,world:'castle',rooms:id===223?'':rooms,name,index});
   return id;
 });
 for(const [map,world,order,after] of [[pines,'forest',forests,166],[furnace,'castle',castles,225]] as const) {
@@ -162,7 +162,18 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   let wall:NonNullable<AuthoredLevel['upper']>['crackedWall'];
   const lights:[number,number][]=[[10,base+4]];
   approach(13,base);
-  floors.forEach((y,i)=>{
+  if(id===223){
+    approach(34,base);
+    fill(34,39,27,47,M.Air);
+    fill(39,60,39,47,M.Air);
+    level.machines=[{id:'coal',control:'lever',stations:[{x:33.7,y:27},{x:39.3,y:39}],
+      target:{x:36.5,y:27},width:5,travel:12}];
+    lights.push([30,31],[42,44],[57,44]);
+    guard('swordsman',48,39,3);
+    key={x:55,y:39.85};
+    edge=60;height=39;
+    chapter.objective='Ride the coal cage to the guarded balcony.';
+  }else floors.forEach((y,i)=>{
     const code=rooms[i],x=14+i*24+(index+2*i)%3;
     const left=x+(code==='l'?0:3),right=x+(code==='l'?21:18);
     approach(left,y);

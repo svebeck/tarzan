@@ -78,7 +78,7 @@ const FOOT_RADIUS = .29;
 const CRAB_SHELL={height:.85,halfWidth:.5};
 const CROC_PLATFORM={height:CROC_BACK,halfWidth:CROC_WIDTH};
 type Driftwood={x:number;y:number;rest:number;load:number;hearts:number};
-type MovingPlatform={monster:Pick<PatrolMonster,'x'|'y'|'hearts'>;height:number;halfWidth:number};
+type MovingPlatform={machine?:boolean;monster:Pick<PatrolMonster,'x'|'y'|'hearts'>;height:number;halfWidth:number};
 const WATER_SINK_SPEED = 1.15;
 const DROWNED_RISE_SPEED = 1.2;
 const SWIM_STROKE_TICKS=26;
@@ -99,7 +99,9 @@ type CrateGate = {
 };
 import { Expedition } from './exploration.ts';
 
+import {Machinery,type Machine} from './mechanisms.ts';
 export type AuthoredLevel = EnemyPlan & {
+  machines?:Machine[];
   tracks?:Track[];
   surface?:Uint8Array;
   layout:CaveLayout;
@@ -137,6 +139,7 @@ export class Game {
   private bridgeProgress=0;
   get bridgeAngle() {return this.bridge?.rotation() ?? 0;}
   cave: Cave;
+  readonly machinery:Machinery;
   readonly oil:OilFire;
   physics = new RAPIER.World({ x: 0, y: -25 });
   player: RAPIER.RigidBody;
@@ -383,6 +386,9 @@ export class Game {
   digCooldown = 0;
 
   constructor(seed?:number,level?:AuthoredLevel) {
+    this.machinery=new Machinery(level?.machines);
+    for(const m of this.machinery.devices)if(['coal','bell','timber'].includes(m.id))
+      this.platforms.push({machine:true,monster:m.deck,height:0,halfWidth:m.width/2+.6});
     this.surface=level?.surface;
     this.spawn=level?.spawn ?? SPAWN;
     if(level?.storySled) {
@@ -442,7 +448,12 @@ export class Game {
     this.spiderArenaLeft=level?.webSpider?.arenaLeft ?? Infinity;
     this.webDropSpots=level?.webSpider?.dropSpots ?? [];
     this.grapple=new Grapple(this.cave,(origin,direction,limit)=>{
-      const hit=this.projectileTarget(this.hookShape,origin,direction,limit);
+      const button=this.machinery.trace(origin,direction,limit);
+      const hit=this.projectileTarget(this.hookShape,origin,direction,button?.distance ?? limit);
+      if(!hit && button){
+        this.machinery.start(this,button.m);
+        return button.distance;
+      }
       if(!hit) return;
       this.damageMonster(hit.monster,Math.sign(direction.x) || Math.sign(hit.monster.x-origin.x) || this.facing,'grapple');
       return hit.elapsed;
@@ -1528,6 +1539,7 @@ export class Game {
   }
 
   step(axis: number, input: AbilityInput = {}) {
+    if(this.machinery.busy){this.machinery.tick(this);return;}
     if(this.cave.streamed) this.cave.focus(this.player.translation());
     this.frame++;
     if(this.expedition && !this.dead) {
@@ -1636,6 +1648,11 @@ export class Game {
     this.updateStance(wanted);
     const start=this.player.translation();
     this.grappleImpact=this.grapple.step(start,input.grappleReel ?? 0,STEP);
+    if(this.machinery.busy && this.grappleImpact?.kind==='enemy'){
+      // A brass button takes the hook back immediately, without a combat hit.
+      this.grapple.release();
+      this.grappleImpact=null;
+    }
     const inWater=this.isBodyInWater(start);
     const bodyMud=inWater ? this.soak(start) : 0;
     this.jetting=wantsThrust && !inWater;
@@ -1907,11 +1924,12 @@ export class Game {
       const onDock=this.island?.onDock;
       const quarry=this.alpine?.id===123;
       const transit=this.cars.length>0 && !jumping && !this.ladder && !this.jetting;
-      if((!this.grounded || onDock || quarry || transit) && v.y<=(quarry ? .5 : 0) && !(quarry && jumping) && !swingVelocity && !(onDock && this.ladder)) {
+      const crossing=this.machinery.devices.length>0 && !jumping && !this.ladder && !this.jetting;
+      if((!this.grounded || onDock || quarry || transit || crossing) && v.y<=(quarry ? .5 : 0) && !(quarry && jumping) && !swingVelocity && !(onDock && this.ladder)) {
         for(const platform of this.platforms) {
           const {monster,height,halfWidth}=platform;
           const car=monster instanceof Car;
-          if(!monster.hearts || (this.ladder && monster.y===this.ladder.top && monster.x===this.ladder.x) || (car ? !transit : this.grounded && !onDock && !quarry)) continue;
+          if(!monster.hearts || (this.ladder && monster.y===this.ladder.top && monster.x===this.ladder.x) || (car ? !transit : this.grounded && !onDock && !quarry && !(crossing && platform.machine))) continue;
           const top=monster.y+height;
           const x=p.x+(ride===platform && this.grove?.kind!=='rope' ? monster.x-rideX! : 0);
           // Use the previous deck height for an existing rider. A fast

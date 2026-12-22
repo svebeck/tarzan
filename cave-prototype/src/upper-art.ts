@@ -65,13 +65,13 @@ export function upperArt(group:T.Group,plan:UpperPlan) {
   ] : ['.kkkkk...kkkkk','khiiihk.kiiihhk','kiatttkkktttaik','kiatttaaatttaik',
     'kiatttkkktttaik','kiatttk.ktttaik','kiatttk.ktttaik','.ktttk...ktttk','..kkk.....kkk',
     '..kyk.....kyk','..kok.....kok','...k.......k'];
-  if(plan.map.id!==THRONE.id) {
+  if(plan.map.id===ENTRY.id || plan.map.id===ARMOURY.id) {
     const x=plan.map.id===ENTRY.id ? 18.5 : 25.5;
     const y=plan.map.id===ENTRY.id ? 34 : 33;
     piece(['kkkkkkkkkkkkkkkkkk','koyyyyyyyyyyyyyyok',...Array(15).fill('kyssssssssssssssyk'),
       'koyyyyyyyyyyyyyyok','kkkkkkkkkkkkkkkkkk'],x*22,y*22,.25,9,10).scale.setScalar(1.7);
     piece(icon,x*22,y*22,.3,7,6).scale.setScalar(1.65);
-  } else {
+  } else if(plan.map.id===THRONE.id) {
     for(const [x,end] of spinGaps) {
       for(const side of [0,1]) piece(['yyyyy..yyyyy..yyyyy','ooooo..ooooo..ooooo','kkkkk..kkkkk..kkkkk'],
         (side ? end : x-1)*22,34*22,1.2);
