@@ -38,7 +38,7 @@ test('debug inventories respect earlier rewards, the drill carrier and story gea
   assert.deepEqual(named('The Gatehouse').gear,[]);
   assert.deepEqual(named('The Shattered Armoury').gear,['shovel']);
   assert.deepEqual(named('The Old Throne Room').gear,['shovel','pickaxe']);
-  assert.deepEqual(named('The Hollow Keep').gear,['shovel','pickaxe','spin']);
+  assert.deepEqual(named('The Hollow Keep').gear,['shovel','pickaxe','spin','grapple']);
 });
 
 test('restarting a debug map discards its inventory changes and split times',()=>{

@@ -63,6 +63,39 @@ test('Coal Lift calls, returns faster and carries the miner to a guarded key',t=
   assert.ok(g.castle.doors[0].unlocked);
 });
 
+test('Bell Tower hook crosses the shaft only after a clear hit, then the bridge carries the crossing',t=>{
+  const {g,p,walk,until,preview,finish,fight}=drive(t,227,[]);
+  walk(32);
+  assert.ok(g.owned.has('grapple'));
+  g.useGrapple({x:0,y:1});
+  for(let i=0;i<60;i++)g.step(0);
+  assert.ok(!g.machinery.busy);
+  if(g.grapple.deployed)g.grapple.release();
+  g.jump();
+  g.step(0);
+  g.useGrapple({x:1,y:0});
+  until(()=>g.machinery.busy,0,{},90);
+  assert.ok(!g.grapple.deployed);
+  const mid=p();
+  preview();
+  assert.deepEqual(mid,p());
+  until(()=>g.grounded);
+  assert.equal(g.grapple.deployed,false);
+  walk(61,fight);
+  assert.ok(g.castle.doors[0].taken);
+  finish();
+});
+
+test('A wall between the grapple and bell button stops the shot',t=>{
+  const {g,walk}=drive(t,227,[]);
+  walk(32);
+  g.cave.closeGate(36,26,5);
+  g.step(0);
+  g.useGrapple({x:1,y:0});
+  for(let i=0;i<60;i++)g.step(0);
+  assert.ok(!g.machinery.devices[0].used);
+});
+
 test('Scarab piston opens a real drain and leaves a ladder clear on the far bank',t=>{
   const {g,p,walk,until,preview,finish,fight}=drive(t,190);
   walk(29.5,i=>{

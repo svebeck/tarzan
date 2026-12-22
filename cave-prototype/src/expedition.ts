@@ -88,7 +88,7 @@ const halls=[
 ] as const;
 export const castles=halls.map(([rooms,name],index)=>{
   const id=220+index;
-  routes.set(id,{id,world:'castle',rooms:id===223?'':rooms,name,index});
+  routes.set(id,{id,world:'castle',rooms:id===223||id===227?'':rooms,name,index});
   return id;
 });
 for(const [map,world,order,after] of [[pines,'forest',forests,166],[furnace,'castle',castles,225]] as const) {
@@ -173,6 +173,19 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
     key={x:55,y:39.85};
     edge=60;height=39;
     chapter.objective='Ride the coal cage to the guarded balcony.';
+  }else if(id===227){
+    approach(33,base);
+    fill(33,46,16,39,M.Air);
+    fill(46,66,27,37,M.Air);
+    ladder(34.5,16,27);
+    item('grapple',24);
+    level.machines=[{id:'bell',control:'button',stations:[{x:42.5,y:27}],
+      target:{x:39.5,y:17},width:13,travel:10}];
+    key={x:60,y:27.85};
+    guard('axeman',55,27);
+    lights.push([29,31],[50,32]);
+    edge=66;
+    chapter.objective='Hook the brass button across the bell shaft.';
   }else floors.forEach((y,i)=>{
     const code=rooms[i],x=14+i*24+(index+2*i)%3;
     const left=x+(code==='l'?0:3),right=x+(code==='l'?21:18);

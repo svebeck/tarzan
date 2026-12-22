@@ -2160,7 +2160,9 @@ async function start() {
         x>=60 ? 'Climb the pillars. The yeti guards the summit.' :
         x>=46 ? 'Fly up the ice face and drill through the dark rock.' :
         x>=25 ? 'Spin jump to the ice. Hook the overhang and reel up.' : null);
-      const hallHint=!finale && game.castle?.hint(x,p.y,game.owned.has('spin'));
+      const bridgeReady=game.machinery.devices.some(m=>m.id==='bell' && m.latched);
+      const hallHint=!finale && (bridgeReady && !game.castle?.doors[0].taken ?
+        'Cross the bridge to the guarded key.' : game.castle?.hint(x,p.y,game.owned.has('spin')));
       const jungle=game.jungle?.plan;
       const hintIndex=jungle?.hints.reduce((last,[from],i)=>x>=from ? i : last,-1) ?? -1;
       const jungleHint=game.hasKey ? jungle?.slug==='temple' && x<24 && p.y>42 ?
