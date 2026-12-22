@@ -443,11 +443,11 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
     const distance=m=>Math.abs(m.x-pos().x);
     const nearest=court.filter(m=>m.hearts).sort((a,b)=>distance(a)-distance(b))[0];
     const dir=Math.sign(nearest.x-pos().x),t=king.attackTime;
-    const gap=Math.abs(e.slam.origin-pos().x)-e.slam.radius;
+    const gap=Math.abs(king.slam.origin-pos().x)-king.slam.radius;
     const overhead=t!==null && t>.38 && t<.61 && distance(king)<6;
-    if(g.grounded && (overhead || e.slam.radius>0 && gap>0 && gap<3))g.jump();
+    if(g.grounded && (overhead || king.slam.radius>0 && gap>0 && gap<3))g.jump();
     step(1,distance(nearest)>1.45?dir:0,{drill:true,drillAim:{x:dir,y:0}});
-    if(e.slam.impact)impacts++;
+    if(king.slam.impact)impacts++;
   }
   assert.ok(impacts>=2 && e.won.has('king'));
   assert.ok(!e.relics.has('crown'));
@@ -468,11 +468,11 @@ play('the vault walls isolate the fight and retreat clears a travelling shockwav
   assert.ok(!g.activeBoss);
   place(332,13.8);step(46);
   const king=g.activeBoss;
-  assert.ok(king.king && e.slam.radius>0);
+  assert.ok(king.king && king.slam.radius>0);
   king.hit(1,'grapple');
   assert.ok(king.hearts<king.rules.hearts);
   place(317,13.8);
-  assert.ok(!g.activeBoss && e.slam.radius<0);
+  assert.ok(!g.activeBoss && king.slam.radius<0);
   assert.equal(king.hearts,king.rules.hearts);
   place(332,13.8);step(85);
   assert.ok(g.hearts<3,'a stationary player takes damage from the travelling wave');
@@ -1138,8 +1138,12 @@ play('the mountain tunnel leads from the glider landing through the seam and acr
     step(1,1);
   }
   assert.equal(g.cave.solid[554+214*640],Material.Tungsten);
-  for(let i=0;i<260 && g.player.translation().x<559;i++){
-    step(1,1,{drill:g.player.translation().x<556,drillAim:{x:1,y:0}});
+  const troll=g.monsters.find(m=>m.caveTroll && m.x>550);
+  for(let i=0;i<520 && g.player.translation().x<559;i++){
+    const x=g.player.translation().x;
+    const inReach=troll.hearts && troll.x-x<1.6;
+    if(inReach && i%21===6)g.strikeMonster({x:1,y:0},'pickaxe',true);
+    step(1,inReach ? 0 : 1,{drill:!inReach && x<556,drillAim:{x:1,y:0}});
   }
   assert.ok(g.player.translation().x>=559 && g.player.translation().y<216);
   hike(g,step,564);

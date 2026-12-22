@@ -1,3 +1,4 @@
+import { type PatrolKind, patrol } from './enemy-catalog.ts';
 import type {AuthoredLevel} from './game.ts';
 import {Material as M} from './generator.ts';
 import {buildTransit} from './deep-transit.ts';
@@ -27,8 +28,8 @@ export function carveDepths(level:AuthoredLevel) {
   function ledge(x:number,y:number,n:number,m:number=M.Stone){
     box(x,y-1,n,1,m);box(x,y,n,4);
   }
-  function guard(kind:typeof patrols[number]['kind'],x:number,y:number,r:number){
-    patrols.push({kind,x,y,left:x-r,right:x+r});
+  function guard(kind:PatrolKind,x:number,y:number,r:number){
+    patrols.push(patrol(kind,x,y,r));
   }
   function rung(x:number,bottom:number,top:number){
     box(x-1,bottom,2,top-bottom+3);

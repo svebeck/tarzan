@@ -1,3 +1,4 @@
+import { type Patrol, type PatrolKind, patrol } from './enemy-catalog.ts';
 import {duneChapters,desertMaps,desertMap,type DesertMap} from './desert-maps.ts';
 import {HEIGHT,WIDTH,Material as M} from './generator.ts';
 import {environmentLevel} from './environments.ts';
@@ -128,7 +129,7 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
     fill(a,b,low,high,M.Air);
     for(let y=low;y<high;y++) lava.fill(1,a+y*WIDTH,b+y*WIDTH);
   }
-  const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[],ladders:Ladder[]=[];
+  const patrols:Patrol[]=[],ladders:Ladder[]=[];
   const base=27;
   const level:AuthoredLevel={layout:{solid,water,lava},spawn:{x:8.5,y:base+.81},leftBoundary:5,
     startingGear:gear,crates:[],pickups:[],patrols,ladders};
@@ -138,8 +139,8 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
   function item(kind:Upgrade,x:number,y=base) {
     if(!gear.includes(kind)) level.pickups.push({kind,x,y:y+.85});
   }
-  function guard(kind:typeof patrols[number]['kind'],x:number,y=base,r=2) {
-    patrols.push({kind,x,y,left:x-r,right:x+r});
+  function guard(kind:PatrolKind,x:number,y=base,r=2) {
+    patrols.push(patrol(kind,x,y,r));
   }
   function ladder(x:number,bottom:number,top:number) {
     ladders.push({x:x-.68,bottom,top});

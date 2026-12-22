@@ -1,3 +1,4 @@
+import { type Patrol } from './enemy-catalog.ts';
 import type {AuthoredLevel} from './game.ts';
 import {HEIGHT,WIDTH,Material as M,profile} from './generator.ts';
 import type {StoryChapter} from './story.ts';
@@ -16,7 +17,7 @@ export function alpineLevel(id:number,startingGear:readonly Upgrade[]):StoryChap
   const alpine=new AlpinePass(id);
   const drops:NonNullable<AuthoredLevel['mountain']>['drops'][number][]=[];
   const mountain:NonNullable<AuthoredLevel['mountain']>={drops,wind:10,phase:0};
-  const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[];
+  const patrols:Patrol[]=[];
   const level:AuthoredLevel={layout:{solid,water,lava:water.slice()},spawn:{x:7,y:0},
     startingGear,pickups:[],crates:[],leftBoundary:3.1,mountain,alpine,patrols};
   function block(a:number,b:number,y:number,top:number,m:number=M.Bedrock){

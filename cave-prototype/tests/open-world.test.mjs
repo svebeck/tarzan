@@ -229,8 +229,8 @@ test('cross both sinking logs, board the Black Gale, beat the captain and hook u
       for(let f=0;pos().x>to+.05;f++){
         assert.ok(f<1500,`stuck heading to ${to}`);
         if(game.grounded && jumps.some(x=>pos().x<=x && pos().x>x-.5))game.jump();
-        const foe=game.monsters.find(m=>m.y>186 && !m.boss && m.hearts && pos().x>m.x && pos().x-m.x<1.6);
-        if(foe && f%18===6)game.strikeMonster({x:-1,y:0},'pickaxe',true);
+        const foe=game.monsters.find(m=>Math.abs(m.y-pos().y)<1.8 && !m.fish && !m.boss && m.hearts && pos().x>m.x && pos().x-m.x<1.6);
+        if(foe && f%21===6)game.strikeMonster({x:-1,y:0},'pickaxe',true);
         step(foe ? 0 : -1);
         for(const log of game.driftwood)if(log.load>0)logs.add(log);
       }
@@ -571,8 +571,8 @@ function fromForestToBridge(visit) {
     let lowering=false;
     while(position().x<275.6) {
       const {x}=position();
-      if(game.grounded && (x>147 && x<149 || x>170 && x<172 || x>249 && x<253)) game.jump();
-      step(1,{jet:x>149 && x<159 || x>170 && x<179 || x>249 && x<254});
+      if(game.grounded && (x>147 && x<149 || x>170 && x<172 || x>195 && x<197 || x>249 && x<253)) game.jump();
+      step(1,{jet:x>149 && x<159 || x>170 && x<179 || x>185 && x<187 || x>196 && x<199 || x>249 && x<254});
       if(game.bridgeAngle> -1.4 && game.bridgeAngle<-.1) lowering=true;
       if(x>267 && x<275) {
         assert.ok(game.grounded && position().y>192);

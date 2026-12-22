@@ -1,13 +1,17 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import type { Pickup } from './upgrades.ts';
 import { Material, type Cave } from './cave.ts';
+import { RoyalSlam } from './royal-slam.ts';
 import { Cannon } from './cannon.ts';
 import { CaptainArsenal } from './captain.ts';
 import { CeilingAmbush, type Roost } from './ceiling.ts';
 import { FallingIcicle } from './icicles.ts';
 
-export type WorldBoss='bear'|'serpent'|'captain'|'pharaoh';
-export type PatrolArea = {king?:boolean;boss?:WorldBoss;summon?:boolean;bowGun?:boolean;mortar?:boolean;x:number;y:number;left:number;right:number;carriedPickup?:Pickup;caveTroll?:boolean;icicle?:boolean};
+import { bossId, enemyRules, overhead, stab, type EnemyKind, type MonsterRules, type PatrolArea } from './enemy-catalog.ts';
+export { PATROL_SPIDER_SCALE, SPIDER_BITE_WINDUP, SPIDER_BITE_DURATION, TROLL_BASH_WINDUP,
+  TROLL_BASH_DURATION, CAVE_TROLL_SCALE, SPIDER_BOSS_SCALE, BOSS_WEB_WINDUP, BOSS_WEB_DURATION,
+  type WorldBoss, type PatrolArea } from './enemy-catalog.ts';
+
 const STAGGER_SECONDS=.32;
 // Recover, plant the feet, then brace against a repeated frontal swing.
 const GUARD_SECONDS=.42;
@@ -15,80 +19,7 @@ const GUARD_DELAY=.05;
 const HIT_FLASH_SECONDS=.13;
 const DEFEAT_SECONDS=.44;
 const FADE_START=.50;
-export const PATROL_SPIDER_SCALE=.50;
-export const SPIDER_BITE_WINDUP=.24;
 const STRIKE_WINDOW=.09;
-export const SPIDER_BITE_DURATION=.57;
-export const TROLL_BASH_WINDUP=.50;
-export const TROLL_BASH_DURATION=1.22;
-export const CAVE_TROLL_SCALE=.73;
-export const SPIDER_BOSS_SCALE=1.40;
-export const BOSS_WEB_WINDUP=.48;
-export const BOSS_WEB_DURATION=1.65;
-const overhead={
-  move:'overhead',hearts:3,speed:1.72,height:1.46,contact:.68,trigger:2.35,reach:1.94,attackHeight:1.46,
-  windup:.66,duration:1.68,halfWidth:.48,halfHeight:.8,strikeY:.82,centerY:.81,travel:.78,drive:.22
-} as const;
-const stab={
-  ...overhead,move:'stab',reach:2.24,attackHeight:1.22,windup:.42,duration:1.23,travel:1.03,drive:.16
-} as const;
-const monsters={
-  bear:{hearts:3,speed:1.15,height:1.05,contact:.84,trigger:4.7,reach:1.45,attackHeight:1.05,
-    windup:.72,duration:2.1,halfWidth:1,halfHeight:.77,strikeY:.8,centerY:.8},
-  ram:{hearts:2,speed:1.45,height:1.04,contact:.76,trigger:7.8,reach:1.18,attackHeight:1.04,
-    windup:.86,duration:2.55,halfWidth:.89,halfHeight:.68,strikeY:.72,centerY:.68},
-  gnome:{hearts:1,speed:0,height:1.55,contact:0,trigger:7,reach:0,attackHeight:0,
-    windup:1.5,duration:3.3,halfWidth:.42,halfHeight:.63,strikeY:.87,centerY:.87},
-  yeti:{hearts:6,speed:0,height:4,contact:0,trigger:13,reach:3.25,attackHeight:5.25,
-    windup:.85,duration:2.5,halfWidth:1.55,halfHeight:2.15,strikeY:2.18,centerY:2.2},
-  swordsman:{hearts:2,speed:1.55,height:1.53,contact:.66,trigger:2.1,reach:1.75,attackHeight:1.29,
-    windup:.41,duration:1.25,halfWidth:.47,halfHeight:.81,strikeY:.82,centerY:.82},
-  knight:{hearts:4,speed:1.28,height:1.92,contact:.78,trigger:2.68,reach:2.32,attackHeight:1.72,
-    windup:.66,duration:1.74,halfWidth:.58,halfHeight:.98,strikeY:1,centerY:1},
-  axeman:{hearts:3,speed:1.05,height:1.58,contact:.7,trigger:2.32,reach:1.98,attackHeight:1.58,
-    windup:.74,duration:1.86,halfWidth:.51,halfHeight:.83,strikeY:.83,centerY:.83},
-  archer:{hearts:2,speed:0,height:1.5,contact:.64,trigger:7.6,reach:0,attackHeight:0,
-    windup:.81,duration:2.28,halfWidth:.46,halfHeight:.81,strikeY:.82,centerY:.82},
-  vampire:{hearts:2,speed:1.65,height:1.55,contact:.67,trigger:2.58,reach:1.36,attackHeight:1.39,
-    windup:.56,duration:1.74,halfWidth:.5,halfHeight:.83,strikeY:.83,centerY:.83},
-  scorpion:{hearts:2,speed:2.08,height:.95,contact:.78,trigger:2.38,reach:1.88,attackHeight:1.12,
-    windup:.51,duration:1.62,halfWidth:.88,halfHeight:.53,strikeY:.51,centerY:.45},
-  cactus:{hearts:2,speed:0,height:1.39,contact:.7,trigger:1.8,reach:1.68,attackHeight:1.14,
-    windup:.46,duration:1.45,halfWidth:.52,halfHeight:.72,strikeY:.72,centerY:.72},
-  mummy:{hearts:2,speed:1.15,height:1.56,contact:.65,trigger:2.18,reach:1.4,attackHeight:1.28,
-    windup:.64,duration:1.65,halfWidth:.46,halfHeight:.84,strikeY:.85,centerY:.85},
-  bat:{hearts:1,speed:0,height:.64,contact:0,trigger:6,reach:.64,attackHeight:.62,
-    windup:.34,duration:1,halfWidth:.52,halfHeight:.36,strikeY:.33,centerY:.33},
-  crab:{hearts:2,speed:1.04,height:1,contact:.94,trigger:2.08,reach:1.86,attackHeight:1.02,
-    windup:.5,duration:1.57,halfWidth:.89,halfHeight:.53,strikeY:.55,centerY:.55},
-  pirate:overhead,
-  gunner:{hearts:2,speed:0,height:1.45,contact:.84,trigger:10,reach:0,attackHeight:0,
-    windup:.88,duration:2.94,halfWidth:.72,halfHeight:.8,strikeY:.8,centerY:.81},
-  monkey:{hearts:2,speed:1.12,height:1.08,contact:.58,trigger:10,reach:0,attackHeight:0,
-    windup:.85,duration:2.55,halfWidth:.51,halfHeight:.58,strikeY:.57,centerY:.57},
-  snake:{hearts:2,speed:1.24,height:.76,contact:.57,trigger:1.72,reach:1.45,attackHeight:.85,
-    windup:.38,duration:1.36,halfWidth:.58,halfHeight:.42,strikeY:.43,centerY:.43},
-  shark:{hearts:2,speed:1.8,height:.88,contact:0,trigger:2.85,reach:1.51,attackHeight:.85,
-    windup:.54,duration:1.72,halfWidth:1.04,halfHeight:.45,strikeY:.45,centerY:.45},
-  piranha:{hearts:1,speed:2.18,height:.54,contact:0,trigger:1.35,reach:.87,attackHeight:.54,
-    windup:.23,duration:1.03,halfWidth:.45,halfHeight:.28,strikeY:.27,centerY:.27},
-  crocodile:{hearts:3,speed:1.24,height:1.18,contact:0,trigger:2.44,reach:2.03,attackHeight:1.08,
-    windup:.44,duration:1.68,halfWidth:1.44,halfHeight:.39,strikeY:.42,centerY:.42},
-  wolf:{hearts:2,speed:2.55,height:.82,contact:.83,trigger:2.45,reach:1.04,attackHeight:.78,
-    windup:.33,duration:1.14,halfWidth:.82,halfHeight:.47,strikeY:.52,centerY:.49},
-  bandit:{hearts:3,speed:1.55,height:1.34,contact:.68,trigger:2.20,reach:1.92,attackHeight:1.22,
-    windup:.39,duration:1.08,halfWidth:.44,halfHeight:.76,strikeY:.82,centerY:.81},
-  wizard:{hearts:6,speed:0,height:2.18,contact:.8,trigger:10,reach:0,attackHeight:0,
-    windup:.72,duration:1.88,halfWidth:.64,halfHeight:1.18,strikeY:1.18,centerY:1.18},
-  spider:{hearts:2,speed:1.6,height:.61,contact:.70,trigger:.70,reach:.77,attackHeight:.61,
-    windup:SPIDER_BITE_WINDUP,duration:SPIDER_BITE_DURATION,halfWidth:.70,halfHeight:.35,strikeY:.43,centerY:.32},
-  troll:{hearts:3,speed:1.15,height:1.22,contact:.79,trigger:2.05,reach:1.85,attackHeight:1.13,
-    windup:TROLL_BASH_WINDUP,duration:TROLL_BASH_DURATION,halfWidth:.55,halfHeight:.78,strikeY:.83,centerY:.83},
-  webSpider:{hearts:6,speed:1.4,height:1.16,contact:1.02,trigger:8.2,reach:0,attackHeight:0,
-    windup:BOSS_WEB_WINDUP,duration:BOSS_WEB_DURATION,halfWidth:1.28,halfHeight:1.03,strikeY:1.17,centerY:1.15},
-};
-const caveTrollRules={...monsters.troll,hearts:2,speed:1.28,height:.89,contact:.58,trigger:1.50,reach:1.35,
-  attackHeight:.83,halfWidth:.40,halfHeight:.57,strikeY:.61,centerY:.61};
 const TOOL_REACH=1.3;
 const TOOL_SWING_ANGLE=Math.acos(.67);
 const KNOCKBACK={
@@ -100,22 +31,6 @@ const KNOCKBACK={
 };
 export type MonsterAttack = keyof typeof KNOCKBACK;
 export type MonsterWeapon = Exclude<MonsterAttack,'snowball'|'grapple'>;
-
-const bosses={
-  bear:{...monsters.wolf,hearts:10,speed:2.1,height:1.75,contact:1.12,trigger:12,reach:2.12,attackHeight:1.42,
-    windup:.72,duration:3.18,halfWidth:1.25,halfHeight:.88,strikeY:.93,centerY:.95},
-  serpent:{...monsters.snake,hearts:9,speed:3.3,height:1.75,contact:.84,trigger:7,reach:1.54,attackHeight:1.38,
-    windup:.53,duration:2.85,halfWidth:.85,halfHeight:.9,strikeY:.92,centerY:.95},
-  pharaoh:{...monsters.mummy,hearts:10,speed:1.45,height:2.6,contact:.85,trigger:2.6,reach:2.1,attackHeight:2,
-    halfWidth:.72,halfHeight:1.34,strikeY:1.32,centerY:1.34},
-  captain:{...overhead,hearts:11,speed:2.3,height:3.35,contact:1.05,trigger:3.2,reach:3.15,attackHeight:2.45,
-    halfWidth:.88,halfHeight:1.64,strikeY:1.42,centerY:1.66}
-};
-const kingRules={...monsters.knight,hearts:14,speed:1.55,height:2.55,halfWidth:1,halfHeight:1.18,
-  centerY:1.26,strikeY:1.24,trigger:3.3,reach:2.95,attackHeight:2.25,windup:.64};
-const captainStab={...bosses.captain,windup:stab.windup,duration:stab.duration,reach:3.85,attackHeight:1.85};
-
-type MonsterRules=(typeof monsters)[keyof typeof monsters];
 
 export class PatrolMonster {
   x:number;
@@ -142,7 +57,7 @@ export class PatrolMonster {
   private vy=0;
   private readonly hurtbox:RAPIER.Cuboid;
   private readonly area:PatrolArea;
-  readonly kind:keyof typeof monsters;
+  readonly kind:EnemyKind;
   private nextStab=false;
   private drillHits=0;
   dive=0;
@@ -153,6 +68,9 @@ export class PatrolMonster {
   get sabre() { return this.kind==='pirate' ? this.sabreMove : undefined; }
   get king() { return this.area.king===true; }
   get boss() {return this.area.boss;}
+  get bossId() {return bossId(this.kind,this.area);}
+  get vulnerableFromX() {return this.area.vulnerableFromX;}
+  get attackFromX() {return this.area.attackFromX;}
   get summoned() {return !!this.area.summon;}
   get arenaLeft() {return this.area.left;}
   get rush() {return this.boss==='bear' ? 1.04 : this.boss==='serpent' ? .64 :
@@ -171,7 +89,9 @@ export class PatrolMonster {
     if(this.hearts)this.hearts=hearts;
   }
   readonly caveTroll:boolean;
+  readonly icy:boolean;
   readonly cannon?:Cannon;
+  readonly slam?:RoyalSlam;
   lureX?:number;
   readonly arsenal?:CaptainArsenal;
   ceiling?:CeilingAmbush;
@@ -182,21 +102,24 @@ export class PatrolMonster {
       (this.attackElapsed===null || this.attackElapsed<.12 || this.attackElapsed>2.12);
   }
 
-  static fromRoof(home:Roost) {
+  static fromRoof(home:Roost,icy=false) {
     const {x,roof,kind}=home;
-    return new PatrolMonster(kind,{x,y:roof-1,left:x-3.5,right:x+3.5},home);
+    return new PatrolMonster(kind,{x,y:roof-1,left:x-3.5,right:x+3.5,icy},home);
   }
 
-  constructor(kind:keyof typeof monsters,area:PatrolArea,roost?:Roost) {
+  constructor(kind:EnemyKind,area:PatrolArea,roost?:Roost) {
     this.kind=kind;
+    this.icy=area.icy ?? false;
     if(roost)this.ceiling=new CeilingAmbush(roost);
     else if(kind==='bat')this.ceiling=new CeilingAmbush({kind,x:area.x,roof:area.y+1},area);
+    if(area.king)this.slam=new RoyalSlam(area.y,area.shockBounds ?? area);
     if(kind==='gunner') this.cannon=new Cannon(area.bowGun,area.mortar);
     if(area.boss==='captain') this.arsenal=new CaptainArsenal();
     this.area=area;
     this.caveTroll=kind==='troll' && area.caveTroll===true;
-    this.standard=this.king ? kingRules : area.boss ? bosses[area.boss] : this.caveTroll ? caveTrollRules : monsters[kind];
-    if(kind==='pirate')this.thrust=area.boss==='captain' ? captainStab : stab;
+    const rules=enemyRules(kind,area);
+    this.standard=rules.standard;
+    this.thrust=rules.thrust;
     this.hurtbox=new RAPIER.Cuboid(this.rules.halfWidth,this.rules.halfHeight);
     this.hearts=this.rules.hearts;
     this.carriedPickup=area.carriedPickup;
@@ -246,6 +169,7 @@ export class PatrolMonster {
     if(!this.hearts) return;
     this.hearts=this.rules.hearts;
     this.drillHits=this.dive=0;
+    this.slam?.clear();
     this.x=this.area.x;
     this.y=this.area.y;
     this.facing=-1;
@@ -381,6 +305,11 @@ export class PatrolMonster {
       return true;
     }
     this.attackElapsed=null;
+    if(this.hearts && this.kind==='bat' && this.ceiling){
+      this.ceiling.retreat();
+      this.startStagger();
+      return true;
+    }
     this.ceiling=undefined;
     const heavyGuard=this.expedition && this.kind==='knight';
     const stun=enhanced && weapon==='shovel' && !this.boss && !this.king && this.kind!=='wizard' && this.kind!=='webSpider';
@@ -438,6 +367,7 @@ export class PatrolMonster {
       }
     }
     const terrain=RAPIER.QueryFilterFlags.ONLY_FIXED;
+    this.stagger=Math.max(0,this.stagger-dt);
     if(this.ceiling && cave) {
       if(this.ceiling.step(this,world,cave,dt,player)) return;
       this.ceiling=undefined;
@@ -451,7 +381,6 @@ export class PatrolMonster {
       const ground=floorAt(x,this.y+.48,1);
       return ground && ground.normal.y>.65;
     };
-    this.stagger=Math.max(0,this.stagger-dt);
     if(this.kind==='yeti' && this.hearts) return;
     this.guardTimer=Math.max(0,this.guardTimer-dt);
     this.blockedTime=Math.max(0,this.blockedTime-dt);

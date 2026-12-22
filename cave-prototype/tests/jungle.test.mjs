@@ -202,7 +202,7 @@ for(const [kind,x,y,cause] of [
   for(let i=0;i<150 && !game.lastDamage;i++) game.step(0);
   assert.equal(game.lastDamage,cause);
   assert.equal(game.hearts,2);
-  if(kind==='monkey') assert.equal(game.jungle.coconuts.length,0);
+  if(kind==='monkey') assert.equal(game.projectiles.coconuts.length,0);
 });
 
 test('a forward pickaxe swing clears one thorn bush, leaving the ground and next bush intact',t=>{
@@ -247,7 +247,7 @@ test('coconuts break on terrain before reaching the player',t=>{
   let impact;
   for(let i=0;i<160 && !impact;i++) {
     game.step(0);
-    impact=game.jungle.impacts[0];
+    impact=game.projectiles.impacts[0];
   }
   assert.ok(impact && impact.y>29);
   assert.equal(game.hearts,3);

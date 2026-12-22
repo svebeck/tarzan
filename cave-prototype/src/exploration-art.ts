@@ -206,29 +206,6 @@ export function explorationArt(texture:T.Texture){
     flag.group.scale.set(2.2,3.8,1);
     group.add(flag.group);
   }
-  const shock=[-1,1].map(side=>{
-    const rig=pixelRig();
-    rig.piece([
-      '....................y.......',
-      '.............o..............',
-      '..................o..o......',
-      '.................oy....r....',
-      '...........y.....oyr........',
-      '......o........royyr........',
-      '..........rr..royhyo........',
-      '...........oryoywhyo...o....',
-      '....y....r..oyywwhyo..o.....',
-      '........ro.roywwwwyo.oo.....',
-      '....r....oryyhwwwwhoyr......',
-      '.......rooyhwwwwwhyyyro.....',
-      '...rroooyyhhwwwyyyyyorr.....',
-      'ooyyyyyhywwwhhyyooorr.......',
-      '....rrrrrooorr..............'
-    ],0,0,0,18,14);
-    rig.group.position.z=1.28;
-    group.add(rig.group);
-    return {side,mesh:rig.group};
-  });
   const wing=pixelRig();
   wing.piece(icons.glider,0,0,0,8,7);
   wing.group.scale.set(3.2,2.4,1);group.add(wing.group);
@@ -237,14 +214,6 @@ export function explorationArt(texture:T.Texture){
     group.visible=!!e;if(!e)return;
     vaultTrim.update(g,x,y);
     depths(g,x,y,time);
-    for(const {side,mesh} of shock){
-      const {origin,radius}=e.slam,front=origin+side*radius;
-      mesh.visible=radius>=0 && front>=vault.left && front<vault.right && !g.dead;
-      if(mesh.visible){
-        mesh.position.set(front,vault.floor+.04,1.28);
-        mesh.scale.set(side*1.35,1.2+.22*Math.sin(13*radius),1);
-      }
-    }
     shutters.forEach((show,i)=>show(e.shortcuts[i].door.lift));
     for(const {gate,rig,socket,field} of gates){
       const visible=Math.abs(gate.from.x-x)<40 && Math.abs(gate.from.y-y)<26;

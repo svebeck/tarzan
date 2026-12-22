@@ -1,3 +1,4 @@
+import { expeditionHealth } from './enemy-catalog.ts';
 import {Purveyor} from './mora.ts';
 import {chambers} from './forgotten-depths.ts';
 import {depth,raised,deepCamps} from './world-depth.ts';
@@ -5,7 +6,7 @@ import type { Game } from './game.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import {KeyDoor} from './key-door.ts';
 import {bolts,portalAt,portals,safeLanding,type Passage} from './relic-portals.ts';
-import {RoyalSlam,insideVault} from './royal-vault.ts';
+import {insideVault} from './royal-vault.ts';
 import {seals,sealFlightTime,type SealId} from './royal-seals.ts';
 import {summit,summitFire,iceHeart} from './high-pass.ts';
 import {riverCoil,gliderRoost} from './river-coil.ts';
@@ -58,30 +59,6 @@ export type Encounter=typeof arenas[number];
 export const mapWater=240,mapLava=241,mapAir=242,mapMarsh=243,mapMud=244;
 const rays=Array.from({length:112},(_,i)=>({x:Math.cos(i*Math.PI/56),y:Math.sin(i*Math.PI/56)}));
 
-// Fixed by the encounter and spawn, never by what the player has found.
-// The deeper galleries share enemies with the surface and get hardier variants.
-const guardianHealth:Record<Encounter['id'],number>={
-  webSpider:12,bear:12,captain:16,pharaoh:18,serpent:20,yeti:22,wizard:24,king:30
-};
-function patrolHealth(m:PatrolMonster){
-  const deep=m.y<depth;
-  switch(m.kind){
-    case 'spider':
-      if(deep)return 4;
-      return m.y>depth+110 || m.y<depth+30 ? 3 : 2;
-    case 'wolf':case 'crab':return 3;
-    case 'pirate':case 'scorpion':case 'cactus':case 'gnome':return 4;
-    case 'bandit':case 'snake':return deep ? 6 : 4;
-    case 'mummy':return m.summoned ? 2 : 5;
-    case 'troll':case 'ram':case 'crocodile':return 6;
-    case 'swordsman':return deep ? 7 : 5;
-    case 'axeman':return deep ? 9 : 7;
-    case 'vampire':return 8;
-    case 'knight':return deep ? 12 : 10;
-    default:return m.rules.hearts;
-  }
-}
-
 // Only the local arena simulates a boss. Its prize stays at its pedestal,
 // independently of knockback, terrain edits, deaths or leaving the region.
 export class Expedition {
@@ -109,16 +86,16 @@ export class Expedition {
   notice='';
   revision=0;
   gliding=false;
-  readonly slam=new RoyalSlam();
   wizardFled=false;
   private echoAt=0;
   constructor(game:Game) {
     this.shortcuts=bolts.map(b=>({...b,door:new KeyDoor(game.physics,b.x,b.y,3)}));
     this.chart=new Uint8Array(game.cave.solid.length);
     for(const enemy of game.monsters) {
-      const id=enemy.king ? 'king' : enemy.boss ?? enemy.kind;
+      enemy.setExpeditionHealth(expeditionHealth(enemy,enemy.y-depth));
+      const id=enemy.bossId;
+      if(!id)continue;
       const arena=arenas.find(a=>a.id===id);
-      enemy.setExpeditionHealth(arena ? guardianHealth[arena.id] : patrolHealth(enemy));
       if(arena)this.bosses.set(enemy,arena);
     }
   }
@@ -161,7 +138,7 @@ export class Expedition {
     }
     if(arena.id==='yeti')game.yeti?.clear();
     if(arena.id==='wizard')game.duel?.reset();
-    if(arena.id==='king')this.slam.clear();
+    boss.slam?.clear();
     if(arena.id==='king' && boss.hearts)
       for(const m of game.monsters)if(m.kind==='knight' && !m.king && m.y<24)m.setSummoned(true);
     this.active=undefined;

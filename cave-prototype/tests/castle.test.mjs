@@ -103,10 +103,10 @@ test('arrows can be ducked, hit a standing player and stop at the locked door',t
   for(const vertical of [0,-1]) {
     const {game,run}=hall(t,30.8,'archer');
     run(56,0,vertical);
-    assert.equal(game.castle.arrows.length,1);
+    assert.equal(game.projectiles.arrows.length,1);
     run(60,0,vertical);
     assert.equal(game.lastDamage,vertical ? null : 'arrow');
-    assert.equal(game.castle.arrows.length,0);
+    assert.equal(game.projectiles.arrows.length,0);
   }
 });
 

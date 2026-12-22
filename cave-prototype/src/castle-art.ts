@@ -1,5 +1,4 @@
 import { pixelRig } from './forest-enemies.ts';
-import { arrowPixels } from './castle-enemies.ts';
 import { KEEP } from './wizard-duel.ts';
 import { hallLayout, hatchWidth, axeLength, type CastleHall } from './castle.ts';
 import type { UpperPlan } from './upper-castle.ts';
@@ -120,7 +119,6 @@ export function castleArt(upper?:UpperPlan) {
       'kgffkoyokffgk','.kgffgggffgk','..kgggggggk','...kkkkkkk'],0,base+66,1.24,6,4);
     return {rod,head,mount};
   });
-  const arrows:ReturnType<typeof piece>[]=[];
   return {group,update(hall:CastleHall,time:number) {
     doors.forEach(({view,token,glint},i)=>{
       const gate=hall.doors[i];
@@ -148,14 +146,6 @@ export function castleArt(upper?:UpperPlan) {
       rod.position.x=mount.position.x=x;
       rod.rotation.z=head.rotation.z=angle;
       head.position.set(x+axeLength*Math.sin(angle),rod.position.y-axeLength*Math.cos(angle),1.23);
-    });
-    while(arrows.length<hall.arrows.length) arrows.push(piece(arrowPixels,0,0,1.38,17,2));
-    arrows.forEach((mesh,i)=>{
-      const shot=hall.arrows[i];
-      mesh.visible=!!shot;
-      if(!shot) return;
-      mesh.scale.x=Math.sign(shot.vx);
-      mesh.position.set(shot.x,shot.y,1.38);
     });
   }};
 }

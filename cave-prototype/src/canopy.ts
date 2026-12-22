@@ -1,3 +1,4 @@
+import { type Patrol, type PatrolKind, patrolBetween, bossPatrol } from './enemy-catalog.ts';
 import {WIDTH,HEIGHT,Material as M,profile,ridge} from './generator.ts';
 import type {Game,AuthoredLevel} from './game.ts';
 import type {StoryChapter} from './story.ts';
@@ -14,7 +15,7 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
   const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
   const surface=new Uint8Array(WIDTH).fill(26);
   const forest:ForestPlan={id,slug:'canopy',surface,trees:[],decks:[],arrows:[],lights:[],afterKey:''};
-  const ladders:Ladder[]=[],ziplines:Zipline[]=[],patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[];
+  const ladders:Ladder[]=[],ziplines:Zipline[]=[],patrols:Patrol[]=[];
   const level:AuthoredLevel={layout:{solid,water,lava:water.slice()},spawn:{x:8.5,y:26.81},
     leftBoundary:5,startingGear,pickups:[],crates:[],patrols,ladders,ziplines};
   const portal={x:92.5,y:26.88};
@@ -44,8 +45,8 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
   function gear(kind:Upgrade,x:number,y:number){
     if(!startingGear.includes(kind)) level.pickups.push({kind,x,y:y+.85});
   }
-  function guard(kind:'bandit'|'wolf'|'spider',left:number,right:number,y:number) {
-    patrols.push({kind,x:(left+right)/2,left,right,y});
+  function guard(kind:PatrolKind,left:number,right:number,y:number) {
+    patrols.push(patrolBetween(kind,left,right,y));
   }
   bank(0,WIDTH,26);
   switch(id) {
@@ -197,7 +198,7 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       hill([[18,26],[23,23],[29,21],[32,22],[37,26]]);
       ladder(16,26,38);deck(16,23,38);line(20,38,36,30);deck(34,40,30);
       fill(40,97,20,26);fill(61,63,26,29,M.Wood);
-      patrols.push({kind:'wolf',boss:'bear',x:77,y:26,left:46,right:90});
+      patrols.push(bossPatrol('bear',{x:77,y:26,left:46,right:90}));
       break;
   }
   fill(0,4,0,HEIGHT);fill(97,WIDTH,0,HEIGHT);

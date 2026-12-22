@@ -1,3 +1,4 @@
+import { type Patrol, type PatrolKind, patrol } from './enemy-catalog.ts';
 import { HEIGHT, WIDTH, Material as M } from './generator.ts';
 import type { StoryChapter } from './story.ts';
 import type { AuthoredLevel } from './game.ts';
@@ -32,7 +33,7 @@ export function upperCastle(map:Wing,gear:readonly Upgrade[]):StoryChapter {
   const solid=new Uint8Array(WIDTH*HEIGHT).fill(M.Bedrock);
   const upper:UpperPlan={map,bars:[],arrows:[],lights:[],hints:[]};
   const ladders:Ladder[]=[],pickups:Pickup[]=[];
-  const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[];
+  const patrols:Patrol[]=[];
   const index=upperMaps.indexOf(map);
   const startingGear:Upgrade[]=upperMaps.slice(0,index).map(m=>m.reward);
   if(gear.includes(map.reward)) startingGear.push(map.reward);
@@ -55,8 +56,8 @@ export function upperCastle(map:Wing,gear:readonly Upgrade[]):StoryChapter {
   function ladder(edge:number,bottom:number,top:number) {
     ladders.push({x:edge-.69,bottom,top});
   }
-  function guard(kind:typeof patrols[number]['kind'],x:number,y:number,r:number) {
-    patrols.push({kind,x,y,left:x-r,right:x+r});
+  function guard(kind:PatrolKind,x:number,y:number,r:number) {
+    patrols.push(patrol(kind,x,y,r));
   }
   function lintel(x:number,y=27,top=36) {
     fill(x,x+2,y+4,top,M.Bedrock);

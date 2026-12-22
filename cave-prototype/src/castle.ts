@@ -1,7 +1,6 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { KEEP } from './wizard-duel.ts';
-import type { PatrolMonster } from './patrol-monster.ts';
 import { ARMOURY, THRONE, type UpperPlan } from './upper-castle.ts';
 import { KeyDoor } from './key-door.ts';
 
@@ -16,11 +15,9 @@ export const spikes=[{x:37,y:floor,width:1.75},...hatches.map(x=>({x:x+hatchWidt
 export const keyHeight=floor+3.26;
 export const axeLength=1.31,bladeRadius=.55;
 export const axeMounts=[62,65.5];
-const arrowHeight=1.28;
-const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
 type Point=RAPIER.Vector;
-type Hazard='spikes'|'maiden'|'pendulum'|'arrow';
-type Event={type:'key'|'open'|'drop'|'snap'|'shoot'|'swing';x:number;y:number};
+type Hazard='spikes'|'maiden'|'pendulum';
+type Event={type:'key'|'open'|'drop'|'snap'|'swing';x:number;y:number};
 
 // Keep the gate jambs continuous down to bedrock, even with a drill or jet pack.
 export function buildKeep(solid:Uint8Array) {
@@ -52,14 +49,13 @@ export function hallLayout(upper?:UpperPlan) {
   };
 }
 export class CastleHall {
+  readonly events:Event[]=[];
   readonly layout;
   readonly doors;
   readonly coffins;
   readonly panels;
   readonly axes;
   readonly upper?:UpperPlan;
-  readonly events:Event[]=[];
-  readonly arrows:(Point & {vx:number})[]=[];
   private clock=0;
   private readonly floors:RAPIER.Collider[];
 
@@ -106,7 +102,7 @@ export class CastleHall {
       'Leap over the iron maiden to grab the '+door.name+' key.';
   }
 
-  step(world:RAPIER.World,monsters:readonly PatrolMonster[],p:Point,half:number,shape:RAPIER.Shape,dt:number) {
+  step(world:RAPIER.World,p:Point,half:number,dt:number) {
     this.events.length=0;
     this.clock+=dt;
     const feet=p.y-half,head=p.y+half;
@@ -151,26 +147,6 @@ export class CastleHall {
       const dx=Math.max(0,Math.abs(x-p.x)-.24),dy=Math.max(0,y-head,feet-y);
       if(dx*dx+dy*dy<bladeRadius*bladeRadius) hit('pendulum',x);
     });
-    for(const guard of monsters) {
-      if(guard.kind!=='archer' || !guard.hearts) continue;
-      const dx=p.x-guard.x,y=guard.y+arrowHeight;
-      if(guard.canAttack && Math.abs(dx)<guard.rules.trigger && Math.abs(p.y-y)<3.5 &&
-        !world.castRay(new RAPIER.Ray({x:guard.x,y},{x:Math.sign(dx)||1,y:0}),Math.abs(dx),true,fixed))
-        guard.beginAttack(Math.sign(dx)||guard.facing);
-      if(guard.strike()) {
-        this.arrows.push({x:guard.x,y,vx:guard.facing*13});
-        this.events.push({type:'shoot',x:guard.x,y});
-      }
-    }
-    for(let i=this.arrows.length-1;i>=0;i--) {
-      const arrow=this.arrows[i],ray=new RAPIER.Ray(arrow,{x:Math.sign(arrow.vx),y:0});
-      const length=Math.abs(arrow.vx)*dt;
-      const wall=world.castRay(ray,length,true,fixed);
-      const contact=shape.castRay(ray,p,0,wall?.timeOfImpact ?? length,true)>=0;
-      if(contact) impact={cause:'arrow',away:Math.sign(arrow.vx)};
-      arrow.x+=arrow.vx*dt;
-      if(contact || wall || arrow.x<0 || arrow.x>WIDTH) this.arrows.splice(i,1);
-    }
     return impact;
   }
 }

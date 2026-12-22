@@ -18,13 +18,15 @@ import type {IslandTrial} from './island-trial.ts';
 import type {RiverTrial} from './river-trial.ts';
 import type {Grove} from './canopy.ts';
 import {oilState,windCenter,within,type DesertPlan} from './desert-maps.ts';
-import { PatrolMonster, type PatrolArea, type MonsterAttack, type MonsterWeapon } from './patrol-monster.ts';
+import type { PatrolMonster, MonsterAttack, MonsterWeapon } from './patrol-monster.ts';
+import { spawnEnemies, type EnemyPlan } from './enemy-roster.ts';
 import { Weather } from './weather.ts';
 import type { MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
-import { WizardDuel } from './wizard-duel.ts';
-import { YetiFight, type Summit } from './yeti.ts';
+import type { WizardDuel } from './wizard-duel.ts';
+import type { YetiFight } from './yeti.ts';
 import { CastleHall } from './castle.ts';
+import { EnemyProjectiles } from './enemy-projectiles.ts';
 import { KeyDoor } from './key-door.ts';
 import { StorySled } from './story-sled.ts';
 import {courtLiftY, LIFT, THRONE, type UpperPlan } from './upper-castle.ts';
@@ -32,7 +34,7 @@ import { cableY, ziplineHang, type Ladder, type Zipline } from './woodlands.ts';
 import { Jungle, CROC_BACK, CROC_WIDTH } from './jungle.ts';
 import type { JunglePlan } from './jungle-levels.ts';
 import { FallingIcicle, type IciclePlacement } from './icicles.ts';
-import { sandboxRoosts, type Roost } from './ceiling.ts';
+import { sandboxRoosts } from './ceiling.ts';
 
 export const STEP = 1 / 60;
 export const OXYGEN_SECONDS = 12;
@@ -97,7 +99,7 @@ type CrateGate = {
 };
 import { Expedition } from './exploration.ts';
 
-export type AuthoredLevel = {
+export type AuthoredLevel = EnemyPlan & {
   tracks?:Track[];
   surface?:Uint8Array;
   layout:CaveLayout;
@@ -108,13 +110,8 @@ export type AuthoredLevel = {
   keyDoor?:RAPIER.Vector;
   storySled?:boolean;
   leftBoundary?:number;
-  wizard?:boolean;
-  yeti?:Summit;
+  keep?:boolean;
   upper?:UpperPlan;
-  spider?:PatrolArea;
-  roosts?:readonly Roost[];
-  troll?:PatrolArea;
-  patrols?:readonly (PatrolArea & {kind:Exclude<PatrolMonster['kind'],'wizard'|'webSpider'|'yeti'>})[];
   jungle?:JunglePlan;
   mangrove?:Jungle['plan'];
   grove?:Grove;
@@ -129,7 +126,6 @@ export type AuthoredLevel = {
   driftwood?:{x:number;y:number}[];
   ziplines?:readonly Zipline[];
   key?:RAPIER.Vector;
-  webSpider?:PatrolArea & {arenaLeft:number;dropSpots:readonly RAPIER.Vector[]};
   crateGate?:CrateGate;
   mountain?:MountainSettings;
   icicles?:readonly IciclePlacement[];
@@ -147,6 +143,7 @@ export class Game {
   readonly pickups: Pickup[];
   readonly spawn:RAPIER.Vector;
   readonly castle?:CastleHall;
+  readonly projectiles=new EnemyProjectiles();
   private readonly courtLift?:RAPIER.Collider;
   readonly crates: Crates;
   readonly crateGate:CrateGate|undefined;
@@ -157,6 +154,7 @@ export class Game {
   readonly grapple:Grapple;
   readonly monsters:readonly PatrolMonster[];
   readonly expedition?:Expedition;
+  readonly king?:PatrolMonster;
   private readonly storyBoss?:PatrolMonster;
   get worldBoss() {return this.expedition?.active ?? this.storyBoss;}
   get maxHearts() {return this.expedition?.maxHearts ?? MAX_HEARTS;}
@@ -233,11 +231,12 @@ export class Game {
     if(this.worldBoss?.hearts && this.player.translation().x>=this.worldBoss.arenaLeft-7) return this.worldBoss;
     if(this.yeti?.boss.hearts && this.yeti.inArena(this.player.translation())) return this.yeti.boss;
     if(this.duel?.engaged && this.duel.boss.hearts>0) return this.duel.boss;
-    if(this.monster?.kind==='webSpider' && this.monster.hearts>0 && this.player.translation().x>=this.spiderArenaLeft)
-      return this.monster;
+    if(this.webSpider && this.webSpider.hearts>0 && this.player.translation().x>=this.spiderArenaLeft)
+      return this.webSpider;
     return null;
   }
   readonly webs:SpiderWebs|null;
+  readonly webSpider?:PatrolMonster;
   private readonly spiderArenaLeft:number;
   private readonly webDropSpots:readonly RAPIER.Vector[];
   stolenPickup:Pickup|null=null;
@@ -408,25 +407,21 @@ export class Game {
     this.ziplines=level?.ziplines ?? [];
     this.key=level?.key;
     this.mountain=level?.mountain;
-    const patrols=level?.patrols ? level.patrols.map(area=>new PatrolMonster(area.kind,area)) :
-      level?.troll ? [new PatrolMonster('troll',level.troll)] :
-      level?.spider ? [new PatrolMonster('spider',level.spider)] : [];
-    this.duel=level?.wizard ? new WizardDuel(this.surface ?
-      {floor:39+depth,west:288,east:302,wall:307,cage:0,portal:0}:undefined) : null;
-    if(this.duel) patrols.push(this.duel.boss);
-    this.yeti=level?.yeti ? new YetiFight(level.yeti) : null;
-    if(this.yeti) patrols.push(this.yeti.boss);
     this.cave=new Cave(seed,level?.layout);
     this.oil=new OilFire(this.cave);
     this.cave.focus(this.spawn);
     this.flood?.rise(this.cave,0);
-    const roosts=level ? level.roosts : sandboxRoosts(this.cave);
-    if(roosts) patrols.push(...roosts.map(PatrolMonster.fromRoof));
-    this.monsters=level?.webSpider ? [new PatrolMonster('webSpider',level.webSpider),...patrols] : patrols;
+    const roster=spawnEnemies(level ?? {roosts:sandboxRoosts(this.cave)},
+      (x,y)=>!!this.mountain || !!this.surface && alpineAt(x,y));
+    this.monsters=roster.monsters;
+    this.king=this.monsters.find(m=>m.king);
+    this.webSpider=roster.spider;
+    this.duel=roster.duel;
+    this.yeti=roster.yeti;
     this.icicles=[...(level?.icicles ?? []).map(placement=>new FallingIcicle(placement)),
-      ...patrols.flatMap(enemy=>enemy.icicle ?? [])];
+      ...this.monsters.flatMap(enemy=>enemy.icicle ?? [])];
     if(this.surface)this.expedition=new Expedition(this);
-    else this.storyBoss=this.monsters.find(monster=>monster.boss);
+    else this.storyBoss=this.king ?? this.monsters.find(monster=>monster.boss);
     this.army=this.monsters.filter(monster=>monster.summoned);
     for(const log of level?.driftwood ?? []) {
       const raft={...log,rest:log.y,load:0,hearts:1};
@@ -465,7 +460,7 @@ export class Game {
       this.physics.createCollider(RAPIER.ColliderDesc.cuboid(width/2,(top-bottom)/2+.08),body);
       this.slidingGate={body,x,base,travel:top-bottom+.08};
     }
-    if((level?.wizard && !this.surface) || level?.upper) this.castle=new CastleHall(this.physics,level.upper);
+    if(level?.keep || level?.upper)this.castle=new CastleHall(this.physics,level.upper);
     if(level?.upper?.map.id===THRONE.id) {
       this.courtLift=this.physics.createCollider(RAPIER.ColliderDesc.cuboid((LIFT.right-LIFT.left)/2,.325)
         .setTranslation((LIFT.left+LIFT.right)/2,courtLiftY(null)-.325));
@@ -796,7 +791,7 @@ export class Game {
 
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
     if(this.expedition?.bosses.has(monster) && this.expedition.active!==monster)return false;
-    if(!this.expedition && monster.boss==='captain' && this.player.translation().x<54) return false;
+    if(monster.vulnerableFromX!==undefined && this.player.translation().x<monster.vulnerableFromX) return false;
     const relics=this.expedition?.relics;
     const enhanced=!!relics && (attack==='pickaxe' && relics.has('hammer') || attack==='shovel' && relics.has('spade') ||
       attack==='drill' && relics.has('cooler') || attack==='grapple' && relics.has('cable'));
@@ -1013,6 +1008,7 @@ export class Game {
 
   private stopPlayer() {
     this.jungle?.reset();
+    this.projectiles.reset();
     for(const monster of this.monsters) monster.cannon?.clear();
     this.worldBoss?.arsenal?.clear();
     this.riding=undefined;
@@ -1072,7 +1068,6 @@ export class Game {
       this.cave.focus(this.player.translation());
       this.rebuild();
     }
-    if(this.castle) this.castle.arrows.length=0;
     this.setPlayerCollider(this.capsule);
     this.player.setGravityScale(1,true);
     this.player.setEnabled(true);
@@ -1086,7 +1081,7 @@ export class Game {
     this.chilledUntil=this.muddyUntil=this.dampUntil=0;
     this.inLava=false;
     this.webs?.clear();
-    if(this.monster?.kind==='webSpider') this.monster.resetBoss();
+    this.webSpider?.resetBoss();
     this.yeti?.clear();
     this.yeti?.boss.resetBoss();
     this.worldBoss?.resetBoss();
@@ -1202,20 +1197,20 @@ export class Game {
       this.takeDamage(1,buried?'sand':'oxygen');
     }
 
+    this.projectiles.shots.length=this.projectiles.impacts.length=0;
     for(const monster of this.monsters) if(this.brew!=='ghost' && this.inRange(monster,p)) this.updateMonsterContact(monster,p,v,startX);
-    if(this.expedition?.active?.king && !this.dead && this.expedition.active.hearts){
-      const away=this.expedition.slam.step(this.expedition.active,p.x,foot,STEP);
+    const king=this.worldBoss;
+    if(king?.slam && !this.dead && king.hearts && this.activeBoss===king){
+      const away=king.slam.step(king,p.x,foot,STEP);
       if(away && !this.attackRecovery)this.knockBack('knight',away);
     }
-    if(this.castle && !this.dead) {
-      const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
-      const impact=this.castle.step(this.physics,this.monsters,p,this.footOffset,shape,STEP);
-      if(impact && !this.attackRecovery) this.knockBack(impact.cause,impact.away);
-    }
-    if(this.jungle && !this.dead) {
-      const impact=this.jungle.step(this.physics,this.cave,p,this.footOffset,STEP);
-      if(impact && !this.attackRecovery) this.knockBack(impact.cause,impact.away);
-    }
+    if(this.dead)return;
+    const trap=this.castle?.step(this.physics,p,this.footOffset,STEP);
+    const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
+    const shot=this.projectiles.step(this.physics,this.cave,p,this.footOffset,shape,STEP);
+    const thorn=this.jungle?.thornContact(this.cave,p,this.footOffset);
+    const hit=shot?.cause==='arrow' ? shot : trap ?? thorn ?? shot;
+    if(hit && !this.attackRecovery)this.knockBack(hit.cause,hit.away);
   }
 
   private inRange(monster:PatrolMonster,p:RAPIER.Vector) {
@@ -1263,8 +1258,9 @@ export class Game {
       }
       return;
     }
+    if(monster.kind==='archer')this.projectiles.updateArcher(this.physics,monster,p);
     if(monster.kind==='monkey') {
-      this.jungle?.updateMonkey(monster,p);
+      this.projectiles.updateMonkey(monster,p);
       return;
     }
     if(monster.kind==='crocodile' && distance<=CROC_WIDTH) return;
@@ -1348,10 +1344,10 @@ export class Game {
   }
 
   private updateSpiderWebs(player:RAPIER.Vector) {
-    if(!this.webs || !this.monster) return;
+    if(!this.webs || !this.webSpider) return;
     const gear=this.stolenPickup ? [] : [...this.owned].filter(kind=>isEquipment(kind) || kind==='jet' || kind==='gravityBoots');
     const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
-    this.webs.step(this.physics,this.monster,player,shape,STEP,gear.length>0);
+    this.webs.step(this.physics,this.webSpider,player,shape,STEP,gear.length>0);
     const impact=this.webs.impact;
     if(!impact?.hitPlayer) return;
     this.webSlowTicks=WEB_SLOW_TICKS;
@@ -1745,7 +1741,7 @@ export class Game {
     if(this.army.length && this.worldBoss?.boss==='pharaoh') {
       if(!this.worldBoss.hearts) {
         for(const soldier of this.army) soldier.hearts=0;
-      } else if(start.x>=45 && this.summoned<this.army.length && (this.waveTime-=STEP)<=0) {
+      } else if(start.x>=(this.worldBoss.attackFromX ?? -Infinity) && this.summoned<this.army.length && (this.waveTime-=STEP)<=0) {
         this.army[this.summoned++].setSummoned(true);
         this.waveTime=this.summoned%2 ? .55 : 3.2;
       }
@@ -1910,7 +1906,7 @@ export class Game {
     }
     if(!this.dead) this.updateHazards(p,v,headUnderwater,lavaDepth,start.x);
     if(!this.dead && (this.desert || this.course)) this.updateCourse(p);
-    if(!this.dead && (!this.expedition || this.expedition.active===this.monster)) this.updateSpiderWebs(p);
+    if(!this.dead && (!this.expedition || this.expedition.active===this.webSpider)) this.updateSpiderWebs(p);
     if(!this.dead && this.yeti && (!this.expedition || this.expedition.active===this.yeti.boss)) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       this.yeti.step(this.physics,this.player,shape,STEP);

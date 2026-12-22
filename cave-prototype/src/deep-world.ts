@@ -1,3 +1,4 @@
+import { patrol, type PatrolKind } from './enemy-catalog.ts';
 import type {AuthoredLevel} from './game.ts';
 import {Material as M,ridge} from './generator.ts';
 import {depth,raised,deepBolts,deepCamps} from './world-depth.ts';
@@ -75,8 +76,8 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
   function post(x:number,y:number,w:number,h:number,m:number=M.Foundation){
     box(x,y,w,h,m);box(x-1,y+h-2,w+2,2,m);
   }
-  function guard(kind:typeof enemies[number]['kind'],x:number,y:number,r:number){
-    enemies.push({kind,x,y,left:x-r,right:x+r});
+  function guard(kind:PatrolKind,x:number,y:number,r:number){
+    enemies.push(patrol(kind,x,y,r));
   }
   for(let y=0;y<depth+2;y++)for(let x=0;x<width;x++){
     const vein=Math.sin(x*.24+y*.19+seed%9)+Math.cos(y*.44-x*.12);

@@ -54,6 +54,14 @@ export class CeilingAmbush {
     return this.phase==='rest' ? 1 : 0;
   }
 
+  retreat(){
+    if(this.phase==='dive')this.phase='return';
+    if(this.phase==='wake' || this.phase==='rest'){
+      this.phase='rest';
+      this.clock=-1.65;
+    }
+  }
+
   bite() {
     if(this.phase!=='dive' || this.spent) return false;
     this.spent=true;
@@ -80,7 +88,7 @@ export class CeilingAmbush {
     }
     const {x,roof,kind}=this.home;
     const bat=kind==='bat';
-    if(this.anchored && !cave.solid[Math.floor(x)+roof*WIDTH]) this.anchored=false;
+    if(this.anchored && !cave.solid[Math.floor(x)+roof*cave.width]) this.anchored=false;
     if(!bat && !this.anchored && this.phase!=='fall') {
       this.phase='fall';
       this.clock=0;

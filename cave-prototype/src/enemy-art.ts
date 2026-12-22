@@ -1,0 +1,135 @@
+import type { Scene } from 'three';
+import type { PatrolMonster } from './patrol-monster.ts';
+import type { EnemyProjectiles } from './enemy-projectiles.ts';
+import type { EnemyKind, WorldBoss } from './enemy-catalog.ts';
+import { pixelRig, forestEnemy } from './forest-enemies.ts';
+import { patrolSpiderModel } from './spider-art.ts';
+import { batModel } from './bat-art.ts';
+import { iceGnome, snowRam } from './mountain-enemies.ts';
+import { desertEnemy } from './desert-enemies.ts';
+import { castleEnemy, arrowPixels } from './castle-enemies.ts';
+import { trollModel } from './troll-art.ts';
+import { jungleEnemy, nut } from './jungle-art.ts';
+import { worldBossArt } from './world-boss-art.ts';
+import { islandEnemy } from './island-enemies.ts';
+
+type MonsterView=ReturnType<typeof patrolSpiderModel>;
+type Skin=Exclude<EnemyKind,'wizard'|'yeti'>|WorldBoss|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll';
+
+// The king, wizard and yeti have their own scene controllers.
+function skinFor(m:PatrolMonster):Skin|undefined{
+  if(m.king || m.kind==='wizard' || m.kind==='yeti')return;
+  if(m.boss)return m.boss;
+  if(m.caveTroll)return 'caveTroll';
+  if(m.icy){
+    if(m.kind==='bat')return 'iceBat';
+    if(m.kind==='spider')return 'iceSpider';
+    if(m.kind==='webSpider')return 'iceWebSpider';
+  }
+  return m.kind;
+}
+
+export function enemyModel(skin:Skin):MonsterView{
+  switch(skin){
+    case 'bear':case 'serpent':case 'captain':case 'pharaoh':return worldBossArt(skin);
+    case 'bat':case 'iceBat':return batModel(skin==='iceBat');
+    case 'gnome':return iceGnome();
+    case 'ram':return snowRam();
+    case 'bandit':case 'wolf':return forestEnemy(skin);
+    case 'knight':case 'swordsman':case 'axeman':case 'archer':case 'vampire':return castleEnemy(skin);
+    case 'cactus':case 'mummy':case 'scorpion':return desertEnemy(skin);
+    case 'crab':case 'pirate':case 'gunner':return islandEnemy(skin);
+    case 'snake':case 'monkey':case 'piranha':case 'shark':case 'crocodile':return jungleEnemy(skin);
+    case 'troll':case 'caveTroll':return trollModel(skin==='caveTroll');
+    case 'spider':case 'iceSpider':case 'webSpider':case 'iceWebSpider':
+      return patrolSpiderModel(skin==='webSpider' || skin==='iceWebSpider',skin==='iceSpider' || skin==='iceWebSpider');
+  }
+}
+
+export function enemyViews(scene:Scene){
+  const pools=new Map<Skin,MonsterView[]>();
+  const active:{monster:PatrolMonster;view:MonsterView}[]=[];
+  return {active,bind(monsters:readonly PatrolMonster[]){
+    for(const {view} of active)view.group.visible=false;
+    active.length=0;
+    const used=new Map<Skin,number>();
+    for(const monster of monsters){
+      const skin=skinFor(monster);
+      if(!skin)continue;
+      let pool=pools.get(skin);
+      if(!pool)pools.set(skin,pool=[]);
+      const index=used.get(skin) ?? 0;
+      used.set(skin,index+1);
+      if(!pool[index]){
+        const view=enemyModel(skin);
+        pool.push(view);
+        scene.add(view.group);
+      }
+      active.push({monster,view:pool[index]});
+    }
+  }};
+}
+
+export function projectileArt(){
+  const {group,piece}=pixelRig();
+  const arrows:ReturnType<typeof piece>[]=[];
+  const nuts:ReturnType<typeof piece>[]=[];
+  return {group,update(state:EnemyProjectiles){
+    while(arrows.length<state.arrows.length) arrows.push(piece(arrowPixels,0,0,1.38,17,2));
+    arrows.forEach((mesh,i)=>{
+      const shot=state.arrows[i];
+      mesh.visible=!!shot;
+      if(!shot) return;
+      mesh.scale.x=Math.sign(shot.vx);
+      mesh.position.set(shot.x,shot.y,1.38);
+    });
+    while(nuts.length<state.coconuts.length) nuts.push(piece(nut,0,0,1.31,4,4));
+    nuts.forEach((mesh,i)=>{
+      const shot=state.coconuts[i];
+      mesh.visible=!!shot;
+      if(!shot) return;
+      mesh.position.set(shot.x,shot.y,1.31);
+      mesh.rotation.z=shot.age*10;
+    });
+  }};
+}
+
+export function slamArt(){
+  const {group}=pixelRig();
+  const shock=[-1,1].map(side=>{
+    const rig=pixelRig();
+    rig.piece([
+      '....................y.......',
+      '.............o..............',
+      '..................o..o......',
+      '.................oy....r....',
+      '...........y.....oyr........',
+      '......o........royyr........',
+      '..........rr..royhyo........',
+      '...........oryoywhyo...o....',
+      '....y....r..oyywwhyo..o.....',
+      '........ro.roywwwwyo.oo.....',
+      '....r....oryyhwwwwhoyr......',
+      '.......rooyhwwwwwhyyyro.....',
+      '...rroooyyhhwwwyyyyyorr.....',
+      'ooyyyyyhywwwhhyyooorr.......',
+      '....rrrrrooorr..............'
+    ],0,0,0,18,14);
+    rig.group.position.z=1.28;
+    group.add(rig.group);
+    return {side,mesh:rig.group};
+  });
+  return {group,update(king?:PatrolMonster){
+    const slam=king?.slam;
+    group.visible=!!king?.hearts && !!slam && slam.radius>=0;
+    if(!group.visible || !slam)return;
+    for(const {side,mesh} of shock){
+      const {origin,radius}=slam,front=origin+side*radius;
+      mesh.visible=radius>=0 && front>=slam.left && front<slam.right;
+      if(mesh.visible){
+        mesh.position.set(front,slam.floor+.04,1.28);
+        mesh.scale.set(side*1.35,1.2+.22*Math.sin(13*radius),1);
+      }
+    }
+  }};
+}

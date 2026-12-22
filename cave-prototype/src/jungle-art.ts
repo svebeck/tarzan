@@ -5,7 +5,7 @@ import { deathFinish, fallPose, topple } from './death-art.ts';
 import type { Jungle } from './jungle.ts';
 import { WIDTH } from './cave.ts';
 
-const nut=[
+export const nut=[
   '..kkkkk','.kphppck','kpppckdck','kpcpkcdck','kcccddkdk','kccdcdddk','.kdddddk','..kkkkk'
 ];
 
@@ -295,7 +295,6 @@ export function jungleArt(junglePlan:Jungle['plan']) {
     if(plant.x%2) mesh.scale.x=-1;
     return {plant,mesh};
   });
-  const nuts:T.Mesh[]=[];
   return {group,update(state:Jungle,solid:Uint8Array,x:number,y:number,time:number){
     for(const {mesh,cell} of anchored) mesh.visible=!!solid[cell];
     for(const {mesh,plant} of bushes) {
@@ -320,14 +319,6 @@ export function jungleArt(junglePlan:Jungle['plan']) {
         positions.setXY(j,rest.getX(j)+bow+tail,-d-(held?state.stretch*u:0));
       }
       positions.needsUpdate=true;
-    });
-    while(nuts.length<state.coconuts.length) nuts.push(piece(nut,0,0,1.31,4,4));
-    nuts.forEach((mesh,i)=>{
-      const shot=state.coconuts[i];
-      mesh.visible=!!shot;
-      if(!shot) return;
-      mesh.position.set(shot.x,shot.y,1.31);
-      mesh.rotation.z=shot.age*10;
     });
   }};
 }

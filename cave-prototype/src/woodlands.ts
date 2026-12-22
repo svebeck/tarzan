@@ -1,3 +1,4 @@
+import { type Patrol, type PatrolKind, patrolBetween } from './enemy-catalog.ts';
 import { Grove } from './canopy.ts';
 import { HEIGHT, WIDTH, Material as M, ridge } from './generator.ts';
 import type { StoryChapter } from './story.ts';
@@ -59,7 +60,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
   const water=new Float32Array(solid.length);
   let spawn={x:11.5,y:26.81};
   const ladders:Ladder[]=[],pickups:Pickup[]=[];
-  const patrols:Array<NonNullable<AuthoredLevel['patrols']>[number]>=[];
+  const patrols:Array<Patrol>=[];
   let key:AuthoredLevel['key'],portal:NonNullable<StoryChapter['portal']>;
   function fill(a:number,b:number,low:number,high:number,material:number) {
     for(let y=low;y<high;y++) solid.fill(material,a+y*WIDTH,b+y*WIDTH);
@@ -96,8 +97,8 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
   function gear(kind:Upgrade,x:number,y:number) {
     if(!startingGear.includes(kind)) pickups.push({kind,x,y:y+.82});
   }
-  function patrol(kind:'spider'|'wolf'|'bandit',left:number,right:number,y:number) {
-    patrols.push({kind,left,right,x:(left+right)/2,y});
+  function patrol(kind:PatrolKind,left:number,right:number,y:number) {
+    patrols.push(patrolBetween(kind,left,right,y));
   }
   // The pickaxe is the fallback for both bark and soil on every route.
   if(map.slug==='lantern' || map.slug==='oak' || map.slug==='den' || map.slug==='camp') gear('pickaxe',14.5,26);

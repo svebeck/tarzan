@@ -52,6 +52,24 @@ Enemy strength is fixed by the encounter. Early wolves have 3 HP, the upper cast
 
 The bear's back and the serpent's exposed head take extra damage from ordinary picks and hooks. The yeti's fur absorbs most melee damage. Try snowballs or the hook there.
 
+<details>
+<summary>Expedition enemy health by habitat</summary>
+
+| Habitat | Patrols and ambushes (HP) |
+| --- | --- |
+| Caves | Bat 2, spider 2 (lower galleries 3), troll 6 |
+| Forest | Wolf 3, bandit 4, valley bear 8 |
+| Coast | Crab 3, pirate 4, gunner 4, shark 5 |
+| Desert | Scorpion 4, living cactus 4, mummy 5, summoned mummy 2 |
+| Jungle | Piranha 1, monkey 4, snake 4, crocodile 6 |
+| Mountains | Ice bat 3, ice gnome 4, small cave troll 4, ice spider 5, snow ram 6 |
+| Castle | Skeleton archer 4, swordsman 5, axeman 7, vampire 8, black knight 10 |
+| Deep tunnels and dungeons | Piranha 2, spider 4, bandit 6, snake 6, swordsman 7, axeman 9, royal guard 12 |
+
+The six guardians are the Spider Queen (12 HP), Bear Ridge bear (12), pirate captain (16), Pharaoh (18), river serpent (20) and yeti (22). The wizard has 24 HP and the Usurper King has 30. Only the bear on Bear Ridge awards a seal.
+
+</details>
+
 Open the field journal with **M**, controller **View** or the Map button. Pan with arrows, a stick or a drag. Zoom with the mouse wheel or bumpers. Press **P** or controller **A** to place or remove a pin at the crosshair. The journal remembers terrain, camps, entrances, bosses and uncollected finds you have seen.
 
 At the foot of the starter shaft, look east for the wooden hatch. Break through and follow the webs west to a camp above the Spider Queen. Once you win Ball Roll, climb the east ladder and roll west through the narrow channel to Root Amber. Cut through the clay and open the bolt from inside to return to the first gallery. You can also discover the amber by digging down from above.
@@ -160,6 +178,30 @@ Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling h
 | Gravity Boots | Run and jump normally on the cave floor underwater. You still need to surface for air. |
 
 On touchscreens, tap a tool in the loadout and use the direction buttons to aim. Upgrades survive a respawn. Restarting or generating a cave puts them back on their ledges.
+
+## Sharing enemies across modes
+
+Story and Expedition accept the same [enemy plan](src/enemy-roster.ts). Add the following fields to a level with a walkable floor at height 12 and a solid ceiling at height 22.
+
+```ts
+import { patrol, patrolBetween } from './src/enemy-catalog.ts';
+import type { EnemyPlan } from './src/enemy-roster.ts';
+
+const enemies: EnemyPlan = {
+  patrols: [
+    patrol('archer', 12, 12),
+    patrol('monkey', 25, 12, 2),
+    { ...patrolBetween('spider', 32, 39, 12), icy: true }
+  ],
+  roosts: [{ kind: 'bat', x: 45.5, roof: 22 }]
+};
+```
+
+`patrol` takes a kind, spawn X, floor Y and optional patrol radius. `patrolBetween` starts the enemy halfway between two X coordinates. Ice variants follow the spawn location unless you set `icy`. Give swimmers water and place roosts on an actual ceiling. Arrows and coconuts work independently of castle traps and jungle vines.
+
+Use `bossPatrol('bear', { x: 40, y: 12, left: 30, right: 50 })` for a guardian and `patrol('bear', 40, 12, 10)` for a regular bear. The captain, serpent and pharaoh also use `bossPatrol`. For the king, set `king: true` on a knight. The wizard, yeti and web spider each use their own arena fields in `EnemyPlan`. Expedition owns rewards, arena activation and progression. Story uses one main boss per room.
+
+For a new species, add stats and Expedition health in [the catalog](src/enemy-catalog.ts), its model in [enemy art](src/enemy-art.ts) and its behavior in [PatrolMonster](src/patrol-monster.ts). Test it in a plain room with [the shared roster tests](tests/enemy-roster.test.mjs).
 
 ## Terrain port
 

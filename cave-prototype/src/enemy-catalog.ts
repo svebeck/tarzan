@@ -1,0 +1,174 @@
+import type { Pickup } from './upgrades.ts';
+
+export type WorldBoss=keyof typeof bosses;
+export type PatrolArea={
+  x:number;y:number;left:number;right:number;
+  icy?:boolean;caveTroll?:boolean;icicle?:boolean;
+  carriedPickup?:Pickup;
+  bowGun?:boolean;mortar?:boolean;
+  boss?:WorldBoss;king?:boolean;summon?:boolean;
+  shockBounds?:{left:number;right:number};
+  // Optional encounter boundaries, in world coordinates.
+  attackFromX?:number;vulnerableFromX?:number;
+};
+
+export const PATROL_SPIDER_SCALE=.50;
+export const SPIDER_BITE_WINDUP=.24;
+export const SPIDER_BITE_DURATION=.57;
+export const TROLL_BASH_WINDUP=.50;
+export const TROLL_BASH_DURATION=1.22;
+export const CAVE_TROLL_SCALE=.73;
+export const SPIDER_BOSS_SCALE=1.40;
+export const BOSS_WEB_WINDUP=.48;
+export const BOSS_WEB_DURATION=1.65;
+export const overhead={
+  move:'overhead',hearts:3,speed:1.72,height:1.46,contact:.68,trigger:2.35,reach:1.94,attackHeight:1.46,
+  windup:.66,duration:1.68,halfWidth:.48,halfHeight:.8,strikeY:.82,centerY:.81,travel:.78,drive:.22
+} as const;
+export const stab={
+  ...overhead,move:'stab',reach:2.24,attackHeight:1.22,windup:.42,duration:1.23,travel:1.03,drive:.16
+} as const;
+const monsters={
+  bear:{hearts:3,speed:1.15,height:1.05,contact:.84,trigger:4.7,reach:1.45,attackHeight:1.05,
+    windup:.72,duration:2.1,halfWidth:1,halfHeight:.77,strikeY:.8,centerY:.8},
+  ram:{hearts:2,speed:1.45,height:1.04,contact:.76,trigger:7.8,reach:1.18,attackHeight:1.04,
+    windup:.86,duration:2.55,halfWidth:.89,halfHeight:.68,strikeY:.72,centerY:.68},
+  gnome:{hearts:1,speed:0,height:1.55,contact:0,trigger:7,reach:0,attackHeight:0,
+    windup:1.5,duration:3.3,halfWidth:.42,halfHeight:.63,strikeY:.87,centerY:.87},
+  yeti:{hearts:6,speed:0,height:4,contact:0,trigger:13,reach:3.25,attackHeight:5.25,
+    windup:.85,duration:2.5,halfWidth:1.55,halfHeight:2.15,strikeY:2.18,centerY:2.2},
+  swordsman:{hearts:2,speed:1.55,height:1.53,contact:.66,trigger:2.1,reach:1.75,attackHeight:1.29,
+    windup:.41,duration:1.25,halfWidth:.47,halfHeight:.81,strikeY:.82,centerY:.82},
+  knight:{hearts:4,speed:1.28,height:1.92,contact:.78,trigger:2.68,reach:2.32,attackHeight:1.72,
+    windup:.66,duration:1.74,halfWidth:.58,halfHeight:.98,strikeY:1,centerY:1},
+  axeman:{hearts:3,speed:1.05,height:1.58,contact:.7,trigger:2.32,reach:1.98,attackHeight:1.58,
+    windup:.74,duration:1.86,halfWidth:.51,halfHeight:.83,strikeY:.83,centerY:.83},
+  archer:{hearts:2,speed:0,height:1.5,contact:.64,trigger:7.6,reach:0,attackHeight:0,
+    windup:.81,duration:2.28,halfWidth:.46,halfHeight:.81,strikeY:.82,centerY:.82},
+  vampire:{hearts:2,speed:1.65,height:1.55,contact:.67,trigger:2.58,reach:1.36,attackHeight:1.39,
+    windup:.56,duration:1.74,halfWidth:.5,halfHeight:.83,strikeY:.83,centerY:.83},
+  scorpion:{hearts:2,speed:2.08,height:.95,contact:.78,trigger:2.38,reach:1.88,attackHeight:1.12,
+    windup:.51,duration:1.62,halfWidth:.88,halfHeight:.53,strikeY:.51,centerY:.45},
+  cactus:{hearts:2,speed:0,height:1.39,contact:.7,trigger:1.8,reach:1.68,attackHeight:1.14,
+    windup:.46,duration:1.45,halfWidth:.52,halfHeight:.72,strikeY:.72,centerY:.72},
+  mummy:{hearts:2,speed:1.15,height:1.56,contact:.65,trigger:2.18,reach:1.4,attackHeight:1.28,
+    windup:.64,duration:1.65,halfWidth:.46,halfHeight:.84,strikeY:.85,centerY:.85},
+  bat:{hearts:1,speed:0,height:.64,contact:0,trigger:6,reach:.64,attackHeight:.62,
+    windup:.34,duration:1,halfWidth:.52,halfHeight:.36,strikeY:.33,centerY:.33},
+  crab:{hearts:2,speed:1.04,height:1,contact:.94,trigger:2.08,reach:1.86,attackHeight:1.02,
+    windup:.5,duration:1.57,halfWidth:.89,halfHeight:.53,strikeY:.55,centerY:.55},
+  pirate:overhead,
+  gunner:{hearts:2,speed:0,height:1.45,contact:.84,trigger:10,reach:0,attackHeight:0,
+    windup:.88,duration:2.94,halfWidth:.72,halfHeight:.8,strikeY:.8,centerY:.81},
+  monkey:{hearts:2,speed:1.12,height:1.08,contact:.58,trigger:10,reach:0,attackHeight:0,
+    windup:.85,duration:2.55,halfWidth:.51,halfHeight:.58,strikeY:.57,centerY:.57},
+  snake:{hearts:2,speed:1.24,height:.76,contact:.57,trigger:1.72,reach:1.45,attackHeight:.85,
+    windup:.38,duration:1.36,halfWidth:.58,halfHeight:.42,strikeY:.43,centerY:.43},
+  shark:{hearts:2,speed:1.8,height:.88,contact:0,trigger:2.85,reach:1.51,attackHeight:.85,
+    windup:.54,duration:1.72,halfWidth:1.04,halfHeight:.45,strikeY:.45,centerY:.45},
+  piranha:{hearts:1,speed:2.18,height:.54,contact:0,trigger:1.35,reach:.87,attackHeight:.54,
+    windup:.23,duration:1.03,halfWidth:.45,halfHeight:.28,strikeY:.27,centerY:.27},
+  crocodile:{hearts:3,speed:1.24,height:1.18,contact:0,trigger:2.44,reach:2.03,attackHeight:1.08,
+    windup:.44,duration:1.68,halfWidth:1.44,halfHeight:.39,strikeY:.42,centerY:.42},
+  wolf:{hearts:2,speed:2.55,height:.82,contact:.83,trigger:2.45,reach:1.04,attackHeight:.78,
+    windup:.33,duration:1.14,halfWidth:.82,halfHeight:.47,strikeY:.52,centerY:.49},
+  bandit:{hearts:3,speed:1.55,height:1.34,contact:.68,trigger:2.20,reach:1.92,attackHeight:1.22,
+    windup:.39,duration:1.08,halfWidth:.44,halfHeight:.76,strikeY:.82,centerY:.81},
+  wizard:{hearts:6,speed:0,height:2.18,contact:.8,trigger:10,reach:0,attackHeight:0,
+    windup:.72,duration:1.88,halfWidth:.64,halfHeight:1.18,strikeY:1.18,centerY:1.18},
+  spider:{hearts:2,speed:1.6,height:.61,contact:.70,trigger:.70,reach:.77,attackHeight:.61,
+    windup:SPIDER_BITE_WINDUP,duration:SPIDER_BITE_DURATION,halfWidth:.70,halfHeight:.35,strikeY:.43,centerY:.32},
+  troll:{hearts:3,speed:1.15,height:1.22,contact:.79,trigger:2.05,reach:1.85,attackHeight:1.13,
+    windup:TROLL_BASH_WINDUP,duration:TROLL_BASH_DURATION,halfWidth:.55,halfHeight:.78,strikeY:.83,centerY:.83},
+  webSpider:{hearts:6,speed:1.4,height:1.16,contact:1.02,trigger:8.2,reach:0,attackHeight:0,
+    windup:BOSS_WEB_WINDUP,duration:BOSS_WEB_DURATION,halfWidth:1.28,halfHeight:1.03,strikeY:1.17,centerY:1.15},
+};
+const caveTrollRules={...monsters.troll,hearts:2,speed:1.28,height:.89,contact:.58,trigger:1.50,reach:1.35,
+  attackHeight:.83,halfWidth:.40,halfHeight:.57,strikeY:.61,centerY:.61};
+
+const bosses={
+  bear:{...monsters.wolf,hearts:10,speed:2.1,height:1.75,contact:1.12,trigger:12,reach:2.12,attackHeight:1.42,
+    windup:.72,duration:3.18,halfWidth:1.25,halfHeight:.88,strikeY:.93,centerY:.95},
+  serpent:{...monsters.snake,hearts:9,speed:3.3,height:1.75,contact:.84,trigger:7,reach:1.54,attackHeight:1.38,
+    windup:.53,duration:2.85,halfWidth:.85,halfHeight:.9,strikeY:.92,centerY:.95},
+  pharaoh:{...monsters.mummy,hearts:10,speed:1.45,height:2.6,contact:.85,trigger:2.6,reach:2.1,attackHeight:2,
+    halfWidth:.72,halfHeight:1.34,strikeY:1.32,centerY:1.34},
+  captain:{...overhead,hearts:11,speed:2.3,height:3.35,contact:1.05,trigger:3.2,reach:3.15,attackHeight:2.45,
+    halfWidth:.88,halfHeight:1.64,strikeY:1.42,centerY:1.66}
+};
+const kingRules={...monsters.knight,hearts:14,speed:1.55,height:2.55,halfWidth:1,halfHeight:1.18,
+  centerY:1.26,strikeY:1.24,trigger:3.3,reach:2.95,attackHeight:2.25,windup:.64};
+const captainStab={...bosses.captain,windup:stab.windup,duration:stab.duration,reach:3.85,attackHeight:1.85};
+
+export type MonsterRules=(typeof monsters)[keyof typeof monsters];
+
+export type EnemyKind=keyof typeof monsters;
+export type ArenaBoss='webSpider'|'wizard'|'yeti';
+export type BossId=WorldBoss|ArenaBoss|'king';
+export type PatrolKind=Exclude<EnemyKind,ArenaBoss>;
+export type Patrol=PatrolArea & {kind:PatrolKind};
+
+// Level authors specify coordinates in world units. A radius of zero
+// keeps the enemy on its mark. Use patrolBetween for ledge endpoints.
+export function patrol(kind:PatrolKind,x:number,y:number,radius=0):Patrol{
+  return {kind,x,y,left:x-radius,right:x+radius};
+}
+
+export function patrolBetween(kind:PatrolKind,left:number,right:number,y:number):Patrol{
+  return {kind,x:(left+right)/2,left,right,y};
+}
+
+const bossKinds={bear:'wolf',serpent:'snake',captain:'pirate',pharaoh:'mummy'} as const satisfies Record<WorldBoss,PatrolKind>;
+export function bossPatrol(boss:WorldBoss,area:Omit<PatrolArea,'boss'|'king'>):Patrol{
+  return {...area,kind:bossKinds[boss],boss};
+}
+
+export function enemyRules(kind:EnemyKind,area:PatrolArea){
+  const standard=area.king ? kingRules : area.boss ? bosses[area.boss] :
+    kind==='troll' && area.caveTroll ? caveTrollRules : monsters[kind];
+  const thrust=kind==='pirate' ? area.boss==='captain' ? captainStab : stab : undefined;
+  return {standard,thrust};
+}
+
+export function bossId(kind:EnemyKind,area:PatrolArea):BossId|undefined{
+  if(area.king)return 'king';
+  if(area.boss)return area.boss;
+  if(kind==='webSpider' || kind==='wizard' || kind==='yeti')return kind;
+}
+
+export const bossNames:Record<BossId,string>={
+  bear:'Old Bristleback',serpent:'The River Coil',captain:'Captain Black Gale',pharaoh:'The Sun King',
+  webSpider:'Giant Spider',yeti:'Yeti',wizard:'Wizard',king:'The Usurper King'
+};
+
+// Fixed by the encounter and spawn, never by what the player has found.
+// The deeper galleries share enemies with the surface and get hardier variants.
+const guardianHealth:Record<BossId,number>={
+  webSpider:12,bear:12,captain:16,pharaoh:18,serpent:20,yeti:22,wizard:24,king:30
+};
+export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;icy:boolean;caveTroll:boolean;summoned:boolean},heightAboveDeepCaves:number):number{
+  if(m.bossId)return guardianHealth[m.bossId];
+  const deep=heightAboveDeepCaves<0;
+  switch(m.kind){
+    case 'spider':
+      if(deep)return 4;
+      if(m.icy)return 5;
+      return heightAboveDeepCaves<30 ? 3 : 2;
+    case 'bat':return m.icy ? 3 : 2;
+    case 'piranha':return deep ? 2 : 1;
+    case 'bear':return 8;
+    case 'shark':return 5;
+    case 'archer':case 'monkey':case 'gunner':return 4;
+    case 'wolf':case 'crab':return 3;
+    case 'pirate':case 'scorpion':case 'cactus':case 'gnome':return 4;
+    case 'bandit':case 'snake':return deep ? 6 : 4;
+    case 'mummy':return m.summoned ? 2 : 5;
+    case 'troll':return m.caveTroll ? 4 : 6;
+    case 'ram':case 'crocodile':return 6;
+    case 'swordsman':return deep ? 7 : 5;
+    case 'axeman':return deep ? 9 : 7;
+    case 'vampire':return 8;
+    case 'knight':return deep ? 12 : 10;
+    case 'webSpider':case 'wizard':case 'yeti':return guardianHealth[m.kind];
+  }
+}

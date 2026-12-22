@@ -115,6 +115,6 @@ export function environmentLevel(map:Environment|JunglePlan,startingGear:readonl
     environment,name,objective,outdoors:true,portal:{x:castle ? KEEP.portal : environment==='island' ? 67.5 : jungle?.exit ?? 52.5,y:exit+.88},
     level:{layout:{solid,water,lava,swamp,waterline},
       spawn:castle ? {x:6.5,y:exit+.81} : {x:jungle && jungle!==firstSwamp ? 10.5 : 16.5,y:26.81},leftBoundary:5,
-      startingGear,crates:[],pickups,patrols,jungle,key:jungle?.key,ladders:jungle?.ladders,wizard:castle}
+      startingGear,crates:[],pickups,patrols,jungle,key:jungle?.key,ladders:jungle?.ladders,wizard:castle,keep:castle}
   };
 }

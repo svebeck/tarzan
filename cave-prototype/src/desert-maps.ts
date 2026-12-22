@@ -1,3 +1,4 @@
+import { type Patrol, type PatrolKind, patrolBetween, bossPatrol } from './enemy-catalog.ts';
 import {HEIGHT,WIDTH,Material as M,profile,ridge} from './generator.ts';
 import type {AuthoredLevel} from './game.ts';
 import type {StoryChapter} from './story.ts';
@@ -69,7 +70,7 @@ export function within(b:Basin,x:number,foot:number,depth:number,above=0) {
 export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryChapter {
   const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
   const desert:DesertPlan={sand:[],oil:[],winds:[],springs:[],ruins:[]};
-  const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[],ladders:Ladder[]=[];
+  const patrols:Patrol[]=[],ladders:Ladder[]=[];
   const level:AuthoredLevel={layout:{solid,water,lava:water.slice()},spawn:{x:8.5,y:26.81},
     leftBoundary:5,startingGear,pickups:[],crates:[],desert,patrols,ladders};
   const portal={x:92.5,y:26.88};
@@ -84,8 +85,8 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(x,x+1,top-1,top,M.Sand);
     });
   }
-  function guard(kind:'scorpion'|'mummy'|'cactus',left:number,right:number,y=26) {
-    patrols.push({kind,x:(left+right)/2,left,right,y});
+  function guard(kind:PatrolKind,left:number,right:number,y=26) {
+    patrols.push(patrolBetween(kind,left,right,y));
   }
   function key(x:number,y:number) {level.key={x,y:y+.85};}
   function climb(x:number,bottom:number,top:number) {ladders.push({x,bottom,top});}
@@ -410,7 +411,7 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       }
       rect(63,66,33,36);rect(69,72,33,36);
       supply('pickaxe',12);
-      patrols.push({kind:'mummy',boss:'pharaoh',x:78,y:26,left:63,right:90});
+      patrols.push(bossPatrol('pharaoh',{attackFromX:45,x:78,y:26,left:63,right:90}));
       for(let i=0;i<8;i++) patrols.push({kind:'mummy',summon:true,x:54+i*4,y:26,left:43,right:92});
       break;
     case 240:

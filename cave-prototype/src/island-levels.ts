@@ -1,3 +1,4 @@
+import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
 import {HEIGHT,WIDTH,Material as M,ridge} from './generator.ts';
 import type {StoryChapter} from './story.ts';
 import type {AuthoredLevel} from './game.ts';
@@ -16,7 +17,7 @@ export const islandNames=[
 // flood the remaining voids, including tunnels and the insides of wrecks.
 export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):StoryChapter {
   const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
-  const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[],ladders:Ladder[]=[];
+  const patrols:Patrol[]=[],ladders:Ladder[]=[];
   const island=new IslandTrial(id),driftwood:{x:number;y:number}[]=[];
   const level:AuthoredLevel={layout:{solid,water,lava:water.slice(),waterline:new Uint8Array(WIDTH).fill(25)},
     startingGear:gear,spawn:{x:8.5,y:26.81},leftBoundary:5,crates:[],pickups:[],patrols,ladders,island,driftwood};
@@ -33,8 +34,8 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
   }
   function deck(x:number,end:number,h:number,depth=1) {block(x,end,h-depth,h,M.Wood);}
   function ladder(x:number,bottom:number,top:number) {ladders.push({x,bottom,top});}
-  function guard(kind:typeof patrols[number]['kind'],x:number,y:number,r=0) {
-    patrols.push({kind,x,y,left:x-r,right:x+r});
+  function guard(kind:PatrolKind,x:number,y:number,r=0) {
+    patrols.push(patrol(kind,x,y,r));
   }
   function supply(kind:Upgrade,x=11,h=26) {
     if(!gear.includes(kind))level.pickups.push({kind,x,y:h+.85});
@@ -235,7 +236,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       block(54,97,26,28);deck(54,97,29);
       patrols.push({kind:'gunner',x:56,left:56,right:56,y:29,bowGun:true});
       guard('gunner',66,29);
-      patrols.push({kind:'pirate',boss:'captain',x:84,y:29,left:69,right:92});
+      patrols.push(bossPatrol('captain',{vulnerableFromX:54,x:84,y:29,left:69,right:92}));
       supply('jet',90,29);deck(89,97,39,2);exit(94,39);
       break;
     default:throw new Error('Unknown island '+id);

@@ -1,3 +1,4 @@
+import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
 import {Material as M,ridge} from './generator.ts';
 import type {AuthoredLevel} from './game.ts';
 import type {Ladder} from './woodlands.ts';
@@ -5,7 +6,7 @@ import {carveUnderworld,carveSilkHollow,galleryName,silkCamp} from './underworld
 import {carveDepths} from './forgotten-depths.ts';
 import {classicPortals} from './relic-portals.ts';
 import {carveShovelMine,shapeStarterMine,mineFire,toolCache} from './shovel-mine.ts';
-import {carveRoyalPassage,insideVault} from './royal-vault.ts';
+import {carveRoyalPassage,insideVault,vault} from './royal-vault.ts';
 import {carveHighPass,liftHead,summit,summitFire} from './high-pass.ts';
 import {growMangrove,mangrove,riverCoil} from './river-coil.ts';
 import {carveSunTomb,tombFire,sunKing} from './sun-tomb.ts';
@@ -86,13 +87,43 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 // Older layouts are reconstructed only to recover player edits on load.
 export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18;
 export const worldVersion=18;
+
+// Choose real overhangs in the finished galleries, clear of ladders and pools.
+function galleryRoosts(level:AuthoredLevel){
+  const {solid,water,lava,swamp}=level.layout;
+  const roosts:NonNullable<AuthoredLevel['roosts']>[number][]=[];
+  function hang(kind:'bat'|'spider',left:number,right:number,base:number){
+    for(let x=left;x<=right;x++)for(let roof=base+5;roof<=base+14;roof++){
+      const top=x+roof*worldWidth;
+      if(!solid[top] || !solid[top-1] || !solid[top+1])continue;
+      let y=roof-1;
+      while(y>=base-5 && !solid[x+y*worldWidth])y--;
+      if(y<base-5 || roof-y<7 || roof-y>15)continue;
+      if(level.ladders!.some(l=>Math.abs(l.x-x)<3 && l.bottom<roof && l.top>y))continue;
+      let dry=true;
+      for(let j=y+1;j<roof;j++){
+        const i=x+j*worldWidth;
+        if(water[i] || swamp?.[i] || lava[i] || j>=roof-2 && (solid[i+1] || solid[i-1]))dry=false;
+      }
+      if(!dry)continue;
+      roosts.push({kind,x:x+.5,roof});
+      return;
+    }
+  }
+  hang('bat',46,59,depth+39);
+  hang('spider',108,139,depth+66);
+  hang('bat',416,429,depth+39);
+  hang('bat',539,562,depth+39);
+  return roosts;
+}
+
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
   const width=worldWidth,height=upperHeight,size=width*height;
   const solid=new Uint8Array(size),water=new Float32Array(size),swamp=new Float32Array(size),lava=new Float32Array(size);
   const surface=new Uint8Array(width);
   const ladders:Ladder[]=[];
-  const patrols:NonNullable<AuthoredLevel['patrols']>[number][]=[];
+  const patrols:Patrol[]=[];
   function random() {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     return seed/4294967296;
@@ -519,8 +550,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   box(width-2,0,2,height,M.Bedrock);
   box(0,height-1,width,1,M.Bedrock);
   for(let i=0;i<size;i++) if(solid[i]) water[i]=swamp[i]=lava[i]=0;
-  function enemy(kind:typeof patrols[number]['kind'],x:number,y=surface[x],range=4) {
-    patrols.push({kind,x:x+.5,y,left:x-range,right:x+range});
+  function enemy(kind:PatrolKind,x:number,y=surface[x],range=4) {
+    patrols.push({...patrol(kind,x,y,range),x:x+.5});
   }
   if(coast){
     enemy('crab',65,96,2);
@@ -549,17 +580,28 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   for(const [i,x] of [[0,65],[0,185],[0,482],[1,84],[1,217],[1,441],[2,244],[2,482],[2,600]])
     enemy(i===1 ? 'troll' : 'spider',x,floors[i][x]);
   patrols.push(
-    {kind:'wolf',boss:'bear',x:198,y:118,left:188,right:204},
-    {kind:'pirate',boss:'captain',x:16,y:95,left:8,right:27},
-    {kind:'mummy',boss:'pharaoh',...sunKing,left:369,right:381},
-    {kind:'snake',boss:'serpent',...riverCoil,left:440,right:455},
-    {kind:'knight',king:true,x:339,y:13,left:327,right:346},
+    bossPatrol('bear',{x:198,y:118,left:188,right:204}),
+    bossPatrol('captain',{x:16,y:95,left:8,right:27}),
+    bossPatrol('pharaoh',{...sunKing,left:369,right:381}),
+    bossPatrol('serpent',{...riverCoil,left:440,right:455}),
+    {kind:'knight',king:true,shockBounds:vault,x:339,y:13,left:327,right:346},
     ...[326,344].map(x=>({kind:'knight' as const,x,y:13,left:x-2,right:x+2})),
     ...[380,372,378,370].map(x=>({kind:'mummy' as const,summon:true,x,y:sunKing.y,left:369,right:381}))
   );
+  if(version>=18){
+    // The gunner watches the landward approach. Falling off the logs
+    // puts you in the shark's lane below the pier.
+    patrols.push({kind:'shark',x:54,y:90.5,left:49,right:58});
+    enemy('gunner',98,surface[98],1);
+    enemy('bear',202,92,3);
+    enemy('archer',310,116,1);
+    enemy('monkey',470,102,2);
+    patrols.push({kind:'troll',caveTroll:true,x:558.5,y:118,left:556,right:562},
+      {kind:'bat',x:569,y:125,left:564,right:574,icicle:true});
+  }
   const level:AuthoredLevel={
     mangrove:river ? mangrove : undefined,
-    wizard:true,keyDoor:{x:318.5,y:13},
+    wizard:{floor:39+depth,west:288,east:302},keyDoor:{x:318.5,y:13},
     yeti:highPass ? summit : {x:630,y:122,landing:{x:614,y:113}},
     webSpider:{x:163,y:39,left:151,right:174,arenaLeft:148,dropSpots:[{x:151,y:39.8},{x:174,y:39.8}]},
     surface,layout:{width,height,solid,water,lava,swamp},ladders,patrols,crates:[],
@@ -573,6 +615,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     expandWorld(level,seed,floors,version>=14);
     if(version>=13)deepMaterials(level.layout);
     if(version>=15)carveDepths(level);
+    if(version>=18)level.roosts=galleryRoosts(level);
     return {surface:level.surface!,level};
   }
   return {surface,level};

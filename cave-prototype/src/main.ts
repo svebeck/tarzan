@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { bossNames } from './enemy-catalog.ts';
 import {moraUI} from './mora-ui.ts';
 import {explorerMap} from './explorer-map.ts';
 import {explorationArt,usurper} from './exploration-art.ts';
@@ -53,15 +54,11 @@ import {
   atStoryPortal, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
-import { patrolSpiderModel, spiderWebArt } from './spider-art.ts';
-import { batModel } from './bat-art.ts';
-import { iceGnome, snowRam } from './mountain-enemies.ts';
-import { desertEnemy } from './desert-enemies.ts';
-import { castleEnemy } from './castle-enemies.ts';
+import { enemyViews, projectileArt, slamArt } from './enemy-art.ts';
+import { spiderWebArt } from './spider-art.ts';
 import { brassKeyPixels, castleArt, keyDoorArt } from './castle-art.ts';
 import { pixels } from './pixel-sheet.ts';
 import { TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
-import { trollModel } from './troll-art.ts';
 import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { thunderDue } from './canopy.ts';
@@ -71,12 +68,10 @@ import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
 import { cableY, woods, ziplineHang } from './woodlands.ts';
 import { zipPulley } from './woodland-art.ts';
-import { forestEnemy } from './forest-enemies.ts';
-import { jungleArt, jungleEnemy } from './jungle-art.ts';
+import { jungleArt } from './jungle-art.ts';
 import {setbacks} from './expedition.ts';
-import {worldBossArt,driftwoodArt} from './world-boss-art.ts';
+import {driftwoodArt} from './world-boss-art.ts';
 import { falls } from './island-trial.ts';
-import { islandEnemy } from './island-enemies.ts';
 import { deathFinish, fallPose } from './death-art.ts';
 import { MUZZLE_X, MUZZLE_Y } from './cannon.ts';
 import { jungleLevels } from './jungle-levels.ts';
@@ -309,7 +304,8 @@ async function start() {
   });
   const texture=glowTexture();
   const extras=explorationArt(texture),king=usurper();
-  scene.add(extras.group,king.group);
+  const shock=slamArt();
+  scene.add(extras.group,king.group,shock.group);
   chart.button.onclick=()=>{
     if(!controlsLocked() && game.expedition?.relics.has('map') && !game.dead){
       clearInput();chart.show(game,usingPad,journalHero(dialogue.character));updateAudioPause();
@@ -376,21 +372,17 @@ async function start() {
   const storyVisuals=storyArt(texture);
   const scenery=emberdeepScenery(texture,standalone && sceneName==='cave',ripples.lagoon);
   scene.add(scenery.root);
-  type MonsterView=ReturnType<typeof patrolSpiderModel>;
-  const monsterViews:Record<Exclude<PatrolMonster['kind'],'wizard'|'yeti'>|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll'|NonNullable<PatrolMonster['boss']>,MonsterView[]>={
-    bear:[],serpent:[],captain:[],pharaoh:[],
-    knight:[],swordsman:[],axeman:[],archer:[],vampire:[],
-    bat:[],iceBat:[],gnome:[],ram:[],spider:[],webSpider:[],troll:[],iceSpider:[],iceWebSpider:[],caveTroll:[],wolf:[],bandit:[],
-    snake:[],monkey:[],piranha:[],shark:[],crocodile:[],crab:[],pirate:[],gunner:[],cactus:[],mummy:[],scorpion:[]
-  };
+  const views=enemyViews(scene);
+  const activeMonsterViews=views.active;
   const rafts=driftwoodArt(scene);
   let jungleView:ReturnType<typeof jungleArt>|undefined;
   let hallView:ReturnType<typeof castleArt>|undefined;
   let keyDoorView:ReturnType<typeof keyDoorArt>|undefined;
   const halls=new Map<number,ReturnType<typeof castleArt>>();
   const jungleViews=new Map<number,ReturnType<typeof jungleArt>>();
-  let activeMonsterViews:{monster:PatrolMonster;view:MonsterView}[]=[];
   const guards:ReturnType<typeof guardMarker>[]=[];
+  const shots=projectileArt();
+  scene.add(shots.group);
   const fallingIce=icicleArt();
   const spiderWebs=spiderWebArt();
   const yeti=yetiArt();
@@ -1072,7 +1064,6 @@ async function start() {
     game=next;chapter=nextChapter;cooledTiles.length=0;oilAudible=false;
     game.cave.onCooled=i=>cooledTiles.push(i);
     progressTrack.style.display=game.surface ? 'none' : '';
-    for(const {view} of activeMonsterViews) view.group.visible=false;
     for(const guard of guards) guard.group.visible=false;
     while(guards.length<game.monsters.length) {
       const guard=guardMarker();
@@ -1106,30 +1097,7 @@ async function start() {
       }
       jungleView.group.visible=true;
     }
-    const used={bear:0,serpent:0,captain:0,pharaoh:0,bat:0,iceBat:0,gnome:0,ram:0,spider:0,webSpider:0,troll:0,iceSpider:0,iceWebSpider:0,caveTroll:0,wolf:0,bandit:0,
-      knight:0,swordsman:0,axeman:0,archer:0,vampire:0,
-      monkey:0,snake:0,piranha:0,shark:0,crocodile:0,crab:0,pirate:0,gunner:0,cactus:0,mummy:0,scorpion:0};
-    activeMonsterViews=[];
-    for(const monster of game.monsters) {
-      // The finale reuses the wizard and family from the opening sequence.
-      if(monster.king || monster.kind==='wizard' || monster.kind==='yeti') continue;
-      const {kind}=monster,icy=(chapter?.mountain!==undefined || next.surface && alpineAt(monster.x,monster.y)) && (kind==='spider' || kind==='webSpider');
-      const skin=monster.boss ?? (monster.caveTroll ? 'caveTroll' : kind==='bat' && chapter?.mountain!==undefined ? 'iceBat' :
-        icy ? kind==='webSpider' ? 'iceWebSpider' : 'iceSpider' : kind);
-      const pool=monsterViews[skin],index=used[skin]++;
-      if(!pool[index]) {
-        const view=monster.boss || kind==='bear' ? worldBossArt(monster.boss ?? 'bear') : kind==='bat' ? batModel(skin==='iceBat') :
-          kind==='gnome' ? iceGnome() : kind==='ram' ? snowRam() : kind==='bandit' || kind==='wolf' ? forestEnemy(kind) :
-          kind==='knight' || kind==='swordsman' || kind==='axeman' || kind==='archer' || kind==='vampire' ? castleEnemy(kind) :
-          kind==='cactus' || kind==='mummy' || kind==='scorpion' ? desertEnemy(kind) :
-          kind==='crab' || kind==='pirate' || kind==='gunner' ? islandEnemy(kind) :
-          kind==='snake' || kind==='monkey' || kind==='piranha' || kind==='shark' || kind==='crocodile' ? jungleEnemy(kind) :
-          kind==='troll' ? trollModel(monster.caveTroll) : patrolSpiderModel(kind==='webSpider',icy);
-        pool.push(view);
-        scene.add(view.group);
-      }
-      activeMonsterViews.push({monster,view:pool[index]});
-    }
+    views.bind(game.monsters);
     rafts.set(game.driftwood);
     playerSnow=0;
     storyVisuals.lostGear.clear();
@@ -2120,14 +2088,15 @@ async function start() {
 
   function updateBossHealth() {
     const boss=game.activeBoss;
-    if(!boss) {
+    if(!boss?.bossId) {
       if(!bossHealth.hidden) bossHealth.hidden=true;
       return;
     }
-    if(bossHealth.hidden || bossHealth.dataset.boss!==boss.kind) {
+    const label=game.surface && boss.bossId==='webSpider' ? 'Spider Queen' : bossNames[boss.bossId];
+    if(bossHealth.hidden || bossHealth.dataset.boss!==boss.bossId || bossName.textContent!==label || bossMeter.max!==boss.rules.hearts) {
       bossHealth.hidden=false;
-      bossHealth.dataset.boss=boss.kind;
-      bossName.textContent=boss.king ? 'The Usurper King' : game.surface && boss.kind==='webSpider' ? 'Spider Queen' : boss.boss ? {bear:'Old Bristleback',serpent:'The River Coil',captain:'Captain Black Gale',pharaoh:'The Sun King'}[boss.boss] : boss.kind==='webSpider' ? 'Giant Spider' : boss.kind==='yeti' ? 'Yeti' : 'Wizard';
+      bossHealth.dataset.boss=boss.bossId;
+      bossName.textContent=label;
       bossMeter.max=boss.rules.hearts;
       bossHealth.style.setProperty('--segments',String(bossMeter.max));
     }
@@ -2170,7 +2139,7 @@ async function start() {
       const keyHint=game.keyTarget() && (usingPad ? 'RT Use key' : touch ? 'Tap Unlock' :
         aimMode==='mouse' ? 'Left-click Use key' : 'E Use key');
       const cableHint=keyHint || quarryHint || game.alpine?.hint || game.trial?.hint(game.hasKey,p.y) || (game.webs && (game.stolenPickup ? 'Recover the webbed tool from the floor, or dodge past the spider.' :
-        x>=(chapter.level.webSpider?.arenaLeft ?? Infinity) ? (game.monster?.hearts ? 'Fight or dodge the giant spider.' : 'The portal is ahead.') :
+        x>=(chapter.level.webSpider?.arenaLeft ?? Infinity) ? (game.webSpider?.hearts ? 'Fight or dodge the giant spider.' : 'The portal is ahead.') :
         game.owned.has('drill') ? 'Climb to the last seal and drill through.' :
         game.owned.has('pickaxe') ? 'Hook across. Defeat the carrier for a fast breach, or pick through the seals slowly.' : '')) || game.flood?.hint(game.hasKey,p.y) || game.island?.hint || game.river?.hint || watercourseHint(game,x,p.y) || (nearForestExit && ready ? 'Cross to the open portal.' :
         chapter.forest?.slug==='skyhook' ? chapter.objective :
@@ -2445,14 +2414,15 @@ async function start() {
           }else dialogue.say('plate');
         }
       }
-      if(game.jungle) for(const {x,y} of game.jungle.impacts) {
+      for(const {x,y} of game.projectiles.impacts) {
         burst(x,y,'wood');
         playWorldEffect('landSoft',{x,y},.68);
       }
+      if(alive)for(const shot of game.projectiles.shots)playWorldEffect('hookFire',shot,.86);
       if(game.castle && alive) for(const cue of game.castle.events) {
         if(cue.type==='key') keyPickup=cue;
         playWorldEffect(({key:'portalBlink',open:'hookHit',drop:'landHard',snap:'hookHit',
-          shoot:'hookFire',swing:'pickaxeSwing'} as const)[cue.type],cue,.86);
+          swing:'pickaxeSwing'} as const)[cue.type],cue,.86);
         if(cue.type==='key' || cue.type==='open') {
           status.textContent=cue.type==='key' ? 'Castle key found!' : 'Door unlocked · Checkpoint';
           messageUntil=time+1.4;
@@ -2493,8 +2463,8 @@ async function start() {
         playWorldEffect(shattered ? 'landHard' : 'hookPlink',point,shattered ? .61 : .46);
         scatterIce(point.x,point.y,shattered);
       }
-      if(alive && game.webs && (!game.surface || game.activeBoss===game.monster)) {
-        if(game.webs.fired && game.monster) playWorldEffect('hookFire',game.monster.center,.68);
+      if(alive && game.webs && (!game.surface || game.activeBoss===game.webSpider)) {
+        if(game.webs.fired && game.webSpider) playWorldEffect('hookFire',game.webSpider.center,.68);
         const impact=game.webs.impact;
         if(impact) {
           playWorldEffect('hookHit',impact.position,.65);
@@ -2514,10 +2484,10 @@ async function start() {
           }
         }
       }
-      if(alive && game.expedition?.slam.impact){
-        const x=game.expedition.slam.origin;
-        playWorldEffect('landHard',{x,y:13});
-        flashImpact(x,13.2,1.4);
+      if(alive && game.king?.slam?.impact){
+        const {origin:x,floor:y}=game.king.slam;
+        playWorldEffect('landHard',{x,y});
+        flashImpact(x,y+.2,1.4);
       }
       if(game.expedition && courtWarp===-1 && game.duel && game.duel.courtWarp>0 && game.duel.courtWarp<1)
         playWorldEffect('portalBlink',{x:301,y:106});
@@ -2936,7 +2906,7 @@ async function start() {
       for(const [id,chunk] of chunks) {
         let mesh=sections.get(id);
         if(mesh && mesh.userData.version===chunk.version) continue;
-        const geometry=geology(chunk,!game.surface && game.worldBoss?.boss==='captain');
+        const geometry=geology(chunk,game.island?.id===218);
         if(mesh){mesh.geometry.dispose();mesh.geometry=geometry;}
         else {mesh=new T.Mesh(geometry,rockSurface.material);sections.set(id,mesh);terrain.add(mesh);}
         mesh.userData.version=chunk.version;
@@ -3198,10 +3168,12 @@ async function start() {
       guards[i].update(monster);
     });
     extras.update(game,renderX,renderY,time);
-    const ruler=game.expedition && game.monsters.find(m=>m.king);
+    const ruler=game.king;
+    shock.update(game.dead ? undefined : ruler);
     if(ruler)king.update(ruler,time);else king.group.visible=false;
     if(game.duel) guards[activeMonsterViews.length].update(game.duel.boss);
     if(game.castle) hallView?.update(game.castle,time);
+    shots.update(game.projectiles);
     if(game.keyDoor) keyDoorView?.update(game.keyDoor);
     if(game.jungle) jungleView?.update(game.jungle,game.cave.solid,renderX,renderY,time);
     fallingIce.update(game.icicles,time,alpha);

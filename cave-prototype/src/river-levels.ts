@@ -1,3 +1,4 @@
+import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
 import {Material as M, WIDTH, HEIGHT, ridge} from './generator.ts';
 import {environmentLevel} from './environments.ts';
 import type {JunglePlan} from './jungle-levels.ts';
@@ -6,7 +7,7 @@ import {RiverTrial} from './river-trial.ts';
 
 // IDs are saved chapter IDs. Each river has its own cross section and route.
 export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
-  const patrols:JunglePlan['patrols'][number][]=[];
+  const patrols:Patrol[]=[];
   const j:JunglePlan={id,name,slug:'river-'+id,ground:[],pools:[],vines:[],walls:[],thorns:[],
     objective:'',props:{reeds:[],fern:[],obelisk:[]},exit:92.5,hints:[],patrols,pickups:[],ladders:[]};
   const trial=new RiverTrial(id);
@@ -26,8 +27,8 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
   function vine(x:number,y:number,end:number) {j.vines.push({x,y,length:y-end});}
   function curtain(x:number,bottom:number,top:number) {j.walls.push({x,bottom,top});}
   function key(x:number,y:number) {j.key={x,y:y+.85};}
-  function enemy(kind:typeof patrols[number]['kind'],x:number,y:number,r=2) {
-    patrols.push({kind,x,y,left:x-r,right:x+r});
+  function enemy(kind:PatrolKind,x:number,y:number,r=2) {
+    patrols.push(patrol(kind,x,y,r));
   }
   function supply(kind:Upgrade,x:number,y=26) {
     j.pickups.push({kind,x,y:y+.85});
@@ -105,7 +106,7 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       bank(17,26);pool(17,25);bank(27,26);
       slope([[27,26],[30,27],[34,27],[37,26],[46,26],[49,28],[52,26],[53,26]]);bank(WIDTH,36);
       ladder(25,19,26);vine(21,36,26);ladder(53,26,36);
-      enemy('monkey',32,31,1);key(40,29);
+      patrols.push({...patrol('monkey',32,31,1),attackFromX:25.5});key(40,29);
       fill(45,49,32,33,M.Wood);ladder(45,26,33);
       j.exit=61;exitY=36;
       break;
@@ -181,7 +182,7 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       j.objective='Jump the serpent’s rush. Strike its gold head while it recovers. Watch for bubbles!';
       bank(19,26);pool(19,34);bank(40,26);bank(WIDTH,26,M.Bedrock);
       vine(23,35,26);vine(30,37,26);ladder(34,19,26);
-      patrols.push({kind:'snake',boss:'serpent',x:76,left:40,right:92,y:26});
+      patrols.push(bossPatrol('serpent',{x:76,left:40,right:92,y:26}));
       j.props.obelisk.push([40,26],[94,26]);
       supply('grapple',15);
       break;

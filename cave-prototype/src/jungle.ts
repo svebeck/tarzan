@@ -1,25 +1,19 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { WIDTH, type Cave } from './cave.ts';
-import type { PatrolMonster } from './patrol-monster.ts';
 import type { JunglePlan } from './jungle-levels.ts';
 
 export type JungleFeatures=Pick<JunglePlan,'id'|'slug'|'vines'|'walls'|'thorns'|'patrols'|'hints'|'afterKey'>;
 type Point=RAPIER.Vector;
 type Vine=Point & {length:number};
-type Coconut=Point & {vx:number;vy:number;age:number};
 
 export const CROC_BACK=.72;
 export const CROC_WIDTH=.82;
-const GRAVITY=19;
 
 export class Jungle {
   readonly plan:JungleFeatures;
   // Like dug terrain, cut bushes stay gone through a respawn. A new level
   // gets a fresh set without modifying the shared map definition.
   readonly thorns:Set<Point>;
-  readonly coconuts:Coconut[]=[];
-  readonly impacts:Point[]=[];
-  private readonly targets=new Map<PatrolMonster,Point>();
   growth=1;
   held?:Vine;
   private radius=0;
@@ -48,8 +42,6 @@ export class Jungle {
 
   reset() {
     this.held=this.released=undefined;
-    this.targets.clear();
-    this.coconuts.length=this.impacts.length=0;
   }
 
   // The grip can catch anywhere along the hanging vine. Keep the tangential
@@ -78,48 +70,11 @@ export class Jungle {
     return {x:(vine.x+length*Math.sin(next)-p.x)/dt,y:(vine.y-length*Math.cos(next)-p.y)/dt};
   }
 
-  updateMonkey(monkey:PatrolMonster,player:Point) {
-    if(!monkey.ready) return;
-    // Leave the tutorial grip and the court's recovery ladder safe until
-    // the player has actually reached the monkey's bank.
-    if(monkey.canAttack && ((this.plan.id===25 && player.x<32) ||
-        (this.plan.id===147 && player.x<25.5)))return;
-    // Commit to the target when the monkey raises its arm, so a player
-    // who sees the windup can dodge the throw even in mid-swing.
-    if(monkey.canAttack && Math.abs(player.x-monkey.x)<=monkey.rules.trigger && Math.abs(player.y-monkey.y)<8) {
-      monkey.beginAttack(Math.sign(player.x-monkey.x) || monkey.facing);
-      this.targets.set(monkey,{x:player.x,y:player.y});
-    }
-    if(!monkey.strike()) return;
-    const p=this.targets.get(monkey);
-    this.targets.delete(monkey);
-    if(!p) return;
-    const x=monkey.x+.58*monkey.facing,y=monkey.y+1.15;
-    const flight=.78+Math.abs(p.x-x)*.022;
-    this.coconuts.push({x,y,vx:(p.x-x)/flight,vy:(p.y-y)/flight+GRAVITY*flight/2,age:0});
-  }
-
-  step(world:RAPIER.World,cave:Cave,p:Point,halfHeight:number,dt:number) {
-    this.impacts.length=0;
-    let hit:{cause:'coconut'|'thorns';away:number}|undefined;
-    for(let i=this.coconuts.length-1;i>=0;i--) {
-      const nut=this.coconuts[i];
-      nut.age+=dt;
-      nut.vy-=GRAVITY*dt;
-      const wall=world.castRay(new RAPIER.Ray(nut,{x:nut.vx,y:nut.vy}),dt,true,RAPIER.QueryFilterFlags.ONLY_FIXED);
-      nut.x+=nut.vx*dt;nut.y+=nut.vy*dt;
-      const contact=!wall && Math.abs(p.x-nut.x)<.49 && Math.abs(p.y-nut.y)<halfHeight+.14;
-      if(contact) hit={cause:'coconut',away:Math.sign(nut.vx) || 1};
-      if(contact || wall || nut.age>3 || cave.isWaterAt(nut.x,nut.y)) {
-        this.impacts.push(nut);
-        this.coconuts.splice(i,1);
-      }
-    }
+  thornContact(cave:Cave,p:Point,halfHeight:number) {
     for(const plant of this.thorns) {
       const {x,y}=plant;
       if(this.hasThorn(plant,cave.solid) && Math.abs(p.x-x-.5)<.63 && p.y-halfHeight<y+.5 && p.y+halfHeight>y+.05)
         return {cause:'thorns' as const,away:Math.sign(p.x-x-.5) || -1};
     }
-    return hit;
   }
 }

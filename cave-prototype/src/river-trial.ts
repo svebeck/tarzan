@@ -116,7 +116,7 @@ export class RiverTrial {
         break;
       case 147:
         if(!this.open) {
-          const nuts=g.jungle!.coconuts;
+          const nuts=g.projectiles.coconuts;
           const hit=nuts.findIndex(n=>Math.abs(n.x-40)<1.35 && Math.abs(n.y-29.85)<1.2);
           if(hit!==-1)nuts.splice(hit,1);
           this.open=hit!==-1 || !g.monsters[0].hearts;

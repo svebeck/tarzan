@@ -5,10 +5,12 @@ type Point=RAPIER.Vector;
 type Bolt={position:Point;direction:Point;remaining:number};
 export const KEEP={floor:27,west:77,east:84,cage:87.5,portal:91.95,wall:94};
 
+export type WizardArena=Pick<typeof KEEP,'floor'|'west'|'east'>;
+
 export class WizardDuel {
   readonly boss:PatrolMonster;
-  readonly arena:typeof KEEP;
-  constructor(arena=KEEP) {
+  readonly arena:WizardArena;
+  constructor(arena:WizardArena=KEEP) {
     this.arena=arena;
     this.boss=new PatrolMonster('wizard',{x:arena.east,y:arena.floor,left:arena.west,right:arena.east});
   }

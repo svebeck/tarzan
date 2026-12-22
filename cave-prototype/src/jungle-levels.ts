@@ -1,10 +1,9 @@
+import { type Patrol } from './enemy-catalog.ts';
 import { Material as M, WIDTH } from './generator.ts';
-import type { PatrolArea } from './patrol-monster.ts';
 import type { Ladder } from './woodlands.ts';
 import type { Pickup, Upgrade } from './upgrades.ts';
 
 type Point={x:number;y:number};
-type Patrol=PatrolArea & {kind:'monkey'|'piranha'|'shark'|'snake'|'crocodile'};
 export type JunglePlan={
   id:number;slug:string;name:string;objective:string;
   ground:[end:number,top:number,material:number][];
@@ -69,7 +68,7 @@ export const swamp:JunglePlan={
   thorns:[{x:42,y:26},{x:43,y:26},{x:52,y:27},{x:78,y:27},{x:79,y:27}],
   patrols:[
     {kind:'shark',x:64,y:22,left:60,right:67},
-    {kind:'monkey',x:34,y:30,left:32.5,right:35.5},
+    {kind:'monkey',attackFromX:32,x:34,y:30,left:32.5,right:35.5},
     {kind:'snake',x:38,y:26,left:36.4,right:41},
     {kind:'monkey',x:54,y:31,left:52.5,right:55.5},
     {kind:'crocodile',x:60,y:24.5,left:57.3,right:63},
