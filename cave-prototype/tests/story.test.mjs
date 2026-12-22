@@ -905,7 +905,7 @@ test('the wizard aims before firing and cannot be bypassed by flying to the gate
     const duel=game.duel;
     assert.equal(game.activeBoss,null);
     assert.ok(game.pickups.some(p=>p.kind==='pickaxe'));
-    game.player.setTranslation({x:chapter.portal.x,y:chapter.portal.y},true);
+    game.player.setTranslation({x:91,y:KEEP.floor+.81},true);
     advanceUntil(game,()=>duel.charge>.5,40);
     assert.equal(game.activeBoss,duel.boss);
     assert.equal(duel.bolts.length,0);
@@ -926,6 +926,7 @@ test('the wizard aims before firing and cannot be bypassed by flying to the gate
     assert.equal(duel.boss.x,KEEP.east);
     assert.ok(duel.boss.canAttack);
     duel.boss.hearts=4;
+    game.player.setTranslation({x:KEEP.east,y:KEEP.floor+.81},true);
     game.step(0);
     assert.equal(duel.blink,1,'the first teleport is available again');
   } finally { game.dispose(); }
@@ -955,11 +956,28 @@ test('the castle can be cleared from an empty inventory by fighting, freeing the
     assert.equal(swings,6);
     assert.equal(duel.bolts.length,0);
     assert.equal(storyPortalReady(CASTLE_CHAPTER,true,0,duel.familySafe),false);
-    advanceUntil(game,()=>Math.abs(game.player.translation().x-KEEP.cage)<.5,120,1);
-    advanceUntil(game,()=>duel.familySafe,120,1);
+    const p=()=>game.player.translation();
+    advanceUntil(game,()=>game.hasKey,120,Math.sign(game.key.x-p().x));
+    advanceUntil(game,()=>p().x>=90.25,200,1);
+    advanceUntil(game,()=>p().y>41.7,300,0,{vertical:1});
+    advanceUntil(game,()=>duel.throne==='guards',240,-1);
+    assert.equal(game.camp.id,'throne');
+    assert.equal(game.king.hearts,0);
+    for(let i=0;i<2000 && duel.throne!=='won';i++){
+      const target=game.monsters.filter(m=>m.kind==='knight' && m.hearts)
+        .sort((a,b)=>Math.abs(a.x-p().x)-Math.abs(b.x-p().x))[0];
+      assert.ok(target,JSON.stringify([duel.throne,game.hearts,p(),game.respawns,game.respawnReason]));
+      const dx=target.x-p().x;
+      const wave=game.king.slam,gap=Math.abs(p().x-wave.origin)-wave.radius;
+      if(game.grounded && wave.radius>0 && gap>0 && gap<2.6)game.jump();
+      if(game.grounded && Math.abs(dx)<12 && !game.grapple.deployed && i%18===0)game.useGrapple({x:Math.sign(dx),y:0});
+      game.step(Math.abs(dx)>9 ? Math.sign(dx) : 0);
+    }
+    assert.equal(duel.throne,'won');
+    advanceUntil(game,()=>p().x<=KEEP.cage,750,-1);
+    advanceUntil(game,()=>duel.familySafe,120);
     assert.ok(storyPortalReady(CASTLE_CHAPTER,true,0,duel.familySafe));
-    assert.ok(game.player.translation().x>KEEP.wall-1);
-    assert.ok(reachedPortal(game,chapter),'running right should stop at the portal until the family is safe');
+    advanceUntil(game,()=>reachedPortal(game,chapter),120,-1);
     assert.equal(game.respawns,0);
     assert.equal(nextStoryChapter(CASTLE_CHAPTER),LAST_CHAPTER);
   } finally { game.dispose(); }

@@ -92,6 +92,7 @@ export function environmentLevel(map:Environment|JunglePlan,startingGear:readonl
   }
   if(castle) {
     buildKeep(solid);
+    if(!startingGear.includes('grapple'))pickups.push({kind:'grapple',x:82,y:KEEP.throne+.85});
     if(!startingGear.includes('pickaxe')) pickups.push({kind:'pickaxe',x:8.5,y:exit+.85});
   }
   const patrols:StoryChapter['level']['patrols']=jungle ? jungle.patrols : environment==='desert' ?
@@ -110,11 +111,15 @@ export function environmentLevel(map:Environment|JunglePlan,startingGear:readonl
      {kind:'archer',x:33.5,y:exit,left:33.5,right:33.5},
      {kind:'vampire',x:44.5,y:exit,left:42,right:46.8},
      {kind:'axeman',x:58,y:exit,left:56.8,right:59.5},
-     {kind:'vampire',x:74.5,y:exit,left:73.6,right:75.5}] : [];
+     {kind:'knight',x:66,y:KEEP.throne,left:20,right:77},
+     {kind:'knight',x:57,y:KEEP.throne,left:20,right:77},
+     {kind:'knight',king:true,x:36,y:KEEP.throne,left:19,right:77}] : [];
   return {
-    environment,name,objective,outdoors:true,portal:{x:castle ? KEEP.portal : environment==='island' ? 67.5 : jungle?.exit ?? 52.5,y:exit+.88},
+    environment,name,objective,outdoors:true,portal:{x:castle ? KEEP.portal : environment==='island' ? 67.5 : jungle?.exit ?? 52.5,y:(castle?KEEP.throne:exit)+.88},
     level:{layout:{solid,water,lava,swamp,waterline},
       spawn:castle ? {x:6.5,y:exit+.81} : {x:jungle && jungle!==firstSwamp ? 10.5 : 16.5,y:26.81},leftBoundary:5,
-      startingGear,crates:[],pickups,patrols,jungle,key:jungle?.key,ladders:jungle?.ladders,wizard:castle,keep:castle}
+      startingGear,crates:[],pickups,patrols,jungle,
+      key:castle?{x:KEEP.east,y:exit+.85}:jungle?.key,keyDoor:castle?{x:84.5,y:KEEP.throne}:undefined,
+      ladders:castle?[{x:90.5,bottom:exit,top:KEEP.throne,landing:true}]:jungle?.ladders,wizard:castle,keep:castle}
   };
 }

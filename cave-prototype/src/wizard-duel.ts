@@ -3,7 +3,7 @@ import { PatrolMonster } from './patrol-monster.ts';
 
 type Point=RAPIER.Vector;
 type Bolt={position:Point;direction:Point;remaining:number};
-export const KEEP={floor:27,west:77,east:84,cage:87.5,portal:91.95,wall:94};
+export const KEEP={floor:27,west:77,east:84,throne:41,cage:15,portal:9,wall:94};
 
 export type WizardArena=Pick<typeof KEEP,'floor'|'west'|'east'>;
 
@@ -22,6 +22,7 @@ export class WizardDuel {
   // In Open World the same wizard escapes the throne room, then fights below.
   courtWarp=-1;
   rescue=0;
+  throne:'wizard'|'key'|'guards'|'king'|'won'='wizard';
   private blinks=0;
 
   get familySafe() { return this.rescue>=1; }
@@ -51,7 +52,7 @@ export class WizardDuel {
     this.blink=Math.max(0,this.blink-dt*3);
     if(!boss.hearts) {
       this.clearMagic();
-      if(this.arena===KEEP && !boss.visible && (this.rescue>0 || Math.hypot(player.x-KEEP.cage,player.y-KEEP.floor-1)<2))
+      if(this.arena===KEEP && this.throne==='won' && !boss.visible && (this.rescue>0 || Math.hypot(player.x-KEEP.cage,player.y-KEEP.throne-1)<2))
         this.rescue=Math.min(1,this.rescue+dt/1.5);
       return 0;
     }

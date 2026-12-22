@@ -148,7 +148,7 @@ export class Game {
   get campSave():FireSave|undefined{
     if(!this.camp)return;
     const {hasKey,keyUsed,opened,doors}=this.checkpointProgress;
-    return {id:this.camp.id,hasKey,keyUsed,opened,doors};
+    return {id:this.camp.id,hasKey,keyUsed,opened,doors,wizardDown:this.duel?.throne==='key'||this.camp.id==='throne'};
   }
   resumeCamp(saved:FireSave){
     const fire=this.fires.find(f=>f.id===saved.id);
@@ -158,9 +158,46 @@ export class Game {
     this.restoreStoryProgress();
     this.lastStoryCheckpoint=this.storyCheckpoint;
     this.player.setTranslation(this.storyCheckpoint!,true);
+    if(saved.wizardDown && this.duel){
+      this.duel.boss.setSummoned(false);
+      this.duel.throne='key';
+    }
   }
   get keyHidden(){
-    return this.machinery.devices.some(m=>m.id==='chute' && !m.latched);
+    return !!this.castle && this.duel?.throne==='wizard' ||
+      this.machinery.devices.some(m=>m.id==='chute' && !m.latched);
+  }
+  private resetThrone(){
+    if(!this.duel || !this.king || this.expedition)return;
+    for(const enemy of this.monsters)if(enemy.kind==='knight')enemy.setSummoned(false);
+    this.king.slam?.clear();
+    this.duel.throne=this.duel.boss.hearts?'wizard':'key';
+    this.duel.rescue=0;
+  }
+  private advanceThrone(p:RAPIER.Vector){
+    const d=this.duel!,king=this.king!;
+    if(d.throne==='wizard' && !d.boss.hearts){
+      d.throne='key';
+      this.combatStarted=false;
+      this.key!.x=d.boss.x;
+    }
+    if(d.throne==='key'){
+      // Keep the drop, carried key or open gate if the player dies before resting.
+      if(this.camp?.id==='keep' && (this.hasKey!==this.checkpointProgress.hasKey ||
+         this.keyDoor?.unlocked!==this.checkpointProgress.opened))this.rememberCheckpoint();
+      if(this.keyDoor?.unlocked && p.y>=41 && p.x<78){
+        d.throne='guards';
+        this.combatStarted=true;
+        for(const m of this.monsters)if(m.kind==='knight' && !m.king){
+          m.setSummoned(true);
+          m.facing=1;
+        }
+      }
+    }else if(d.throne==='guards' && !this.monsters.some(m=>m.kind==='knight' && !m.king && m.hearts)){
+      d.throne='king';
+      king.setSummoned(true);
+      king.facing=1;
+    }else if(d.throne==='king' && !king.hearts)d.throne='won';
   }
   private restAtFire(){
     if(!this.fires.length || this.combatStarted || this.onFire || this.yeti?.thrown || this.yeti?.grabbing)return;
@@ -472,6 +509,7 @@ export class Game {
     this.yeti=roster.yeti;
     this.icicles=[...(level?.icicles ?? []).map(placement=>new FallingIcicle(placement)),
       ...this.monsters.flatMap(enemy=>enemy.icicle ?? [])];
+    if(level?.keep)this.resetThrone();
     if(this.surface)this.expedition=new Expedition(this);
     else this.storyBoss=this.king ?? this.monsters.find(monster=>monster.boss);
     this.army=this.monsters.filter(monster=>monster.summoned);
@@ -1207,6 +1245,7 @@ export class Game {
     for(const log of this.driftwood) {log.load=0;log.y=log.rest;}
     this.combatStarted=false;
     this.duel?.reset();
+    if(this.castle)this.resetThrone();
     for(const icicle of this.icicles) icicle.reset(this.icicleSupported(icicle));
     this.cleanseStatusEffects();
     this.respawns++;
@@ -2070,6 +2109,7 @@ export class Game {
       if(this.yeti.grabbing || this.yeti.thrown) this.grounded=false;
       if(this.yeti.event==='hit' && !this.attackRecovery) this.knockBack('snowball',-1);
     }
+    if(!this.dead && this.castle && this.duel && this.king)this.advanceThrone(p);
     if(!this.dead && this.duel && (!this.castle || !this.duel.boss.hearts || !this.protectedAtFire(p)) && (!this.expedition || this.expedition.active===this.duel.boss)) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       const away=this.duel.step(this.physics,p,shape,STEP);

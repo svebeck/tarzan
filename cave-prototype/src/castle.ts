@@ -34,6 +34,13 @@ export function buildKeep(solid:Uint8Array) {
       for(let y=gate ? floor+4 : floor+3;y<HEIGHT;y++) solid[x+y*WIDTH]=Material.Bedrock;
     }
   }
+  // Only the east ladder breaks through the throne room floor.
+  for(let y=KEEP.throne-3;y<HEIGHT;y++){
+    solid.fill(Material.Bedrock,y*WIDTH,(y+1)*WIDTH);
+    if(y>=KEEP.throne && y<53)solid.fill(Material.Air,6+y*WIDTH,KEEP.wall+y*WIDTH);
+    if(y>=KEEP.throne+4)solid[84+y*WIDTH]=Material.Bedrock;
+    if(y<KEEP.throne)solid.fill(Material.Air,89+y*WIDTH,92+y*WIDTH);
+  }
   for(let y=floor-1;y<HEIGHT;y++) solid.fill(Material.Bedrock,KEEP.wall+y*WIDTH,(y+1)*WIDTH);
 }
 
@@ -91,7 +98,7 @@ export class CastleHall {
         'Run toward each gap and press Jump while moving to spin across.';
       return hints.reduce((hint,[from,text])=>x>=from ? text : hint,hints[0][1]);
     }
-    if(x>70) return 'Get past the vampire and face the wizard.';
+    if(x>70) return 'Dodge the spells and face the wizard.';
     if(x>=59 && x<68) return 'Hold Down and walk under the swinging axes.';
     const door=this.doors.find(d=>d.lift<1);
     if(!door) return 'Pass through the open gate to the wizard.';

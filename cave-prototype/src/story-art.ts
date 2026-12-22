@@ -352,7 +352,7 @@ export function storyArt(texture:T.Texture) {
 
   const magic=new T.Group(),cage=new T.Group();
   root.add(magic);magic.add(cage);
-  cage.position.set(KEEP.cage,KEEP.floor,1.52);
+  cage.position.set(KEEP.cage,KEEP.throne,1.52);
   const violet=new T.MeshBasicMaterial({color:0xc074ff});
   const core=new T.MeshBasicMaterial({color:0xffe6ff});
   for(const x of [-1.34,1.34]){
@@ -430,17 +430,16 @@ export function storyArt(texture:T.Texture) {
       shot.rotation.z=Math.atan2(bolt.direction.y,bolt.direction.x);
     });
     if(duel.arena!==KEEP){cage.visible=false;return;}
-    cage.visible=boss.visible;
-    cage.scale.y=1-boss.defeat;
+    cage.visible=duel.throne!=='won';
     violet.color.setHex(Math.sin(time*7)>0 ? 0xcd78ff : 0xb352ff);
     portal.group.visible=true;
-    portal.update(time,!boss.visible,Math.max(flare,Math.sin(rescue*Math.PI)));
+    portal.update(time,duel.familySafe,Math.max(flare,Math.sin(rescue*Math.PI)));
     for(const [i,actor] of [wife,child].entries()){
       const run=T.MathUtils.clamp((rescue-i*.18)/.82,0,1);
       const warp=T.MathUtils.smoothstep(run,.67,1);
       actor.group.visible=run<1;
       actor.group.scale.setScalar(i ? .73 : 1.02);
-      walk(actor,T.MathUtils.lerp(KEEP.cage+(i ? -.55 : .53),KEEP.portal,run),KEEP.floor,run ? 1 : -1,time,run ? 1 : .16);
+      walk(actor,T.MathUtils.lerp(KEEP.cage+(i ? -.55 : .53),KEEP.portal,run),KEEP.throne,run ? -1 : 1,time,run ? 1 : .16);
       if(!boss.hearts && !run) actor.arms[0].rotation.z=2+.35*Math.sin(time*12);
       trollWarps[i].update(warp,KEEP.portal,portal.group.position.y,.8);
     }

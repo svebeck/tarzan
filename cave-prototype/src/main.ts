@@ -1189,7 +1189,7 @@ async function start() {
   }
   function updateSceneAudio() {
     if(!hasStarted) return;
-    if(game.duel && !game.surface) audio.setScene(game.duel.boss.hearts ? 'duel' : 'woodland');
+    if(game.duel && !game.surface) audio.setScene(game.duel.throne!=='won' ? 'duel' : 'woodland');
     else if(game.weather.kind==='thunderstorm') audio.setScene('rain');
     else if(game.castle) audio.setScene(introTime!==null ? 'raid' : 'cave');
     else if(game.surface) audio.setScene(game.player.translation().y>82+worldDepth ? 'woodland' : 'cave');
@@ -2153,7 +2153,10 @@ async function start() {
       const playing=introTime!==null;
       const ready=portalReady();
       const finale=duel && (duel.familySafe ? 'Follow your family through the portal.' :
-        duel.rescue ? 'Your family is escaping!' : !duel.boss.hearts ? 'Go to your family to lead them home.' :
+        duel.rescue ? 'Your family is escaping!' :
+        duel.throne==='key' ? (game.keyDoor?.unlocked?'Pass the fire. The king’s guards wait to the left.':game.hasKey?'Climb the east ladder. Enter the throne room.':'Take the wizard’s key.') :
+        duel.throne==='guards' ? 'Defeat both black knights.' :
+        duel.throne==='king' ? 'Jump over the king’s shockwave.' : !duel.boss.hearts ? 'Go to your family to lead them home.' :
         duel.engaged ? 'Dodge the spells. Strike when the shield drops.' : null);
       const lesson=chapter.movementLesson;
       const p=game.player.translation(),x=p.x;
@@ -2394,7 +2397,7 @@ async function start() {
       const litBefore=game.litCables,wheelsBefore=game.wheelsLit;
       const pass=game.alpine,lit=pass?.lit.size,passOpen=pass?.open,passReleased=pass?.released;
       const trial=game.trial,wasOpen=trial?.open,wasReleased=trial?.released;
-      const lastFire=game.camp;
+      const lastFire=game.camp,previousThrone=game.duel?.throne;
       const hadKey=game.hasKey,sealOpen=game.sealOpen,landings=game.landings;
       const engaged=game.duel?.engaged,rescue=game.duel?.rescue ?? 0;
       const jumpHeld=jumping();
@@ -2409,6 +2412,7 @@ async function start() {
         swim:jumpHeld || !onRope && vertical>0,stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
+      if(game.castle && game.duel && (previousThrone!==game.duel.throne || game.keyDoorOpened || hadKey!==game.hasKey))saveStory();
       if(game.camp!==lastFire){
         saveStory();
         playWorldEffect('hookHit',undefined,.6);
@@ -2576,10 +2580,10 @@ async function start() {
         if(!engaged && game.duel.engaged) playWorldEffect('wizardLaugh',boss.center);
         if(fired) playWorldEffect('wizardTap',boss.center);
         if(blink===1) playWorldEffect('portalBlink',boss.center);
-        if(boss.justFading) {
+        if(game.duel.throne==='won' && previousThrone!=='won') {
           dialogue.say('rescue');
           playWorldEffect('portalWarp',boss.center);
-          flashImpact(KEEP.cage,KEEP.floor+1,2.4);
+          flashImpact(KEEP.cage,KEEP.throne+1,2.4);
           updateSceneAudio();
         }
         if(rescue<.63 && game.duel.rescue>=.63) playWorldEffect('portalWarp',chapter!.portal!);

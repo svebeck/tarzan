@@ -13,6 +13,7 @@ export const storyFires:Partial<Record<number,Fire[]>>={
   194:[{id:'court',x:43,y:21}],
   198:[{id:'tomb',x:36,y:26}],
   218:[{id:'deck',x:55,y:29}],
+  29:[{id:'keep',x:71,y:27},{id:'throne',x:81,y:41}]
 };
 
 export function readFire(chapter:number,value:FireSave|undefined){

@@ -183,6 +183,53 @@ for(const [id,sites] of Object.entries(storyFires))for(const f of sites){
   });
 }
 
+test('Losing either throne stage brings back both guards and keeps the wizard defeated',t=>{
+  const {g,place}=drive(t,29);
+  for(const d of g.castle.doors){d.taken=true;d.restoreOpen();}
+  place(71,27);g.step(0);
+  g.duel.boss.setSummoned(false);g.step(0);
+  function reloadKeep(){
+    const save=readStorySave(JSON.stringify({...newStorySave(),camp:g.campSave,gear:g.checkpointProgress.gear,chapter:29}));
+    const {g:r}=drive(t,29,save.gear);
+    r.resumeCamp(save.camp);
+    r.step(0);
+    assert.ok(!r.duel.boss.hearts && !r.keyHidden);
+    assert.equal(r.hasKey,g.hasKey);
+    assert.equal(r.keyDoor.unlocked,g.keyDoor.unlocked);
+    assert.equal(r.keysCarried,g.keysCarried);
+  }
+  assert.ok(g.campSave.wizardDown);
+  reloadKeep();
+  place(71,-4);g.step(0);
+  assert.equal(g.duel.boss.hearts,0);
+  place(g.key.x,27);g.step(0);
+  assert.ok(g.campSave.hasKey);
+  reloadKeep();
+  place(85.7,41);g.step(0);
+  assert.ok(g.campSave.opened);
+  reloadKeep();
+  place(81,41);g.step(0);
+  const guards=g.monsters.filter(m=>m.kind==='knight'&&!m.king);
+  for(const count of [1,2,2]){
+    place(76,41);g.step(0);
+    assert.equal(g.duel.throne,'guards');
+    assert.equal(g.king.hearts,0);
+    assert.equal(guards.length,2);
+    assert.ok(guards.every(m=>m.hearts===m.rules.hearts));
+    for(const m of guards.slice(0,count))m.setSummoned(false);
+    g.step(0);
+    if(count===2){
+      assert.equal(g.duel.throne,'king');
+      assert.equal(g.king.hearts,g.king.rules.hearts);
+      g.king.hearts=1;
+    }
+    g.hearts=1;place(81,41);g.step(0);assert.equal(g.hearts,1);
+    place(76,-4);g.step(0);
+    assert.equal(g.camp.id,'throne');
+    assert.ok(g.keyDoor.unlocked && !g.duel.boss.hearts);
+  }
+});
+
 test('Expedition hardware persists before taking the pickaxe and after a basic hook shot',t=>{
   const seed=1479,{game:g}=resumeWorld(seed);
   t.after(()=>g.dispose());
