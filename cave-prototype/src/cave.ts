@@ -9,7 +9,8 @@ export const VISIBLE_FLUID = .008;
 export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
   [Material.Air]:0,[Material.Bedrock]:4,[Material.Clay]:1,[Material.Stone]:2,[Material.Obsidian]:3,
   [Material.Grass]:.55,[Material.Dirt]:.75,[Material.Sand]:.4,[Material.Snow]:.25,[Material.Foundation]:2.7,
-  [Material.Ice]:2,[Material.Wood]:1.25,[Material.Gravel]:.85,[Material.Tungsten]:3.8
+  [Material.Ice]:2,[Material.Wood]:1.25,[Material.Gravel]:.85,[Material.Tungsten]:3.8,
+  [Material.Crystal]:2.5,[Material.OilShale]:1.8,[Material.Glass]:1.3
 };
 export type DigTool = 'hands' | 'shovel' | 'pickaxe';
 export type DigMode = DigTool | boolean;
@@ -22,7 +23,7 @@ const DIG_STROKES:Readonly<Record<DigTool,Readonly<Record<number,number>>>> = {
   shovel:{[Material.Grass]:1,[Material.Dirt]:1,[Material.Sand]:1,[Material.Snow]:1,[Material.Clay]:1,[Material.Gravel]:1},
   pickaxe:{[Material.Grass]:2,[Material.Dirt]:2,[Material.Sand]:3,[Material.Snow]:3,[Material.Clay]:1,
     [Material.Stone]:2,[Material.Obsidian]:3,[Material.Foundation]:5,
-    [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2}
+    [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2,[Material.Crystal]:3,[Material.OilShale]:2,[Material.Glass]:1}
 };
 // Keep partial work when switching tools. Every strike count divides this value.
 const TILE_DAMAGE=60;
@@ -30,6 +31,7 @@ type Liquid = 'water' | 'lava';
 type FlowListener = {x:number;y:number};
 type SandOccupancy = (x:number,y:number)=>boolean;
 const FLOW_SOUND_RADIUS=12;
+const SAND_HEAT_THRESHOLD=.04;
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
 // Swamp is the muddy portion of the water volume, so it moves and mixes with it.
 export type CaveLayout = {width?:number; height?:number; solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; waterline?:Uint8Array; chutes?:readonly Chute[]};
@@ -70,6 +72,7 @@ export class Cave {
   private readonly waterline?:Uint8Array;
   private readonly muddyInflow:boolean;
   private sandColumns?:Set<number>;
+  private readonly hotSand=new Map<number,number>();
   private liquidsReacted = false;
   mined = 0;
   cooled = 0;
@@ -131,6 +134,10 @@ export class Cave {
     this.active.clear();
     // Re-seed unsupported sand in the newly loaded window only.
     this.sandColumns=undefined;
+    for(const i of this.hotSand.keys()) {
+      const x=i%this.width,y=Math.floor(i/this.width);
+      if(x<this.left || x>this.right || y<this.activeBottom || y>=this.activeTop) this.hotSand.delete(i);
+    }
     for(let row=Math.max(0,cy-2);row<=cy+2 && row*CHUNK_SIZE<this.height-1;row++)
       for(let col=Math.max(0,cx-2);col<=cx+2 && col<this.columns;col++) {
         const id=row*this.columns+col;
@@ -185,6 +192,10 @@ export class Cave {
     this.change(x,y,Material.Air);
     this.mined++;
     this.onTileBroken?.(x,y,material);
+  }
+
+  burnOffOil(i:number) {
+    if(this.solid[i]===Material.OilShale)this.change(i%this.width,Math.floor(i/this.width),Material.Stone);
   }
 
   openGate(x:number,y:number,height:number) {
@@ -320,10 +331,10 @@ export class Cave {
     return tiles;
   }
 
-  drillAhead(px:number, py:number, dx:number, dy:number, onCut?:(material:number)=>void) {
+  drillAhead(px:number, py:number, dx:number, dy:number, onCut?:(material:number,index:number)=>void) {
     const tiles=this.drillTiles(px,py,dx,dy);
     for(const i of tiles) {
-      onCut?.(this.solid[i]);
+      onCut?.(this.solid[i],i);
       this.breakTile(i);
     }
     return tiles.length;
@@ -355,7 +366,40 @@ export class Cave {
       if(lavaMoved || this.liquidsReacted || displaced?.lava) this.lavaRevision++;
       this.settled=!waterMoved && !lavaMoved;
     }
+    // Even a motionless pool keeps heating its banks.
+    if(this.hotSand.size) this.meltSand();
     this.odd=!this.odd;
+  }
+
+  private heatSand(i:number) {
+    if(this.solid[i]===Material.Sand && !this.hotSand.has(i)) this.hotSand.set(i,0);
+  }
+
+  private meltSand() {
+    const {width:w,lava,hotSand}=this;
+    for(const [i,heat] of hotSand) {
+      const x=i%w,y=Math.floor(i/w);
+      const above=lava[i+w]>=SAND_HEAT_THRESHOLD;
+      const side=(x>0 && lava[i-1]>=SAND_HEAT_THRESHOLD) || (x+1<w && lava[i+1]>=SAND_HEAT_THRESHOLD);
+      const below=lava[i-w]>=.95;
+      if(this.solid[i]!==Material.Sand || (!above && !side && !below)) {
+        hotSand.delete(i);
+        continue;
+      }
+      // Rock draws heat away at the banks. Only glaze a bank under a pool
+      // once lava is draining beside it, so a narrow throat stays open.
+      const bank=(x>0 && this.isSandAnchor(i-1)) || (x+1<w && this.isSandAnchor(i+1));
+      const next=heat+(above && !bank ? .5+lava[i+w] : .5);
+      if(next<12) {
+        hotSand.set(i,next);
+        continue;
+      }
+      hotSand.delete(i);
+      this.damage[i]=0;
+      const glass=!above || (side && bank);
+      this.change(x,y,glass ? Material.Glass : Material.Air);
+      if(glass) this.onCooled?.(i);
+    }
   }
 
   // Open water lies behind the island and swamp. Even isolated excavations
@@ -453,7 +497,14 @@ export class Cave {
     for (let y=this.activeBottom;y<this.activeTop;y++) {
       for (let x=this.left; x<=this.right; x++) {
         const i = x + y * this.width;
-        if(mass[i] && this.transfer(liquid,i,i-this.width,mass[i]*fallRate,listener)) moved=true;
+        if(!mass[i]) continue;
+        if(liquid==='lava' && mass[i]>=SAND_HEAT_THRESHOLD) {
+          this.heatSand(i-this.width);
+          this.heatSand(i-1);
+          this.heatSand(i+1);
+          if(mass[i]>=.95) this.heatSand(i+this.width);
+        }
+        if(this.transfer(liquid,i,i-this.width,mass[i]*fallRate,listener)) moved=true;
       }
     }
     // Alternate direction to avoid a permanent left/right bias.

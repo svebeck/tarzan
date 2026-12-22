@@ -153,6 +153,53 @@ test('falling sand displaces water and lava without losing liquid or leaving it 
   }
 });
 
+test('lava cuts through a sand bed, glazing the banks without consuming lava or crediting mining or cooling',()=>{
+  for(const radius of [0,1,3]) {
+    const {cave,cell}=shaft();
+    cave.solid.fill(Material.Bedrock);
+    for(let x=5;x<=11;x++) cave.closeGate(x,10,4,Material.Sand);
+    for(let x=8-radius;x<=8+radius;x++) {
+      cave.openGate(x,14,1);
+      cave.lava[cell(x,14)]=1;
+    }
+    for(let i=0;i<6;i++) cave.flow();
+    assert.equal(cave.solid[cell(8,13)],Material.Sand);
+    for(let i=0;i<180;i++) cave.flow();
+    const bank=Math.min(3,radius+1);
+    for(let y=10;y<=13;y++) {
+      assert.equal(cave.solid[cell(8,y)],Material.Air);
+      for(const x of [8-bank,8+bank]) assert.equal(cave.solid[cell(x,y)],Material.Glass);
+    }
+    assert.ok(cave.lava[cell(8,10)]>.9);
+    assert.ok(cave.lava.every((amount,i)=>!amount || !cave.solid[i]));
+    assert.ok(Math.abs(cave.lava.reduce((a,b)=>a+b,0)-(2*radius+1))<.00001);
+    assert.equal(cave.mined,0);
+    assert.equal(cave.cooled,0);
+    if(radius===0) {
+      assert.equal(cave.dig(7,13,8.5,13.5,'shovel'),false);
+      assert.ok(cave.dig(7,13,8.5,13.5,'pickaxe'));
+      assert.equal(cave.solid[cell(7,13)],Material.Air);
+      assert.ok(cave.drillAhead(8.5,13.5,1,0));
+      assert.equal(cave.solid[cell(9,13)],Material.Air);
+    }
+  }
+});
+
+test('brief lava contact leaves sand intact, while sustained lava can drain through a one-tile throat',()=>{
+  const {cave,cell}=shaft();
+  cave.solid[cell(8,13)]=Material.Sand;
+  cave.lava[cell(8,14)]=1;
+  for(let i=0;i<5;i++) cave.flow();
+  cave.lava[cell(8,14)]=0;
+  for(let i=0;i<40;i++) cave.flow();
+  assert.equal(cave.solid[cell(8,13)],Material.Sand);
+  cave.lava[cell(8,14)]=1;
+  cave.openGate(8,15,1);
+  for(let i=0;i<50;i++) cave.flow();
+  assert.equal(cave.solid[cell(8,13)],Material.Air);
+  assert.ok(cave.lava[cell(8,12)]>0);
+});
+
 test('a long sand stack displaces water without rebuilding the chunks in its middle', () => {
   const {cave,cell}=shaft();
   cave.solid.fill(Material.Air,10*WIDTH);

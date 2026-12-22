@@ -204,10 +204,10 @@ export function emberdeepRock(damDemo:boolean) {
     shader.uniforms.jungle=jungle;
     shader.uniforms.earth={value:art.earth};
     shader.uniforms.portal=portal;
-    const varyings='varying float hardOre; varying vec4 ore,soilMask,climate; varying vec3 rock;\n';
-    shader.vertexShader=varyings+'attribute float tungsten; attribute vec4 minerals,ground,weather;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    const varyings='varying vec4 deposit,ore,soilMask,climate; varying vec3 rock;\n';
+    shader.vertexShader=varyings+'attribute vec4 deposits,minerals,ground,weather;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      hardOre=tungsten;
+      deposit=deposits;
       ore=minerals;
       soilMask=ground;
       climate=weather;
@@ -371,10 +371,42 @@ export function emberdeepRock(damDemo:boolean) {
         }
       }
       float magic=exp(-distance(rock.xy,portal)*.95);
-      if(hardOre>0.){
+      if(deposit.x>0.){
         float band=fract((p.x+p.y*1.6+floor(3.*sin(p.x*.21)))/24.);
         vec3 seam=band<.075 ? vec3(.24,.91,.77) : band<.24 ? vec3(.018,.19,.23) : vec3(.012,.036,.066);
-        stone=mix(stone,seam+lum*.4,hardOre);
+        stone=mix(stone,seam+lum*.4,deposit.x);
+      }
+      if(deposit.y>0.){
+        // Stagger the tips and vary the width of adjoining prisms.
+        float u=p.x-.38*p.y+sin(p.y*.08)*1.8;
+        float column=floor((u+sin(u*.22)*2.)/11.);
+        float seed=grain(vec2(column,3.));
+        float cut=fract((u+sin(u*.22)*2.)/11.);
+        float tip=abs(cut-.45)*14.;
+        float v=(p.y+tip+seed*47.)/(17.+18.*seed);
+        float facet=grain(vec2(column,floor(v)));
+        vec3 amethyst=cut<.09 ? vec3(.33,.21,.76) : cut<.45 ? vec3(.14,.06,.42) : vec3(.044,.014,.15);
+        if(fract(v)>.71)amethyst*=cut<.45 ? 1.65 : 2.4;
+        if(fract(v)>.94 && facet>.38)amethyst=vec3(.67,.74,1.);
+        stone=mix(stone,amethyst*(.38+.81*facet)+lum*.39,smoothstep(.03,.98,deposit.y));
+      }
+      if(deposit.z>0.){
+        float ripple=sin(p.x*.17)+.6*sin(p.x*.38);
+        float streak=mod(p.y+floor(ripple*1.7),15.);
+        vec3 slick=vec3(.009,.005,.024)+lum*vec3(.12,.06,.24);
+        if(edge>.7 || (streak<2. && ripple>-.65)){
+          slick=mix(vec3(.24,.065,.37),vec3(.018,.58,.54),smoothstep(-1.,1.,ripple));
+          if(ripple>1.16)slick=vec3(.94,.44,.69);
+        }
+        stone=mix(stone,slick,smoothstep(.03,.95,deposit.z));
+      }
+      if(deposit.w>0.){
+        float glint=mod(p.x-floor(p.y*.62),19.);
+        float tint=grain(floor(vec2(p.x/10.,(p.y+.36*p.x)/8.)));
+        vec3 glass=vec3(.012,.19,.16)+tint*vec3(.04,.21,.17)+lum*.32;
+        if(glint<4.)glass+=vec3(.13,.31,.25);
+        if(edge>.7 || (glint<1. && tint>.52))glass=vec3(.58,1.,.84);
+        stone=mix(stone,glass,smoothstep(.04,.91,deposit.w));
       }
       diffuseColor.rgb=stone+vec3(.28,.023,.55)*magic*(lum*3.+.15);
     `);

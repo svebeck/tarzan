@@ -49,7 +49,8 @@ export const strata:Record<number,number> = {
   [Material.Clay]:0xb77b55, [Material.Obsidian]:0x33244f,
   [Material.Grass]:0x7d994d, [Material.Dirt]:0x956447, [Material.Sand]:0xc5a171,
   [Material.Snow]:0xd9e8e4, [Material.Foundation]:0x777368,
-  [Material.Ice]:0x77bad1, [Material.Wood]:0xa46e40, [Material.Gravel]:0x88857d,[Material.Tungsten]:0x229899
+  [Material.Ice]:0x77bad1, [Material.Wood]:0xa46e40, [Material.Gravel]:0x88857d,[Material.Tungsten]:0x229899,
+  [Material.Crystal]:0xa784ff,[Material.OilShale]:0x524077,[Material.Glass]:0x87edcd
 };
 
 // Materials can coexist on any map, including the Sandbox test chamber.
@@ -60,10 +61,10 @@ export function geology(chunk:Chunk,timberHull=false) {
   // Use timber for both the faces and the contour, including a cut in the deck.
   const surface=(v:Vertex):Vertex=>timberHull && v.material===Material.Bedrock && v.x>=54 && v.y>17
     ? {...v,material:Material.Wood} : v;
-  const minerals:number[]=[],ground:number[]=[],weather:number[]=[],tungsten:number[]=[];
+  const minerals:number[]=[],ground:number[]=[],weather:number[]=[],deposits:number[]=[];
   function finish(m:number,count:number,edge=0) {
     for(let i=0;i<count;i++) {
-      tungsten.push(Number(m===Material.Tungsten));
+      deposits.push(Number(m===Material.Tungsten),Number(m===Material.Crystal),Number(m===Material.OilShale),Number(m===Material.Glass));
       minerals.push(Number(m===Material.Clay),Number(m===Material.Obsidian),edge,Number(m===Material.Sand));
       ground.push(Number(m===Material.Grass),Number(m===Material.Dirt),Number(m===Material.Foundation),Number(m===Material.Bedrock));
       weather.push(Number(m===Material.Snow),Number(m===Material.Ice),Number(m===Material.Wood),Number(m===Material.Gravel));
@@ -129,7 +130,7 @@ export function geology(chunk:Chunk,timberHull=false) {
   }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(f.positions,3));
-  geometry.setAttribute('tungsten',new T.Uint8BufferAttribute(tungsten,1));
+  geometry.setAttribute('deposits',new T.Uint8BufferAttribute(deposits,4));
   geometry.setAttribute('minerals',new T.Float32BufferAttribute(minerals,4));
   geometry.setAttribute('ground',new T.Uint8BufferAttribute(ground,4));
   geometry.setAttribute('weather',new T.Uint8BufferAttribute(weather,4));

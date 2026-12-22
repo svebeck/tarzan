@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {noise} from './art.ts';
+import {glow,noise} from './art.ts';
+import type {OilFire} from './oil-fire.ts';
 import {WIDTH} from './generator.ts';
 import {panel} from './woodland-art.ts';
 import {windCenter,oilState,type DesertPlan} from './desert-maps.ts';
@@ -99,6 +100,54 @@ function flames(r:Paint,x:number,h:number,t:number) {
     r(a-d,j+1,d*2,1,j>h*.64?'#ff8b21':'#df381e');
     if(d>1) r(a-d+1,j+1,d,1,j<h*.35?'#fff095':'#ffaf26');
   }
+}
+
+// Reuse the desert flame palette. Allocate sheets only for visible
+// burning tiles and reuse them when the player moves to another seam.
+export function oilFireView(texture:T.Texture){
+  const root=new T.Group();
+  function create(){
+    const sheet=strip(root,0,-.16,1.08,2,2,.97);
+    const halo=glow(texture,0xff6114,2.9,2.6,0,.4,.7,.5);
+    root.add(halo);
+    return {...sheet,halo,tick:-1,index:-1};
+  }
+  const pool:ReturnType<typeof create>[]=[];
+  return {root,update(oil:OilFire,x:number,y:number,time:number){
+    let used=0,nearby=false;
+    const tick=Math.floor(time*18);
+    for(const tile of oil.tiles.values()){
+      if(!tile.age || Math.abs(tile.x-x)>32 || Math.abs(tile.y-y)>22)continue;
+      const fire=tile.age>0;
+      if(fire && Math.hypot(tile.x-x,tile.y-y)<8)nearby=true;
+      const view=pool[used] ??= create();
+      used++;
+      const {mesh,halo,rect:r}=view;
+      mesh.visible=halo.visible=true;
+      if(view.tick===tick && view.index===tile.index)continue;
+      view.tick=tick;view.index=tile.index;
+      mesh.position.x=halo.position.x=tile.x;
+      mesh.position.y=tile.y+1;
+      halo.position.y=tile.y+.32;
+      view.clear();
+      const phase=tick*.56+tile.x;
+      halo.material.opacity=(fire ? .5 : .31)+.11*Math.sin(phase);
+      if(fire){
+        r(8,0,16,3,'#e4451b');
+        for(let i=10;i<24;i+=6)flames(r,i,10+Math.floor(11*noise(tile.x+i,tick)),phase+i*1.48);
+        r(9,1,14,1,'#ffb234');
+      }else{
+        r(8,0,16,2,'#ff802c');
+        for(let i=0;i<6;i++){
+          const h=2+(tick*3+i*7)%21;
+          const u=15+(i%2 ? 1 : -1)*(5+h*.35+2*Math.sin(phase+i));
+          r(u,h-2,2,3,'#ff701d');r(u,h,2,2,'#fff78b');
+        }
+      }
+    }
+    for(let i=used;i<pool.length;i++)pool[i].mesh.visible=pool[i].halo.visible=false;
+    return nearby;
+  }};
 }
 
 export function takeoffMarkers(root:T.Group,markers:readonly {takeoff:number;top:number;direction:number}[]) {
