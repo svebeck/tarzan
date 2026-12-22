@@ -10,6 +10,7 @@ import {type Upgrade,type Tool,upgrades} from './upgrades.ts';
 export type WorldSave={
   purse?:import('./mora.ts').Purse;
   version:WorldVersion;bootsOff?:boolean;unbolted?:string[];seed:number;elapsed:number;tool:Tool;
+  machines?:string[];
   gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;
   discovered?:string[];installed?:string[];
   oilFires?:[number,number][];
@@ -25,7 +26,7 @@ export function snapshot(game:Game,seed:number,elapsed:number,tool:Tool):WorldSa
   const {solid,water,swamp,lava}=game.cave;
   const gear=[...game.owned];
   if(game.stolenPickup)gear.push(game.stolenPickup.kind);
-  return {version:worldVersion,bootsOff:game.bootsOff && gear.includes('gravityBoots'),unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,
+  return {version:worldVersion,machines:game.machinery.devices.filter(d=>d.used).map(d=>d.id),bootsOff:game.bootsOff && gear.includes('gravityBoots'),unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,
     tool:tool==='hands' || gear.includes(tool) ? tool : 'hands',solid,water,swamp,lava,chart:e.chart,pins:e.pins,
     ...e.progress(),oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
     discovered:[...e.discovered],vaultSeen:e.vaultSeen,visited:[...e.visited],camp:e.camp,
@@ -66,6 +67,10 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     if(camp)level.spawn={x:camp.x,y:camp.y+.9};
   }
   const game=new Game(seed,level);
+  for(const d of game.machinery.devices){
+    if(save?.machines?.includes(d.id) || d.id==='rack' && game.owned.has('pickaxe') ||
+       d.id==='bars' && !game.cave.solid[d.target.x+d.target.y*game.cave.width])game.machinery.finish(game,d);
+  }
   if(save){
     const e=game.expedition!;
     for(const [index,age] of save.oilFires ?? []){

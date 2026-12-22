@@ -531,7 +531,8 @@ export class Expedition {
         if(p.x>215)return 'Follow the lower track west past the timber piers.';
         return 'Cross the old shaft and keep digging west.';
       }
-      if(p.x>=106 && p.x<150 && p.y>=85 && p.y<91)return 'The pickaxe is buried to the east.';
+      if(p.x>=106 && p.x<150 && p.y>=85 && p.y<91)return game.machinery.blocked(game,'pickaxe') ?
+        'Dig out the piston in the timbered passage.' : 'Take the pickaxe from the rack.';
       if(p.x>=177 && p.x<260 && p.y>=85 && p.y<94){
         if(p.x<198)return 'Dig beneath the loose sand.';
         if(p.x<217)return 'Dig through the clay under the spring.';

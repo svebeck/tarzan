@@ -167,6 +167,12 @@ play('camp and death reset patrols while new tools and heart containers persist'
   assert.equal(spider.hearts,spider.rules.hearts);
   kill(bat);
   collect(tool('pickaxe'));
+  assert.ok(!g.owned.has('pickaxe'));
+  g.cave.openGate(138,182,2);
+  place(138.5,182.8);
+  assert.ok(g.machinery.use(g));
+  step(150);
+  collect(tool('pickaxe'));
   collect(raised(mineHeart));
   for(const [,x,y] of mineGold)place(x,y+.8);
   step(15);

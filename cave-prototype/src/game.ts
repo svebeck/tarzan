@@ -1965,7 +1965,7 @@ export class Game {
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);
     for (const pickup of this.pickups) {
-      if (!this.owned.has(pickup.kind) && Math.hypot(p.x-pickup.x,p.y-pickup.y)<.9) {
+      if (!this.owned.has(pickup.kind) && !this.machinery.blocked(this,pickup.kind) && Math.hypot(p.x-pickup.x,p.y-pickup.y)<.9) {
         this.owned.add(pickup.kind);
         this.pickedUp.push(pickup.kind);
         if(pickup===this.stolenPickup) this.stolenPickup=null;

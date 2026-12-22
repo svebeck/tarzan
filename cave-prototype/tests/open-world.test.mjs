@@ -205,6 +205,9 @@ function fromMine(visit){
     assert.equal(game.expedition.purse.coins,6);
     assert.equal(game.cave.solid[151+174*game.cave.width],Material.Stone);
     advance(105,0,{vertical:1});
+    digAcross(137.9);
+    assert.ok(game.machinery.use(game),'pull the exposed handle');
+    while(game.machinery.busy)step(0);
     digAcross(146.5);
     assert.ok(game.owned.has('pickaxe'));
     assert.ok(ticks*STEP>=120 && ticks*STEP<=180,`mine took ${ticks*STEP}s`);

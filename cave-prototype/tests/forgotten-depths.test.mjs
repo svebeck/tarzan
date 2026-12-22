@@ -104,6 +104,7 @@ route('mask',83,32,[],({g,e,step,walk})=>{
 route('heart6',312,63,['pickaxe'],({g,p,step,walk})=>{
   for(const [x,d] of [[324,1],[313,-1]]){
     for(let i=0;i<350 && (x-p().x)*d>.05;i++){
+      if(d===1 && g.machinery.nearby(g))g.machinery.use(g);
       if(!(i%12) && p().x>317 && p().x<323){
         const t=g.digTarget(d,0,'pickaxe',true);
         if(t)g.dig(t.x,t.y,'pickaxe',{x:d,y:0},true);

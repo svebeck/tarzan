@@ -86,8 +86,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19;
-export const worldVersion=19;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20;
+export const worldVersion=20;
 
 // Choose real overhangs in the finished galleries, clear of ladders and pools.
 function galleryRoosts(level:AuthoredLevel){
@@ -617,6 +617,14 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     expandWorld(level,seed,floors,version>=14);
     if(version>=13)deepMaterials(level.layout);
     if(version>=15)carveDepths(level);
+    if(version>=20){
+      for(let y=68;y<71;y++)level.layout.solid.fill(M.Bedrock,319+y*width,321+y*width);
+      level.machines=[
+        {id:'rack',control:'piston',stations:[{x:138.5,y:86+depth}],target:{x:146.5,y:86+depth},width:2,travel:2},
+        {id:'timber',control:'button',stations:[{x:132.45,y:92}],target:{x:138.5,y:98},width:11,travel:-6},
+        {id:'bars',control:'lever',stations:[{x:323,y:63}],target:{x:319,y:68},width:2,travel:3}
+      ];
+    }
     if(version>=18)level.roosts=[...galleryRoosts(level),...mineRoosts];
     // Preserve the flooded city's surfacing ledge and the floating log crossing.
     if(version>=19)recessPools(level.layout,(left,right,top)=>

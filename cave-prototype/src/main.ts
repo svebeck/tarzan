@@ -2213,7 +2213,7 @@ async function start() {
       const place=locationAt(game.surface,x,y);
       const depth=Math.floor(game.surface[Math.floor(x)]-y);
       const title=place.toUpperCase()+' · '+Math.floor(x)+' m'+(depth>3 ? ' · '+depth+' m deep' : '');
-      const clue=game.expedition?.hint(game,{x,y});
+      const clue=machineHint() || game.expedition?.hint(game,{x,y});
       if(label.textContent!==title || objective.dataset.clue!==clue || objective.dataset.controls!==hintInput()) {
         objective.dataset.controls=hintInput();
         objective.dataset.clue=clue;
@@ -2942,8 +2942,9 @@ async function start() {
     let closestDistance=Infinity, next='';
     for(let i=0;i<game.pickups.length;i++) {
       const pickup=game.pickups[i], owned=game.owned.has(pickup.kind), marker=markers.get(pickup.kind)!;
-      marker.visible=!owned;
-      marker.position.set(pickup.x,pickup.y+.09*Math.sin(time*2.7+i),1);
+      const rack=pickup.kind==='pickaxe' ? game.machinery.devices.find(m=>m.id==='rack') : undefined;
+      marker.visible=!owned && (!rack || rack.used);
+      marker.position.set(pickup.x+(rack?rack.travel*(1-rack.progress):0),pickup.y+.09*Math.sin(time*2.7+i),1);
       marker.rotation.y=.23*Math.sin(time*2+i);
       const dx=pickup.x-p.x, dy=pickup.y-p.y, distance=Math.hypot(dx,dy);
       if(!game.surface && !owned && distance<closestDistance) {

@@ -151,3 +151,32 @@ test('Sand Clock releases sand onto the plate and raises the grate',t=>{
   });
   finish();
 });
+
+test('Expedition hardware persists before taking the pickaxe and after a basic hook shot',t=>{
+  const seed=1479,{game:g}=resumeWorld(seed);
+  t.after(()=>g.dispose());
+  g.owned.add('shovel');
+  g.cave.openGate(138,182,2);
+  g.player.setTranslation({x:138.5,y:182.8},true);
+  assert.ok(g.machinery.use(g));
+  while(g.machinery.busy)g.step(0);
+  g.owned.add('grapple');
+  g.player.setTranslation({x:145,y:92.8},true);
+  g.step(0);
+  g.useGrapple({x:-1,y:0});
+  for(let i=0;i<220;i++)g.step(0);
+  const save=structuredClone(snapshot(g,seed,0,'shovel'));
+  assert.deepEqual(save.machines,['rack','timber']);
+  const {game:r}=resumeWorld(seed,save);
+  t.after(()=>r.dispose());
+  assert.equal(r.machinery.devices.find(m=>m.id==='timber').deck.y,92);
+  r.player.setTranslation({x:146.5,y:182.81},true);r.step(0);
+  assert.ok(r.owned.has('pickaxe'));
+  const old=structuredClone(snapshot(r,seed,0,'pickaxe'));
+  old.version=19;
+  delete old.machines;
+  const {game:migrated}=resumeWorld(seed,old);
+  t.after(()=>migrated.dispose());
+  assert.ok(migrated.owned.has('pickaxe'));
+  assert.ok(migrated.machinery.devices.find(m=>m.id==='rack').latched);
+});
