@@ -20,6 +20,19 @@ test('each jungle chapter has a different terrain layout',()=>{
   assert.equal(layouts.size,22);
 });
 
+test('no jungle portal checks which platforms, lifts or wheels were touched',()=>{
+  for(const {id,name,gear} of jungle){
+    const chapter=storyChapter(id,gear);
+    const g=new Game(undefined,chapter.level);
+    try {
+      assert.equal(!!g.keyDoor,!!g.key,name);
+      assert.equal(g.trailLocked,!!g.keyDoor,name);
+      if(g.keyDoor) g.keyDoor.restoreOpen();
+      assert.equal(g.trailLocked,false,name);
+    } finally { g.dispose(); }
+  }
+});
+
 // Start from spawn with campaign gear. All jumps, vine releases, attacks,
 // ladder climbs and landings run through the fixed-step simulation.
 for(const map of jungle.filter(m=>m.id>=140 && m.id<=155)){
@@ -93,7 +106,14 @@ function play(t,map,gear){
       walk(37,0,'cut');climb(29);jump(41);wait(60);walk(62);
       break;
     case 146:
-      walk(21,0,'cut');wait(90);jump(33,1,'swing');wait(250);
+      walk(21,0,'cut');wait(90);
+      if(gear.length) jump(33,1,'swing');
+      else {
+        jump(27);until(()=>g.grounded,0);
+        jump(35);until(()=>g.grounded,0);
+        assert.ok(!g.jungle.held && !g.inWater,location());
+      }
+      until(()=>p.y>43.7,0);
       break;
     case 147:
       walk(39.5,1);until(()=>r.open,0);wait(35);
@@ -104,27 +124,35 @@ function play(t,map,gear){
       for(const x of [20,28,36,44,53,60,68,77,86]){
         jump(x);until(()=>g.grounded,0);
       }
-      assert.equal(r.stage,8);
+      assert.ok(r.pads.at(-1).timer>0);
       break;
     case 149:
       walk(23,0,'cut');wait(70);walk(33);walk(38,-1);walk(50);
       break;
     case 150:
-      for(const x of [47,26,70]){walk(x,1);wait(40);step(0,1);}
-      assert.equal(r.stage,3);
+      walk(47,1);wait(45);
+      assert.ok(g.hasKey,location());
       break;
     case 151:
       walk(37.1,0,'cut');climb(36);walk(50.6,0,'cut');wait(60);
       walk(42,0,'cut');walk(51);climb(36);walk(54);jump(65,0,'attack');wait(60);walk(70);
       break;
     case 152:
-      walk(28);wait(15);walk(21);wait(12);walk(27);wait(12);walk(33);wait(5);
-      jump(46);until(()=>r.open,0);
-      assert.equal(r.stage,5);
+      if(gear.length) {
+        walk(28);wait(15);walk(21);wait(12);walk(27);wait(12);walk(33);wait(5);
+        jump(46);
+      } else {
+        // A plunge off the starting bank can be recovered at the spring
+        // without touching a single orchid.
+        walk(17);jump(45.31);
+        until(()=>p.y>25.7,0,1);
+        assert.ok(r.pads.every(s=>!s.timer));
+      }
+      until(()=>g.player.linvel().y>20,0);
       break;
     case 153:
       walk(14);g.requestStance('roll');walk(23);jump(91);walk(93);wait(65);walk(72);jump(14);
-      assert.equal(g.landings,2);
+      assert.ok(g.hasKey && g.landings===2,location());
       break;
     case 154:
       walk(15);wait(10);g.crates.grab(g.player);walk(30.8);wait(12);
@@ -140,6 +168,7 @@ function play(t,map,gear){
         step(p.x<48?1:0);
       }
       assert.equal(boss.hearts,0);
+      until(()=>g.hasKey,Math.sign(g.key.x-p.x));
       break;
     }
   }
@@ -150,17 +179,27 @@ function play(t,map,gear){
   assert.ok(cleared(),location());
 }
 
-test('a missed ferry comes back without opening the exit',t=>{
+test('a missed ferry comes back and swimming to the dock is also valid',t=>{
   const game=new Game(undefined,storyChapter(142).level);
   t.after(()=>game.dispose());
   const trial=game.river,raft=trial.pads[0];
   game.cave.openGate(19,26,2);
-  trial.update(game,raft,0);
-  for(let i=0;i<350;i++)trial.update(game,undefined,0);
+  trial.update(game,raft);
+  for(let i=0;i<350;i++)trial.update(game,undefined);
   assert.equal(raft.x,70);
-  for(let i=0;i<500;i++)trial.update(game,undefined,0);
+  for(let i=0;i<500;i++)trial.update(game,undefined);
   assert.equal(raft.x,23);
-  assert.ok(game.trailLocked);
+  assert.ok(!game.trailLocked);
+});
+
+test('the flower returns to the water after its rider falls off',t=>{
+  const game=new Game(undefined,storyChapter(146).level);
+  t.after(()=>game.dispose());
+  const trial=game.river,flower=trial.pads[0];
+  for(let i=0;i<120;i++)trial.update(game,flower);
+  assert.ok(flower.y>34);
+  for(let i=0;i<60;i++)trial.update(game,undefined);
+  assert.equal(flower.y,flower.base);
 });
 
 test('losing the monkey still releases the key, but the player must collect it',t=>{
@@ -184,7 +223,7 @@ test('a broken or submerged egg returns to its nest and the scale resets',t=>{
   game.crates.smash(egg());
   game.step(0);
   assert.equal(egg().body.translation().x,16);
-  assert.ok(game.trailLocked);
+  assert.ok(!game.river.open && !game.trailLocked);
   egg().body.setTranslation({x:40,y:22},true);
   game.step(0);
   assert.equal(egg().body.translation().x,16);

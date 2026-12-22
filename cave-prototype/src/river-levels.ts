@@ -94,12 +94,12 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       j.exit=69;exitY=30;
       break;
     case 146:
-      j.objective='Open the spring with your pickaxe. Catch the growing vine to lower the flower lift.';
+      j.objective='Cut through the vines. Ride the white flower up to the ledge.';
       bank(22,26);pool(22,41);bank(WIDTH,43);
       curtain(19,26,30);
       fill(16,19,29,30,M.Wood);
-      vine(26,42,26);trial.pad('flower',35.5,42,8);
-      ladder(22,19,26,true);j.exit=53;exitY=43;
+      vine(26,42,26);trial.pad('flower',35.5,26.5,8);trial.pad('lily',27,25.6,4);
+      ladder(22,19,26,true);ladder(35,19,26.5);j.exit=53;exitY=43;
       break;
     case 147:
       j.objective='Stand under the cage. Dodge when the monkey throws so the coconut breaks it.';
@@ -111,7 +111,7 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       j.exit=61;exitY=36;
       break;
     case 148:
-      j.objective='Follow the footprints. The stones sink behind you. Reach the gold slab.';
+      j.objective='Keep moving across the sinking stones. Ladders lead back out of the river.';
       bank(17,26);
       slope([[17,18],[20,18],[26,21],[31,21],[40,18],[46,18],[50,21],[56,19],
         [63,17],[69,17],[74,18],[79,18],[83,21],[85,21]],M.Bedrock);
@@ -129,12 +129,13 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       j.exit=61;exitY=37;
       break;
     case 150:
-      j.objective='The waterfall shows the order. Tap Up at each idol, counting the diamonds.';
+      j.objective='Dive for the brass key beside the middle idol.';
+      j.afterKey='Climb out and take the key past the falls.';
       bank(20,26);pool(20,32,21);bank(42,27);pool(42,53,20);bank(65,29);pool(65,74);bank(WIDTH,26);
       for(const [x,y,top] of [[20,21,26],[32,21,27],[42,20,27],[53,20,29],[65,19,29],[74,19,26]])
         ladder(x,y,top,x===20||x===42||x===65);
       supply('gravityBoots',15);
-      fill(79,81,26,HEIGHT);fill(81,96,32,HEIGHT);
+      key(47,20);
       j.exit=89;
       break;
     case 151:
@@ -163,12 +164,13 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       fill(53,68,41,HEIGHT);j.exit=62;exitY=36;
       break;
     case 153:
-      j.objective='Roll right and leap at the arrows. Drop down the bend and race back left.';
+      j.objective='Roll right and jump the gap. The key is at the far bend.';
+      j.afterKey='Race back left on the lower bank and jump to the door.';
       spawnY=47;spawnX=8;bank(5,29);pool(5,95,17,21);bank(WIDTH,29);
       fill(5,28,44,47);fill(52,90,43,46);fill(70,96,29,32);fill(96,100,29,56);fill(11,46,27,30);
       for(let x=74;x<96;x++) fill(x,x+1,32,32+Math.min(7,Math.floor((x-74)/3)));
       ladder(5,17,29,true);ladder(5,29,47);ladder(70,17,32);
-      supply('spin',9.5,47);supply('roll',11,47);j.exit=14;exitY=30;
+      supply('spin',9.5,47);supply('roll',11,47);key(93,38);j.exit=14;exitY=30;
       break;
     case 154:
       j.objective='Carry the stone egg with Hands. Set it in the brass pan, then ride the other pan up.';
@@ -179,10 +181,12 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       j.exit=62;exitY=43;
       break;
     case 155:
-      j.objective='Jump the serpent’s rush. Strike its gold head while it recovers. Watch for bubbles!';
+      j.objective='The serpent guards the key. Jump its rush and strike its gold head as it recovers.';
+      j.afterKey='Take the key to the door at the far end of the bank.';
       bank(19,26);pool(19,34);bank(40,26);bank(WIDTH,26,M.Bedrock);
       vine(23,35,26);vine(30,37,26);ladder(34,19,26);
-      patrols.push(bossPatrol('serpent',{x:76,left:40,right:92,y:26}));
+      patrols.push(bossPatrol('serpent',{x:76,left:40,right:86,y:26}));
+      key(76,26);
       j.props.obelisk.push([40,26],[94,26]);
       supply('grapple',15);
       break;

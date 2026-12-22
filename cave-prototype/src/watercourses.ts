@@ -21,13 +21,12 @@ export function watercourseHint(game:Game,x:number,y:number) {
   const {chutes,solid}=game.cave;
   if(!chutes.length) return '';
   if(game.jungle) {
-    if(game.nextWheel && x>58 && y<38) return 'Climb the tall ladder to retry the slides.';
-    if(!game.wheelsLit && y<41 && x<52) return 'Missed the first wheel. Take the lower slide to the tall ladder.';
-    if(!game.wheelsLit) return 'Ride the leftward slide through the first sun wheel.';
-    if(game.nextWheel) return 'Drop onto the ledge. Slide right through the second sun wheel.';
+    if(!game.hasKey) return x>58 && y<38 ? 'Climb the tall ladder to get back to the upper slide.' :
+      'Follow the upper slide left to the key on the turning ledge.';
+    if(x<55) return 'Ride the lower slide to the right.';
     if(y<23) return 'Climb the short ladder on the far bank.';
     return x<76 ? 'Jump at the arrow. Hold Up to catch a vine, then jump to the next.' :
-      'Jump over the thorns to the portal.';
+      'Jump over the thorns to the door.';
   }
   const {source}=chutes[0];
   if(solid[source.x+source.y*WIDTH]) return 'Climb the ladder. Break the wooden dam with the pickaxe.';
@@ -77,11 +76,12 @@ export function switchbackLevel(gear:readonly Upgrade[]):StoryChapter {
   // The upper channel runs west on the roof of the lower one. Its outlet
   // drops onto a turning shelf, so missing the turn never means a fatal fall.
   const plan:JunglePlan={...switchback,slug:'twinjaw',exit:91.5,
-    objective:'Slide left through the first sun wheel. Drop down and ride right through the second.',
+    objective:'Slide left to the key, then take the lower slide right.',
+    key:{x:43.5,y:35.85},
     ground:[[42,56,M.Bedrock],[46,35,M.Grass],[58,23,M.Dirt],[76,17,M.Clay],[WIDTH,24,M.Grass]],
     pools:[[58,76,21]],walls:[],hints:[],pickups:[],thorns:[{x:84,y:24},{x:85,y:24}],
     vines:[{x:62,y:38,length:14.4,ceiling:true},{x:68,y:38,length:15.9,ceiling:true}],
-    props:{reeds:[[77,24]],fern:[[68,53],[43,35],[80,24],[89,24]],obelisk:[[44,35],[78,24],[88,24]]},
+    props:{reeds:[[77,24]],fern:[[68,53],[80,24]],obelisk:[[78,24]]},
     ladders:[{x:75.31,bottom:17,top:24},{x:73.69,bottom:17,top:53}],
     patrols:[{kind:'piranha',x:64,y:19.6,left:59,right:69},
       {kind:'crocodile',x:71,y:20.55,left:66,right:74}]};

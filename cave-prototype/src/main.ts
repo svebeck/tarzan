@@ -2147,7 +2147,7 @@ async function start() {
       const hallHint=!finale && game.castle?.hint(x,p.y,game.owned.has('spin'));
       const jungle=game.jungle?.plan;
       const hintIndex=jungle?.hints.reduce((last,[from],i)=>x>=from ? i : last,-1) ?? -1;
-      const jungleHint=game.hasKey ? jungle?.slug==='temple' && game.landings>=2 ?
+      const jungleHint=game.hasKey ? jungle?.slug==='temple' && x<24 && p.y>42 ?
         ready ? 'Continue through the door to the portal.' : 'Climb down the ladder to the locked door.' :
         jungle?.afterKey : jungle?.hints[hintIndex]?.[1];
       const cable=game.zipline ?? game.ziplines.find(line=>p.x>line.left-6 && p.x<line.right &&
@@ -2156,7 +2156,8 @@ async function start() {
       const vault=game.trial?.kind==='vault';
       const vaultIntro=vault && x<22 && !game.rolling && p.y>31;
       const raceHint=game.island?.missedSwitch ? 'The keg stopped. Return to the start of this stretch to try again.' :
-        jungle?.slug==='temple' ? (game.hasKey && p.y>48 && !ready ? `${game.landings}/2 · Roll left. Jump at each gold arrow to cross the broken aqueduct.` : '') : race && !ready ? `${game.landings}/${race.length} · ${chapter.objective}` : '';
+        jungle ? (jungle.slug==='temple' && game.hasKey && p.y>48 && x>=24 ? 'Roll left. Jump at the gold arrows to cross the broken aqueduct.' : '') :
+        race && !ready ? `${game.landings}/${race.length} · ${chapter.objective}` : '';
       const nearForestExit=chapter.forest && chapter.portal && Math.abs(x-chapter.portal.x)<6 && Math.abs(p.y-chapter.portal.y)<2;
       const quarryHint=game.alpine?.id===123 ? game.alpine.quarryHint(p,game.hasKey,game.onQuarryLift) : undefined;
       const keyHint=game.keyTarget() && (usingPad ? 'RT Use key' : touch ? 'Tap Unlock' :
@@ -2164,7 +2165,7 @@ async function start() {
       const cableHint=keyHint || quarryHint || game.alpine?.hint || game.trial?.hint(game.hasKey,p.y) || (game.webs && (game.stolenPickup ? 'Recover the webbed tool from the floor, or dodge past the spider.' :
         x>=(chapter.level.webSpider?.arenaLeft ?? Infinity) ? (game.webSpider?.hearts ? 'Fight or dodge the giant spider.' : 'The portal is ahead.') :
         game.owned.has('drill') ? 'Climb to the last seal and drill through.' :
-        game.owned.has('pickaxe') ? 'Hook across. Defeat the carrier for a fast breach, or pick through the seals slowly.' : '')) || game.flood?.hint(game.hasKey,p.y) || game.island?.hint || game.river?.hint || watercourseHint(game,x,p.y) || (nearForestExit && ready ? 'Cross to the open portal.' :
+        game.owned.has('pickaxe') ? 'Hook across. Defeat the carrier for a fast breach, or pick through the seals slowly.' : '')) || game.flood?.hint(game.hasKey,p.y) || game.island?.hint || game.river?.hint(game.hasKey) || watercourseHint(game,x,p.y) || (nearForestExit && ready ? 'Cross to the open portal.' :
         chapter.forest?.slug==='skyhook' ? chapter.objective :
         cable ? 'Hold Up to grab the cable. Jump to leap off or press Down to drop.' :
         '');

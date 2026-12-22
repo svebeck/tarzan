@@ -68,7 +68,7 @@ for(const equipped of [false,true]) {
     until(p=>p.x<43.5,-1);
     wait(25);
     assert.equal(game.wheelsLit,1);
-    assert.ok(game.trailLocked);
+    assert.ok(game.hasKey && game.trailLocked && !game.keyDoor.unlocked);
     until(p=>p.x>56.8,1);
     assert.equal(game.wheelsLit,2);
     assert.ok(game.player.linvel().x>10);
@@ -105,7 +105,7 @@ test('Skipping the jungle slides leaves the gate locked and the tall ladder usab
   game.jump();
   until(p=>p.x>73.3,1);
   until(p=>p.y<23,0);
-  assert.ok(game.trailLocked);
+  assert.ok(game.trailLocked && game.keyDoor && !game.hasKey);
   until(p=>p.y>=53.7,0,1,550);
   game.jump();
   until(p=>p.x<71,-1);

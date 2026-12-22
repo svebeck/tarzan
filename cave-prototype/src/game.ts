@@ -199,8 +199,13 @@ export class Game {
   get litCables() { return this.litSignals.size; }
   wheelsLit=0;
   get nextWheel() { return this.cave.chutes[this.wheelsLit]?.wheel; }
-  get trailLocked() { return !!this.alpine?.locked || !!this.trial?.locked || (this.keyDoor ? !this.keyDoor.unlocked : this.needsKey) || !!this.nextWheel || !!this.worldBoss?.hearts ||
-    !!this.course?.[this.landings] || !!this.flood?.locked || !!this.island?.locked || !!this.river?.locked || !!this.grove?.locked || !!this.desert?.seal && !this.sealOpen; }
+  get trailLocked() {
+    // Jungle jumps and wheels give feedback along the route. Only a physical
+    // door can block a jungle exit, regardless of how the player got there.
+    if(this.jungle && !this.expedition) return !!this.keyDoor && !this.keyDoor.unlocked;
+    return !!this.alpine?.locked || !!this.trial?.locked || (this.keyDoor ? !this.keyDoor.unlocked : this.needsKey) || !!this.nextWheel || !!this.worldBoss?.hearts ||
+      !!this.course?.[this.landings] || !!this.flood?.locked || !!this.island?.locked || !!this.grove?.locked || !!this.desert?.seal && !this.sealOpen;
+  }
   readonly key: RAPIER.Vector|undefined;
   hasKey=false;
   get needsKey() { return !!this.key && !this.hasKey; }
@@ -1850,7 +1855,7 @@ export class Game {
     if(this.alpine?.id===123)this.alpine.moveLift(start,start.y-this.footOffset,
       this.onQuarryLift,input.vertical ?? 0,STEP);
     const hazard=this.island?.update(this,this.riding?.monster,input.vertical ?? 0,STEP) ??
-      this.river?.update(this,this.riding?.monster,input.vertical ?? 0) ??
+      this.river?.update(this,this.riding?.monster) ??
       this.grove?.update(this,this.riding?.monster,axis,input.vertical ?? 0);
     if(hazard && !this.attackRecovery) this.knockBack(hazard,-1);
     for(const monster of this.monsters) {

@@ -520,16 +520,18 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
   }
   if(!level.key) return;
   const {x,y}=level.key;
-  const {rect:r,mesh}=panel(root,x,y-.5,.49,1.55,1,22);
+  const submerged=level.jungle && level.layout.water[Math.floor(x)+Math.floor(y)*(level.layout.width ?? WIDTH)]>0;
+  const {rect:r,mesh}=panel(root,x,y-.5,submerged ? LIQUID_FRONT+.09 : .49,1.55,1,22);
   for(const [u,v,w,h] of [[2,6,4,10],[5,4,9,4],[5,14,9,4],[12,7,4,8],[14,9,17,4],[23,5,3,5],[28,4,3,6]]) {
     r(u-1,v-1,w+2,h+2,'#582021');r(u,v,w,h,'#ffab20');r(u,v+h-2,w,2,'#fff9a4');
   }
   const inSnow=level.alpine?.id===120;
   mesh.rotation.z=inSnow ? -.8 : .45;
-  const light=glow(texture,0xffa52f,3.8,3.8,x,y,.37,.8);
+  const light=glow(texture,0xffa52f,3.8,3.8,x,y,submerged ? LIQUID_FRONT+.05 : .37,.8);
   root.add(light);
   return {update(time:number,taken:boolean) {
-    mesh.visible=light.visible=!taken;
+    mesh.visible=light.visible=!taken && !(level.river?.id===155 && level.river.keySuspended);
+    mesh.position.x=light.position.x=level.key!.x;
     light.position.y=level.key!.y;
     mesh.position.y=light.position.y+(inSnow ? .48 : .08+.12*Math.sin(time*3));
     light.material.opacity=.65+.22*Math.sin(time*5);

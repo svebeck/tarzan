@@ -1,7 +1,8 @@
 import * as T from 'three';
+import {LIQUID_FRONT} from './art.ts';
 import {stormFlash} from './storm-art.ts';
 import {panel} from './woodland-art.ts';
-import {type RiverTrial,jaws,jawGap,briars,idols,order,rootTop} from './river-trial.ts';
+import {type RiverTrial,jaws,jawGap,briars,rootTop} from './river-trial.ts';
 
 type Brush=ReturnType<typeof panel>['rect'];
 const ink='#20182c',bronze='#99441f',gold='#ffad25',shine='#fff3a1';
@@ -136,12 +137,10 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
     }
     mesh.material.transparent=true;
     mesh.material.opacity=.72;
-    if(id===150 && x===80)mesh.position.z=.7;
     mesh.material.depthWrite=false;
     mesh.material.map!.wrapT=T.RepeatWrapping;
     ticks.push(t=>{
       mesh.material.map!.offset.y=t*8/h;
-      if(id===150 && x===80 && trial.open) {mesh.scale.y=(h-6)/h;mesh.position.y=y+h/2+3;}
     });
   }
   for(const [i,p] of pads.entries()) {
@@ -228,18 +227,14 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
   }
   if(id===150) {
     falls(80,26,3,23);
-    idols.forEach(([x,y],i)=>{
-      const {mesh,rect:r}=image(x,y,2,3.8,-.25);
+    for(const [x,y] of [[26,21],[45,20],[70,19]]) {
+      const {rect:r}=image(x,y,2,3.8,LIQUID_FRONT+.03);
       r(1,0,30,58,ink);r(3,0,26,56,moss);
       for(const v of [3,31,53]){r(0,v,32,5,bronze);r(1,v+2,30,2,gold);}
       for(const u of [4,19]){r(u,20,9,7,ink);r(u+3,22,4,3,jade);}
-      for(let k=0;k<=i;k++)gem(r,16+10*k-5*i,44,5,shine);
-      ticks.push(()=>mesh.material.color.setHex(order.indexOf(i)<trial.stage?0x52ffcf:0xffffff));
-    });
+      gem(r,16,44,5,shine);
+    }
     falls(17,26,4,14);
-    const {rect:r}=image(17,29,5,1.3,1.07);
-    r(0,0,80,20,ink);
-    order.forEach((v,i)=>{for(let k=0;k<=v;k++)gem(r,13+i*26+k*8-4*v,10,4,gold);});
   }
   if(id===151) {
     for(const [x,y] of [[25,28],[33,28],[36,32],[37,37],[43,37],[48,37],[51,34],[49,31],[45,31],[42,30],[58,37],[64,37],[65,33],[68,28]]) {

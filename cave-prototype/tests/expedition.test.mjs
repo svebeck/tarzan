@@ -290,7 +290,7 @@ test('Story bosses reset unfinished fights and stay defeated on death',()=>{
     try {
       const b=game.worldBoss;
       assert.equal(b.boss,name);
-      game.hasKey=true;
+      if(name!=='serpent') game.hasKey=true;
       place(game,b.x-6,b.y+.82);
       assert.equal(game.activeBoss,b);
       assert.ok(game.trailLocked);
@@ -317,7 +317,11 @@ test('Story bosses reset unfinished fights and stay defeated on death',()=>{
         if(name==='bear') for(let f=0;f<25 && !b.ready;f++) game.step(0);
         assert.ok(b.hit(name==='bear' ? b.facing : 1,'grapple'));
       }
-      assert.ok(!game.trailLocked);
+      if(name==='serpent'){
+        game.step(0);
+        assert.ok(game.river.open && !game.river.keySuspended);
+        assert.ok(game.trailLocked && !game.keyDoor.unlocked);
+      }else assert.ok(!game.trailLocked);
       game.respawn('fall');
       assert.equal(b.hearts,0);
     } finally {game.dispose();}
