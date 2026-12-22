@@ -301,18 +301,6 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const animateGrove=chapter.level.grove && canopyArt(root,chapter.level.grove);
   if(chapter.level.course) takeoffMarkers(root,chapter.level.course);
   if(dunes && !chapter.level.patrols?.some(p=>p.boss==='pharaoh')) {
-    if(dunes.seal) {
-      const {x,y}=dunes.seal;
-      const {mesh,rect:r}=panel(root,x+.5,y,1.08,1.25,7,16);
-      anchors.push({group:mesh,cell:x+y*WIDTH});
-      r(0,0,20,112,'#241228');
-      for(const u of [2,8,14]) {
-        r(u,0,4,112,'#a55b2c');r(u,0,2,112,'#ffd06b');
-      }
-      for(const v of [3,47,101]) {
-        r(0,v,20,8,'#702e2b');r(0,v+2,20,4,'#37a2a3');r(0,v+6,20,2,'#ffd16a');
-      }
-    }
     for(const pool of dunes.springs) {
       plant('palm',[[pool.left-1,26,.88],[pool.right+.9,26,-.77]]);
       plant('reeds',[[pool.left-.45,26,.7],[pool.right+.4,26,.72]]);

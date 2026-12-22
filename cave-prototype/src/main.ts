@@ -2195,7 +2195,7 @@ async function start() {
       const level=storyLevelNumber(storySave.chapter);
       label.textContent=(level && !standalone ? `Level ${level} · ${chapter.name}` : chapter.name).toUpperCase();
       const goal=vault ? (vaultIntro ? chapter.objective : '') :
-        raceHint || (game.desert && ready && (race || game.desert.seal) ? 'The portal is open!' : '') || (chapter.forest && game.hasKey ? chapter.forest.afterKey : practicing ? (crossed ? lesson.after : lesson.instruction) :
+        raceHint || (game.desert && ready && (race || game.sealOpen) ? 'The portal is open!' : '') || (chapter.forest && game.hasKey ? chapter.forest.afterKey : practicing ? (crossed ? lesson.after : lesson.instruction) :
         game.crateOnPlate ? chapter.objectiveAfterGate ?? chapter.objective : chapter.objective);
       lastObjective=cableHint || ascent || jungleHint || finale || hallHint || (playing ? '' : storySave.chapter===2 && ready ? 'Cross the cooled basin to the portal' :
         standalone && sceneName==='cave' && usingPad ? 'Aim down and hold RT to break the clay dam' :
@@ -3750,7 +3750,7 @@ async function start() {
     const lampDepth=T.MathUtils.lerp(depth,Math.min(depth,12),torchlight);
     const viewY=camera.position.y-CAMERA_LIFT;
     scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible,
-      game.hasKey,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle);
+      game.hasKey || game.keyHidden,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle);
     pixelHero.update(time,dt,v.x,game.grounded ? 0 : v.y,game.inWater,
       lamp.visible && (!chapter?.outdoors || chapter.mountain!==undefined ||
         !!chapter.forest && renderY<chapter.forest.surface[Math.floor(renderX)]),spinTuck,

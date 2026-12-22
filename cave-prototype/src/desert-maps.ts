@@ -34,7 +34,7 @@ export const duneChapters=[
   {id:186,name:'Palmwater',objective:'Cross the lagoon on the palm stumps. Watch the water for teeth.'},
   {id:187,name:'Fallen Columns',objective:'Leap down the broken colonnade. Catch the key between the pillars.'},
   {id:189,name:'Dune Passage',objective:'Double-tap Down to roll. Jump at the gold arrows. Drop into each pool, hold Up and turn back.'},
-  {id:190,name:'The Scarab Key',objective:'Sink to the scarab key under the arrow. Hold Up to escape.'},
+  {id:190,name:'The Scarab Key',objective:'Pull the piston to drain the sand. Climb down for the scarab key.'},
   {id:191,name:'The Sand Engines',objective:'Ride the dust devil. Shovel through the sand cap above you to reach the upper gallery.'},
   {id:192,name:'The Hollow Obelisk',objective:'Climb inside the obelisk. Find the side opening and jump to the eastern balcony.'},
   {id:193,name:'The Three Hoppers',objective:'Recover the drill in the middle hopper. Bore east through the obsidian for the key.'},
@@ -185,13 +185,15 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(15,35,20,26);
       rect(16,31,22,26,M.Air);
       climb(16.7,22,26);climb(30.3,22,26);
-      rect(20,26,25,26,M.Clay);
+      rect(22,24,24,26,M.Clay);
       rect(20,26,26,33,M.Sand);
       rect(19,20,26,34);rect(26,27,26,34);
       // The centre grains have no side support when the stopper breaks.
       ruin(15,32,22,12);
       sandSeal(36,26);
-      rect(38,47,26,28);
+      level.machines=[{id:'balance',control:'plate',stations:[{x:23,y:22}],
+        target:{x:36,y:26},width:1,travel:7}];
+      rect(37,38,26,27);rect(38,47,26,28);
       guard('scorpion',41,45,28);
       dunes([[47,28],[49,27],[52,26],[56,26],[62,31],[72,27]]);
       portal.x=54;
@@ -297,11 +299,19 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       buildRun('descent');
       break;
     case 190:
-      sand(16,20);sand(31,40);sand(55,62);
-      desert.markers=[[37,26,'down']];
-      key(37,22);
+      sand(16,20);sand(55,62);
+      rect(30,44,13,26);
+      rect(31,43,22,26,M.Air);
+      rect(31,43,14,21,M.Air);
+      rect(33,37,22,26,M.Sand);
+      rect(39,41,14,18);
+      climb(31.6,14,26);climb(42.4,14,26);
+      ruin(32,44,26,6);
+      level.machines=[{id:'chute',control:'piston',stations:[{x:30.5,y:26}],
+        target:{x:31,y:21},width:12,travel:0}];
+      key(40,18);
       guard('scorpion',24,29);
-      rect(43,51,26,28);guard('mummy',44,50,28);
+      rect(45,51,26,27);guard('mummy',46,50,27);
       portal.x=70;
       break;
     case 191:

@@ -62,3 +62,59 @@ test('Coal Lift calls, returns faster and carries the miner to a guarded key',t=
   finish();
   assert.ok(g.castle.doors[0].unlocked);
 });
+
+test('Scarab piston opens a real drain and leaves a ladder clear on the far bank',t=>{
+  const {g,p,walk,until,preview,finish,fight}=drive(t,190);
+  walk(29.5,i=>{
+    if(p().x>13 && p().x<16 && g.grounded)g.jump();
+    fight(i);
+  });
+  assert.ok(g.keyHidden && g.machinery.use(g));
+  preview();
+  assert.ok(!g.machinery.use(g));
+  walk(37,()=>{if(g.grounded)g.jump();});
+  until(()=>p().y<19,1);
+  walk(40,()=>{if(g.grounded)g.jump();});
+  until(()=>g.hasKey);
+  walk(42.4);
+  until(()=>p().y>26.7,0,{vertical:1});
+  walk(53,i=>{
+    if(g.grounded)g.jump();
+    fight(i);
+  });
+  walk(64,()=>{if(g.grounded)g.jump();});
+  finish();
+});
+
+test('Sand Clock releases sand onto the plate and raises the grate',t=>{
+  const {g,p,walk,until,preview,finish,fight}=drive(t,181);
+  walk(22.6);
+  until(()=>p().y<23);
+  for(let i=0;i<20;i++)g.step(0);
+  for(let i=0;i<125 && !g.machinery.busy;i++){
+    if(g.grounded)g.jump();
+    const x=[0,-.4,.4,-.7,.7][Math.floor(i/10)%5];
+    const target=g.digTarget(x,1,'shovel',true);
+    if(target)g.dig(target.x,target.y,'shovel',{x,y:1},true);
+    g.step(0);
+  }
+  until(()=>g.machinery.busy,-1,{},80);
+  while(g.machinery.devices[0].progress<.5)g.step(0);
+  assert.equal(g.cave.solid[36+26*g.cave.width],0);
+  assert.ok(g.cave.solid[36+32*g.cave.width]);
+  preview();
+  assert.ok(g.sealOpen);
+  walk(30.3,()=>{
+    if(g.digCooldown)return;
+    for(const y of [0,1,-1,2,-2]){
+      const target=g.digTarget(1,y,'shovel',true);
+      if(target && g.dig(target.x,target.y,'shovel',{x:1,y},true))break;
+    }
+  });
+  until(()=>p().y>26.7,0,{vertical:1});
+  walk(50,i=>{
+    if(p().x>34 && p().x<38 && g.grounded)g.jump();
+    fight(i);
+  });
+  finish();
+});

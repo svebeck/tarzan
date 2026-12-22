@@ -261,9 +261,9 @@ test('the sand clock empties into the hollow when the clay stopper is removed',(
     const {cave}=game;
     const floor=22*WIDTH+22;
     assert.equal(cave.solid[floor],M.Air);
-    for(let x=20;x<26;x++) {
-      assert.equal(cave.solid[25*WIDTH+x],M.Clay);
-      cave.breakTile(25*WIDTH+x);
+    for(let x=22;x<24;x++)for(let y=24;y<=25;y++){
+      assert.equal(cave.solid[y*WIDTH+x],M.Clay);
+      cave.breakTile(y*WIDTH+x);
     }
     for(let f=0;f<18;f++) cave.flow();
     assert.equal(cave.solid[floor],M.Sand);

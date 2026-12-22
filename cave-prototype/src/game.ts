@@ -140,6 +140,9 @@ export class Game {
   get bridgeAngle() {return this.bridge?.rotation() ?? 0;}
   cave: Cave;
   readonly machinery:Machinery;
+  get keyHidden(){
+    return this.machinery.devices.some(m=>m.id==='chute' && !m.latched);
+  }
   readonly oil:OilFire;
   physics = new RAPIER.World({ x: 0, y: -25 });
   player: RAPIER.RigidBody;
@@ -207,7 +210,7 @@ export class Game {
     // door can block a jungle exit, regardless of how the player got there.
     if(this.jungle && !this.expedition) return !!this.keyDoor && !this.keyDoor.unlocked;
     return !!this.alpine?.locked || !!this.trial?.locked || (this.keyDoor ? !this.keyDoor.unlocked : this.needsKey) || !!this.nextWheel || !!this.worldBoss?.hearts ||
-      !!this.course?.[this.landings] || !!this.flood?.locked || !!this.island?.locked || !!this.grove?.locked || !!this.desert?.seal && !this.sealOpen;
+      !!this.course?.[this.landings] || !!this.flood?.locked || !!this.island?.locked || !!this.grove?.locked;
   }
   readonly key: RAPIER.Vector|undefined;
   hasKey=false;
@@ -1209,11 +1212,8 @@ export class Game {
   }
 
   private updateCourse(p:RAPIER.Vector) {
-    const seal=this.desert?.seal,jumps=this.course;
-    if(seal && !this.sealOpen && [22,23].some(x=>this.cave.solid[x+22*this.cave.width]===Material.Sand)) {
-      this.sealOpen=true;
-      this.cave.openGate(seal.x,seal.y,7);
-    }
+    const jumps=this.course;
+    if(this.desert?.seal && !this.sealOpen)this.machinery.weigh(this);
     if(!this.grounded || this.jumped || !jumps?.[this.landings] ||
       this.jungle?.plan.slug==='temple' && !this.hasKey) return;
     const foot=p.y-this.footOffset;
@@ -1955,7 +1955,7 @@ export class Game {
     }
     if(this.zipline?.signalX!==undefined && start.x<this.zipline.signalX && p.x>=this.zipline.signalX)
       this.litSignals.add(this.zipline);
-    if(this.key && !this.hasKey && !this.river?.keySuspended && !this.trial?.keyBlocked && !this.alpine?.keyBuried &&
+    if(this.key && !this.keyHidden && !this.hasKey && !this.river?.keySuspended && !this.trial?.keyBlocked && !this.alpine?.keyBuried &&
        Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) this.hasKey=true;
     if(this.keyDoor?.step(this.physics,p,p.y-this.footOffset,this.hasKey && !this.keyUsed &&
        (!this.expedition || this.expedition.vaultReady),STEP)) {

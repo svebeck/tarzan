@@ -246,10 +246,6 @@ export function desertArt(root:T.Group,plan:DesertPlan) {
     r(10,12,6,14,'#ffe57d');
     for(let u=-8;u<=8;u++) r(13+u,6+Math.abs(u),1,4,'#ffe57d');
   }
-  if(plan.seal) {
-    const {rect:r}=panel(root,23,21.88,1.1,2,.25,16);
-    r(0,0,32,4,'#7a3a22');r(1,2,30,2,'#ffc647');
-  }
   // The runways span open air, even on tiers below the usual dune line.
   if(!plan.jumps) {
     const {rect:stone}=panel(root,WIDTH/2,11,-1.6,WIDTH,15,12);

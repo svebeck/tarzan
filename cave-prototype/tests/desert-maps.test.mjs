@@ -165,9 +165,9 @@ test('the sand seal responds to the falling sand',t=>{
   const g=play(t,181);
   const {x,y}=g.desert.seal,gate=x+y*WIDTH;
   for(let i=0;i<180;i++)g.step(0);
-  assert.ok(g.trailLocked && !g.sealOpen && g.cave.solid[gate]===M.Bedrock);
-  for(let x=21;x<25;x++)g.cave.breakTile(x+25*WIDTH);
-  for(let i=0;i<360 && g.trailLocked;i++)g.step(0);
+  assert.ok(!g.trailLocked && !g.sealOpen && g.cave.solid[gate]===M.Bedrock);
+  for(let x=22;x<24;x++)for(let y=24;y<=25;y++)g.cave.breakTile(x+y*WIDTH);
+  for(let i=0;i<360 && !g.sealOpen;i++)g.step(0);
   assert.ok(!g.trailLocked && g.sealOpen && g.cave.solid[gate]===M.Air);
 });
 
