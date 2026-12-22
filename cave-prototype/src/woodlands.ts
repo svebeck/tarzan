@@ -16,7 +16,7 @@ export const woods=[
   {id:43,slug:'skyhook',name:'Skyhook Run',objective:'Hold Right and Up. Jump just after each lantern lights to catch the next cable.'}
 ] as const;
 export type Woodland=typeof woods[number] | typeof lanternForest;
-export type Ladder={x:number;bottom:number;top:number};
+export type Ladder={x:number;bottom:number;top:number;landing?:boolean};
 export type Zipline={bend?:number;loadX?:number;left:number;right:number;start:number;end:number;signalX?:number;transfer?:boolean};
 export const ziplineHang=1.26;
 export function cableDeflection(line:Zipline,x:number) {

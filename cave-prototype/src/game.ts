@@ -1,3 +1,4 @@
+import {Car,moveCars,type Track} from './deep-transit.ts';
 import {portalAt,safeLanding,type Passage} from './relic-portals.ts';
 import {alpineAt,drawbridge} from './open-world.ts';
 import {depth} from './world-depth.ts';
@@ -97,6 +98,7 @@ type CrateGate = {
 import { Expedition } from './exploration.ts';
 
 export type AuthoredLevel = {
+  tracks?:Track[];
   surface?:Uint8Array;
   layout:CaveLayout;
   spawn:RAPIER.Vector;
@@ -158,7 +160,12 @@ export class Game {
   private readonly storyBoss?:PatrolMonster;
   get worldBoss() {return this.expedition?.active ?? this.storyBoss;}
   get maxHearts() {return this.expedition?.maxHearts ?? MAX_HEARTS;}
-  get maxOxygen() {return this.expedition?.relics.has('tank') ? 2*OXYGEN_SECONDS : OXYGEN_SECONDS;}
+  get maxOxygen() {return (this.expedition?.relics.has('tank') ? 2*OXYGEN_SECONDS : OXYGEN_SECONDS)+(this.expedition?.relics.has('mask') ? 6 : 0);}
+  get maxFuel(){return this.expedition?.relics.has('twin') ? 4.5 : FUEL_SECONDS;}
+  get brew(){return this.expedition?.purse.active;}
+  swingRate(tool:string){
+    return (tool==='shovel' && this.expedition?.relics.has('spade') ? 1.3 : 1)*(this.brew==='mad' && tool!=='hands' ? 2 : 1);
+  }
   readonly driftwood:Driftwood[]=[];
   private readonly army:PatrolMonster[];
   private waveTime=0;
@@ -180,6 +187,8 @@ export class Game {
   landings=0;
   private runStart?:RAPIER.Vector;
   get simulationTime() {return this.frame*STEP;}
+  readonly cars:Car[];
+  onCarBell?:(car:Car)=>void;
   private readonly platforms:MovingPlatform[]=[];
   private riding?:MovingPlatform;
   get onQuarryLift() { return this.alpine?.id===123 && this.riding?.monster===this.alpine.lift; }
@@ -389,7 +398,13 @@ export class Game {
     for(const s of this.grove?.supports ?? []) this.platforms.push({monster:s,height:0,halfWidth:s.width/2});
     const jungle=level?.jungle ?? level?.mangrove;
     this.jungle=jungle ? new Jungle(jungle) : null;
+    this.cars=(level?.tracks ?? []).map(t=>new Car(t));
+    for(const car of this.cars)this.platforms.push({monster:car,height:0,halfWidth:car.track.width/2});
     this.ladders=level?.ladders?.slice() ?? [];
+    // The top rung supports a step sideways. Pressing Down engages
+    // the ladder and lets the player pass through the rung again.
+    for(const {x,top,landing} of this.ladders)if(landing)
+      this.platforms.push({monster:{x,y:top,hearts:1},height:0,halfWidth:1});
     this.ziplines=level?.ziplines ?? [];
     this.key=level?.key;
     this.mountain=level?.mountain;
@@ -686,8 +701,8 @@ export class Game {
     const tool=digTool(mode);
     if(this.dead || this.stunned || this.digCooldown>0 || (tool!=='hands' && !this.owned.has(tool))) return false;
     const p = this.player.translation();
-    if(!this.cave.dig(x,y,p.x,p.y,tool,direction,keyboard,p.y+this.headCenterOffset)) return false;
-    this.digCooldown = tool==='hands' ? .65 : .16;
+    if(!this.cave.dig(x,y,p.x,p.y,tool,direction,keyboard,p.y+this.headCenterOffset,tool==='pickaxe' && this.expedition?.relics.has('hammer'))) return false;
+    this.digCooldown = tool==='hands' ? .65 : .16/this.swingRate(tool);
     return true;
   }
 
@@ -782,7 +797,9 @@ export class Game {
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
     if(this.expedition?.bosses.has(monster) && this.expedition.active!==monster)return false;
     if(!this.expedition && monster.boss==='captain' && this.player.translation().x<54) return false;
-    if(!monster.hit(away,attack)) return false;
+    const enhanced=!!this.expedition && (attack==='pickaxe' && this.expedition.relics.has('hammer') || attack==='shovel' && this.expedition.relics.has('spade') && !this.expedition.bosses.has(monster));
+    this.expedition?.purse.breakVeil();
+    if(!monster.hit(away,attack,enhanced)) return false;
     if(!monster.blockFlash) this.onMonsterHit?.(monster,attack);
     const fight=this.expedition?.bosses.get(monster);
     if(fight && !monster.hearts)this.expedition!.victory(this,fight);
@@ -815,6 +832,7 @@ export class Game {
     const {x,y}=this.player.translation();
     const position={x,y:y-.14};
     const velocity={x:direction.x/length*SNOWBALL_SPEED,y:direction.y/length*SNOWBALL_SPEED+.9};
+    this.expedition?.purse.breakVeil();
     this.snowballs.push({position,previous:position,velocity,remaining:1.15});
     this.holdingSnowball=false;
     return true;
@@ -896,8 +914,9 @@ export class Game {
 
   private readonly heatDrill=(material:number)=>{
     const hardness=MATERIAL_HARDNESS[material];
-    const firstContactHeat=.76*hardness/MATERIAL_HARDNESS[Material.Obsidian];
-    this.drillHeat=Math.max(firstContactHeat,this.drillHeat+hardness*DRILL_HEAT_PER_HARDNESS);
+    const heatFactor=this.expedition?.relics.has('cooler') ? .65 : 1;
+    const firstContactHeat=heatFactor*.76*hardness/MATERIAL_HARDNESS[Material.Obsidian];
+    this.drillHeat=Math.max(firstContactHeat,this.drillHeat+hardness*DRILL_HEAT_PER_HARDNESS*heatFactor);
   };
 
   private updateDrill(held:boolean, axis:number, vertical:number, aim?:AbilityInput['drillAim']) {
@@ -1055,7 +1074,7 @@ export class Game {
     this.setPlayerCollider(this.capsule);
     this.player.setGravityScale(1,true);
     this.player.setEnabled(true);
-    this.fuel=FUEL_SECONDS;
+    this.fuel=this.maxFuel;
     this.suitHeat=0;
     this.oxygen=this.maxOxygen;
     this.hearts=this.maxHearts;
@@ -1082,12 +1101,19 @@ export class Game {
 
   private takeDamage(amount:number,cause:DamageCause,lavaDepth:number|null=null) {
     if(this.dead) return;
+    const purse=this.expedition?.purse;
+    if(purse?.bonus){
+      const absorbed=Math.min(purse.bonus,amount);
+      amount-=absorbed;purse.bonus-=absorbed;
+      this.expedition!.revision++;
+    }
     this.hearts=Math.max(0,this.hearts-amount);
     this.lastDamage=cause;
     this.hurtTicks=HURT_TICKS;
     this.hurtDirection=0;
     if(this.hearts) return;
 
+    this.expedition?.purse.reset();
     this.deathCause=cause;
     this.deathTicks=DEATH_TICKS;
     this.fallingTicks=0;
@@ -1174,7 +1200,7 @@ export class Game {
       this.takeDamage(1,buried?'sand':'oxygen');
     }
 
-    for(const monster of this.monsters) if(this.inRange(monster,p)) this.updateMonsterContact(monster,p,v,startX);
+    for(const monster of this.monsters) if(this.brew!=='ghost' && this.inRange(monster,p)) this.updateMonsterContact(monster,p,v,startX);
     if(this.expedition?.active?.king && !this.dead && this.expedition.active.hearts){
       const away=this.expedition.slam.step(this.expedition.active,p.x,foot,STEP);
       if(away && !this.attackRecovery)this.knockBack('knight',away);
@@ -1435,6 +1461,7 @@ export class Game {
     if(this.cave.streamed) this.cave.focus(this.player.translation());
     this.frame++;
     if(this.expedition && !this.dead) {
+      if(input.swing || input.drill)this.expedition.purse.breakVeil();
       const was=this.expedition.active;
       this.expedition.update(this,this.player.translation(),this.frame,STEP);
       if(was?.boss==='pharaoh' && was!==this.expedition.active){
@@ -1528,7 +1555,7 @@ export class Game {
     if (this.revision !== this.cave.revision) this.rebuild();
     const grappleJump=this.grappleJumpPending;
     this.grappleJumpPending=false;
-    const wantsThrust=!!input.jet && !this.alpine?.frozen && this.owned.has('jet') && this.fuel>0 && !this.drilling && !grappleJump;
+    const wantsThrust=!!input.jet && !this.alpine?.frozen && this.owned.has('jet') && !this.expedition?.purse.lock && this.fuel>0 && !this.drilling && !grappleJump;
     const canRoll=this.owned.has('roll') && (!wantsThrust || this.isBodyInWater()) &&
       !this.drilling && !this.crates.carried && !this.grapple.deployed;
     const temporaryRoll=input.roll && (this.grounded || this.rolling);
@@ -1601,12 +1628,12 @@ export class Game {
     if(swing && followingGround && !this.crates.carried && this.attackRecovery<=ATTACK_RECOVERY_TICKS-9) {
       const {x,contactTick:t,blocked}=swing;
       const drive=blocked ? -Math.max(0,1-t/4) : Math.max(0,1-Math.abs(t)/3.5);
-      target+=x*drive*(swing.tool==='pickaxe' ? 3.6 : 2.8)*(this.crouching ? .45 : 1);
+      target+=x*drive*(this.brew==='mad' && t>=0 ? -1.6 : 1)*(swing.tool==='pickaxe' ? 3.6 : 2.8)*(this.crouching ? .45 : 1);
     }
     if(this.grove?.kind==='logs' && this.riding) target-=1.25;
     const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
     const change=(this.mauled && !this.grounded) || grappleJump || (this.transferTarget && axis>0) || this.yeti?.thrown || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
-      ? 0 : acceleration*STEP*traction*(waterDrag ? .72 : 1);
+      ? 0 : acceleration*STEP*traction*(waterDrag ? .72 : 1)*(this.brew==='frog' && !wasGrounded ? .55 : 1);
     const grip=current ? Math.min(change,STEP*(17+9*Math.max(0,-axis*downhill))) : change;
     let vx=velocity.x + Math.max(-grip,Math.min(grip,target-velocity.x));
     if(onIce && followingGround && !axis && Math.abs(this.normal.x)>.1) vx+=this.normal.x*9*STEP;
@@ -1628,6 +1655,7 @@ export class Game {
       this.rollFlight=this.rolling && this.ballBoost && Math.abs(vx)>9;
       this.spinning=!!axis && this.owned.has('spin') && (!this.rolling || this.ballBoost);
       vy = this.rollFlight ? Math.max(9.2,Math.abs(vx)*.72) : 9.2;
+      if(this.brew==='frog' && !this.rollFlight)vy*=1.24;
       if(grappleJump) vy=Math.max(vy,velocity.y);
       this.jumpBuffer = this.grace = 0;
       this.airborne = true;
@@ -1650,7 +1678,7 @@ export class Game {
       this.spinning=this.rollFlight=false;
     } else if (this.jetting) {
       vy=Math.min(8,vy+34*STEP);
-      this.fuel=Math.max(0,this.fuel-STEP);
+      if(this.brew!=='storm')this.fuel=Math.max(0,this.fuel-STEP);
       this.spinning=this.rollFlight=false;
     } else if (swimming) {
       const rising=stroke!==null || input.swim || (input.vertical ?? 0)>0 || this.jumpBuffer>0;
@@ -1689,7 +1717,7 @@ export class Game {
     if(this.trial && inWater)vy=this.trial.lift(start,vy);
     if(this.island) ({vx,vy}=this.island.current(start,inWater,input.vertical ?? 0,STEP,vx,vy));
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
-      this.fuel=Math.min(FUEL_SECONDS,this.fuel+STEP*(this.expedition?.relics.has('coil') ? 2.4 : 1.5));
+      this.fuel=Math.min(this.maxFuel,this.fuel+STEP*(this.expedition?.relics.has('coil') ? 2.4 : 1.5));
     }
     const bank=this.trial?.bank(start,this.rolling,vx,STEP);
     if(bank)({vx,vy}=bank);
@@ -1742,6 +1770,7 @@ export class Game {
       log.y+=Math.max(-STEP*1.35,Math.min(STEP*.84,target-log.y));
     }
     const rideX=this.riding?.monster.x,rideY=this.riding?.monster.y;
+    if(this.cars.length)moveCars(this,this.riding?.monster,input.vertical ?? 0,STEP);
     this.storySled?.step(this.physics,STEP);
     if(this.alpine?.id===123)this.alpine.moveLift(start,start.y-this.footOffset,
       this.onQuarryLift,input.vertical ?? 0,STEP);
@@ -1751,7 +1780,7 @@ export class Game {
     if(hazard && !this.attackRecovery) this.knockBack(hazard,-1);
     for(const monster of this.monsters) {
       if(!this.inRange(monster,start)) continue;
-      monster.step(this.physics,STEP,this.cave,start);
+      monster.step(this.physics,STEP,this.cave,this.brew==='ghost' ? undefined : start);
     }
     this.updateSnowballs();
     let p=this.player.translation(), v=this.player.linvel();
@@ -1797,18 +1826,20 @@ export class Game {
       this.riding=undefined;
       const onDock=this.island?.onDock;
       const quarry=this.alpine?.id===123;
-      if((!this.grounded || onDock || quarry) && v.y<=(quarry ? .5 : 0) && !(quarry && jumping) && !swingVelocity && !(onDock && this.ladder)) {
+      const transit=this.cars.length>0 && !jumping && !this.ladder && !this.jetting;
+      if((!this.grounded || onDock || quarry || transit) && v.y<=(quarry ? .5 : 0) && !(quarry && jumping) && !swingVelocity && !(onDock && this.ladder)) {
         for(const platform of this.platforms) {
           const {monster,height,halfWidth}=platform;
-          if(!monster.hearts) continue;
+          const car=monster instanceof Car;
+          if(!monster.hearts || (this.ladder && monster.y===this.ladder.top && monster.x===this.ladder.x) || (car ? !transit : this.grounded && !onDock && !quarry)) continue;
           const top=monster.y+height;
           const x=p.x+(ride===platform && this.grove?.kind!=='rope' ? monster.x-rideX! : 0);
           // Use the previous deck height for an existing rider. A fast
           // falling platform can move much farther than the contact margin.
           const sled=monster===this.storySled;
-          const contact=ride===platform && (this.island || quarry || sled) ? rideY!+height : top;
-          const margin=quarry || sled ? .24 : this.grove?.kind==='rope' ? .55 : onDock ? .35 : .09;
-          if(Math.abs(x-monster.x)>halfWidth || start.y-this.footOffset<contact-margin || p.y-this.footOffset>contact+(quarry ? .17 : .03)) continue;
+          const contact=ride===platform && (this.island || quarry || sled || car) ? rideY!+height : top;
+          const margin=quarry || sled || car ? .24 : this.grove?.kind==='rope' ? .55 : onDock ? .35 : .09;
+          if(Math.abs(x-monster.x)>halfWidth || start.y-this.footOffset<contact-margin || p.y-this.footOffset>contact+(car ? .26 : quarry ? .17 : .03)) continue;
           this.riding=platform;
           this.grounded=true;
           this.normal={x:0,y:1};

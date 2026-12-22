@@ -159,7 +159,7 @@ test('upgrade an old world once, preserving excavations, pins and surveyed cells
     game.expedition.relics.add('bell');
     game.cave.change(82,126,M.Air);
     const saved=structuredClone(snapshot(game,seed,131,'hands'));
-    assert.equal(saved.version,14);
+    assert.equal(saved.version,15);
     const restored=resumeWorld(seed,saved).game;
     try{
       assert.equal(restored.cave.solid[82+640*126],M.Air);

@@ -451,7 +451,7 @@ play('an early vault visit has a return climb through the bell shaft without fli
 
 play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids and permanent upgrades',(g,e,step,place)=>{
   for(const t of treasures.filter(t=>t.id.startsWith('heart') || ['map','glider','echo'].includes(t.id)))place(t.x,t.y);
-  assert.equal(g.maxHearts,8);
+  assert.equal(g.maxHearts,10);
   place(198,215);g.activeBoss.hearts=0;step();
   assert.ok(!g.owned.has('spin'));
   place(222,194.8);
@@ -459,7 +459,7 @@ play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids a
   const save=structuredClone(snapshot(g,1479,38,'hands'));
   const r=resumeWorld(1479,save).game;
   try{
-    assert.equal(r.hearts,8);
+    assert.equal(r.hearts,10);
     assert.equal(r.player.translation().x,222);
     assert.deepEqual(r.expedition.chart,e.chart);
     assert.deepEqual(r.expedition.pins,e.pins);
@@ -574,6 +574,21 @@ play('recover the gravity boots and climb back out of the flooded ruin',(g,e,ste
 
 for(const gate of portals){
   const {from,to,relic}=gate;
+  if(from.returnOnly){
+    play('power '+from.name+' only from the deep arch',(g,e,step,place)=>{
+      e.relics.add(relic.id);
+      place(from.x,from.y+.9);step(8);
+      assert.equal(e.usePortal(g),undefined);
+      assert.equal(e.installed.size,0);
+      assert.match(e.notice,/other side/);
+      place(to.x,to.y+.9);step(8);
+      e.usePortal(g);
+      assert.ok(g.crossPortal(e.usePortal(g)));
+      step(8);
+      assert.ok(g.crossPortal(e.usePortal(g)));
+    });
+    continue;
+  }
   play('install '+relic.label+' at '+from.name+' and travel both ways after discovery',(g,e,step,place)=>{
     place(from.x,from.y+.9);step(8);
     assert.ok(e.discovered.has(from.id));

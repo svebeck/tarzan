@@ -11,7 +11,7 @@ type GrappleImpact = {point:Point; direction:Point} & (
 );
 type HitEnemy = (origin:Point,direction:Point,maxDistance:number)=>number|undefined;
 
-const RANGE=15;
+
 const SHOT_SPEED=38;
 const BOUNCE_SPEED=12;
 const BOUNCE_DISTANCE=1.35;
@@ -28,6 +28,7 @@ const cross=(ax:number,ay:number,bx:number,by:number)=>ax*by-ay*bx;
 const cornerKey=({x,y}:Point)=>`${x},${y}`;
 
 export class Grapple {
+  range=15;
   private readonly cave:Cave;
   private readonly hitEnemy?:HitEnemy;
   private flight:Flight|null=null;
@@ -53,7 +54,7 @@ export class Grapple {
   toggle(origin:Point,direction:Point) {
     if(this.deployed) { this.release();return; }
     const length=Math.hypot(direction.x,direction.y);
-    if(length>.001) this.flight={point:origin,direction:{x:direction.x/length,y:direction.y/length},remaining:RANGE};
+    if(length>.001) this.flight={point:origin,direction:{x:direction.x/length,y:direction.y/length},remaining:this.range};
   }
 
   release() {
@@ -141,7 +142,7 @@ export class Grapple {
     let cost=0,walked=0;
     // Walk the obstructing surface and keep just the vertices that the rope
     // actually needs. Try both ends of the hit edge in follow().
-    while(walked<RANGE && route.length+this.bends.length<MAX_ROPE_BENDS) {
+    while(walked<this.range && route.length+this.bends.length<MAX_ROPE_BENDS) {
       if(this.trace(end,corner.outside)) {
         if(!previous || this.trace(previous.outside,corner.outside)) return null;
         route.push(previous);
@@ -201,7 +202,7 @@ export class Grapple {
     const pull=Math.min(this.remainingPull,ATTACH_REEL_SPEED*dt);
     this.remainingPull-=pull;
     const change=pull>0 ? Math.max(pull,reel*REEL_SPEED*dt) : reel*REEL_SPEED*dt;
-    this.length=Math.max(MIN_LENGTH,Math.min(RANGE,this.length-change));
+    this.length=Math.max(MIN_LENGTH,Math.min(this.range,this.length-change));
   }
 
   private stepRebound(rebound:Flight,player:Point,dt:number) {

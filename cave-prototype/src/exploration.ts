@@ -1,3 +1,5 @@
+import {Purveyor} from './mora.ts';
+import {chambers} from './forgotten-depths.ts';
 import {depth,raised,deepCamps} from './world-depth.ts';
 import type { Game } from './game.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
@@ -37,6 +39,7 @@ export const treasures=[...([
   {id:'coil',x:244,y:85.5,label:'Copper coil · Faster jet pack refuelling'},
   {id:'heart4',x:31,y:34.8,label:'Heart container'},
   {id:'heart5',x:597,y:94.8,label:'Heart container'},
+  ...chambers,
   {id:'crown',x:339,y:13.8,label:'The crown is yours · Keep exploring!'}
 ] as const;
 export type Relic=typeof treasures[number]['id'];
@@ -67,6 +70,7 @@ export class Expedition {
   prize?:{id:SealId;time:number};
   get vaultReady(){return this.socketed.size===seals.length;}
   get sealCount(){return seals.filter(s=>this.won.has(s.id)).length;}
+  readonly purse=new Purveyor();
   readonly relics=new Set<Relic>();
   readonly shortcuts;
   openedShortcut?:KeyDoor;
@@ -93,6 +97,7 @@ export class Expedition {
       if(arena)this.bosses.set(enemy,arena);
     }
   }
+  newReward?:typeof chambers[number];
   get findsCount(){return finds.filter(t=>this.relics.has(t.id)).length;}
   get maxHearts() {return 3+treasures.reduce((count,t)=>count+Number(t.id.startsWith('heart') && this.relics.has(t.id)),0);}
   get checkpoint() {
@@ -161,6 +166,7 @@ export class Expedition {
   portalHint(game:Game,gate:Passage){
     const {relic,to}=gate;
     if(game.rolling)return 'Press Up to stand in the arch.';
+    if(gate.from.returnOnly && !this.installed.has(relic.id))return 'The socket is on the other side.';
     if(gate.from.id==='sky' && !this.relics.has('runner'))return 'Find the Sled Bearing below High Camp.';
     if(!this.installed.has(relic.id)){
       return this.relics.has(relic.id) ? 'Press Up to install '+relic.label+'.' : (this.unknownReturn(gate)?'Sealed passage':'Portal to '+to.name)+' · Find '+relic.label+'.';
@@ -177,7 +183,7 @@ export class Expedition {
     if(!gate || !game.grounded || game.dead || game.stunned || game.rolling || game.grapple.deployed)return;
     this.discover(gate);
     const {relic,to}=gate;
-    if(!this.installed.has(relic.id) && this.relics.has(relic.id)){
+    if(!gate.from.returnOnly && !this.installed.has(relic.id) && this.relics.has(relic.id)){
       this.installed.add(relic.id);
       this.revision++;
       this.notice=relic.label+' installed · '+(this.unknownReturn(gate) ? 'A passage opens' :
@@ -214,6 +220,7 @@ export class Expedition {
     if(next)this.fitting={id:next.id,start:{x:p.x,y:p.y+.25},time:0};
   }
   update(game:Game,p:Point,tick:number,dt:number) {
+    this.purse.tick(game,dt);
     this.updateSeals(game,p,dt);
     this.openedShortcut=undefined;
     for(const {door,x,inside} of this.shortcuts){
@@ -259,8 +266,12 @@ export class Expedition {
     for(const t of treasures) {
       if(Math.hypot(t.x-p.x,t.y-p.y)>.94 || !this.available(t.id))continue;
       this.relics.add(t.id);
+      if('entry' in t)this.newReward=t;
       if(t.id.startsWith('heart'))game.hearts=this.maxHearts;
       if(t.id==='key')game.hasKey=true;
+      if(t.id==='mask')game.oxygen=game.maxOxygen;
+      if(t.id==='twin')game.fuel=game.maxFuel;
+      if(t.id==='cable')game.grapple.range=22;
       if('icon' in t){
         game.hearts=this.maxHearts;
         const socket=portals.find(g=>g.relic.id===t.id);
@@ -305,6 +316,16 @@ export class Expedition {
     if(insideVault(p) && this.won.has('king'))
       return this.relics.has('crown') ? 'The crown is yours. The world is open.' : 'Claim the crown between the banners.';
     if(p.y<depth+3){
+      const car=game.cars.find(c=>c.track.kind==='chain' && Math.abs(c.x-p.x)<1.9 && Math.abs(c.y-p.y+.8)<.6);
+      if(car)return 'Chain lift · Ride up or down. Step off at a landing.';
+      if(p.x>=196 && p.x<219 && p.y>=69 && p.y<80)return 'Buried Workshop · Watch for loose sand.';
+      if(p.x>=227 && p.x<265 && p.y>=43 && p.y<54)return 'Bell Foundry · Cross the moving counterweights.';
+      if(p.x>=109 && p.x<157 && p.y>=89 && p.y<99)return 'Spider Nursery · Swing from the timbers.';
+      if(p.x>=612 && p.x<636 && p.y>=64 && p.y<91)return 'Frozen Observatory · Rest on the ice to refuel.';
+      if(p.x>=112 && p.x<153 && p.y>=26 && p.y<34)return 'The Furnace · Let the drill cool between seams.';
+      if(p.x>=81 && p.x<120 && p.y>=19 && p.y<25)return 'Sunken Cathedral · Catch your breath under the dome.';
+      if(p.x>=311 && p.x<327 && p.y>=63 && p.y<78)return 'Forgotten Prison · Climb past the guards.';
+      if(p.x>=508 && p.x<552 && p.y>=94 && p.y<106)return 'Crystal Sanctuary · Boost left across the break.';
       if(p.x>248 && p.x<313 && p.y<45){
         if(p.x<275 && !this.relics.has('thermo'))return 'The forge on the west bank holds a heat suit.';
         if(p.x<302)return 'Dive under the basalt. Cool off on each island.';

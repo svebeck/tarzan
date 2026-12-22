@@ -2,6 +2,7 @@ import {Material as M,ridge} from './generator.ts';
 import type {AuthoredLevel} from './game.ts';
 import type {Ladder} from './woodlands.ts';
 import {carveUnderworld,carveSilkHollow,galleryName,silkCamp} from './underworld.ts';
+import {carveDepths} from './forgotten-depths.ts';
 import {classicPortals} from './relic-portals.ts';
 import {carveShovelMine,mineFire,toolCache} from './shovel-mine.ts';
 import {carveRoyalPassage,insideVault} from './royal-vault.ts';
@@ -77,8 +78,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14;
-export const worldVersion=14;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;
+export const worldVersion=15;
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
   const width=worldWidth,height=upperHeight,size=width*height;
@@ -526,6 +527,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   if(version>=12){
     expandWorld(level,seed,floors,version>=14);
     if(version>=13)deepMaterials(level.layout);
+    if(version>=15)carveDepths(level);
     return {surface:level.surface!,level};
   }
   return {surface,level};

@@ -1145,6 +1145,7 @@ async function start() {
     stage.toggleAttribute('data-story',!!chapter);
     priorPosition=game.player.translation();priorFoot=game.footOffset;
     game.cave.onTileBroken=shatterTile;
+    game.onCarBell=car=>playWorldEffect('hookHit',car,.55);
     game.onMonsterHit=(monster,weapon)=>{
       const strength=weapon==='snowball' || weapon==='grapple' ? .64 : weapon==='drill' ? .82 : 1;
       playWorldEffect(weapon==='pickaxe' ? 'enemyThump' : 'enemySlap',monster.center,strength);
@@ -1823,8 +1824,9 @@ async function start() {
   function updateSwing() {
     if(game.dead || game.stunned || game.rolling) swing=queuedAim=undefined;
     if(!swing) return;
-    swing.tick++;
-    if(swing.tick===swing.strikeTick) {
+    const previous=swing.tick;
+    swing.tick+=game.swingRate(tool);
+    if(previous<swing.strikeTick && swing.tick>=swing.strikeTick) {
       if(swing.throwing) {
         if(game.throwSnowball(swing.aim.direction)) playWorldEffect('spinJump',undefined,.45);
         queuedAim=undefined;
@@ -2922,6 +2924,7 @@ async function start() {
     }
     if(nearest.textContent!==next) {nearest.textContent=next;nearest.hidden=!next;}
     fuel.toggleAttribute('data-frozen',!!game.alpine?.frozen);
+    if(tank.max!==game.maxFuel)tank.max=game.maxFuel;
     if(!fuel.hidden && tank.value!==game.fuel) tank.value=game.fuel;
     const showOxygen=game.inWater || game.oxygen<game.maxOxygen;
     if(oxygen.hidden===showOxygen) oxygen.hidden=!showOxygen;

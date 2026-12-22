@@ -4,12 +4,12 @@ import {royalBolt,skyArch,stairRoom} from './royal-vault.ts';
 import {finds} from './underworld.ts';
 
 function pair(id:typeof finds[number]['id'],color:string,a:Landing,b:Landing) {
-  a=raised(a);b=raised(b);
+  if(id!=='whistle' && id!=='pearl'){a=raised(a);b=raised(b);}
   const relic=raised(finds.find(f=>f.id===id)!);
   return [{relic,color,from:a,to:b},{relic,color,from:b,to:a}];
 }
 
-type Landing={id:string;name:string;x:number;y:number;shortcut?:boolean};
+type Landing={id:string;name:string;x:number;y:number;shortcut?:boolean;returnOnly?:boolean};
 const upperBolts=[
   {id:'camp',x:149.55,y:94,inside:-1},
   {id:'timber',x:228.5,y:91,inside:1},
@@ -26,7 +26,10 @@ export const classicPortals=[
   ...pair('mill','#e6a3ff',{id:'crypt',name:'Castle crypt',x:300,y:13},{id:'frost',name:'Frost Chimney',x:581,y:40}),
   ...pair('runner','#ff8a75',{id:royalBolt.id,name:'Castle stairs',...stairRoom,shortcut:true},{id:'sky',name:'Sky ledges',...skyArch})
 ];
-export const portals=classicPortals;
+export const portals=[...classicPortals,
+  ...pair('whistle','#ff924a',{id:'workshop',name:'Copper Run',x:189,y:82},{id:'quarry',name:'Upper mine',x:232,y:194,shortcut:true,returnOnly:true}),
+  ...pair('pearl','#7ddcff',{id:'aqueduct',name:'Sunken Aqueduct',x:486,y:66},{id:'river',name:'River bank',x:425,y:193,shortcut:true,returnOnly:true})
+];
 export type Passage=typeof portals[number];
 
 export function portalAt(p:{x:number;y:number}){

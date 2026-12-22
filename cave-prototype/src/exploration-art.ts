@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {depthArt,enhancements} from './depths-art.ts';
 import {glow} from './art.ts';
 import {spriteMap,spritePart} from './pixel-sheet.ts';
 import {portalEffect} from './portal-effect.ts';
@@ -13,7 +14,7 @@ import type {Game} from './game.ts';
 import {camps,treasures} from './exploration.ts';
 import {seals,sealFlightTime} from './royal-seals.ts';
 
-const icons={
+const icons={...enhancements,
   lining:[
     '..kkk...kkk..','.kywk...kyyk.','kowykkkkkyyok','kookhhyhhkook',
     '.kkkoyooykkk.','..krrokorrk..','..krokykork..','..koywwwyok..',
@@ -130,7 +131,7 @@ const tongues=[
 
 export function explorationArt(texture:T.Texture){
   const group=new T.Group();
-  const vaultTrim=royalSockets();
+  const vaultTrim=royalSockets(),depths=depthArt(group);
   group.add(vaultTrim.group);
   const shutters=bolts.map(({x,y,inside})=>{
     const lift=liftingGateArt(group,{x,bottom:y,top:y+3,width:.84});
@@ -166,7 +167,7 @@ export function explorationArt(texture:T.Texture){
     return {gate,rig,socket,field};
   });
   const items=treasures.map(t=>{
-    const rig=pixelRig(),rows=icons['icon' in t?t.icon:t.id==='heart1'||t.id==='heart2'||t.id==='heart3'||t.id==='heart4'||t.id==='heart5'?'heart':t.id];
+    const rig=pixelRig(),rows=icons['icon' in t?t.icon:t.id==='heart1'||t.id==='heart2'||t.id==='heart3'||t.id==='heart4'||t.id==='heart5'||t.id==='heart6'||t.id==='heart7'?'heart':t.id];
     const match=portals.find(g=>g.relic.id===t.id);
     if(match){
       rig.group.add(socketRim(match.color).group);
@@ -235,6 +236,7 @@ export function explorationArt(texture:T.Texture){
     const e=g.expedition;
     group.visible=!!e;if(!e)return;
     vaultTrim.update(g,x,y);
+    depths(g,x,y,time);
     for(const {side,mesh} of shock){
       const {origin,radius}=e.slam,front=origin+side*radius;
       mesh.visible=radius>=0 && front>=vault.left && front<vault.right && !g.dead;

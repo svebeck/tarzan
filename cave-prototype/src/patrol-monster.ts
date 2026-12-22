@@ -11,7 +11,7 @@ export type PatrolArea = {king?:boolean;boss?:WorldBoss;summon?:boolean;bowGun?:
 const STAGGER_SECONDS=.32;
 // Recover, plant the feet, then brace against a repeated frontal swing.
 const GUARD_SECONDS=.42;
-const GUARD_DELAY=STAGGER_SECONDS+.05;
+const GUARD_DELAY=.05;
 const HIT_FLASH_SECONDS=.13;
 const DEFEAT_SECONDS=.44;
 const FADE_START=.50;
@@ -122,6 +122,10 @@ export class PatrolMonster {
   hearts:number;
   stride=0;
   stagger=0;
+  private staggerDuration=STAGGER_SECONDS;
+  private startStagger(duration=STAGGER_SECONDS){
+    this.stagger=this.staggerDuration=duration;
+  }
   defeat=0;
   justFading=false;
   carriedPickup:Pickup|undefined;
@@ -211,7 +215,7 @@ export class PatrolMonster {
     const t=Math.max(0,(this.defeat-FADE_START)/(1-FADE_START));
     return t*t*(3-2*t);
   }
-  get hitFlash() { return Math.max(0,1-(STAGGER_SECONDS-this.stagger)/HIT_FLASH_SECONDS); }
+  get hitFlash() { return Math.max(0,1-(this.staggerDuration-this.stagger)/HIT_FLASH_SECONDS); }
 
   setSummoned(active:boolean) {
     this.hearts=active ? this.rules.hearts : 0;
@@ -268,7 +272,7 @@ export class PatrolMonster {
     return shape.castShape(origin,0,velocity,this.hurtbox,center,0,{x:0,y:0},0,limit,true)?.time_of_impact;
   }
 
-  hit(direction:number,weapon:MonsterAttack) {
+  hit(direction:number,weapon:MonsterAttack,enhanced=false) {
     if(!this.hearts || this.concealed || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
     if(this.boss==='serpent') {
       // The plated snout deflects even the grapple until the lunge is over.
@@ -276,7 +280,7 @@ export class PatrolMonster {
       if(!this.exposed) {this.blockedTime=.16;return true;}
       if(!this.ready) return false;
       this.hearts=Math.max(0,this.hearts-(weapon==='pickaxe'?2:1));
-      this.stagger=STAGGER_SECONDS;
+      this.startStagger();
       if(!this.hearts)this.attackElapsed=null;
       return true;
     }
@@ -289,14 +293,14 @@ export class PatrolMonster {
       if(!this.ready) return false;
       this.blockedTime=0;
       this.hearts=Math.max(0,this.hearts-(weapon==='pickaxe' ? 2 : 1));
-      this.stagger=STAGGER_SECONDS;
+      this.startStagger();
       if(!this.hearts) this.attackElapsed=null;
       return true;
     }
     // A committed mace slam cannot be stun-locked with the hook or drill.
     if(this.king && this.attackElapsed!==null){
       this.hearts=Math.max(0,this.hearts-(weapon==='grapple' ? .5 : 1));
-      this.stagger=STAGGER_SECONDS;
+      this.startStagger();
       if(!this.hearts)this.attackElapsed=null;
       return true;
     }
@@ -314,7 +318,7 @@ export class PatrolMonster {
     if(this.kind==='yeti') {
       // Thick fur absorbs close blows. Hits flash without cancelling the throw.
       this.hearts=Math.max(0,this.hearts-(weapon==='snowball' ? 1 : .5));
-      this.stagger=STAGGER_SECONDS;
+      this.startStagger();
       return true;
     }
     if(this.arsenal && weapon==='grapple' && this.attackElapsed===null && this.arsenal.catchHook()) {
@@ -327,13 +331,13 @@ export class PatrolMonster {
     if(melee && frontal && this.counter && this.attackElapsed!==null && this.attackElapsed<this.rules.windup) return false;
     const blocked=melee && frontal && this.guarding;
     const {speed,lift}=KNOCKBACK[weapon];
-    const damage=blocked || weapon==='grapple' ? .5 : this.kind==='troll' && weapon==='drill' ? 2 : 1;
+    const damage=blocked || weapon==='grapple' ? .5 : enhanced && weapon==='pickaxe' ? 1.5 : this.kind==='troll' && weapon==='drill' ? 2 : 1;
     this.hearts=Math.max(0,this.hearts-damage);
     if(this.arsenal) {
       if(!this.hearts)this.arsenal.clear();
       // Grapples still chip away health, but can't cancel every ranged attack.
       else if(this.arsenal.aiming && weapon==='grapple') {
-        this.stagger=STAGGER_SECONDS;
+        this.startStagger();
         return true;
       } else this.arsenal.interrupt();
     }
@@ -345,11 +349,11 @@ export class PatrolMonster {
     }
     this.attackElapsed=null;
     this.ceiling=undefined;
+    this.startStagger(enhanced && weapon==='shovel' && !this.boss && !this.king ? .6 : STAGGER_SECONDS);
     if(this.hearts && melee) {
       this.facing=-direction;
-      this.guardTimer=(this.king ? STAGGER_SECONDS : GUARD_DELAY)+GUARD_SECONDS;
+      this.guardTimer=this.stagger+(this.king ? 0 : GUARD_DELAY)+GUARD_SECONDS;
     }
-    this.stagger=STAGGER_SECONDS;
     const weight=this.boss || this.king ? .2 : this.kind==='webSpider' || this.kind==='wizard' || this.kind==='gunner' ? .34 :
       this.kind==='troll' || this.kind==='crab' || this.kind==='shark' ? .68 : 1;
     this.vx=direction*speed*weight*1.22;

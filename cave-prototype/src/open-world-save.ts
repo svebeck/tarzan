@@ -8,6 +8,7 @@ import {arenas,type Relic,type Point,type Encounter,camps} from './exploration.t
 import {type Upgrade,type Tool,upgrades} from './upgrades.ts';
 
 export type WorldSave={
+  purse?:import('./mora.ts').Purse;
   version:WorldVersion;bootsOff?:boolean;unbolted?:string[];seed:number;elapsed:number;tool:Tool;
   gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;
   discovered?:string[];installed?:string[];
@@ -25,7 +26,7 @@ export function snapshot(game:Game,seed:number,elapsed:number,tool:Tool):WorldSa
   const gear=[...game.owned];
   if(game.stolenPickup)gear.push(game.stolenPickup.kind);
   return {version:worldVersion,bootsOff:game.bootsOff,unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,tool,solid,water,swamp,lava,chart:e.chart,pins:e.pins,
-    oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
+    purse:e.purse.save(),oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
     discovered:[...e.discovered],installed:[...e.installed],socketed:[...e.socketed],vaultSeen:e.vaultSeen,
     visited:[...e.visited],camp:e.camp,relics:[...e.relics],won:[...e.won],wizardFled:e.wizardFled,opened:!!game.keyDoor?.unlocked};
 }
@@ -91,6 +92,9 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     for(const {id} of seals)if(e.won.has(id) && (save.opened || save.socketed?.includes(id)))e.socketed.add(id);
     for(const [boss,a] of e.bosses)if(e.won.has(a.id))boss.setSummoned(false);
     game.restoreVault(e.relics.has('key'),save.opened);
+    if(save.purse)e.purse.restore(save.purse);
+    if(e.relics.has('cable'))game.grapple.range=22;
+    game.fuel=game.maxFuel;
     game.hearts=game.maxHearts;
     game.oxygen=game.maxOxygen;
   }

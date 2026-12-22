@@ -306,11 +306,11 @@ export class Cave {
     return tiles;
   }
 
-  dig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe', direction?:{x:number;y:number}, keyboard=false, headY=py) {
+  dig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe', direction?:{x:number;y:number}, keyboard=false, headY=py, stonebreaker=false) {
     const tiles=this.digTiles(x,y,px,py,mode,direction,keyboard,headY);
     const strokes=DIG_STROKES[digTool(mode)];
     for(const i of tiles){
-      this.damage[i]+=TILE_DAMAGE/strokes[this.solid[i]];
+      this.damage[i]+=TILE_DAMAGE/(stonebreaker && this.solid[i]===Material.Stone ? 1 : strokes[this.solid[i]]);
       if(this.damage[i]>=TILE_DAMAGE) this.breakTile(i);
     }
     return tiles.length>0;
