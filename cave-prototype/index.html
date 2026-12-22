@@ -47,7 +47,7 @@
           <svg class="mouse-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></svg>
           <span>Keyboard aim</span>
         </button>
-        <button id="new-cave" aria-label="New cave" title="Generate a different cave"><span>New cave</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h.1m3.9 4h.1m3.9 4h.1"/></svg></button>
+        <button id="new-cave" aria-label="New world" title="Generate a new world"><span>New world</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h.1m3.9 4h.1m3.9 4h.1"/></svg></button>
         <button id="restart" data-tip="Restart cave (Ctrl+R)" aria-label="Restart cave" aria-keyshortcuts="Control+R"><svg viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 1.2 7M4.5 4v6H10"/></svg></button>
         <button type="button" id="game-menu-button" aria-label="Game menu" data-tip="Game menu (Esc)" aria-keyshortcuts="Escape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button>
       </div>
@@ -95,9 +95,8 @@
       <h1 id="menu-title" class="wordmark">Basalt Hollow</h1>
       <div id="game-mode" role="group" aria-label="Game mode">
         <button type="button" data-mode="story" aria-pressed="true">Story</button>
-        <button type="button" data-mode="sandbox" aria-pressed="false">Sandbox</button>
-        <button type="button" data-sandbox="world" hidden>Open World</button>
-        <button type="button" data-sandbox="classic" hidden>Classic Cave</button>
+        <button type="button" data-mode="expedition" aria-pressed="false">Expedition</button>
+        <button type="button" data-mode="goldshaft" disabled title="Dig for gold, upgrade your jetpack and go deeper.">Goldshaft <small>Coming soon</small></button>
       </div>
       <p id="mode-summary"></p>
       <div id="character-picker" role="radiogroup" aria-label="Choose your character" hidden></div>
@@ -108,7 +107,7 @@
       </div>
       <div id="pad-actions" class="pad-only">
         <button type="button" id="pad-restart" hidden>Restart level</button>
-        <button type="button" id="pad-new" hidden>New cave</button>
+        <button type="button" id="pad-new" hidden>New world</button>
       </div>
       <section id="map-picker" aria-label="Start from a map" hidden>
         <div class="map-filters">

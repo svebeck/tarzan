@@ -21,7 +21,6 @@ export function controllerMenu(menu:HTMLDialogElement) {
       }
     }
     group('[data-mode]');
-    group('[data-sandbox]');
     group('#character-picker input');
     group('.menu-actions button');
     group('#pad-actions button');

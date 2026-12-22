@@ -1,4 +1,5 @@
 import {worldScenery} from './open-world-art.ts';
+import {requirements,type heroRoster} from './hero-roster.ts';
 import {keep,citadel} from './open-world.ts';
 import {depth as worldDepth} from './world-depth.ts';
 import type {AuthoredLevel} from './game.ts';
@@ -361,7 +362,14 @@ export function emberdeepRock(damDemo:boolean) {
         if(minerals.w>.0) stone=mix(stone,foundation(p,lum,grit),minerals.w);
         stone*=mix(vec3(.36,.14,.33),vec3(1.23,.92,.89),clamp(minerals.x+cover.y+cover.w,0.,1.))*(.82+lum*1.3);
         float band=mod(p.y,44.);
-        if(cover.z+minerals.w>.8 && band<3.) stone=mix(stone,vec3(.69,.19,.018),.22+.33*grit);
+        if(cover.z+minerals.w>.8 && band<3. && !(connected && rock.y>=${worldDepth+citadel.base-1}.)) stone=mix(stone,vec3(.69,.19,.018),.22+.33*grit);
+        // Only actual upward-facing masonry gets a pale coping stone.
+        // It follows the collision contour even after the player digs.
+        if(connected && rock.y>=${worldDepth+citadel.base-1}. && cover.z>.5 && edge>.1){
+          float seam=step(1.5,mod(p.x,17.));
+          vec3 coping=edge>1.5 ? vec3(.59,.245,.09) : vec3(.94,.69,.36);
+          stone=mix(stone,coping,(.62+.23*seam)*(.88+.12*grit));
+        }
         if(masonry && all(greaterThanEqual(local,vec2(0.))) && all(lessThan(local,crackedWall.zw)))
           stone=crackedMasonry(stone,local,grit);
         if(keepFires) {
@@ -733,9 +741,17 @@ export function mapHero(id:Character) {
   return characterPreview(characters.find(c=>c.id===id)!,true);
 }
 function characterPreview(c:typeof characters[number],map=false) {
+  const portrait=document.createElement('span');
+  portrait.className=map ? 'atlas-sprite' : 'portrait';
+  portrait.append(characterSheet(c,map,map ? 4 : 2));
+  return portrait;
+}
+export function journalHero(id:Character) {
+  return characterSheet(characters.find(c=>c.id===id)!,true,1);
+}
+function characterSheet(c:typeof characters[number],map:boolean,frames:number) {
   const sheet=document.createElement('canvas');
   // Extra scenery on the sides fills the wider cards on short screens.
-  const frames=map ? 4 : 2;
   sheet.width=map ? 48 : 144;sheet.height=48*frames;
   sheet.setAttribute('aria-hidden','true');
   const ctx=sheet.getContext('2d')!;
@@ -776,17 +792,14 @@ function characterPreview(c:typeof characters[number],map=false) {
     sleeve(22-3*step,24);
     ctx.drawImage(face,12,5);
   }
-  const portrait=document.createElement('span');
-  portrait.className=map ? 'atlas-sprite' : 'portrait';
-  portrait.append(sheet);
-  return portrait;
+  return sheet;
 }
 
-export function characterPicker(root:HTMLElement,play:HTMLButtonElement,equip:(id:Character)=>void,onSelect:()=>void) {
+export function characterPicker(root:HTMLElement,play:HTMLButtonElement,roster:ReturnType<typeof heroRoster>,equip:(id:Character)=>void,onSelect:()=>void) {
   const key='emberdeep.character';
   let saved:string|null=null;
   try { saved=localStorage.getItem(key); } catch { /* Storage is optional. */ }
-  const selected=characters.find(item=>item.id===saved)?.id ?? 'wayfarer';
+  const selected=roster.selected(saved);
   const choices=characters.map(character=>{
     const {id,name}=character;
     const label=document.createElement('label');
@@ -794,14 +807,20 @@ export function characterPicker(root:HTMLElement,play:HTMLButtonElement,equip:(i
     input.type='radio';
     input.name='character';
     input.value=id;
+    input.disabled=!roster.has(id);
     input.checked=id===selected;
     input.onchange=()=>{
-      if(!input.checked) return;
+      if(input.disabled || !input.checked) return;
       equip(id);
       onSelect();
       try { localStorage.setItem(key,id); } catch { /* Storage is optional. */ }
     };
     label.append(input,characterPreview(character),name);
+    if(id!=='hearthkeeper') {
+      const hint=document.createElement('small');
+      hint.textContent=requirements[id];
+      label.append(hint);
+    }
     root.append(label);
     return input;
   });
@@ -809,8 +828,9 @@ export function characterPicker(root:HTMLElement,play:HTMLButtonElement,equip:(i
   play.addEventListener('keydown',e=>{
     if(e.key!=='ArrowLeft' && e.key!=='ArrowRight') return;
     e.preventDefault();
-    const index=choices.findIndex(input=>input.checked);
-    choices[(index+(e.key==='ArrowRight' ? 1 : -1)+choices.length)%choices.length].click();
+    const available=choices.filter(input=>!input.disabled);
+    const index=available.findIndex(input=>input.checked);
+    available[(index+(e.key==='ArrowRight' ? 1 : -1)+available.length)%available.length].click();
   });
   root.addEventListener('keydown',e=>{
     if(e.key==='Enter') {
@@ -820,6 +840,7 @@ export function characterPicker(root:HTMLElement,play:HTMLButtonElement,equip:(i
   });
   equip(selected);
   root.hidden=false;
+  return ()=>{for(const input of choices)input.disabled=!roster.has(input.value as Character);};
 }
 
 function lanternBeam() {

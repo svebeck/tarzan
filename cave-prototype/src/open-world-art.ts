@@ -26,6 +26,8 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
   const underground=underworldArt(root,light);
   const rock=fetchSky('cave');
   const heights=new T.DataTexture(new Uint8Array(worldWidth),worldWidth,1,T.RedFormat);
+  // Interpolate the depth mask across slopes, never the pixel art itself.
+  heights.minFilter=heights.magFilter=T.LinearFilter;
   const uniforms={
     west:{value:rock},east:{value:rock},cave:{value:rock},castle:{value:rock},
     heights:{value:heights},view:{value:new T.Vector4()},border:{value:0},
@@ -44,26 +46,28 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
       uniform vec4 view,castleBounds;
       uniform float border;
       varying vec2 coord;
+
+      // The vaults occupy the left of the painting. Mirror at the pillars
+      // so the arcade spans the keep without repeating the royal throne.
+      vec3 arcade(vec2 p){
+        float u=abs(mod((p.x-301.)/16.,2.)-1.);
+        float v=.21+(p.y-65.)/46.;
+        return texture2D(castle,vec2(mix(.055,.325,u),v)).rgb;
+      }
+
       void main(){
         vec2 p=view.xy+(coord-.5)*view.zw;
         float soil=texture2D(heights,vec2(p.x/${worldWidth}.,.5)).r*255.;
         float depth=soil-p.y;
-        float blend=smoothstep(border-13.,border+13.,p.x);
+        // Let the new landscape rise from the ground on a broken diagonal.
+        // Reserve the broad dissolve for the sky, so distant landmarks
+        // don't show through one another across the entire screen.
+        float rise=clamp(p.y-texture2D(heights,vec2(border/${worldWidth}.,.5)).r*255.,-6.,14.);
+        float ridge=.32*rise+.62*sin(p.y*1.12+border)+.24*sin(p.y*3.1);
+        float span=mix(3.5,8.,smoothstep(3.,14.,rise));
+        float blend=smoothstep(-span,span,p.x-border-ridge+1.);
         vec3 color=mix(texture2D(west,coord).rgb,texture2D(east,coord).rgb,blend);
-        bool inside=p.x>=${citadel.left}. && p.x<${citadel.right}. && p.y<114. && p.y>=${keep.top}.;
-        if(inside) {
-          // Keep the throne on its dais as the camera moves past the room.
-          vec2 chamber=vec2((p.x-301.5)/32.+.674,(p.y-106.)/18.+.22);
-          chamber.x=1.-abs(1.-chamber.x);
-          if(p.y<104.) {
-            // A fixed section of the hall behind the stair chapel keeps
-            // the stone arches upright across the sloping passage.
-            float u=(p.x-282.)/34.+.07;
-            float v=(p.y-72.)/31.+.12;
-            chamber=vec2(1.-abs(1.-u),1.-abs(1.-v));
-          }
-          color=texture2D(castle,chamber).rgb;
-        } else if(depth>0.) {
+        if(depth>0.) {
           vec2 gate=min(p-castleBounds.xy,castleBounds.zw-p);
           float hall=smoothstep(-3.,3.,min(gate.x,gate.y));
           // Use the luminance of the distant rock to keep the silhouettes
@@ -82,8 +86,28 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
           float fiery=smoothstep(145.,168.,p.x)*(1.-smoothstep(315.,357.,p.x));
           vec3 deep=mix(tint,rock,fiery*(1.-smoothstep(-52.,16.,p.y)));
           deep=mix(deep,rock,(1.-smoothstep(hotFloor-7.,hotFloor+9.,p.y))*smoothstep(-16.,4.,p.y));
-          deep=mix(deep,texture2D(castle,coord).rgb,hall*(1.-fiery*(1.-smoothstep(-66.,-53.,p.y))));
+          if(hall>0.) {
+            // End the parallax gallery in the rock below the gatehouse.
+            vec3 dungeon=texture2D(castle,vec2(.02+.49*coord.x,coord.y)).rgb*.64;
+            if(p.y>56.) dungeon=mix(dungeon,arcade(p)*.54,smoothstep(56.,65.,p.y));
+            deep=mix(deep,dungeon,hall*(1.-fiery*(1.-smoothstep(-66.,-53.,p.y))));
+          }
           color=mix(color,deep,smoothstep(0.,4.,depth));
+        }
+        // Overlap the two castle footprints across the entire stairwell.
+        // Both sample the same world coordinates in the shared gallery.
+        float side=min(p.x-${citadel.left}.,${citadel.right}.-p.x);
+        float tower=smoothstep(0.,3.,side)*smoothstep(castleBounds.w-8.,castleBounds.w-3.,p.y)
+                    *(1.-smoothstep(114.,116.,p.y));
+        if(tower>0.){
+          vec3 hall=arcade(p)*.54;
+          if(p.y>101.) {
+            vec2 chamber=vec2((p.x-301.5)/32.+.674,(p.y-106.)/18.+.22);
+            chamber.x=1.-abs(1.-chamber.x);
+            vec3 throne=texture2D(castle,chamber).rgb*mix(.54,1.,smoothstep(102.,109.,p.y));
+            hall=mix(hall,throne,smoothstep(101.,104.,p.y));
+          }
+          color=mix(color,hall,tower);
         }
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
@@ -110,9 +134,10 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     anchors.push({mesh,cell:x+(y-1)*worldWidth});
   }
   function terrainChanged(solid:Uint8Array) {
+    for(const cable of cables)cable.terrainChanged(solid,worldWidth);
     underground.terrainChanged(solid,worldWidth);
     solid=solid.subarray(depth*worldWidth);
-    for(const {mesh,x,y} of castleView.standards) mesh.visible=!!solid[x+(y-1)*worldWidth];
+    for(const {mesh,x,y} of castleView.fixtures) mesh.visible=!!solid[x+(y-1)*worldWidth];
     for(const {group,cell} of boards)group.visible=!!solid[cell];
     for(const {mesh,cell} of anchors) mesh.visible=!!solid[cell];
   }
@@ -199,7 +224,6 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     for(const x of [270,302,335,375]) prop('lantern',x,1,39);
     for(const [x,y] of [[292,83],[298,66],[300,58],[292,51],[303,47],[318,39]])prop('lantern',x,.68,y);
     for(const x of [257,290,313,365]) prop('lantern',x,1,13);
-    terrainChanged(level.layout.solid);
     scene.remove(fixtures);
     fixtures.traverse(obj=>{
       if(obj instanceof T.Mesh) {
@@ -212,7 +236,8 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     scene.add(fixtures);
     trailMarkers(fixtures,light,level,[],[]);
     cables=(level.ziplines ?? []).map(line=>cableArt(fixtures,light,line));
-    uniforms.castle.value=fetchSky('castle');
+    terrainChanged(level.layout.solid);
+    fetchSky('castle');
   }
   function update(cx:number,cy:number,halfWidth:number,halfHeight:number,bridgeAngle:number,time:number) {
     if(cy-halfHeight<depth)underground.animateWater(time);
@@ -221,9 +246,15 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     castleView.update(cx,cy,bridgeAngle);
     const right=borders.reduce((a,b)=>Math.abs(cx-a.start)<Math.abs(cx-b.start) ? a : b);
     const left=regions[regions.indexOf(right)-1];
-    uniforms.west.value=fetchSky(left.sky);
-    uniforms.east.value=fetchSky(right.sky);
-    uniforms.border.value=right.start;
+    // A portal can outrun the asynchronous image load. Keep a painted
+    // background on both sides until the next panorama is available.
+    const west=fetchSky(left.sky),east=fetchSky(right.sky),castle=fetchSky('castle');
+    const ready=west.image ? west : east.image ? east : uniforms.west.value;
+    uniforms.west.value=ready;
+    uniforms.east.value=east.image ? east : ready;
+    uniforms.castle.value=castle.image ? castle : rock;
+    // Start the foothills before the ascent, clear of the temple facade.
+    uniforms.border.value=right.start-(right.sky==='snow' ? 3 : 0);
     const h=2*Math.max(halfHeight+1.35,(halfWidth+3)*9/16);
     const w=h*16/9;
     const x=cx-snapPixel((w/2-halfWidth-.1)*Math.sin(cx*.042));
@@ -231,7 +262,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     backdrop.position.set(x,y-12/7,-12);
     backdrop.scale.set(w,h,1);
     uniforms.view.value.set(x,y,w,h);
-    active?.ziplines?.forEach((line,i)=>cables[i](false,line));
+    active?.ziplines?.forEach((line,i)=>cables[i].update(false,line));
   }
   return {root:scene,setLevel,update,terrainChanged};
 }

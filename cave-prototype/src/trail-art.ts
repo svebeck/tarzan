@@ -429,6 +429,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const leaf=theme==='forest',sand=theme==='desert';
   return {
     terrainChanged(solid:Uint8Array){
+      for(const signal of signals)signal.terrainChanged(solid,chapter.level.layout.width ?? WIDTH);
       for(const {group,cell} of anchors) group.visible=!!solid[cell];
     },
     update(time:number,cx:number,cy:number,hw:number,hh:number,hasKey:boolean,litSignals:ReadonlySet<Zipline>=new Set(),liveLines=lines,simulationTime=time,weather?:Weather,wheelsLit=0) {
@@ -439,7 +440,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
       animateIsland?.();
       if(furnace)furnace(simulationTime,hasKey);
       landmark?.(simulationTime);
-      signals.forEach((signal,i)=>signal(litSignals.has(liveLines[i]),liveLines[i]));
+      signals.forEach((signal,i)=>signal.update(litSignals.has(liveLines[i]),liveLines[i]));
       markers?.update(time,hasKey);
       breeze.value.set(time,weather?.wind ?? 0);
       palms?.(cx,cy,hw,hh,time);

@@ -15,7 +15,9 @@ Open the local URL printed by Vite in a browser with WebGL 2 support.
 
 ## Play
 
-Choose **Story** or **Sandbox** on the start screen. Story begins at the cottage and leads through puzzle caves and eight mountain stages. Portals carry your tools, power-ups, and selected tool between chapters. Continue restores your chapter and gear from browser storage. Menu Restart starts Story at the cottage or resets Sandbox to the beginning of the same layout. **Esc** opens the menu, and Sandbox keeps its current cave when you switch modes in the same tab.
+Choose **Story** or **Expedition** on the start screen. Press **Esc** to switch modes. Story begins at the cottage. Portals carry your gear between chapters, and Continue restores your chapter and equipment. Expedition saves its connected world separately.
+
+Start as the **Hearthkeeper**. Bring your family home in Story to unlock the **Wayfarer**, or defeat the Usurper King in Expedition to unlock the **Tinkerer**. You can earn either character first and use them in both modes. Unlocks stay in this browser when you restart or generate a new world.
 
 The Long Seam, the Drowned Grotto, and the Ember Crossing are adapted from Unity Levels 3, 5, and 6. Their terrain comes from the original scene seeds. The web route adds diggable seams, a submerged arch with air on both sides, and rock ledges spaced for the miner's regular jump.
 
@@ -31,13 +33,24 @@ Frostbite Summit ends the mountain climb. Dig and roll through the tunnel, spin 
 
 When you respawn, surviving bosses return to full health. Defeated bosses stay down.
 
-The map timer counts active play and pauses in menus and during cutscenes and portal travel. Story shows each map’s time at its exit and adds up those times when you get home. The current map time and completed splits are saved with Story progress. In Classic Cave, landing on obsidian stops the timer.
+The map timer counts active play and pauses in menus and during cutscenes and portal travel. Story shows each map’s time at its exit and adds up those times when you get home. The current map time and completed splits are saved with Story progress.
 
 The miner has three hearts. In the Long Seam, strike the patrolling spider twice with a tool or jump over it. A bite costs one heart. Lava costs one heart every quarter second. After you escape the lava, the fire still costs one heart per second until water or fast movement puts it out. Once oxygen runs out underwater, each additional second costs one heart. A hard landing can take one, two, or all three hearts, and deep water cushions a fall.
 
-### Sandbox
+### Expedition
 
-**Open World** starts at a forest camp with empty hands. Head right to the shovel, descend to the first landing, then dig right through the dirt for the map. Follow the old mine east through the sand and the flooded cutting. Take the far ladder down and follow the lower track west past the camp and across the starting shaft. Climb up to the tool room, collect the pickaxe and break through to the shaft. Mine down to reach the first cave gallery. You can also explore the surface in either direction.
+Expedition starts at a forest camp between two rocky bluffs. Head right to the shovel, descend to the first landing, then dig right through the dirt for the map. Follow the roots east, climb down and double back west to the next ladder. Descend again and head east through the sand and the flooded cutting. Take the quarry ladder down and follow the lower track west past the camp and across the starting shaft. Climb up to the tool room, collect the pickaxe and break through to the shaft. Mine down to reach the first cave gallery or return to camp and cut through either bluff to explore the surface.
+
+Enemy strength is fixed by the encounter. Early wolves have 3 HP, the upper castle's black knights have 10 and the royal guards have 12. Knights brace as soon as they recover. Wait for the shield to drop, strike from behind or use the drill. A blocked swing only deals half a heart.
+
+| Expedition weapon | Clean hit | With upgrade |
+| --- | ---: | ---: |
+| Shovel | 1 | 1.5 with Gravedigger |
+| Pickaxe | 1.5 | 3 with Stonebreaker |
+| Drill | 2 | 2.5 with Frostbite |
+| Grappling hook | 0.5 | 1 with Longshot |
+
+The bear's back and the serpent's exposed head take extra damage from ordinary picks and hooks. The yeti's fur absorbs most melee damage. Try snowballs or the hook there.
 
 Open the field journal with **M**, controller **View** or the Map button. Pan with arrows, a stick or a drag. Zoom with the mouse wheel or bumpers. Press **P** or controller **A** to place or remove a pin at the crosshair. The journal remembers terrain, camps, entrances, bosses and uncollected finds you have seen.
 
@@ -63,7 +76,7 @@ Find the **Sled bearing** below the summit and fit it into the arch on the Sky l
 
 Dodge the wizard’s bolts and collect the **royal vault key** in his gallery. Take the east ladder down, rest at the crypt fire and drill east through the tungsten. Approach the door with the key. Jump or fly over the Usurper King’s shockwaves and claim the crown between the banners. You can keep exploring after the fight.
 
-You can also reach the castle on foot. At the desert moat, cross the drawbridge and climb to the throne room, or scale the outer towers to reach the battlements. The east wing stairs lead down to the dungeons. Look for cracked masonry near the gate for a shortcut. You can also reach the dungeons from the forest by climbing down the first ladder and heading east through the caves.
+You can also reach the castle on foot. At the desert moat, cross the drawbridge and jump from the raised landing onto the stairs to the throne room. Double back up the tower stairs through the royal chambers to reach the battlements. The east wing stairs lead down to the dungeons. Look for cracked masonry near the gate for a shortcut. You can also reach the dungeons from the forest by climbing down the first ladder and heading east through the caves.
 
 The field journal tracks **12 lost relics**. Each find restores your hearts and stays checked on the chart. The echo crystal can reveal pockets under soft seams. Look for an old mine passage near the first shaft, the split aqueduct under the jungle and the flooded chapel below the beach.
 
@@ -81,15 +94,11 @@ Five relics also power two-way portals. Stand in the arch and press **Up** to fi
 | Mill gear | Castle crypt ↔ Frost Chimney |
 | Sled bearing | Castle stairs ↔ Sky ledges |
 
-The world covers 640 × 160 tiles. Distant terrain keeps its edits while physics and rendering follow the player. **New world** changes the underground layout. Open World autosaves one world in this browser using IndexedDB. Continue resumes at your last camp with your gear, excavations, fluids, pins and boss victories. Visit a fire to recover health. Restart replaces this world with a fresh copy of the same seed. Classic Cave stays in memory for the current tab only.
+The world covers 640 × 256 tiles. Distant terrain keeps its edits while physics and rendering follow the player. **New world** changes the underground layout. Expedition autosaves one world in this browser using IndexedDB. Continue resumes at your last camp with your gear, excavations, fluids, pins and boss victories. Visit a fire to recover health. Restart replaces this world with a fresh copy of the same seed.
 
-#### Classic Cave
+### Goldshaft (coming soon)
 
-You start on a sloped ledge with Hands equipped. Walk uphill to pick up the pickaxe, then hold **E** as you approach a wall to cut a tunnel you can walk through. The pickaxe reaches one tile in any direction. Click or touch to aim. Left and right swings can hit two adjacent tiles in the same column at the miner’s height. Holding a vertical and horizontal direction together targets the diagonal corner and the two tiles that share its inside edges. Straight up and down, each swing hits one tile. Clay takes one strike, stone two, and obsidian three. The outer bedrock rim holds the world closed.
-
-The reservoir is to the left of the starting ledge, across the lava basin. Jump the basin after cooling it or tunnel underneath to reach the clay bank from below. Breaching the bank releases water that turns exposed lava into solid obsidian.
-
-Head right past the ball roll pickup to reach knee-deep snow, ice, gravel, and a wooden bridge over a swamp. Snow slows you down and cushions landings. Ice keeps you sliding much farther than gravel. The swamp flows and is slower to swim through than clear water. Use a shovel for snow and gravel, or a pickaxe or drill for ice and wood.
+This mode is disabled for now. The plan is to dig for gold in a procedurally generated mine, return to the surface to upgrade your gear and jetpack fuel, then venture deeper past enemies and bosses.
 
 ### Controller and Steam Deck
 
@@ -109,7 +118,7 @@ Use a standard gamepad layout (Steam Input's Gamepad template on Deck). Press a 
 | Right stick click | Toggle target tiles |
 | Menu / Start | Pause or resume |
 
-Use the D-pad or left stick to move the cyan focus outline. In Story, **Restart level** keeps your chapter. **Restart story** asks for confirmation before replacing your save. In Classic Cave, **New cave** generates another layout. The game pauses if the active controller disconnects or the game window loses focus during controller play.
+Use the D-pad or left stick to move the cyan focus outline. In Story, **Restart level** keeps your chapter. **Restart story** asks for confirmation before replacing your save. In Expedition, **New world** asks for confirmation before replacing your save. The game pauses if the active controller disconnects or the game window loses focus during controller play.
 
 ### Keyboard, mouse and touch
 
@@ -130,7 +139,7 @@ Use the D-pad or left stick to move the cyan focus outline. In Story, **Restart 
 | Throw a snowball | Use Hands while standing on snow to scoop one up. Aim and use Hands again to throw. |
 | Grapple | Fire the hook at stone or wood. It bounces off foundation, obsidian, and bedrock. Hitting an enemy deals half a heart of damage and retracts the hook. Hold W / Up to reel in or S / Down to pay out rope. Press Space to jump off, or use the hook again to release. |
 | Restart the same layout | Ctrl+R or the circular arrow |
-| Generate another layout | New cave |
+| Generate another Expedition world | New world |
 
 Hands take many strokes to dig through sand or snow. The shovel digs grass, dirt, sand, clay, and snow. Use the pickaxe or drill for harder terrain. The pickaxe can smash crates. Dropped crates carry the miner’s momentum and shatter on hard impacts. Switching tools puts a carried crate down when there’s room and releases an active grapple. The rope wraps around rock as you swing, and the hook comes loose if you mine away its anchor.
 
@@ -138,7 +147,7 @@ Touchscreens have movement, jump/swim, and tool controls. The miner sinks slowly
 
 ## Power-ups
 
-Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. The pickaxe and ball roll sit uphill to the right of spawn, and spin jump sits downhill to the left. Look for the shovel, jet pack, drill, and grappling hook on dry ledges in Classic Cave. In Story, recover the pickaxe in the Burrow and the shovel in the Sluice.
+Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. In Story, recover the pickaxe in The Burrow and the shovel in The Buried Steps.
 
 | Pickup | How to use it |
 | --- | --- |

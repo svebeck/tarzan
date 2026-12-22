@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {availableStops, canVisitRegion, chapterAction, mountainStops, regions, regionIndex, selectedChapter, worldTransition} from '../src/atlas.ts';
+import {availableStops, canVisitRegion, chapterAction, hasZoneMap, mountainStops, regions, regionIndex, selectedChapter, worldTransition} from '../src/atlas.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {mountainTrail,worldTrail,trailStates} from '../src/atlas-routes.ts';
 import {FIRST_MOUNTAIN_CHAPTER, FROSTFANG_CHAPTER, LAST_CHAPTER, newStorySave, STORY_ORDER} from '../src/story.ts';
@@ -29,6 +29,15 @@ test('story map only launches the current chapter or recorded clears, including 
   assert.equal(chapterAction(null,0),'Start');
   assert.equal(chapterAction(null,future),'Unreached');
   assert.equal(chapterAction(null,future,true),'Play');
+});
+
+test('the Cottage launches directly while multi-level regions keep their zone map',()=>{
+  assert.equal(hasZoneMap(0),false);
+  assert.equal(hasZoneMap(LAST_CHAPTER),false);
+  assert.equal(hasZoneMap(1),true);
+  assert.equal(hasZoneMap(FIRST_MOUNTAIN_CHAPTER),true);
+  assert.equal(chapterAction(newStorySave(),0),'Continue');
+  assert.equal(chapterAction({...newStorySave(),chapter:1,mapTimes:{0:200}},0),'Replay');
 });
 
 test('only world changes after the cottage open the travel map',()=>{

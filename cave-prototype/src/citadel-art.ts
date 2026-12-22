@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {panel} from './woodland-art.ts';
-import {citadel,drawbridge} from './open-world.ts';
+import {citadel,drawbridge,towerFlights} from './open-world.ts';
 import {snapPixel} from './render-scale.ts';
 
 const ink='#170e24',bronze='#a85a37',gold='#ffc05b',steel='#756582';
@@ -10,24 +10,24 @@ const ink='#170e24',bronze='#a85a37',gold='#ffc05b',steel='#756582';
 export function citadelArt(parent:T.Group) {
   const root=new T.Group();
   parent.add(root);
-  for(const [x,roof] of [[citadel.left,119],[315,122]]) {
+  for(const [x,roof] of [[citadel.left,119],[315,119]]) {
     const {rect:r}=panel(root,x+5,96,-1.2,10,roof-96,22);
     for(let j=0;j<(roof-96)*22;j+=9) {
       r(0,j,220,9,ink);
       for(let i=(j%2 ? -10 : 0);i<220;i+=20) {
-        r(i,j,19,8,(i+j)%3===0 ? '#3d1c34' : '#34162c');
-        r(i,j+7,19,1,'#52253b');
+        r(i,j,19,8,(i+j)%3===0 ? '#24152c' : '#21132a');
+        r(i,j+7,19,1,'#31203b');
       }
     }
-    for(const [bottom,h] of [[0,154],[176,154],[352,22*(roof-114)]]) {
+    for(const [bottom,h] of [[0,154],[154,110],[308,154]]) {
       for(const mid of [42,110,178]) {
         const y=bottom+16;
         for(let i=0;i<19;i++) {
           const height=h-62+i+Math.floor(i*i/40);
           r(mid-21+i,y-4,43-2*i,height+9,i<3 ? ink : i<6 ? '#663149' : '#aa4339');
           if(i>=8) {
-            r(mid-21+i,y,43-2*i,height-2,'#ee6d35');
-            r(mid-21+i,y,43-2*i,Math.floor(height*.6),'#ffb145');
+            r(mid-21+i,y,43-2*i,height-2,'#aa412b');
+            r(mid-21+i,y,43-2*i,Math.floor(height*.6),'#dd7838');
           }
         }
         for(const t of [-6,4]) r(mid+t,y,3,h-42,'#682238');
@@ -35,8 +35,45 @@ export function citadelArt(parent:T.Group) {
         r(mid-25,y-7,51,7,ink);r(mid-24,y-3,49,2,bronze);
       }
     }
+    // Recessed stone jamb at each entrance to the main hall.
+    const side=x===citadel.left ? 207 : 0;
+    for(let j=0;j<396;j+=22){
+      r(side,j,13,22,ink);
+      r(side+1,j+1,11,21,'#492439');
+      r(side+3,j+1,6,21,'#301a31');
+      r(side+1,j+20,11,2,'#73364a');
+    }
   }
-  for(const [x,y] of [[281.5,103],[289,112],[313,112],[320.5,103],[296,114],[307,114]]) {
+  const fixtures:{mesh:T.Mesh,x:number,y:number}[]=[];
+  // A low brass rail behind the player follows each physical flight.
+  for(const {x,y,dir,count} of towerFlights)for(const east of [false,true]){
+    const start=east ? 602-x-.5 : x+.5;
+    const facing=east ? -dir : dir;
+    const center=start+facing*(count-1)/2;
+    const {mesh,rect:r}=panel(root,center,y-.5,-.4,count,count+1,22);
+    mesh.scale.x=facing;
+    fixtures.push({mesh,x:Math.floor(start),y});
+    for(let i=0;i<=(count-1)*22;i++){
+      const u=11+i,v=11+i;
+      if(i%11===0){
+        r(u-2,v-5,5,27,ink);
+        r(u-1,v-4,2,25,'#874042');
+        r(u-2,v+9,5,3,bronze);
+        r(u-1,v+11,3,1,gold);
+      }
+      r(u,v+19,1,6,ink);
+      r(u,v+21,1,3,bronze);
+      r(u,v+24,1,1,'#efa855');
+    }
+    for(const i of [0,(count-1)*22]){
+      r(6+i,6+i,11,31,ink);
+      r(8+i,7+i,7,28,'#76313a');
+      r(9+i,7+i,2,28,bronze);
+      r(5+i,31+i,13,4,ink);r(6+i,33+i,11,2,gold);
+      r(8+i,37+i,7,4,bronze);r(10+i,40+i,3,3,gold);
+    }
+  }
+  for(const [x,y] of [[282,108],[320,108],[296,114],[307,114]]) {
     const {rect:r}=panel(root,x,y-4,-.79,2,4,22);
     for(let u=4;u<40;u++) {
       const notch=Math.round(Math.abs(u-22)*.69);
@@ -53,8 +90,9 @@ export function citadelArt(parent:T.Group) {
   }
   // Four-poster beds and the chests at their feet distinguish the two
   // private rooms from the open guard galleries above them.
-  for(const x of [282.4,319.3]) {
-    const {rect:r}=panel(root,x,104,-.7,4,3.5,22);
+  for(const x of [282,320]) {
+    const {mesh,rect:r}=panel(root,x,110,-.7,4,3.5,22);
+    fixtures.push({mesh,x,y:110});
     r(9,8,66,8,ink);r(10,9,64,5,bronze);
     r(9,15,65,8,'#ffdc9b');r(10,22,18,4,'#fff0c6');
     r(28,14,46,9,'#a2213d');r(31,13,39,2,gold);
@@ -74,13 +112,7 @@ export function citadelArt(parent:T.Group) {
     for(const u of [63,78]) r(u,2,2,13,gold);
     r(69,6,5,5,gold);r(71,7,1,2,ink);
   }
-  for(const [x,roof] of [[276.5,119],[325.5,122]]) {
-    const {rect:r}=panel(root,x,96,-.48,1.4,roof-96,22);
-    for(const y of [6,14,roof-97]) {
-      r(0,y*22,31,6,ink);r(1,y*22+3,29,2,steel);
-    }
-  }
-  const standards=[[282,120],[289,117],[313,117],[319,123]].map(([x,y])=>{
+  const standards=[[282,120],[289,117],[313,117],[320,120]].map(([x,y])=>{
     const {mesh,rect:r}=panel(root,x+1.4,y,-.55,3.8,4,22);
     r(8,0,5,85,ink);r(9,0,2,85,bronze);r(10,0,1,85,gold);
     r(7,81,7,5,ink);r(8,82,5,3,gold);r(9,85,3,3,gold);
@@ -189,5 +221,5 @@ export function citadelArt(parent:T.Group) {
         T.MathUtils.smoothstep(cy,91,97)*(1-T.MathUtils.smoothstep(cy,109,120));
     }
   }
-  return {update,standards};
+  return {update,fixtures:fixtures.concat(standards)};
 }

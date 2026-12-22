@@ -27,17 +27,16 @@ export function debugMaps() {
     return {id,name:map.name,world:worlds[emberSceneFor(map)],number:id===LAST_CHAPTER ? 'End' :
       String(storyLevelNumber(id)).padStart(2,'0'),gear:entry};
   });
-  return [...maps,{id:null,name:'Sandbox',world:'Sandbox',number:'∞',gear:[]}];
+  return maps;
 }
 
 type DebugMap=ReturnType<typeof debugMaps>[number];
 
-export function debugStart(map:DebugMap):StorySave|null {
-  if(map.id===null) return null;
+export function debugStart(map:DebugMap):StorySave {
   return {...newStorySave(),chapter:map.id,gear:[...map.gear],introSeen:!hasStoryIntro(map.id),equippedTool:null};
 }
 
-export function mapPicker(root:HTMLElement,launch:(save:StorySave|null)=>void) {
+export function mapPicker(root:HTMLElement,launch:(save:StorySave)=>void) {
   const search=root.querySelector<HTMLInputElement>('input')!;
   const world=root.querySelector<HTMLSelectElement>('select')!;
   const list=root.querySelector<HTMLElement>('#map-list')!;
@@ -81,7 +80,7 @@ export function mapPicker(root:HTMLElement,launch:(save:StorySave|null)=>void) {
   return {
     search,
     startFirst:()=>first()?.click(),
-    restart(id:number|null) { launch(debugStart(maps.find(m=>m.id===id)!)); },
+    restart(id:number) { launch(debugStart(maps.find(m=>m.id===id)!)); },
     show(id:number|null|undefined) {
       search.value=world.value='';
       filter();

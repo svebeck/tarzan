@@ -12,7 +12,7 @@ import { bindControlTips, pickupHint, renderHint, type HintInput } from './contr
 import {stoneEgg} from './river-art.ts';
 import { debugMaps, debugStart, mapPicker } from './debug-maps.ts';
 import { meltBasin, meltGate } from './alpine-pass.ts';
-import { chapterAction, worldTransition } from './atlas.ts';
+import { chapterAction, hasZoneMap, worldTransition } from './atlas.ts';
 import { worldMap } from './world-map.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, DRILL_COOLDOWN_SECONDS, DEATH_TICKS, DEATH_FADE_TICKS, HURT_TICKS, MAX_HEARTS, MAX_SNOWBALLS, SNOWBALL_RADIUS, STEP } from './game.ts';
@@ -44,12 +44,13 @@ import { STRIKE_TICK, SWING_TICKS, toolSwing } from './tool-swing.ts';
 import { IdleAnimation } from './idle-animation.ts';
 import {FamilyTrail} from './family-trail.ts';
 import { HeroDialogue } from './hero-dialogue.ts';
+import { heroRoster } from './hero-roster.ts';
 import {
   AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER, FROSTFANG_CHAPTER,
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, LONG_SEAM_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
   PORTAL_PACK_SECONDS, PORTAL_PACK_WARP, portalPackInView, familyEscapeTime,
   STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
-  atStoryPortal, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, type GameMode, type IntroLine, type StoryChapter, type StorySave,
+  atStoryPortal, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
 import { patrolSpiderModel, spiderWebArt } from './spider-art.ts';
@@ -65,7 +66,7 @@ import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { thunderDue } from './canopy.ts';
 import { GameAudio } from './audio.ts';
-import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, guardMarker, pixelJetpack } from './emberdeep.ts';
+import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, guardMarker, pixelJetpack } from './emberdeep.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
 import { cableY, woods, ziplineHang } from './woodlands.ts';
@@ -200,23 +201,21 @@ async function start() {
   const keyLight=new T.DirectionalLight(0xffdfa9,2.2);
   keyLight.position.set(-5,12,8);scene.add(keyLight);
   const seed=1479;
-  let sandboxGame=new Game(seed);
-  const classic={game:sandboxGame,started:false,elapsed:0,seed};
   const connected:{game?:Game;level?:ReturnType<typeof openWorld>['level'];started:boolean;elapsed:number;seed:number}={started:false,elapsed:0,seed};
   const store=debug || standalone ? undefined : await worldStorage().catch(()=>undefined);
   if(store?.save){connected.started=true;connected.seed=store.save.seed;}
   let saveAt=0,savedRevision=-1,storageFailed=false;
   function saveWorld() {
-    if(!game.expedition || !connected.started || game!==connected.game || !store || storageFailed)return;
-    const data=snapshot(game,connected.seed,sandbox===connected ? sandboxElapsedMs : connected.elapsed,tool);
+    if(!game.expedition || !connected.started || game!==connected.game)return;
+    if(game.expedition.won.has('king') && roster.unlock('tinkerer'))refreshCharacters();
+    if(!store || storageFailed)return;
+    const data=snapshot(game,connected.seed,connected.elapsed,tool);
     savedRevision=game.expedition.revision;
     saveAt=performance.now()+12000;
     store.write(data).catch(()=>{storageFailed=true;});
   }
-  let sandbox:typeof connected=classic;
-  let selectedSandbox=debug ? classic : connected;
   let demoCleared=false;
-  let game=sandboxGame;
+  let game=new Game(seed);
   let storyGame:Game|undefined,storyMap:StoryChapter|undefined;
   let cottagePreview:{game:Game;chapter:StoryChapter}|undefined;
   let chapter:StoryChapter|null=null;
@@ -225,12 +224,12 @@ async function start() {
   let portalTravel:{phase:'depart'|'arrive';elapsed:number;link?:Passage}|null=null;
   let selectedMode:GameMode='story';
   let hasStarted=false;
-  let sandboxElapsedMs=0,lastSavedElapsedMs=0,splitUntil=0;
+  let lastSavedElapsedMs=0,splitUntil=0;
   let confirmingStoryRestart=false;
   let confirmWorld:'new'|'restart'|undefined;
   function replaceWorld(which:'new'|'restart') {
     if(confirmWorld!==which){
-      selectedMode='sandbox';selectedSandbox=connected;
+      selectedMode='expedition';
       if(!menu.open)openMenu();
       confirmWorld=which;updateMenu();playButton.focus();
       return;
@@ -238,13 +237,12 @@ async function start() {
     confirmWorld=undefined;
     if(which==='new')connected.seed=crypto.getRandomValues(new Uint32Array(1))[0];
     hasStarted=connected.started=true;
-    playSandbox(connected,true);
+    playExpedition(true);
     closeMenu();
   }
   if(!debug) try {
-    if(localStorage.getItem('basalt-sandbox')==='classic') selectedSandbox=classic;
     storySave=readStorySave(localStorage.getItem(STORY_STORAGE));
-    if(localStorage.getItem(MODE_STORAGE)==='sandbox') selectedMode='sandbox';
+    selectedMode=readGameMode(localStorage.getItem(MODE_STORAGE));
   } catch { /* The game can run without browser storage. */ }
   const menu=document.querySelector<HTMLDialogElement>('#game-menu')!;
   const playButton=document.querySelector<HTMLButtonElement>('#play-game')!;
@@ -255,15 +253,7 @@ async function start() {
   let usingPad=false;
   const picker=debug ? mapPicker(menu.querySelector<HTMLElement>('#map-picker')!,save=>{
     hasStarted=true;
-    if(save) enterStory(save);
-    else {
-      introTime=portalGlimpseTime=null;
-      restartSandbox();
-      storyGame?.dispose();
-      storyGame=undefined;
-      storyMap=undefined;
-      storySave=null;
-    }
+    enterStory(save);
     if(menu.open) closeMenu();
   }) : null;
   const soundChoice=document.querySelector<HTMLInputElement>('#game-sound')!;
@@ -300,8 +290,7 @@ async function start() {
     if(soundChoice.checked) audio.playMenu('select');
   };
   const modeSummary=document.querySelector<HTMLElement>('#mode-summary')!;
-  const sandboxButtons=menu.querySelectorAll<HTMLButtonElement>('[data-sandbox]');
-  const modeButtons=document.querySelectorAll<HTMLButtonElement>('[data-mode]');
+  const modeButtons=document.querySelectorAll<HTMLButtonElement>('[data-mode]:enabled');
   const newCaveButton=document.querySelector<HTMLButtonElement>('#new-cave')!;
   const storySpeech=document.querySelector<HTMLElement>('#story-speech')!;
   const heroSpeech=document.querySelector<HTMLElement>('#hero-speech')!;
@@ -323,7 +312,7 @@ async function start() {
   scene.add(extras.group,king.group);
   chart.button.onclick=()=>{
     if(!controlsLocked() && game.expedition?.relics.has('map') && !game.dead){
-      clearInput();chart.show(game,usingPad);updateAudioPause();
+      clearInput();chart.show(game,usingPad,journalHero(dialogue.character));updateAudioPause();
     }
   };
   const equippedTools=new WeakMap<Game,Tool>();
@@ -533,7 +522,12 @@ async function start() {
   const lamp=glow(texture,0xffdb91,1.3,1.3,0,0,0,.68);
   avatar.head.add(lamp);
   lamp.scale.setScalar(.65);
-  characterPicker(menu.querySelector<HTMLElement>('#character-picker')!,playButton,character=>{
+  let profile:Storage|undefined;
+  try { profile=localStorage; } catch { /* Storage is optional. */ }
+  const roster=heroRoster(profile);
+  if(storySave?.chapter===LAST_CHAPTER)roster.unlock('wayfarer');
+  if(store?.save?.won.includes('king'))roster.unlock('tinkerer');
+  const refreshCharacters=characterPicker(menu.querySelector<HTMLElement>('#character-picker')!,playButton,roster,character=>{
     dialogue.character=character;
     playerWarp.reset();
     playerDeath.reset();
@@ -541,11 +535,11 @@ async function start() {
     lamp.position.set(character==='tinkerer' ? .28 : .435,character==='tinkerer' ? .23 : .395,.42);
     lamp.material.color.setHex(character==='tinkerer' ? 0x7affff : 0xffdb91);
   },()=>audio.playMenu('select'));
-  const sandboxLights=new T.Group();
-  sandboxLights.add(
+  const dungeonLights=new T.Group();
+  dungeonLights.add(
     glow(texture,0x90d5bb,17,14,9,SHELF+6,-9,.22),
     glow(texture,0xffbb69,2.0,2.5,26,SHELF+1.3,-2,.2));
-  scene.add(terrain,water,waterTint,bubbles.mesh,lava,lavaTint,moltenGlow.mesh,avatar.group,sandboxLights);
+  scene.add(terrain,water,waterTint,bubbles.mesh,lava,lavaTint,moltenGlow.mesh,avatar.group,dungeonLights);
   const bracketPoints:number[]=[];
   for(const [x,y] of [[-.5,-.5],[-.5,.5],[.5,-.5],[.5,.5]]) {
     bracketPoints.push(x*.94,y*.94,0,x*.58,y*.94,0,x*.94,y*.94,0,x*.94,y*.58,0);
@@ -1180,11 +1174,8 @@ async function start() {
       stage.removeAttribute('data-outdoors');
       storyVisuals.root.visible=false;
     }
-    sandboxLights.visible=!chapter && !game.surface;
-    newCaveButton.title=game.surface ? 'Generate a new world' : 'Generate a different cave';
-    newCaveButton.setAttribute('aria-label',game.surface ? 'New world' : 'New cave');
-    newCaveButton.querySelector('span')!.textContent=game.surface ? 'New world' : 'New cave';
-    newCaveButton.hidden=!!chapter;
+    dungeonLights.visible=!chapter && !game.surface;
+    newCaveButton.hidden=!game.expedition || debug;
     const remembered=equippedTools.get(game);
     const startingTools=[chapter?.preferredTool,'pickaxe','shovel','grapple','drill'] as const;
     tool=remembered==='hands' || remembered && game.owned.has(remembered) ? remembered :
@@ -1218,6 +1209,7 @@ async function start() {
   }
   function saveStory() {
     if(!storySave || standalone || debug || replayReturn) return;
+    if(storySave.chapter===LAST_CHAPTER && roster.unlock('wayfarer'))refreshCharacters();
     captureStoryGear();
     lastSavedElapsedMs=storySave.elapsedMs;
     try { localStorage.setItem(STORY_STORAGE,JSON.stringify(storySave)); } catch { /* Storage is optional. */ }
@@ -1227,7 +1219,7 @@ async function start() {
     updateMenu();
     atlas.show(storySave,mapHero(dialogue.character),id,detail,result,fromRegion);
   }
-  const inStoryZone=()=>hasStarted && game===storyGame && !!storySave && storySave.chapter!==LAST_CHAPTER;
+  const inStoryZone=()=>hasStarted && game===storyGame && !!storySave && hasZoneMap(storySave.chapter);
   atlasButton.onclick=()=>{audio.playMenu('select');showAtlas(storySave?.chapter,inStoryZone());};
 
   function visitChapter(id:number) {
@@ -1236,7 +1228,7 @@ async function start() {
     if(action==='Start' || action==='Continue') {playButton.click();return;}
     // Reconstruct gear from the campaign up to this point, never from a later save.
     replayMaps??=debugMaps();
-    const fresh=debugStart(replayMaps.find(map=>map.id===id)!)!;
+    const fresh=debugStart(replayMaps.find(map=>map.id===id)!);
     if(!debug) {
       // Park the live simulation, including dug terrain, cutscenes and the split timer.
       const parked={game,chapter,storyGame,storyMap,storySave,trail,dialogue,hasStarted,
@@ -1297,37 +1289,30 @@ async function start() {
     saveStory();
     previous?.dispose();
   }
-  function playSandbox(target:typeof connected,restart=false) {
-    sandbox.elapsed=sandboxElapsedMs;
-    sandbox=target;
-    const previous=target.game;
+  function playExpedition(restart=false) {
+    const previous=connected.game;
     if(restart || !previous) {
-      target.elapsed=0;
-      if(target===connected){
-        const saved=restart ? undefined : store?.save;
-        try {
-          Object.assign(target,resumeWorld(target.seed,saved));
-          if(saved) {
-            target.elapsed=saved.elapsed;
-            equippedTools.set(target.game!,saved.tool);
-          }
-        } catch(error) {
-          if(!saved)throw error;
-          storageFailed=true;
-          Object.assign(target,resumeWorld(target.seed));
+      connected.elapsed=0;
+      const saved=restart ? undefined : store?.save;
+      try {
+        Object.assign(connected,resumeWorld(connected.seed,saved));
+        if(saved) {
+          connected.elapsed=saved.elapsed;
+          equippedTools.set(connected.game!,saved.tool);
         }
-        if(store)store.save=undefined;
-        savedRevision=-1;
-      } else target.game=new Game(target.seed);
+      } catch(error) {
+        if(!saved)throw error;
+        storageFailed=true;
+        Object.assign(connected,resumeWorld(connected.seed));
+      }
+      if(store)store.save=undefined;
+      savedRevision=-1;
     }
-    sandboxGame=target.game!;
-    sandboxElapsedMs=target.elapsed;
-    if(game!==sandboxGame || !hasStarted) activateGame(sandboxGame,null);
+    if(game!==connected.game || !hasStarted) activateGame(connected.game!,null);
     if(restart){previous?.dispose();saveWorld();}
   }
-  function restartSandbox() {playSandbox(sandbox,true);}
   function reset() {
-    if(picker) {picker.restart(storySave?.chapter ?? null);return;}
+    if(picker && storySave) {picker.restart(storySave.chapter);return;}
     if(standalone) {
       const wing=castlePreview && ((!demoCleared && chapter?.level.upper?.map) || castlePreview);
       enterStory(wing ? {...newStorySave(),chapter:wing.id,introSeen:wing!==THRONE,equippedTool:null} : emberdeepSave(sceneName));
@@ -1338,12 +1323,11 @@ async function start() {
       enterStory({...storySave,elapsedMs:0,familySeen:undefined});
     }
     else if(game.expedition && !debug)replaceWorld('restart');
-    else restartSandbox();
   }
   function showStartScene() {
     if(hasStarted) return;
-    if(selectedMode==='sandbox') {
-      playSandbox(selectedSandbox);
+    if(selectedMode!=='story') {
+      playExpedition();
       return;
     }
     if(!cottagePreview) {
@@ -1357,12 +1341,8 @@ async function start() {
     atlasButton.textContent=inStoryZone() ? 'Zone map' : 'World map';
     document.querySelector<HTMLElement>('#game-mode')!.hidden=!!replayReturn;
     padRestart.hidden=!hasStarted || standalone || !!picker || !chapter || selectedMode!=='story' || storySave?.chapter===LAST_CHAPTER;
-    for(const button of sandboxButtons) {
-      button.hidden=selectedMode!=='sandbox' || !!picker || standalone || !!replayReturn;
-      button.setAttribute('aria-pressed',String((button.dataset.sandbox==='world')===(selectedSandbox===connected)));
-    }
-    padNew.textContent=confirmWorld==='new' ? 'Replace world' : game.surface ? 'New world' : 'New cave';
-    padNew.hidden=selectedSandbox!==sandbox || !hasStarted || !!chapter || (!picker && selectedMode!=='sandbox');
+    padNew.textContent=confirmWorld==='new' ? 'Replace world' : 'New world';
+    padNew.hidden=!hasStarted || !game.expedition || selectedMode!=='expedition';
     if(replayReturn) {
       modeSummary.textContent='Replaying '+chapter!.name+'. Your story is paused.';
       playButton.textContent='Continue';
@@ -1374,7 +1354,7 @@ async function start() {
       playButton.hidden=restartGameButton.hidden=!hasStarted;
       playButton.textContent='Continue';
       restartGameButton.title='Restart the current map';
-      modeSummary.textContent=hasStarted ? 'Playing '+(chapter?.name ?? 'Sandbox')+' · Select a map to start fresh.' :
+      modeSummary.textContent=hasStarted ? 'Playing '+chapter!.name+' · Select a map to start fresh.' :
         'Select a map to play. Your story save stays untouched.';
       return;
     }
@@ -1396,17 +1376,17 @@ async function start() {
     for(const button of modeButtons) button.setAttribute('aria-pressed',String(button.dataset.mode===selectedMode));
     restartGameButton.textContent=confirmingStoryRestart ? 'Restart Story' : 'Restart';
     if(usingPad && selectedMode==='story' && !confirmingStoryRestart) restartGameButton.textContent='Restart story';
-    if(selectedMode==='sandbox') {
-      playButton.textContent=selectedSandbox.started ? 'Continue' : 'Start';
-      restartGameButton.hidden=!selectedSandbox.started;
-      restartGameButton.title='Restart the same sandbox';
-      if(confirmWorld && selectedSandbox===connected) {
+    if(selectedMode!=='story') {
+      playButton.textContent=connected.started ? 'Continue' : 'Start';
+      restartGameButton.hidden=!connected.started;
+      restartGameButton.title='Restart Expedition in the same world';
+      if(confirmWorld) {
         modeSummary.textContent='Replace your saved world and lose your gear, map and excavations? Continue cancels.';
         restartGameButton.textContent=confirmWorld==='restart' ? 'Erase and restart' : 'Replace world';
         padNew.hidden=true;
         return;
       }
-      modeSummary.textContent=selectedSandbox===connected ? 'Start with bare hands. Dig up lost tools, chart the wilderness and take back the crown.' : 'Explore a generated cave, dig tunnels, and experiment with water and lava.';
+      modeSummary.textContent='Uncover lost tools, open shortcuts and defeat the bosses of one connected world.';
     } else {
       const rescued=storySave?.chapter===LAST_CHAPTER;
       playButton.textContent=rescued ? 'Play Again' : storySave ? 'Continue' : 'Start';
@@ -1430,6 +1410,10 @@ async function start() {
     if(menu.open) return;
     if(hasStarted) audio.playMenu('select');
     if(game===storyGame) saveStory();
+    // Closing a preview with Escape resumes the active game.
+    if(hasStarted && !picker && !standalone){
+      selectedMode=game===connected.game ? 'expedition' : 'story';
+    }
     clearInput();clearIntroCaption();updateMenu();menu.showModal();
     picker?.show(hasStarted ? storySave?.chapter ?? null : undefined);
     if(usingPad) padMenu.initial();
@@ -1449,18 +1433,10 @@ async function start() {
     audio.preloadEffects();
     updateAudioPause();
   }
-  for(const button of sandboxButtons) button.onclick=()=>{
-    audio.playMenu('select');
-    confirmWorld=undefined;
-    selectedSandbox=button.dataset.sandbox==='classic' ? classic : connected;
-    try {localStorage.setItem('basalt-sandbox',button.dataset.sandbox!);} catch {}
-    showStartScene();
-    updateMenu();
-  };
   for(const button of modeButtons) button.onclick=()=>{
     audio.playMenu('select');
     confirmWorld=undefined;
-    selectedMode=button.dataset.mode==='sandbox' ? 'sandbox' : 'story';
+    selectedMode=readGameMode(button.dataset.mode!);
     confirmingStoryRestart=false;
     try { localStorage.setItem(MODE_STORAGE,selectedMode); } catch { /* Storage is optional. */ }
     showStartScene();
@@ -1479,9 +1455,9 @@ async function start() {
       return;
     }
     hasStarted=true;
-    if(selectedMode==='sandbox') {
-      selectedSandbox.started=true;
-      playSandbox(selectedSandbox);
+    if(selectedMode!=='story') {
+      connected.started=true;
+      playExpedition();
     } else if(!storySave || storySave.chapter===LAST_CHAPTER) enterStory(newStorySave());
     else if(!storyGame) enterStory(storySave);
     else if(game!==storyGame) activateGame(storyGame,storyMap!);
@@ -1491,16 +1467,14 @@ async function start() {
     if(replayReturn) {leaveReplay();return;}
     if(picker) {reset();return;}
     if(standalone) {reset();closeMenu();return;}
-    if(selectedMode==='sandbox' && selectedSandbox===connected){replaceWorld(confirmWorld ?? 'restart');return;}
-    if(selectedMode==='story' && storySave && (usingPad || storySave.chapter>0) && !confirmingStoryRestart) {
+    if(selectedMode==='expedition'){replaceWorld(confirmWorld ?? 'restart');return;}
+    if(storySave && (usingPad || storySave.chapter>0) && !confirmingStoryRestart) {
       audio.playMenu('select');
       confirmingStoryRestart=true;updateMenu();playButton.focus();
       return;
     }
     hasStarted=true;
-    if(selectedMode==='story') enterStory(newStorySave());
-    else playSandbox(selectedSandbox,true);
-    closeMenu();
+    enterStory(newStorySave());
   };
   padRestart.onclick=()=>{reset();closeMenu();};
   padNew.onclick=()=>{newCaveButton.click();if(menu.open && !confirmWorld) closeMenu();};
@@ -2140,9 +2114,7 @@ async function start() {
   }
   document.querySelector<HTMLButtonElement>('#restart')!.onclick=reset;
   newCaveButton.onclick=()=>{
-    if(chapter) return;
-    if(game.expedition && !debug){replaceWorld('new');return;}
-    sandbox.seed=crypto.getRandomValues(new Uint32Array(1))[0];reset();
+    if(game.expedition && !debug)replaceWorld('new');
   };
   status.textContent='';
 
@@ -2255,16 +2227,16 @@ async function start() {
     if(game===storyGame && storySave && storySave.chapter!==LAST_CHAPTER) {
       storySave.elapsedMs+=elapsed;
       if(!standalone && !debug && storySave.elapsedMs-lastSavedElapsedMs>=1000) saveStory();
-    } else if(game===sandboxGame && !game.completed) {
-      sandboxElapsedMs+=elapsed;
+    } else if(game===connected.game && !game.completed) {
+      connected.elapsed+=elapsed;
     }
   }
 
   function updateMapTimer() {
-    const elapsed=game===storyGame && storySave ? storySave.elapsedMs : sandboxElapsedMs;
+    const elapsed=game===storyGame && storySave ? storySave.elapsedMs : connected.elapsed;
     const display=formatMapTime(elapsed);
     if(mapTimer.textContent!==display) mapTimer.textContent=display;
-    const finished=game===sandboxGame && game.completed;
+    const finished=game===connected.game && game.completed;
     if(mapTimer.hasAttribute('data-finished')!==finished) {
       mapTimer.toggleAttribute('data-finished',finished);
       mapTimer.setAttribute('aria-label',finished ? 'Final map time' : 'Map time');

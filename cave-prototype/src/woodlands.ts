@@ -19,6 +19,15 @@ export type Woodland=typeof woods[number] | typeof lanternForest;
 export type Ladder={x:number;bottom:number;top:number;landing?:boolean};
 export type Zipline={bend?:number;loadX?:number;left:number;right:number;start:number;end:number;signalX?:number;transfer?:boolean};
 export const ziplineHang=1.26;
+// Pulleys straddle tile boundaries. Either half of the post can rest on
+// a ledge, including a one-tile deck above a much deeper shaft.
+export function postFoot(solid:Uint8Array,width:number,x:number,pulleyY:number) {
+  for(let y=Math.floor(pulleyY);y>=0;y--){
+    const i=x+y*width;
+    if(solid[i-1] || solid[i])return y+1;
+  }
+  return 0;
+}
 export function cableDeflection(line:Zipline,x:number) {
   if(!line.bend || line.loadX===undefined || x<=line.left || x>=line.right) return 0;
   const u=(x-line.left)/(line.right-line.left);

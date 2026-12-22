@@ -2,7 +2,7 @@ import * as T from 'three';
 import { glow, noise, LIQUID_FRONT } from './art.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
-import { cableDeflection,cableY, type ForestPlan, type Zipline } from './woodlands.ts';
+import { cableDeflection,cableY,postFoot, type ForestPlan, type Zipline } from './woodlands.ts';
 
 type Anchors={group:T.Object3D;cell:number}[];
 
@@ -307,17 +307,46 @@ export function timberWalk(root:T.Group,{left,right,y,bridge}:ForestPlan['decks'
   }
 }
 
+function postExtension(root:T.Group,x:number,y:number) {
+  // Repeat the grain below the bottom iron band instead of stretching it.
+  const {rect,mesh}=panel(root,x,0,-.19,1,3,22);
+  rect(5,0,13,66,'#210e24');rect(7,0,9,66,'#8a3922');rect(7,0,2,66,'#d66820');
+  for(let v=0;v<66;v+=11){
+    rect(10,v,1,8,'#5f2224');rect(14,v+4,1,5,'#b85323');
+  }
+  rect(3,0,17,7,'#210e24');rect(5,2,13,4,'#af5522');rect(5,5,12,1,'#fff9ab');
+  for(const u of [6,14]){
+    rect(u,1,3,4,'#210e24');rect(u,3,2,1,'#fff9ab');
+  }
+  const map=mesh.material.map!;
+  map.wrapT=T.RepeatWrapping;
+  mesh.visible=false;
+  return (solid:Uint8Array,width:number)=>{
+    const top=y-3,base=postFoot(solid,width,x,y)-.75;
+    mesh.visible=base<y-3.45;
+    if(!mesh.visible)return;
+    mesh.position.y=(top+base)/2+mesh.position.z/7;
+    mesh.scale.y=map.repeat.y=(top-base)/3;
+    map.offset.y=1-map.repeat.y;
+  };
+}
+
 export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=false) {
   const {left,right,start,end}=line,span=(right-left)*22;
   const {rect:r}=panel(root,(left+right)/2,end-3.45,-.18,right-left+2,start-end+5,22);
   const ink='#210e24',gold='#ffb020',shine='#fff9ab';
   const height=(i:number)=>Math.round((cableY(line,left+i/22)-end+3.45)*22);
+  const posts:ReturnType<typeof postExtension>[]=[];
+  function terrainChanged(solid:Uint8Array,width:number) {
+    for(const update of posts)update(solid,width);
+  }
   for(const i of [0,span]) {
     const u=i+22,h=height(i);
     if(i===0 ? airStart : line.transfer) {
       const x=i===0 ? u-22 : u;
       r(x,h-5,22,10,ink);r(x,h-3,22,6,'#924324');r(x,h+1,22,2,gold);
     } else {
+      posts.push(postExtension(root,i===0 ? left : right,i===0 ? start : end));
       r(u-6,h-76,13,90,ink);r(u-4,h-76,9,88,'#8a3922');r(u-4,h-76,2,88,'#d66820');
       for(let i=0;i<5;i++){
         r(u-1,h-71+i*11,1,8,'#5f2224');r(u+3,h-67+i*11,1,5,'#b85323');
@@ -367,7 +396,7 @@ export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=fa
       r(x,sign+j,5,1,gold);r(x+1,sign+j,2,1,shine);
     }
   }
-  if(line.signalX===undefined) return (_lit:boolean,state:Zipline)=>draw(state);
+  if(line.signalX===undefined) return {terrainChanged,update:(_lit:boolean,state:Zipline)=>draw(state)};
   const x=line.signalX,y=cableY(line,x);
   const {rect:lamp,mesh:post}=panel(root,x,y,-.09,1.5,2,22);
   lamp(14,0,5,16,ink);lamp(15,1,2,13,gold);
@@ -392,7 +421,7 @@ export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=fa
     }
   }
   const anchors=[post,mesh,aura].map(obj=>({obj,y:obj.position.y}));
-  return (lit:boolean,state:Zipline)=>{
+  function update(lit:boolean,state:Zipline){
     draw(state);
     for(const a of anchors) a.obj.position.y=a.y-cableDeflection(state,x);
     mesh.visible=aura.visible=lit;
@@ -402,7 +431,8 @@ export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=fa
       launch.scale.setScalar(ready ? 1.32 : 1);
       launch.material.color.setScalar(ready ? 2 : lit ? .5 : 1);
     }
-  };
+  }
+  return {terrainChanged,update};
 }
 
 export function zipPulley(root:T.Object3D) {

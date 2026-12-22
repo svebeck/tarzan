@@ -27,6 +27,10 @@ export function regionIndex(id:number) {
   return id===LAST_CHAPTER ? 0 : regions.findIndex(r=>r.chapters.includes(id));
 }
 
+export function hasZoneMap(chapter:number) {
+  return regions[regionIndex(chapter)].chapters.length>1;
+}
+
 export function chapterAction(save:StorySave|null,id:number,preview=false) {
   if(preview) return 'Play';
   if(!save && id===0) return 'Start';

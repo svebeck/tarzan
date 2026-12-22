@@ -41,7 +41,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   dialog.innerHTML=`<header><strong>FIELD JOURNAL</strong><span></span><button data-act="close">Close</button></header>
     <canvas aria-label="Explored terrain"></canvas>
     <section class="royal-journal"><strong></strong><div></div><output></output></section>
-    <div class="chart-key">★ You　 ▲ Camp　 ◆ Find　 ♛ Boss　 ◎ Portal　 × Pin　 <span></span></div>
+    <div class="chart-key"><b></b> You　 ▲ Camp　 ◆ Find　 ♛ Boss　 ◎ Portal　 × Pin　 <span></span></div>
     <section id="equipment" aria-label="Enhanced equipment" hidden></section>
     <section id="material-legend" aria-label="Material legend" hidden></section>
     <footer><button data-act="out">−</button><button data-act="in">+</button>
@@ -92,7 +92,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     route.textContent=e.won.has(s.id) ? s.name+' seal · '+(fitted ? 'Installed in the Royal Vault' :
       game.keyDoor?.unlocked ? 'Collected' : 'Bring it to the Royal Vault below the castle.') : s.route;
   }
-  let game:Game,cx=0,cy=0,zoom=12,drag:number|undefined,lastX=0,lastY=0;
+  let game:Game,hero:HTMLCanvasElement,cx=0,cy=0,zoom=12,drag:number|undefined,lastX=0,lastY=0;
   function home(){
     const p=game.player.translation();cx=p.x;cy=p.y;draw();
   }
@@ -166,9 +166,15 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     }
     for(const pin of e.pins)mark(pin.x,pin.y,'×','#ed9afd',true);
     const p=game.player.translation();
-    mark(p.x,p.y,'★','#7effed',true);
     ctx.fillStyle='#ffebae';
     for(const d of [-11,8]){ctx.fillRect(x0+d,y0,4,1);ctx.fillRect(x0,y0+d,1,4);}
+    // Keep the hero legible at survey scale and place the boots on the floor up close.
+    const size=Math.max(32,zoom*2);
+    ctx.save();
+    ctx.shadowColor='#7effed';
+    ctx.shadowBlur=5;
+    ctx.drawImage(hero,Math.round(x0+(p.x-cx)*zoom-size/2),Math.round(y0+(cy-p.y)*zoom-size/2),size,size);
+    ctx.restore();
     const col=Math.floor(cx),row=Math.floor(cy);
     const explored=col<w && row<h ? e.chart[col+w*row] : 0;
     const cell=explored===mapAir && isGlowcap(col,row) ? glowcap : explored;
@@ -206,8 +212,10 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   canvas.onwheel=ev=>{ev.preventDefault();action(ev.deltaY>0?'out':'in');};
   window.addEventListener('resize',()=>{if(dialog.open)draw();});
   return {button,get open(){return dialog.open;},
-    show(g:Game,pad:boolean){
+    show(g:Game,pad:boolean,marker:HTMLCanvasElement){
       game=g;
+      hero=marker;
+      dialog.querySelector('.chart-key b')!.replaceChildren(hero);
       showGear(false);
       gear.replaceChildren();
       for(const c of chambers){

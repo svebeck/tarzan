@@ -20,7 +20,7 @@ export class WizardDuel {
   // In Open World the same wizard escapes the throne room, then fights below.
   courtWarp=-1;
   rescue=0;
-  private nextBlink=4;
+  private blinks=0;
 
   get familySafe() { return this.rescue>=1; }
   get charge() {
@@ -32,7 +32,7 @@ export class WizardDuel {
     this.boss.resetBoss();
     this.engaged=false;
     this.blink=0;
-    this.nextBlink=4;
+    this.blinks=0;
   }
 
   private clearMagic() {
@@ -66,8 +66,8 @@ export class WizardDuel {
       else bolt.position=ray.pointAt(length);
     }
 
-    if(boss.hearts<=this.nextBlink) {
-      this.nextBlink-=2;
+    if(boss.hearts*3<=boss.rules.hearts*(2-this.blinks)) {
+      this.blinks++;
       const {east,west}=this.arena;
       boss.x=player.x<(east+west)/2 ? east : west;
       boss.facing=Math.sign(player.x-boss.x) || 1;
@@ -88,7 +88,7 @@ export class WizardDuel {
     }
     if(this.aim && boss.strike()) {
       const angle=Math.atan2(this.aim.y,this.aim.x);
-      for(const offset of boss.hearts<=3 ? [0,.28,-.28] : [0]) {
+      for(const offset of boss.hearts<=boss.rules.hearts/2 ? [0,.28,-.28] : [0]) {
         const direction={x:Math.cos(angle+offset),y:Math.sin(angle+offset)};
         this.bolts.push({position:from,direction,remaining:13});
       }

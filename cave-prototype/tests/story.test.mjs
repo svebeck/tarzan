@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, STEP } from '../src/game.ts';
-import { atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave, portalPackInView } from '../src/story.ts';
+import { readGameMode, atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave, portalPackInView } from '../src/story.ts';
 import { KEEP } from '../src/wizard-duel.ts';
 import { cableY } from '../src/woodlands.ts';
 import { environments, LAGOON_Y } from '../src/environments.ts';
@@ -14,6 +14,13 @@ import { AMBUSH_CHAPTER, BURIED_STEPS_CHAPTER, COTTAGE_LEFT_X, COTTAGE_X, FIRST_
 import { MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START, mountainGust, mountainInteriorShade, mountainLevel } from '../src/mountain-levels.ts';
 
 await RAPIER.init();
+
+test('only playable modes restore, including legacy Sandbox preferences',()=>{
+  for(const mode of ['expedition','sandbox','endless','goldshaft'])assert.equal(readGameMode(mode),'expedition');
+  assert.equal(readGameMode('story'),'story');
+  assert.equal(readGameMode(null),'story');
+  assert.equal(readGameMode('unknown'),'story');
+});
 
 const right={x:1,y:0};
 function chapterNamed(name,gear) {

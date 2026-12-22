@@ -115,6 +115,8 @@ const kingRules={...monsters.knight,hearts:14,speed:1.55,height:2.55,halfWidth:1
   centerY:1.26,strikeY:1.24,trigger:3.3,reach:2.95,attackHeight:2.25,windup:.64};
 const captainStab={...bosses.captain,windup:stab.windup,duration:stab.duration,reach:3.85,attackHeight:1.85};
 
+type MonsterRules=(typeof monsters)[keyof typeof monsters];
+
 export class PatrolMonster {
   x:number;
   y:number;
@@ -155,10 +157,19 @@ export class PatrolMonster {
   get arenaLeft() {return this.area.left;}
   get rush() {return this.boss==='bear' ? 1.04 : this.boss==='serpent' ? .64 :
     this.kind==='ram' ? .72 : this.kind==='bear' ? .32 : 0;}
-  get rules() {
-    if(this.king) return kingRules;
-    if(this.boss) return this.boss==='captain' && this.sabreMove===stab ? captainStab : bosses[this.boss];
-    return this.sabre ?? (this.caveTroll ? caveTrollRules : monsters[this.kind]); }
+  private standard:MonsterRules;
+  private thrust?:MonsterRules;
+  private expedition=false;
+  get rules() {return this.thrust && this.sabreMove===stab ? this.thrust : this.standard;}
+
+  // Bind both sabre stances once. Switching moves and resetting an arena
+  // must keep the same health cap without changing shared Story stats.
+  setExpeditionHealth(hearts:number){
+    this.expedition=true;
+    this.standard={...this.standard,hearts};
+    if(this.thrust)this.thrust={...this.thrust,hearts};
+    if(this.hearts)this.hearts=hearts;
+  }
   readonly caveTroll:boolean;
   readonly cannon?:Cannon;
   lureX?:number;
@@ -184,6 +195,8 @@ export class PatrolMonster {
     if(area.boss==='captain') this.arsenal=new CaptainArsenal();
     this.area=area;
     this.caveTroll=kind==='troll' && area.caveTroll===true;
+    this.standard=this.king ? kingRules : area.boss ? bosses[area.boss] : this.caveTroll ? caveTrollRules : monsters[kind];
+    if(kind==='pirate')this.thrust=area.boss==='captain' ? captainStab : stab;
     this.hurtbox=new RAPIER.Cuboid(this.rules.halfWidth,this.rules.halfHeight);
     this.hearts=this.rules.hearts;
     this.carriedPickup=area.carriedPickup;
@@ -272,14 +285,35 @@ export class PatrolMonster {
     return shape.castShape(origin,0,velocity,this.hurtbox,center,0,{x:0,y:0},0,limit,true)?.time_of_impact;
   }
 
+  private damage(weapon:MonsterAttack,enhanced:boolean) {
+    if(this.kind==='yeti'){
+      if(!this.expedition)return weapon==='snowball' ? 1 : .5;
+      if(weapon==='snowball')return 2;
+      if(weapon==='grapple')return enhanced ? 1.5 : 1;
+      return .5;
+    }
+    const weakSpot=this.boss==='bear' || this.boss==='serpent';
+    if(weapon==='grapple')return (weakSpot ? 1 : .5)+(enhanced ? .5 : 0);
+    if(weapon==='pickaxe'){
+      if(this.expedition)return enhanced ? 3 : weakSpot ? 2 : 1.5;
+      return weakSpot ? 2 : enhanced ? 1.5 : 1;
+    }
+    if(weapon==='drill'){
+      if(this.expedition)return enhanced ? 2.5 : 2;
+      if(this.kind==='troll')return 2;
+    }
+    return weapon==='shovel' && enhanced && this.expedition ? 1.5 : 1;
+  }
+
   hit(direction:number,weapon:MonsterAttack,enhanced=false) {
     if(!this.hearts || this.concealed || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
+    const damage=this.damage(weapon,enhanced);
     if(this.boss==='serpent') {
       // The plated snout deflects even the grapple until the lunge is over.
       if(this.dive) return false;
       if(!this.exposed) {this.blockedTime=.16;return true;}
       if(!this.ready) return false;
-      this.hearts=Math.max(0,this.hearts-(weapon==='pickaxe'?2:1));
+      this.hearts=Math.max(0,this.hearts-damage);
       this.startStagger();
       if(!this.hearts)this.attackElapsed=null;
       return true;
@@ -292,14 +326,14 @@ export class PatrolMonster {
       }
       if(!this.ready) return false;
       this.blockedTime=0;
-      this.hearts=Math.max(0,this.hearts-(weapon==='pickaxe' ? 2 : 1));
+      this.hearts=Math.max(0,this.hearts-damage);
       this.startStagger();
       if(!this.hearts) this.attackElapsed=null;
       return true;
     }
     // A committed mace slam cannot be stun-locked with the hook or drill.
     if(this.king && this.attackElapsed!==null){
-      this.hearts=Math.max(0,this.hearts-(weapon==='grapple' ? .5 : 1));
+      this.hearts=Math.max(0,this.hearts-damage);
       this.startStagger();
       if(!this.hearts)this.attackElapsed=null;
       return true;
@@ -317,7 +351,7 @@ export class PatrolMonster {
     }
     if(this.kind==='yeti') {
       // Thick fur absorbs close blows. Hits flash without cancelling the throw.
-      this.hearts=Math.max(0,this.hearts-(weapon==='snowball' ? 1 : .5));
+      this.hearts=Math.max(0,this.hearts-damage);
       this.startStagger();
       return true;
     }
@@ -331,8 +365,7 @@ export class PatrolMonster {
     if(melee && frontal && this.counter && this.attackElapsed!==null && this.attackElapsed<this.rules.windup) return false;
     const blocked=melee && frontal && this.guarding;
     const {speed,lift}=KNOCKBACK[weapon];
-    const damage=blocked || weapon==='grapple' ? .5 : enhanced && weapon==='pickaxe' ? 1.5 : this.kind==='troll' && weapon==='drill' ? 2 : 1;
-    this.hearts=Math.max(0,this.hearts-damage);
+    this.hearts=Math.max(0,this.hearts-(blocked ? .5 : damage));
     if(this.arsenal) {
       if(!this.hearts)this.arsenal.clear();
       // Grapples still chip away health, but can't cancel every ranged attack.
@@ -349,12 +382,14 @@ export class PatrolMonster {
     }
     this.attackElapsed=null;
     this.ceiling=undefined;
-    this.startStagger(enhanced && weapon==='shovel' && !this.boss && !this.king ? .6 : STAGGER_SECONDS);
+    const heavyGuard=this.expedition && this.kind==='knight';
+    const stun=enhanced && weapon==='shovel' && !this.boss && !this.king && this.kind!=='wizard' && this.kind!=='webSpider';
+    this.startStagger(stun ? .6 : STAGGER_SECONDS);
     if(this.hearts && melee) {
       this.facing=-direction;
-      this.guardTimer=this.stagger+(this.king ? 0 : GUARD_DELAY)+GUARD_SECONDS;
+      this.guardTimer=this.stagger+(this.king || heavyGuard ? 0 : GUARD_DELAY)+GUARD_SECONDS;
     }
-    const weight=this.boss || this.king ? .2 : this.kind==='webSpider' || this.kind==='wizard' || this.kind==='gunner' ? .34 :
+    const weight=this.boss || this.king ? .2 : heavyGuard ? .4 : this.kind==='webSpider' || this.kind==='wizard' || this.kind==='gunner' ? .34 :
       this.kind==='troll' || this.kind==='crab' || this.kind==='shark' ? .68 : 1;
     this.vx=direction*speed*weight*1.22;
     this.vy=lift*weight;

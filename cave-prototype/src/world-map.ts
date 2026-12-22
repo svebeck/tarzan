@@ -1,4 +1,4 @@
-import { availableStops, canVisitRegion, chapterAction, mountainStops, regionIndex, regions, selectedChapter } from './atlas.ts';
+import { availableStops, canVisitRegion, chapterAction, hasZoneMap, mountainStops, regionIndex, regions, selectedChapter } from './atlas.ts';
 import { atlasWeather } from './atlas-weather.ts';
 import { atlasPaths } from './atlas-paths.ts';
 import { FIRST_MOUNTAIN_CHAPTER, formatMapTime, storyChapterName, storyLevelNumber, type StorySave } from './story.ts';
@@ -96,16 +96,16 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
     }
     const time=save?.mapTimes[chapter];
     const count=current.chapters.filter(c=>save?.mapTimes[c]!==undefined).length;
-    const action=detail ? chapterAction(save,chapter,preview) : 'Explore';
+    const showChapter=detail || !hasZoneMap(chapter);
+    const action=showChapter ? chapterAction(save,chapter,preview) : 'Explore';
     go.disabled=action==='Unreached';
     go.querySelector('span')!.textContent=action;
     const timing=result?.id===chapter ? '   •   Replay '+formatMapTime(result.ms) :
       time!==undefined ? '   •   '+formatMapTime(time) : '';
-    caption.textContent=detail ? 'Level '+storyLevelNumber(chapter)+timing :
-      preview ? 'Preview   •   '+lengthLabel(current.chapters.length) : count+' / '+current.chapters.length+' cleared';
-    label.textContent=detail ? storyChapterName(chapter) : current.name;
+    caption.textContent=showChapter ? 'Level '+storyLevelNumber(chapter)+timing :
+      preview ? 'Preview   •   '+current.chapters.length+' levels' : count+' / '+current.chapters.length+' cleared';
+    label.textContent=showChapter ? storyChapterName(chapter) : current.name;
   }
-  function lengthLabel(count:number) { return count===1 ? '1 level' : count+' levels'; }
 
   function draw(fromRegion?:number) {
     title.textContent=detail ? regions[region].name : 'World map';
@@ -152,7 +152,7 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
     sound();select(choices[(choices.indexOf(index())+delta+choices.length)%choices.length]);
   }
   function confirm() {
-    if(!detail) {
+    if(!detail && hasZoneMap(id())) {
       sound();detail=true;draw();
     } else if(!go.disabled) {
       panel.close();launch(id());
@@ -177,7 +177,7 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
       result=ms===undefined ? undefined : {id:focus,ms};
       region=regionIndex(focus);
       level=Math.max(0,regions[region].chapters.indexOf(focus));
-      detail=zoom;
+      detail=zoom && hasZoneMap(focus);
       hero.classList.remove('walking');
       hero.replaceChildren(avatar);
       panel.showModal();

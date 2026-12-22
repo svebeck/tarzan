@@ -58,7 +58,7 @@ export class RoyalSlam {
     if(t===null || t<king.rules.windup)this.struck=false;
     else if(!this.struck){
       this.struck=true;
-      this.cooldown=king.hearts>7 ? 2.6 : 1.95;
+      this.cooldown=king.hearts>king.rules.hearts/2 ? 2.6 : 1.95;
       this.origin=king.x+king.facing*1.35;
       this.radius=0;
     }

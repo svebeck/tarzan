@@ -28,7 +28,7 @@ button:hover,button:focus-visible { background: #364448; border-color: #e2b77f }
 #play-game { min-height:46px; background:#edbd82; border-color:#ffe0ac; color:#212b29; font:700 16px system-ui,sans-serif }
 #play-game:hover,#play-game:focus-visible { background:#ffdaa4 }
 #restart-game { min-height:40px; padding:0 12px; font:600 14px system-ui,sans-serif }
-#game-mode { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin-top:12px; border:1px solid #71858466; border-radius:8px; background:#101c20 }
+#game-mode { display:grid; grid-template-columns:1fr 1.25fr 1.25fr; gap:4px; padding:4px; margin-top:12px; border:1px solid #71858466; border-radius:8px; background:#101c20 }
 #game-mode button { min-height:38px; border-color:transparent; color:#c1ceca; font:600 13px system-ui,sans-serif }
 #game-mode button[aria-pressed="true"] { color:#ffe2b7; background:#384442; border-color:#b9956c }
 .game-options { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:4px 18px }

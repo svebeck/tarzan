@@ -4,7 +4,7 @@ import type {Ladder} from './woodlands.ts';
 import {carveUnderworld,carveSilkHollow,galleryName,silkCamp} from './underworld.ts';
 import {carveDepths} from './forgotten-depths.ts';
 import {classicPortals} from './relic-portals.ts';
-import {carveShovelMine,mineFire,toolCache} from './shovel-mine.ts';
+import {carveShovelMine,shapeStarterMine,mineFire,toolCache} from './shovel-mine.ts';
 import {carveRoyalPassage,insideVault} from './royal-vault.ts';
 import {carveHighPass,liftHead,summit,summitFire} from './high-pass.ts';
 import {growMangrove,mangrove,riverCoil} from './river-coil.ts';
@@ -24,6 +24,12 @@ export const regions=[
 ] as const;
 export const keep={left:253,right:387,bottom:8,top:73};
 export const citadel={left:277,right:325,base:96};
+// First tread, direction of ascent, number of treads.
+export const towerFlights=[
+  {x:288,y:99,dir:1,count:6},
+  {x:290,y:107,dir:-1,count:4},
+  {x:284,y:113,dir:1,count:4}
+] as const;
 export const drawbridge={x:citadel.left,y:citadel.base-.25,length:11};
 export const worldWidth=640,worldHeight=upperHeight+depth;
 export function surfaceRegion(x:number) {
@@ -43,7 +49,7 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
   if(x>=citadel.left && x<citadel.right && y>=keep.top && y<citadel.base) return 'Castle stairs';
   if(x>=citadel.left && x<citadel.right && y>=citadel.base && y<124) {
     if(y<104) return 'Castle gate';
-    if(x<287 || x>=315) return y>=(x<287 ? 119 : 122) ? 'Battlements' : 'Royal chambers';
+    if(x<287 || x>=315) return y>=119 ? 'Battlements' : 'Royal chambers';
     return y<114 ? 'Throne room' : 'Battlements';
   }
   if(x>=146 && x<=228 && y>=109)return x<178 ? 'Crown walk' : x<209 ? 'Bear ridge' : 'East lookout';
@@ -78,8 +84,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;
-export const worldVersion=15;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18;
+export const worldVersion=18;
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
   const width=worldWidth,height=upperHeight,size=width*height;
@@ -233,41 +239,73 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   box(266,89,11,7,M.Air);
   surface.fill(89,266,277);
   pool(266,277,93);
-  // Gate, great hall and two unequal fortified towers. All floors and
+  // Gate, great hall and two fortified towers. All floors and
   // merlons are real blocks that can be tunneled through.
   box(left,89,right-left,7,M.Foundation);
-  box(left,103,right-left,1,M.Foundation);
-  box(287,114,28,2,M.Foundation);
-  for(const [x,roof] of [[left,119],[315,122]]) {
-    for(const side of [x,x+8]) {
-      box(side,101,2,2,M.Foundation);
-      box(side,109,2,roof-109,M.Foundation);
-    }
-    box(x,111,10,1,M.Foundation);
-    box(x-1,roof-2,12,2,M.Foundation);
-    for(const offset of [0,4,8]) box(x+offset,roof,2,1,M.Foundation);
-    // Windows in the outer wall lead from the exterior ladders to the galleries.
-    box(x===left ? x : x+8,112,2,4,M.Air);
-    box(x===left ? x+8 : x,116,2,2,M.Air);
-  }
-  for(const x of [288,296,305,312]) box(x,116,2,1,M.Foundation);
-  box(298,104,7,1,M.Foundation);
-  box(300,105,3,1,M.Foundation);
-  for(const x of [288,311]) box(x,112,3,2,M.Foundation);
   box(325,95,9,1,M.Wood);
-  shaft(275,96,119);
-  shaft(325,96,122);
-  shaft(283,96,104);
-  shaft(317,96,104);
-  shaft(280,104,112);
-  shaft(320,104,112);
-  shaft(293,104,116);
+  if(version>=17){
+    // Leave the central floor open underneath the two grand stairs. Jump
+    // from the raised gate landing to go upstairs, or walk under the arch.
+    box(294,102,14,2,M.Foundation);
+    box(288,114,26,2,M.Foundation);
+    for(const east of [false,true]){
+      const wall=(x:number,y:number,w:number,h:number)=>
+        box(east ? 602-x-w : x,y,w,h,M.Foundation);
+      wall(277,100,3,18);
+      wall(277,100,6,2);
+      wall(277,102,4,7);
+      wall(277,108,10,2);
+      wall(276,117,7,2);
+      wall(283,117,1,1);
+      wall(277,119,2,1);
+      wall(281,119,2,1);
+      wall(282,96,5,1);
+      wall(283,97,3,1);
+      // The vault, bedroom and parapet flights alternate direction.
+      for(const {x,y,dir,count} of towerFlights){
+        for(let i=0;i<count;i++){
+          // A shallow lip preserves headroom below the first tread.
+          const h=i===0 ? 1 : 2;
+          wall(x+dir*i,y+i-h,1,h);
+        }
+      }
+    }
+    for(const x of [288,296,305,312])box(x,116,2,1,M.Foundation);
+    box(298,104,7,1,M.Foundation);
+    box(300,105,3,1,M.Foundation);
+  }else{
+    box(left,103,right-left,1,M.Foundation);
+    box(287,114,28,2,M.Foundation);
+    for(const [x,roof] of [[left,119],[315,122]]) {
+      for(const side of [x,x+8]) {
+        box(side,101,2,2,M.Foundation);
+        box(side,109,2,roof-109,M.Foundation);
+      }
+      box(x,111,10,1,M.Foundation);
+      box(x-1,roof-2,12,2,M.Foundation);
+      for(const offset of [0,4,8]) box(x+offset,roof,2,1,M.Foundation);
+      // Windows in the outer wall lead from the exterior ladders to the galleries.
+      box(x===left ? x : x+8,112,2,4,M.Air);
+      box(x===left ? x+8 : x,116,2,2,M.Air);
+    }
+    for(const x of [288,296,305,312]) box(x,116,2,1,M.Foundation);
+    box(298,104,7,1,M.Foundation);
+    box(300,105,3,1,M.Foundation);
+    for(const x of [288,311]) box(x,112,3,2,M.Foundation);
+    shaft(275,96,119);
+    shaft(325,96,122);
+    shaft(283,96,104);
+    shaft(317,96,104);
+    shaft(280,104,112);
+    shaft(320,104,112);
+    shaft(293,104,116);
+  }
   // Descend west from the east wing to the old gatehouse. The service
   // ladder lets a player approaching the stairwell from the west step down.
   for(let i=0;i<30;i++) {
     const x=283+i,y=66+i;
     box(x,y-1,1,1,M.Foundation);
-    box(x,y,1,6,M.Air);
+    box(x,y,1,version>=17 ? Math.min(6,98-y) : 6,M.Air);
     if(y>=73 && y<90) box(x,y+6,1,1,M.Foundation);
   }
   shaft(308,92,96);
@@ -426,6 +464,12 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     box(137,93,11,3,M.Air);
     box(148,93,2,1,M.Stone);
     box(148,94,2,3,M.Air);
+    if(version>=16){
+      // Tie the stepped doorway into the chamber shell on both sides
+      // of the bolt. The two ladder columns immediately east stay mineable.
+      box(147,97,3,1,M.Bedrock);
+      box(148,92,2,2,M.Bedrock);
+    }
 
     // Smugglers' tunnel under the beach. The clay seam can be mined
     // from either side. Keep the low shore sand supported above it.
@@ -467,7 +511,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     shaft(299,58,66);
   }
   if(river)growMangrove(surface,box,shaft,fillWater);
-  if(mine)carveShovelMine({box,fillWater,shaft});
+  if(mine)carveShovelMine({box,fillWater,shaft},version>=18);
+  if(version>=18)shapeStarterMine(surface,box,solid,width);
   // Seal only the outer boundary, including the sky above the cliffs.
   box(0,0,width,2,M.Bedrock);
   box(0,0,2,height,M.Bedrock);
@@ -487,7 +532,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   if(canopy)enemy('bandit',161,117,3);
   else enemy('bandit',175);
   enemy('scorpion',254);enemy('mummy',351);enemy('cactus',366);
-  enemy('swordsman',289,96,3);enemy('axeman',320,96,2);
+  enemy('swordsman',version>=17 ? 295 : 289,96,3);enemy('axeman',version>=17 ? 304 : 320,96,2);
   enemy('knight',296,104,1);enemy('knight',308,104,2);
   enemy('swordsman',302,116,3);
   enemy('snake',384);

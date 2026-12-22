@@ -58,6 +58,30 @@ export type Encounter=typeof arenas[number];
 export const mapWater=240,mapLava=241,mapAir=242,mapMarsh=243,mapMud=244;
 const rays=Array.from({length:112},(_,i)=>({x:Math.cos(i*Math.PI/56),y:Math.sin(i*Math.PI/56)}));
 
+// Fixed by the encounter and spawn, never by what the player has found.
+// The deeper galleries share enemies with the surface and get hardier variants.
+const guardianHealth:Record<Encounter['id'],number>={
+  webSpider:12,bear:12,captain:16,pharaoh:18,serpent:20,yeti:22,wizard:24,king:30
+};
+function patrolHealth(m:PatrolMonster){
+  const deep=m.y<depth;
+  switch(m.kind){
+    case 'spider':
+      if(deep)return 4;
+      return m.y>depth+110 || m.y<depth+30 ? 3 : 2;
+    case 'wolf':case 'crab':return 3;
+    case 'pirate':case 'scorpion':case 'cactus':case 'gnome':return 4;
+    case 'bandit':case 'snake':return deep ? 6 : 4;
+    case 'mummy':return m.summoned ? 2 : 5;
+    case 'troll':case 'ram':case 'crocodile':return 6;
+    case 'swordsman':return deep ? 7 : 5;
+    case 'axeman':return deep ? 9 : 7;
+    case 'vampire':return 8;
+    case 'knight':return deep ? 12 : 10;
+    default:return m.rules.hearts;
+  }
+}
+
 // Only the local arena simulates a boss. Its prize stays at its pedestal,
 // independently of knockback, terrain edits, deaths or leaving the region.
 export class Expedition {
@@ -94,6 +118,7 @@ export class Expedition {
     for(const enemy of game.monsters) {
       const id=enemy.king ? 'king' : enemy.boss ?? enemy.kind;
       const arena=arenas.find(a=>a.id===id);
+      enemy.setExpeditionHealth(arena ? guardianHealth[arena.id] : patrolHealth(enemy));
       if(arena)this.bosses.set(enemy,arena);
     }
   }
@@ -500,6 +525,10 @@ export class Expedition {
     if(p.y>36 && p.y<54 && (p.x>128 && p.x<147 || p.x>211 && p.x<246 || p.x>569 && p.x<604))
       return p.y<45 ? 'A timber beam hangs high overhead.' : 'The glider can carry you across.';
     if(!game.owned.has('pickaxe') && game.owned.has('shovel')){
+      if(p.x>=134 && p.x<156 && p.y>=98)return 'The rock needs a pickaxe. Take the ladder down.';
+      if(p.x>=153 && p.x<181 && p.y>=90 && p.y<94)
+        return p.x<156 ? 'Climb down to the sand cutting.' : 'Follow the roots west to the next ladder.';
+      if(p.x>=153 && p.x<177 && p.y>=85 && p.y<90)return 'Dig east toward the spring.';
       if(p.x>=106 && p.x<260 && p.y>78 && p.y<85){
         if(p.x<114)return 'Climb the ladder to the tool room.';
         if(p.x<150)return 'Look for the ladder at the west end.';
@@ -518,8 +547,8 @@ export class Expedition {
       return 'Break through the stone to the mine ladder.';
     if(game.owned.has('pickaxe') && p.x>=149 && p.x<153 && p.y>78 && p.y<93)
       return 'Down to Silk Hollow. Up for the beach and treetops.';
-    if(game.owned.has('pickaxe') && p.x>=137 && p.x<153 && p.y>=98 && p.y<104){
-      if(!this.won.has('captain'))return 'West to the pirate ship. East to the canopy ladder.';
+    if(game.owned.has('pickaxe') && p.x>=134 && p.x<156 && p.y>=98 && p.y<104){
+      if(!this.won.has('captain'))return 'Mine west to the beach or east to the canopy.';
       if(!this.won.has('bear'))return 'Climb the ladder east of the mine to reach Bear Ridge.';
     }
     if(p.x<130 || p.x>165 || p.y<85)return '';

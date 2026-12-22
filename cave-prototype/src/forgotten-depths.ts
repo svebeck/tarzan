@@ -3,11 +3,11 @@ import {Material as M} from './generator.ts';
 import {buildTransit} from './deep-transit.ts';
 
 export const chambers=[
-  {name:'Buried Workshop',entry:[197,69],id:'spade',x:215,y:74.8,label:'Gravedigger · Swings faster and stuns'},
-  {name:'Bell Foundry',entry:[264,49],id:'hammer',x:230,y:48.8,label:'Stonebreaker · One swing through stone'},
-  {name:'Spider Nursery',entry:[154,92],id:'cable',x:112,y:91.8,label:'Longshot · 22 m of cable'},
+  {name:'Buried Workshop',entry:[197,69],id:'spade',x:215,y:74.8,label:'Gravedigger · Faster, stronger swings stun foes'},
+  {name:'Bell Foundry',entry:[264,49],id:'hammer',x:230,y:48.8,label:'Stonebreaker · Double damage and one-hit mining on stone'},
+  {name:'Spider Nursery',entry:[154,92],id:'cable',x:112,y:91.8,label:'Longshot · 22 m reach and harder hits'},
   {name:'Frozen Observatory',entry:[612,64],id:'twin',x:631,y:86.8,label:'Twin Tank · 4.5 seconds of thrust'},
-  {name:'The Furnace',entry:[113,48],id:'cooler',x:149,y:26.8,label:'Frostbite · 35% less drill heat'},
+  {name:'The Furnace',entry:[113,48],id:'cooler',x:149,y:26.8,label:'Frostbite · 35% less heat and harder hits'},
   {name:'Sunken Cathedral',entry:[83,32],id:'mask',x:116,y:19.8,label:'Deepbreather · Six extra seconds of air'},
   {name:'Forgotten Prison',entry:[312,63],id:'heart6',x:324,y:74.8,label:'Heart container'},
   {name:'Crystal Sanctuary',entry:[556,85],id:'heart7',x:512,y:100.8,label:'Heart container'}

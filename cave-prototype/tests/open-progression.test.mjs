@@ -63,6 +63,80 @@ test('world generation keeps finds clear and the shafts open except the mining s
   }
 });
 
+play('digging down beside the starting ladder cannot drop the player behind the camp bolt',(g,e,step)=>{
+  const gate=e.shortcuts.find(s=>s.id==='camp').door;
+  for(let i=0;i<140 && g.player.translation().x<148.24;i++)step(1,1);
+  step(20);
+  assert.ok(g.owned.has('shovel'));
+  assert.equal(Math.floor(g.player.translation().x),148);
+  const t=g.digTarget(0,-1,'shovel',true);
+  if(t)g.dig(t.x,t.y,'shovel',{x:0,y:-1},true);
+  step(100);
+  assert.ok(g.player.translation().y>194);
+  assert.equal(gate.unlocked,false);
+  step(60,1);
+  assert.ok(g.player.translation().x>gate.x && g.player.translation().y<192);
+  assert.equal(gate.unlocked,false);
+});
+
+test('upgrading a dug-out camp seals the door frame but preserves other excavations',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,15).level);
+  let save;
+  try{
+    old.cave.change(148,193,Material.Air);
+    old.cave.change(152,190,Material.Air);
+    save=snapshot(old,seed,0,'hands');
+    save.version=15;
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    const {width,solid}=game.cave;
+    for(const x of [148,149])for(const y of [188,189,193])
+      assert.equal(solid[x+width*y],Material.Bedrock);
+    assert.equal(solid[152+width*190],Material.Air);
+  }finally{game.dispose();}
+});
+
+test('older expeditions keep their shovel and excavations when the rocky clearing is added',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,17).level);
+  let save;
+  try{
+    old.owned.add('shovel');
+    old.cave.change(152,190,Material.Air);
+    save=snapshot(old,seed,0,'shovel');
+    save.version=17;
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    const {width,solid}=game.cave;
+    assert.ok(game.owned.has('shovel') && !game.owned.has('pickaxe'));
+    for(const x of [134,156])assert.equal(solid[x+width*194],Material.Stone);
+    assert.equal(solid[152+width*190],Material.Air);
+  }finally{game.dispose();}
+});
+
+test('upgrading the ladder towers restores thick walls without refilling the dug gate shortcut',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,16).level);
+  let save;
+  try{
+    old.cave.change(281,191,Material.Air);
+    save=snapshot(old,seed,0,'hands');
+    save.version=16;
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    const {width,solid}=game.cave;
+    for(const x of [277,278,279,322,323,324])for(let y=196;y<215;y++)
+      assert.equal(solid[x+width*y],Material.Foundation);
+    assert.equal(solid[281+width*191],Material.Air);
+    assert.equal(solid[284+width*205],Material.Foundation);
+    assert.equal(solid[284+width*206],Material.Air);
+  }finally{game.dispose();}
+});
+
 play('forward shovel swings reveal the journal but leave the pickaxe behind stone',(g,e,step)=>{
   step(180,1);
   assert.ok(e.chart[141+194*640]);
@@ -77,6 +151,63 @@ play('forward shovel swings reveal the journal but leave the pickaxe behind ston
   assert.ok(e.relics.has('map') && !g.owned.has('pickaxe'));
   assert.equal(e.chart[152+190*640],mapAir);
   assert.equal(g.hearts,3);
+});
+
+play('upper castle knights brace against a second shovel hit and counter the third',(g,e,step,place)=>{
+  const knight=g.monsters.find(m=>m.kind==='knight' && m.y===200);
+  g.owned.add('shovel');
+  place(knight.x-1.3,knight.y+.8);
+  const swing=()=>g.strikeMonster({x:1,y:0},'shovel',true);
+  assert.equal(knight.hearts,10);
+  assert.equal(swing()?.monster,knight);
+  step(21);
+  assert.ok(knight.guarding);
+  assert.equal(swing()?.monster,knight);
+  assert.equal(knight.hearts,8.5);
+  assert.ok(knight.blockFlash && knight.countering);
+  step(21);
+  assert.equal(swing(),null);
+  assert.equal(knight.hearts,8.5);
+});
+
+play('tool upgrades shorten fights without scaling up the enemy',(g,e,step,place)=>{
+  const knight=g.monsters.find(m=>m.kind==='knight' && m.y===200);
+  place(knight.x-1.3,knight.y+.8);
+  for(const [weapon,relic,base,boost] of [['shovel','spade',1,1.5],['pickaxe','hammer',1.5,3],['drill','cooler',2,2.5]]){
+    g.owned.add(weapon);
+    for(const damage of [base,boost]){
+      knight.resetBoss();
+      assert.equal(knight.rules.hearts,10);
+      assert.equal(g.strikeMonster({x:1,y:0},weapon,true)?.monster,knight);
+      assert.equal(knight.hearts,10-damage);
+      e.relics.add(relic);
+    }
+  }
+  g.owned.add('grapple');
+  for(const damage of [.5,1]){
+    knight.resetBoss();
+    g.useGrapple({x:1,y:0});
+    step(6);
+    assert.equal(knight.hearts,10-damage);
+    e.relics.add('cable');
+  }
+});
+
+play('Expedition health follows encounter difficulty and survives sabre stance changes',(g,e)=>{
+  const hp=id=>g.monsters.find(m=>m.kind===id && !m.boss && !m.king).hearts;
+  assert.ok(hp('wolf')<hp('swordsman') && hp('swordsman')<hp('axeman') && hp('axeman')<hp('knight'));
+  assert.ok(g.monsters.some(m=>m.kind==='knight' && !m.king && m.y===13 && m.hearts>hp('knight')));
+  const bosses=Object.fromEntries([...e.bosses].map(([m,a])=>[a.id,m]));
+  const order=['bear','captain','pharaoh','serpent','yeti','wizard','king'];
+  assert.equal(bosses.webSpider.hearts,bosses.bear.hearts);
+  for(let i=1;i<order.length;i++)assert.ok(bosses[order[i]].hearts>bosses[order[i-1]].hearts);
+  const captain=bosses.captain;
+  captain.beginAttack(1,true);
+  assert.equal(captain.sabre.move,'stab');
+  assert.equal(captain.rules.hearts,16);
+  captain.resetBoss();
+  assert.equal(captain.hearts,16);
+  assert.ok(g.monsters.filter(m=>m.summoned).every(m=>m.hearts===0));
 });
 
 play('all eight arenas have local fights, reset on retreat and pay out once',(g,e,step,place)=>{
@@ -157,7 +288,7 @@ play('excavating the dune reaches the causeway without Ball Roll',(g,e,step,plac
   place(352.5,196.9);
   step(9);
   const guard=g.monsters.find(m=>m.kind==='mummy' && !m.boss && m.x>340 && m.x<360);
-  for(let i=0;i<180 && guard.hearts;i++){
+  for(let i=0;i<300 && guard.hearts;i++){
     if(i%21===1)g.strikeMonster({x:Math.sign(guard.x-g.player.translation().x),y:0},'pickaxe',true);
     step();
   }
@@ -204,7 +335,7 @@ test('a v7 save retains the Pharaoh victory and excavations when the tomb expand
 play('only a boosted ball converts speed into extra jump height, even with spin jump',(g,e,step,place)=>{
   g.owned.add('roll');g.owned.add('spin');
   function launch(){
-    place(134,194.8);g.requestStance('roll');step(45,1);
+    place(138.5,194.8);g.requestStance('roll');step(45,1);
     assert.ok(g.rolling && g.player.linvel().x>16);
     const start=g.player.translation().y;
     g.jump();step(1,1);
@@ -312,11 +443,10 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
     const distance=m=>Math.abs(m.x-pos().x);
     const nearest=court.filter(m=>m.hearts).sort((a,b)=>distance(a)-distance(b))[0];
     const dir=Math.sign(nearest.x-pos().x),t=king.attackTime;
-    if(i%21===5)g.strikeMonster({x:dir,y:0},'pickaxe',true);
     const gap=Math.abs(e.slam.origin-pos().x)-e.slam.radius;
     const overhead=t!==null && t>.38 && t<.61 && distance(king)<6;
     if(g.grounded && (overhead || e.slam.radius>0 && gap>0 && gap<3))g.jump();
-    step(1,distance(nearest)>1.65?dir:0);
+    step(1,distance(nearest)>1.45?dir:0,{drill:true,drillAim:{x:dir,y:0}});
     if(e.slam.impact)impacts++;
   }
   assert.ok(impacts>=2 && e.won.has('king'));
@@ -838,7 +968,7 @@ play('swing from the tomb exit, defeat the River Coil, dive for the roost and gl
   step(42,1);
   const serpent=g.monsters.find(m=>m.boss==='serpent');
   let dodges=0;
-  for(let i=0;i<1200 && serpent.hearts;i++){
+  for(let i=0;i<1600 && serpent.hearts;i++){
     const dx=serpent.x-pos().x,d=Math.abs(dx),t=serpent.attackTime;
     let axis=d>1.5 ? Math.sign(dx) : 0;
     if(!e.active || serpent.dive)axis=1;

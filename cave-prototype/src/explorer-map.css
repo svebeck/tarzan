@@ -26,6 +26,7 @@
 @media(max-width:520px){#explorer-map .royal-journal button{font-size:10px}.royal-journal div{gap:1px}}
 @media(max-height:500px){#explorer-map .royal-journal{padding:3px 0;gap:3px}#explorer-map .royal-journal button{flex-direction:row;padding:2px 0}#explorer-map .chart-key{padding:3px 0}}
 #explorer-map .chart-key{text-align:center;padding:8px 0}
+#explorer-map .chart-key canvas{position:static;width:22px;height:22px;vertical-align:middle;image-rendering:pixelated}
 #explorer-map small{letter-spacing:0;font:13px monospace;margin-left:auto}
 #explorer-map header span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #explorer-map.show-materials .royal-journal,#explorer-map.show-materials .chart-key{display:none}

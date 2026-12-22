@@ -797,7 +797,9 @@ export class Game {
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
     if(this.expedition?.bosses.has(monster) && this.expedition.active!==monster)return false;
     if(!this.expedition && monster.boss==='captain' && this.player.translation().x<54) return false;
-    const enhanced=!!this.expedition && (attack==='pickaxe' && this.expedition.relics.has('hammer') || attack==='shovel' && this.expedition.relics.has('spade') && !this.expedition.bosses.has(monster));
+    const relics=this.expedition?.relics;
+    const enhanced=!!relics && (attack==='pickaxe' && relics.has('hammer') || attack==='shovel' && relics.has('spade') ||
+      attack==='drill' && relics.has('cooler') || attack==='grapple' && relics.has('cable'));
     this.expedition?.purse.breakVeil();
     if(!monster.hit(away,attack,enhanced)) return false;
     if(!monster.blockFlash) this.onMonsterHit?.(monster,attack);

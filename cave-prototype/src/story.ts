@@ -12,7 +12,12 @@ import { woods, woodlandLevel, type ForestPlan } from './woodlands.ts';
 import { jungleLevels } from './jungle-levels.ts';
 import { ENTRY, THRONE, upperCastle, upperMaps } from './upper-castle.ts';
 
-export type GameMode = 'sandbox' | 'story';
+export type GameMode = 'story' | 'expedition';
+
+export function readGameMode(mode:string|null):GameMode {
+  if(mode==='sandbox' || mode==='endless' || mode==='goldshaft')return 'expedition';
+  return mode==='expedition' ? mode : 'story';
+}
 export type StorySave = {
   chapter:number;introSeen:boolean;gear:Upgrade[];equippedTool:Tool|null;
   weatherSeed?:number;

@@ -9,9 +9,8 @@ await RAPIER.init();
 const maps=debugMaps();
 const named=name=>maps.find(m=>m.name===name);
 
-test('debug starts cover the campaign in display order, the epilogue and Sandbox',()=>{
-  assert.deepEqual(maps.map(m=>m.id),[...STORY_ORDER,null]);
-  assert.equal(debugStart(named('Sandbox')),null);
+test('debug starts cover the campaign in display order, the epilogue',()=>{
+  assert.deepEqual(maps.map(m=>m.id),STORY_ORDER);
   for(const [index,id] of STORY_ORDER.entries()) {
     const map=maps[index], save=debugStart(map);
     assert.equal(map.name,storyChapterName(id));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
 import {Material as M} from '../src/cave.ts';
-import {openWorld} from '../src/open-world.ts';
+import {openWorld,worldVersion} from '../src/open-world.ts';
 import {snapshot,resumeWorld} from '../src/open-world-save.ts';
 import {finds} from '../src/underworld.ts';
 
@@ -159,7 +159,7 @@ test('upgrade an old world once, preserving excavations, pins and surveyed cells
     game.expedition.relics.add('bell');
     game.cave.change(82,126,M.Air);
     const saved=structuredClone(snapshot(game,seed,131,'hands'));
-    assert.equal(saved.version,15);
+    assert.equal(saved.version,worldVersion);
     const restored=resumeWorld(seed,saved).game;
     try{
       assert.equal(restored.cave.solid[82+640*126],M.Air);
