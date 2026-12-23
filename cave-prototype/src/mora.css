@@ -21,7 +21,7 @@
 #stage #tool-select button.improved canvas:not(.better-tool),#stage #fuel.improved>canvas:not(.better-tool){display:none}
 #stage #oxygen .better-tool,#stage #fuel .better-tool{order:-1;width:26px;height:auto;image-rendering:pixelated}
 #stage .better-tool{image-rendering:pixelated}
-#stage #explorer-map #equipment:not([hidden]){display:grid;grid-row:3/5;grid-template-columns:repeat(2,1fr);font-size:clamp(10px,1.24vw,15px);gap:4px;padding:4px 0}
+#stage #explorer-map #equipment:not([hidden]){display:grid;grid-row:3/5;overflow:auto;max-height:38dvh;grid-template-columns:repeat(2,1fr);font-size:clamp(10px,1.24vw,15px);gap:4px;padding:4px 0}
 #equipment span{display:flex;align-items:center;gap:6px}
 #equipment canvas{width:20px;image-rendering:pixelated}
 #explorer-map.show-equipment :is(.royal-journal,.chart-key){display:none}

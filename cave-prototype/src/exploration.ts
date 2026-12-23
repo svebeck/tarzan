@@ -1,4 +1,5 @@
 import { expeditionHealth } from './enemy-catalog.ts';
+import {Tomb,tombRunes,atTomb} from './tomb.ts';
 import {Purveyor} from './mora.ts';
 import {chambers} from './forgotten-depths.ts';
 import {depth,raised,deepCamps} from './world-depth.ts';
@@ -10,7 +11,7 @@ import {insideVault} from './royal-vault.ts';
 import {seals,sealFlightTime,type SealId} from './royal-seals.ts';
 import {summit,summitFire,iceHeart} from './high-pass.ts';
 import {riverCoil,gliderRoost} from './river-coil.ts';
-import {sunKing,tombFire} from './sun-tomb.ts';
+import {burialChamber,burialFire,tombFire} from './sun-tomb.ts';
 import {lookout} from './forest-canopy.ts';
 import {mineFire,mineHeart} from './shovel-mine.ts';
 import {finds,silkCamp} from './underworld.ts';
@@ -23,7 +24,7 @@ export const upperCamps=[
   {x:140,y:98},{x:73,y:97},{x:222,y:98},{x:288,y:66},
   {x:331,y:39},cryptFire,{x:422,y:97},{x:535,y:113},mineFire,silkCamp,lookout,coveFire,tombFire,summitFire
 ];
-export const camps=[...upperCamps.map(raised),...deepCamps];
+export const camps=[...upperCamps.map(raised),...deepCamps,burialFire];
 export const treasures=[...([
   ...finds,
   mineHeart,
@@ -36,7 +37,8 @@ export const treasures=[...([
   {id:'tank',x:riverCoil.x,y:riverCoil.y+.8,label:'Air tank · Double oxygen'},
   {id:'key',x:302,y:39.8,label:'Royal vault key'},
   ] as const).map(raised),
-  {id:'thermo',x:261,y:38.8,label:'Thermo Suit · Cool off on dry rock'},
+  ...tombRunes,
+  {id:'thermo',x:241.5,y:21.8,label:'Thermo Suit · Cool off on dry rock'},
   {id:'lining',x:163,y:20.8,label:'Fireproof lining · Longer lava dives'},
   {id:'coil',x:244,y:85.5,label:'Copper coil · Faster jet pack refuelling'},
   {id:'heart4',x:31,y:34.8,label:'Heart container'},
@@ -51,10 +53,10 @@ export const arenas=[...([
   {id:'webSpider',x:163,y:39,rx:16,ry:9,reward:'roll'},
   {id:'captain',x:17,y:95,rx:12,ry:10,reward:'grapple'},
   {id:'serpent',...riverCoil,rx:14,ry:8,reward:'tank'},
-  {id:'pharaoh',...sunKing,rx:7,ry:9,reward:'drill'},
   {id:'yeti',x:summit.x,y:summit.y,rx:17,ry:14,reward:'jet'},
   {id:'wizard',x:298,y:39,rx:14,ry:12,reward:'key'},
   ] as const).map(raised),
+  {id:'pharaoh',...burialChamber,rx:7,ry:7,reward:'drill'},
   {id:'king',x:339,y:13,rx:19,ry:8,reward:'crown'}
 ] as const;
 export type Encounter=typeof arenas[number];
@@ -73,6 +75,7 @@ export class Expedition {
   prize?:{id:SealId;time:number};
   get vaultReady(){return this.socketed.size===seals.length;}
   get sealCount(){return seals.filter(s=>this.won.has(s.id)).length;}
+  readonly tomb:Tomb;
   readonly purse=new Purveyor();
   readonly relics=new Set<Relic>();
   readonly shortcuts;
@@ -91,6 +94,7 @@ export class Expedition {
   wizardFled=false;
   private echoAt=0;
   constructor(game:Game) {
+    this.tomb=new Tomb(game);
     this.shortcuts=bolts.map(b=>({...b,door:new KeyDoor(game.physics,b.x,b.y,3)}));
     this.chart=new Uint8Array(game.cave.solid.length);
     for(const enemy of game.monsters) {
@@ -110,7 +114,7 @@ export class Expedition {
   }
   progress(){
     return {relics:[...this.relics],won:[...this.won],purse:this.purse.save(),
-      installed:[...this.installed],socketed:[...this.socketed]};
+      tombSockets:[...this.tomb.fitted],installed:[...this.installed],socketed:[...this.socketed]};
   }
   onDeath(game:Game){
     this.purse.drop(game);
@@ -255,7 +259,7 @@ export class Expedition {
     let next:PatrolMonster|undefined;
     for(const [boss,a] of this.bosses) {
       if(a.id==='king' && !insideVault(p))continue;
-      if(a.id==='wizard' && p.y<a.y)continue;
+      if((a.id==='wizard' || a.id==='pharaoh') && p.y<a.y)continue;
       // Keep damage through a toss and the climb back out of the bowl.
       const bottom=a.id==='yeti' ? summit.landing.y+depth-1 : a.y-3;
       if(boss.hearts && Math.abs(p.x-a.x)<=a.rx && p.y>=bottom && p.y<=a.y+a.ry) {
@@ -318,6 +322,7 @@ export class Expedition {
     }
   }
   hint(game:Game,p:Point) {
+    if(atTomb(p.x,p.y))return this.tomb.hint(game);
     const gate=portalAt(p);
     if(gate && game.grounded)return this.portalHint(game,gate);
     if(this.shortcuts.some(s=>s.door.needsKey && Math.abs(s.x-p.x)<1.1))return 'Bolted from the other side.';
@@ -336,6 +341,20 @@ export class Expedition {
     if(this.active?.king)return 'Jump the shockwave. Strike as he lifts his mace.';
     if(insideVault(p) && this.won.has('king'))
       return this.relics.has('crown') ? 'The crown is yours. The world is open.' : 'Claim the crown between the banners.';
+    if(p.x>=357 && p.x<393 && p.y>=burialChamber.y && p.y<179){
+      if(p.x>=389)return p.y>=175 ? 'Step west to the jungle ladder.' : 'Ride the chain lift up to the jungle ladder.';
+      if(p.y<66 && p.x>=361){
+        if(!this.won.has('pharaoh'))return 'Defeat the Sun King beneath the winged sun.';
+        return game.owned.has('drill') ? 'Drill east to the chain lift.' : 'Take the drill beneath the sun disk.';
+      }
+      if(!this.won.has('pharaoh') && p.y>=66 && p.x<389){
+        if(p.y<80)return 'The ladder above the fire leads into the tomb.';
+        if(p.y<104)return 'The tomb is below the timber platforms.';
+        if(p.y<116)return 'Ride the cable or take the west ladder down.';
+        if(p.y<142)return 'Take the west ladder into the shaft.';
+        if(p.y<168)return 'Follow the ladders below the causeway.';
+      }
+    }
     if(p.y<depth+3){
       const car=game.cars.find(c=>c.track.kind==='chain' && Math.abs(c.x-p.x)<1.9 && Math.abs(c.y-p.y+.8)<.6);
       if(car)return 'Chain lift · Ride up or down. Step off at a landing.';
@@ -348,7 +367,7 @@ export class Expedition {
       if(p.x>=311 && p.x<327 && p.y>=63 && p.y<78)return 'Forgotten Prison · Climb past the guards.';
       if(p.x>=508 && p.x<552 && p.y>=94 && p.y<106)return 'Crystal Sanctuary · Boost left across the break.';
       if(p.x>248 && p.x<313 && p.y<45){
-        if(p.x<275 && !this.relics.has('thermo'))return 'The forge on the west bank holds a heat suit.';
+        if(p.x<275 && !this.relics.has('thermo'))return 'Look for the Thermo Suit at the foot of the west caldera ladder.';
         if(p.x<302)return 'Dive under the basalt. Cool off on each island.';
         if(!game.owned.has('drill'))return 'Tungsten · Find the drill in the desert tomb.';
         if(!game.hasKey && !game.keyDoor?.unlocked)return 'The escape ladder leads back to the crypt.';
@@ -356,7 +375,7 @@ export class Expedition {
       if(p.x<104)return game.weighted ? 'Switch off the boots to ride the bubbles back up.' : 'Gravity boots resist the rising bubbles.';
       if(p.x<181)return 'Hook the timber above the hanging platforms.';
       if(p.x<250){
-        if(p.y<32)return this.relics.has('thermo') ? 'Cool the suit between dives.' : 'Find the Thermo Suit below the royal stairs.';
+        if(p.y<32)return this.relics.has('thermo') ? 'Cool the suit between dives.' : 'Find the Thermo Suit below the ladder at the east lip of the caldera.';
         if(!game.ballBoost)return 'The tomb holds a boost for your roll.';
         return p.y<70 ? 'Ride the freight lift west of the pool back to the ramp.' : 'Roll downhill and jump from the lip.';
       }
@@ -366,7 +385,7 @@ export class Expedition {
       return game.owned.has('jet') ? 'Land on the ice to refuel.' : 'The summit holds a jet pack.';
     }
     p={x:p.x,y:p.y-depth};
-    if(p.x>253 && p.x<319 && p.y>=12 && p.y<20)return 'Descend the spiral stairs west of the crypt fire.';
+    if(p.x>253 && p.x<319 && p.y>=12 && p.y<20)return this.tomb.opened ? 'Descend the spiral stairs west of the crypt fire.' : 'The Old King’s Tomb lies west of the crypt fire.';
     if(this.vaultSeen && game.hasKey && !game.keyDoor?.unlocked && p.x>=277 && p.x<318 && this.sealCount<seals.length){
       if(p.x>302 && p.x<318 && p.y>=13 && p.y<20)return 'Climb back up to the gallery. The bell shaft leads to the keep.';
       if(p.x>=288 && p.x<=313 && p.y>=39 && p.y<51)return 'Climb the bell shaft west of the key. Cut through the timber.';
@@ -498,12 +517,12 @@ export class Expedition {
         if(p.y>=82)return p.x<324 ? 'Take the west ladder down.' : 'Shovel west through the sand.';
         return game.owned.has('roll') ? 'Roll east through the low drain.' : 'The Spider Queen guards Ball Roll. Or dig down from the dune.';
       }
-      if(p.x>=365 && p.y<79)return 'Climb the ladder to the Sun King.';
+      if(p.x>=365 && p.y<79)return 'Climb to the east end of the causeway.';
       if(p.y<77)return 'Climb back up on the left or dig east under the gap.';
       if(p.y<85 && p.x>=333 && p.x<361)return game.owned.has('roll') ? 'Build speed. Jump at the gold marks.' : 'The passage below runs under the gap.';
       if(p.x>=361 && p.y>=79 && p.y<89){
-        if(!this.won.has('pharaoh'))return 'Defeat the Sun King to claim the drill.';
-        return game.owned.has('drill') ? 'Drill east through the turquoise seam.' : 'Take the drill beneath the sun disk.';
+        if(!this.won.has('pharaoh'))return 'Descend the east ladder into the dungeons.';
+        return game.owned.has('drill') ? 'Drill east through the turquoise seam.' : 'The drill is deep below the causeway.';
       }
       if(p.x>329 && p.x<336 && !this.won.has('pharaoh'))return 'Descend the well beside the oasis.';
     }

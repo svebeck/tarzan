@@ -1,8 +1,71 @@
+import type {AuthoredLevel} from './game.ts';
 import {Material as M} from './generator.ts';
 
 export const tombFire={x:329,y:77};
-export const sunKing={x:375,y:79};
+export const oldSunKing={x:375,y:79};
+export const burialChamber={x:375,y:59};
+export const burialFire={x:365,y:59};
 export const launch={takeoff:348.4,top:77,direction:1};
+
+// Live coordinates, after the old galleries have been raised. Keep the
+// original tomb generator intact for the terrain diff on pre-v21 saves.
+export function connectSunTomb(level:AuthoredLevel){
+  const {solid,water,lava,swamp,width}=level.layout;
+  function box(x:number,y:number,w:number,h:number,m:number=M.Air){
+    for(let j=y;j<y+h;j++){
+      const i=x+j*width!;
+      solid.fill(m,i,i+w);
+      for(const field of [water,lava,swamp])field?.fill(0,i,i+w);
+    }
+  }
+  function ladder(x:number,bottom:number,top:number){
+    box(x-1,bottom,2,top-bottom+2);
+    level.ladders=[...level.ladders!,{x,bottom,top,landing:true}];
+  }
+  // The old causeway now opens into the eastern dungeon. Stitch together
+  // the existing landings at 162 and 135 and catch the ladder at 109.
+  ladder(378,162,175);
+  box(373,162,6,4);
+  box(360,135,15,4);
+  box(358,107,9,2,M.Wood);
+  box(358,109,9,5);
+  // Fast crossing over the open shaft. A slower climb on the west wall
+  // doubles as an escape for miners arriving from the flooded depths.
+  box(370,108,5,2);
+  level.ziplines=[...level.ziplines!,{left:367,right:385,start:111.7,end:89}];
+  box(382,84,7,2,M.Wood);
+  box(382,86,7,5);
+  box(386,84,2,2);
+  box(385,69,4,2,M.Wood);
+  box(377,69,5,2,M.Wood);
+  box(366,69,7,2,M.Wood);
+  box(358,69,6,2,M.Wood);
+  ladder(359,95,109);
+  ladder(362,71,95);
+  ladder(367,59,71);
+
+  // Camp on the western apron, outside aggro range. Leave the gap west
+  // of the apron open to the plunge pool and the original haulway.
+  box(361,57,28,2,M.Foundation);
+  box(361,59,21,8);
+  // A missed jump lands on the recessed roof. Both ends lead back up
+  // to the timber walk, and the ladder still passes through the lintel.
+  box(361,66,5,3,M.Foundation);
+  box(368,66,14,1,M.Foundation);
+  for(const x of [368,379])box(x,67,3,2,M.Foundation);
+  // Drill a side exit to the ore cage. Keep its top landing separate
+  // from the ladder to the jungle and the original cross-gallery.
+  box(382,57,7,12,M.Bedrock);
+  box(382,59,7,4);
+  box(382,59,2,4,M.Tungsten);
+  box(389,57,4,2,M.Foundation);
+  box(389,59,4,120);
+  box(389,179,4,1,M.Foundation);
+  box(388,175,2,4);
+  level.ladders=level.ladders!.map(l=>(l.x===388 && l.top===175) || (l.x===387 && l.top===86)
+    ? {...l,landing:true} : l);
+  level.tracks!.push({kind:'chain',x:391,stops:[59,175],dx:0,width:3.6});
+}
 
 export function carveSunTomb(surface:Uint8Array,
   box:(x:number,y:number,w:number,h:number,m:number)=>void,

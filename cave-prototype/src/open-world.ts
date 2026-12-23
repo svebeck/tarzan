@@ -1,4 +1,5 @@
 import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
+import {carveTomb} from './tomb.ts';
 import {Material as M,ridge} from './generator.ts';
 import {recessPools} from './cave.ts';
 import type {AuthoredLevel} from './game.ts';
@@ -10,7 +11,7 @@ import {carveShovelMine,shapeStarterMine,mineFire,toolCache,mineSpider,mineRoost
 import {carveRoyalPassage,insideVault,vault} from './royal-vault.ts';
 import {carveHighPass,liftHead,summit,summitFire} from './high-pass.ts';
 import {growMangrove,mangrove,riverCoil} from './river-coil.ts';
-import {carveSunTomb,tombFire,sunKing} from './sun-tomb.ts';
+import {burialChamber,connectSunTomb,carveSunTomb,tombFire,oldSunKing} from './sun-tomb.ts';
 import {growCanopy,lookout,canopyLines} from './forest-canopy.ts';
 import {depth,upperHeight,deepName} from './world-depth.ts';
 import {expandWorld,drownedCity} from './deep-world.ts';
@@ -43,6 +44,8 @@ export function alpineAt(x:number,y:number) {
 }
 export function locationAt(surface:Uint8Array,x:number,y:number) {
   if(insideVault({x,y}))return 'Royal vault';
+  if(x>=389 && x<393 && y>=burialChamber.y && y<179)return 'Tomb lift';
+  if(x>=361 && x<384 && y>=burialChamber.y && y<66)return 'Tomb of the Sun';
   if(y<depth+3)return deepName(x,y);
   const ground=surface[Math.max(0,Math.min(surface.length-1,Math.floor(x)))]-depth;
   y-=depth;
@@ -57,8 +60,7 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
   if(x>=146 && x<=228 && y>=109)return x<178 ? 'Crown walk' : x<209 ? 'Bear ridge' : 'East lookout';
   if(x>=319 && x<384 && y>=73 && y<89){
     if(x<333)return 'Sand vault';
-    if(x<361 || y<79)return y<77 ? 'Buried passage' : 'Sun causeway';
-    return 'Tomb of the Sun';
+    return y<77 ? 'Buried passage' : 'Sun causeway';
   }
   if(x>=391 && x<417 && y>=89)return 'Mangrove crossing';
   if(x>=433 && x<457 && y>=91)return 'Serpent shrine';
@@ -86,8 +88,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20;
-export const worldVersion=20;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22;
+export const worldVersion=22;
 
 // Choose real overhangs in the finished galleries, clear of ladders and pools.
 function galleryRoosts(level:AuthoredLevel){
@@ -577,9 +579,11 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   }else{
     enemy('ram',548);enemy('gnome',584);enemy('spider',610);
   }
-  enemy('swordsman',294,66);enemy('axeman',346,39);enemy('vampire',366,13);
+  enemy('swordsman',294,66);enemy('axeman',346,39);enemy('vampire',366,version>=21 ? 39 : 13);
   for(const [i,x] of [[0,65],[0,185],[0,482],[1,84],[1,217],[1,441],[2,244],[2,482],[2,600]])
     enemy(i===1 ? 'troll' : 'spider',x,floors[i][x]);
+  // expandWorld raises all upper patrols, including the summoned army.
+  const sunKing=version>=21 ? {...burialChamber,y:burialChamber.y-depth} : oldSunKing;
   patrols.push(
     bossPatrol('bear',{x:198,y:118,left:188,right:204}),
     bossPatrol('captain',{x:16,y:95,left:8,right:27}),
@@ -625,6 +629,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
         {id:'bars',control:'lever',stations:[{x:323,y:63}],target:{x:319,y:68},width:2,travel:3}
       ];
     }
+    if(version>=21)connectSunTomb(level);
+    if(version>=22)carveTomb(level);
     if(version>=18)level.roosts=[...galleryRoosts(level),...mineRoosts];
     // Preserve the flooded city's surfacing ledge and the floating log crossing.
     if(version>=19)recessPools(level.layout,(left,right,top)=>

@@ -472,6 +472,42 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     advance(10);
     game.requestStance('stand');
     advance(12);
+    assert.ok(!game.activeBoss);
+    for(const [x,y] of [[378,162],[374,135],[361,109]]){
+      walkTo(x);advance(10);
+      for(let f=0;pos().y>y+1;f++){
+        assert.ok(f<420,JSON.stringify(pos()));
+        step(0,{vertical:-1});
+      }
+      advance(10);
+      if(y===135){
+        const guard=game.monsters.find(m=>m.kind==='vampire' && m.x>350 && m.x<380);
+        for(let i=0;i<420 && guard.hearts;i++){
+          const d=guard.x-pos().x;
+          if(i%21===5)game.strikeMonster({x:Math.sign(d),y:0},'pickaxe',true);
+          step(Math.abs(d)<1.55?0:Math.sign(d));
+        }
+      }
+    }
+    walkTo(366.45);advance(3);
+    advance(4,0,{vertical:1});
+    assert.ok(game.zipline);
+    for(let i=0;i<240 && game.zipline;i++)step(0,{vertical:1});
+    advance(15);
+    assert.ok(pos().x>385 && pos().y>86 && !game.zipline);
+    walkTo(387);advance(12);
+    advance(201,0,{vertical:-1});
+    assert.equal(Math.floor(pos().y),71);
+    for(const x of [380,372]){
+      walkTo(x===380?386:377.9);game.jump();walkTo(x);advance(44);
+      assert.equal(Math.floor(pos().y),71);
+    }
+    walkTo(367);advance(10);
+    advance(170,0,{vertical:-1});
+    walkTo(365);advance(12);
+    assert.deepEqual(e.checkpoint,{x:365,y:59.9});
+    assert.equal(place(),'Tomb of the Sun');
+    walkTo(369);
     const king=game.activeBoss;
     assert.equal(king?.boss,'pharaoh');
     assert.ok(!game.owned.has('drill'));
@@ -489,16 +525,23 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     advance(10);
     assert.ok(game.owned.has('drill'));
     walkTo(380);
-    assert.equal(game.cave.solid[382+175*game.cave.width],Material.Tungsten);
-    // The drill overheats in tungsten. Hold the breach with the pickaxe
-    // before walking into the snake on the far side.
-    const snake=game.monsters.find(m=>m.kind==='snake');
-    for(let i=0;pos().x<384.97;i++){
-      assert.ok(i<600);
-      const fighting=snake.hearts>0 && pos().x>=383;
-      if(fighting && i%21===5)game.strikeMonster({x:1,y:-.4},'pickaxe',true);
-      step(fighting ? 0 : 1,{drill:!fighting && pos().x<383.9,drillAim:{x:1,y:0}});
+    assert.equal(game.cave.solid[382+59*game.cave.width],Material.Tungsten);
+    for(let f=0;pos().x<384;f++){
+      assert.ok(f<600,JSON.stringify(pos()));
+      step(1,{drill:true,drillAim:{x:1,y:0}});
     }
+    walkTo(391);
+    advance(570);
+    assert.equal(Math.floor(pos().y),175);
+    const snake=game.monsters.find(m=>m.kind==='snake');
+    for(let i=0;pos().x>385.05 || snake.hearts && snake.y<178;i++){
+      assert.ok(i<500,JSON.stringify([pos(),snake.x,snake.y,snake.hearts]));
+      const dx=snake.x-pos().x;
+      const fighting=snake.hearts>0 && snake.y<178 && Math.abs(dx)<1.9;
+      if(fighting && i%21===5)game.strikeMonster({x:Math.sign(dx),y:-.4},'pickaxe',true);
+      step(fighting ? 0 : Math.sign(385-pos().x));
+    }
+    walkTo(385);
     advance(266,0,{vertical:1});
     assert.equal(place(),'Jungle');
   });

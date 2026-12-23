@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {glow,noise} from './art.ts';
 import type {OilFire} from './oil-fire.ts';
+import {burialChamber} from './sun-tomb.ts';
+import {depth} from './world-depth.ts';
 import {WIDTH} from './generator.ts';
 import {panel} from './woodland-art.ts';
 import {windCenter,oilState,type DesertPlan} from './desert-maps.ts';
@@ -138,7 +140,9 @@ export function sunTombArt(root:T.Group) {
   for(const [left,right,y,height,ladderX] of [[318,333,77,11,321],[333,350,77,9],[350,361,74,14,351],[361,383,79,10,367]]){
     sanctuary(root,{left,right,y,height,enclosed:true},ladderX);
   }
-  const {rect:r}=panel(root,375,82.6,-.81,8,4,16);
+  const floor=burialChamber.y-depth;
+  sanctuary(root,{left:361,right:382,y:floor,height:10,enclosed:true},367);
+  const {rect:r}=panel(root,burialChamber.x,floor+3.6,-.81,8,4,16);
   const gold='#e8a343',ink='#271126';
   for(const side of [-1,1])for(let i=0;i<55;i++){
     const u=64+i*side,v=20+Math.floor(i*i/130);

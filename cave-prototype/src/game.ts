@@ -1624,6 +1624,7 @@ export class Game {
 
   step(axis: number, input: AbilityInput = {}) {
     if(this.machinery.busy){this.machinery.tick(this);return;}
+    if(this.expedition?.tomb.tick(this,STEP))return;
     if(this.cave.streamed) this.cave.focus(this.player.translation());
     if(!this.combatStarted && this.fires.length && !this.dead){
       const f=this.fires[0],p=this.player.translation();

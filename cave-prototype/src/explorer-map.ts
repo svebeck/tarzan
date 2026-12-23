@@ -12,6 +12,7 @@ import {locationAt} from './open-world.ts';
 import {upgrades} from './upgrades.ts';
 import {pixels} from './pixel-sheet.ts';
 import {palette as inks} from './pixel-palette.ts';
+import {center,floor,runePixels,tombRunes} from './tomb.ts';
 import {seals} from './royal-seals.ts';
 import './explorer-map.css';
 
@@ -132,6 +133,8 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     for(const {x,y} of stalls)landmark(x,y,'✦','#ea90ff','Mora · Shop');
     for(const {entry:[x,y],name} of chambers)landmark(x,y,'Ω','#91ffcc',name);
     for(const a of arenas)if(!e.won.has(a.id))mark(a.x,a.y+1,'♛','#ff846b');
+    landmark(center,floor,'▤',e.tomb.opened?'#8af9be':'#ffce68',
+      'Old King’s Tomb · '+(e.tomb.opened?'Open':e.tomb.fitted.size+'/3 runes fitted'));
     if(e.vaultSeen && game.keyDoor){
       const {x,y,unlocked}=game.keyDoor;
       mark(x,y+1,'▥',unlocked?'#8af9be':'#ffce68',true);
@@ -139,7 +142,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     }
     for(const t of [...game.pickups.filter(p=>!game.owned.has(p.kind)),...treasures.filter(t=>e.available(t.id))]){
       const socket='id' in t ? portals.find(g=>g.relic.id===t.id) : undefined;
-      mark(t.x,t.y,'◆',socket?.color ?? '#ffdb52');
+      mark(t.x,t.y,'◆','rows' in t ? t.color : socket?.color ?? '#ffdb52');
       if(e.chart[Math.floor(t.x)+w*Math.floor(t.y)] && Math.hypot(cx-t.x,cy-t.y)<3)
         notes.push('kind' in t?upgrades[t.kind].name:t.label.split(' · ')[0]);
     }
@@ -231,6 +234,16 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       dialog.querySelector('.chart-key b')!.replaceChildren(hero);
       showGear(false);
       gear.replaceChildren();
+      for(const rune of tombRunes){
+        const row=document.createElement('span'),e=g.expedition!;
+        const acquired=e.relics.has(rune.id);
+        const icon=pixels(runePixels(rune));
+        if(!acquired)icon.style.opacity='.45';
+        row.append(icon);
+        row.style.color=acquired?rune.color:'';
+        row.append(rune.name+' rune · '+(e.tomb.fitted.has(rune.id)?'Fitted':acquired?'Collected':rune.region));
+        gear.append(row);
+      }
       for(const c of chambers){
         if(c.id==='heart6' || c.id==='heart7')continue;
         const row=document.createElement('span'),owned=g.expedition!.relics.has(c.id);
@@ -249,7 +262,9 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
         badge.setAttribute('aria-pressed','false');
         badge.title=s.name+' seal · '+(e.socketed.has(s.id)?'Installed':owned?'Collected':'Missing');
       }
-      route.textContent=g.keyDoor?.unlocked ? 'Royal Vault open' : e.fitting ? 'Fitting the seals into the vault door.' :
+      route.textContent=g.keyDoor?.unlocked ? 'Royal Vault open' :
+        !e.tomb.opened && (e.chart[center+floor*width] || tombRunes.some(r=>e.relics.has(r.id))) ?
+          'Old King’s Tomb · '+tombRunes.filter(r=>e.relics.has(r.id)).length+'/3 runes · See Gear for clues.' : e.fitting ? 'Fitting the seals into the vault door.' :
         e.sealCount===seals.length ? (g.hasKey ? 'Return to the vault beneath the castle.' : 'Find the vault key in the wizard’s gallery.') :
         (pad?'LT / RT':'Select a region or press 1–6')+' for a guardian clue.';
       dialog.querySelector('.chart-key span')!.textContent=e.findsCount+'/'+finds.length+' relics';

@@ -99,6 +99,7 @@ route('mask',83,32,[],({g,e,step,walk})=>{
   walk(104);step(60,0,up);
   walk(109);step(55,0,down);
   walk(116);
+  assert.ok(e.relics.has('tideRune'));
   assert.equal(g.maxOxygen,before+6);
 });
 route('heart6',312,63,['pickaxe'],({g,p,step,walk})=>{
@@ -125,11 +126,12 @@ route('cooler',113,48,['drill','spin'],({g,step,walk})=>{
 route('hammer',264,48,['spin'],({g,step,walk})=>{
   walk(251);g.jump();step(73,-1);g.jump();step(83,-1);walk(230);
 });
-route('twin',612,64,['jet'],({g,step,walk})=>{
+route('twin',612,64,['jet'],({g,e,step,walk})=>{
   walk(620);step(65,1,fly);walk(628);step(85);
   walk(623,fly);step(22,0,fly);walk(620);step(19);step(11,1);
   walk(623,fly);step(30,0,fly);walk(626,fly);step(130);
   step(48,0,fly);walk(631,fly);step(80);
+  assert.ok(e.relics.has('frostRune'));
   assert.equal(g.maxFuel,4.5);
 });
 route('cable',154,92,['spin','jet'],({g,step,walk})=>{

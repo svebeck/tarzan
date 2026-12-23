@@ -22,7 +22,7 @@ export function expeditionTheme(surface:Uint8Array,x:number,y:number):Theme{
     case 'Jade Aqueduct':case 'Sunken vault':return 'flooded';
     case 'Molten Abyss':case 'Ember Vein':case 'Cinder Reef':case 'Royal foundry':return 'molten';
     case 'Glacier Run':case 'Mirror lake':case 'Silver pass':return 'snow';
-    case 'Tomb of the Sun':case 'Sand vault':case 'Sun causeway':return 'desert';
+    case 'Tomb lift':case 'Tomb of the Sun':case 'Sand vault':case 'Sun causeway':return 'desert';
     case 'The Black Gale':case 'Crow’s nest':return 'ship';
     // The west end of the cove is the approach to the boarding ladder.
     case 'Smuggler’s cove':return x<46 ? 'ship' : 'island';

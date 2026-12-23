@@ -6,6 +6,8 @@ import {explorationArt,treasurePixels,usurper} from './exploration-art.ts';
 import {resumeWorld,worldStorage,snapshot} from './open-world-save.ts';
 import type {Passage} from './relic-portals.ts';
 import {heartContainers,treasures} from './exploration.ts';
+import {atTomb} from './tomb.ts';
+import {tombArt,plinth} from './tomb-art.ts';
 import {openWorld,locationAt,alpineAt,keep} from './open-world.ts';
 import {depth as worldDepth} from './world-depth.ts';
 import * as T from 'three';
@@ -90,6 +92,7 @@ const demo=previewParams.get('emberdeep');
 // The original sample URLs are isolated puzzles. The normal game uses campaign saves.
 const standalone=demo!==null;
 const debug=import.meta.env.DEV && !standalone && previewParams.has('debug');
+const tombPreview=import.meta.env.DEV && !debug && !standalone && previewParams.has('tomb-gate');
 stage.toggleAttribute('data-debug',debug);
 const debugLink=document.querySelector<HTMLAnchorElement>('#debug-link')!;
 debugLink.hidden=!import.meta.env.DEV;
@@ -201,11 +204,11 @@ async function start() {
   keyLight.position.set(-5,12,8);scene.add(keyLight);
   const seed=1479;
   const connected:{game?:Game;level?:ReturnType<typeof openWorld>['level'];started:boolean;elapsed:number;seed:number}={started:false,elapsed:0,seed};
-  const store=debug || standalone ? undefined : await worldStorage().catch(()=>undefined);
+  const store=debug || standalone || tombPreview ? undefined : await worldStorage().catch(()=>undefined);
   if(store?.save){connected.started=true;connected.seed=store.save.seed;}
   let saveAt=0,savedRevision=-1,storageFailed=false;
   function saveWorld() {
-    if(!game.expedition || !connected.started || game!==connected.game)return;
+    if(tombPreview || !game.expedition || !connected.started || game!==connected.game)return;
     if(game.expedition.won.has('king') && roster.unlock('tinkerer'))refreshCharacters();
     if(!store || storageFailed)return;
     const data=snapshot(game,connected.seed,connected.elapsed,tool);
@@ -239,7 +242,7 @@ async function start() {
     playExpedition(true);
     closeMenu();
   }
-  if(!debug) try {
+  if(!debug && !tombPreview) try {
     storySave=readStorySave(localStorage.getItem(STORY_STORAGE));
     selectedMode=readGameMode(localStorage.getItem(MODE_STORAGE));
   } catch { /* The game can run without browser storage. */ }
@@ -316,6 +319,17 @@ async function start() {
     clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();
   });
   const texture=glowTexture();
+  const tomb=tombArt(texture,tombPreview);
+  scene.add(tomb.root);
+  if(tombPreview){
+    selectedMode='expedition';
+    const {level}=openWorld(seed);
+    level.spawn={x:plinth+2.5,y:109.81};
+    connected.level=level;
+    connected.game=new Game(seed,level);
+    connected.game.facing=-1;
+    connected.game.expedition!.relics.add('tideRune').add('emberRune');
+  }
   const extras=explorationArt(texture),king=usurper();
   const shock=slamArt();
   const discharge=shockArcs();
@@ -802,7 +816,8 @@ async function start() {
     const left=chapter?.level.leftBoundary ?? .5;
     center=T.MathUtils.clamp(center,Math.min(halfWidth+left,game.cave.width/2),game.cave.width-terrainInset);
     if(!chapter?.outdoors) focusY=T.MathUtils.clamp(focusY,halfHeight+.75,game.cave.height-halfHeight-.75);
-    positionPixelCamera(camera,center,focusY);
+    const view=tomb.frame(game,center,focusY,halfWidth);
+    positionPixelCamera(camera,view?.x ?? center,view?.y ?? focusY);
   }
   const speaker=new T.Vector3();
   let screenWidth=0,screenHeight=0,bubbleWidth=0,bubbleHeight=0;
@@ -930,7 +945,7 @@ async function start() {
   function itemUseHeld() { return !game.zipline && (padHeld(Pad.use) || pressed || useKeys.some(code=>held.has(code))); }
   function jetHeld() { return padHeld(Pad.jet) || held.has('KeyF') || mouseJetHeld; }
   function jumping() { return padHeld(Pad.jump) || held.has('Space'); }
-  function controlsLocked() { return game.machinery.busy || !!lift || shop.dialog.open || chart.open || menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
+  function controlsLocked() { return !!game.expedition?.tomb.busy || game.machinery.busy || !!lift || shop.dialog.open || chart.open || menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
     pad.consume(Pad.use);
     pressed=drillTap=keyPressHandled=false;
@@ -1091,6 +1106,7 @@ async function start() {
     audio.clearEffects();
     equippedTools.set(game,tool);
     if(game!==next && game===connected.game)saveWorld();
+    if(next.expedition)next.expedition.tomb.play=audio.playEffect.bind(audio);
     game=next;chapter=nextChapter;cooledTiles.length=0;oilAudible=false;
     game.cave.onCooled=i=>cooledTiles.push(i);
     progressTrack.style.display=game.surface ? 'none' : '';
@@ -1175,7 +1191,7 @@ async function start() {
       storyVisuals.root.visible=false;
     }
     dungeonLights.visible=!chapter && !game.surface;
-    newCaveButton.hidden=!game.expedition || debug;
+    newCaveButton.hidden=!game.expedition || debug || tombPreview;
     const remembered=equippedTools.get(game);
     const startingTools=[chapter?.preferredTool,'pickaxe','shovel','grapple','drill'] as const;
     tool=remembered==='hands' || remembered && game.owned.has(remembered) ? remembered :
@@ -1314,6 +1330,7 @@ async function start() {
     if(restart){previous?.dispose();saveWorld();}
   }
   function reset() {
+    if(tombPreview){location.reload();return;}
     if(picker && storySave) {picker.restart(storySave.chapter);return;}
     if(standalone) {
       const wing=castlePreview && ((!demoCleared && chapter?.level.upper?.map) || castlePreview);
@@ -1344,7 +1361,14 @@ async function start() {
     document.querySelector<HTMLElement>('#game-mode')!.hidden=!!replayReturn;
     padRestart.hidden=!hasStarted || standalone || !!picker || !chapter || selectedMode!=='story' || storySave?.chapter===LAST_CHAPTER;
     padNew.textContent=confirmWorld==='new' ? 'Replace world' : 'New world';
-    padNew.hidden=!hasStarted || !game.expedition || selectedMode!=='expedition';
+    padNew.hidden=tombPreview || !hasStarted || !game.expedition || selectedMode!=='expedition';
+    if(tombPreview){
+      document.querySelector<HTMLElement>('#game-mode')!.hidden=true;
+      modeSummary.textContent='The Old King’s Tomb · Walk left to try the floor vault. Preview progress is temporary.';
+      playButton.textContent=hasStarted?'Continue':'Enter the tomb';
+      restartGameButton.hidden=true;
+      return;
+    }
     if(replayReturn) {
       modeSummary.textContent='Replaying '+chapter!.name+'. Your story is paused.';
       playButton.textContent='Continue';
@@ -2215,7 +2239,7 @@ async function start() {
     }
     if(game.surface) {
       const {x,y}=game.player.translation();
-      const place=locationAt(game.surface,x,y);
+      const place=atTomb(x,y)?'Old King’s Tomb':locationAt(game.surface,x,y);
       const depth=Math.floor(game.surface[Math.floor(x)]-y);
       const title=place.toUpperCase()+' · '+Math.floor(x)+' m'+(depth>3 ? ' · '+depth+' m deep' : '');
       const clue=machineHint() || game.expedition?.hint(game,{x,y});
@@ -2321,6 +2345,19 @@ async function start() {
     let pickupsThisFrame:Upgrade[]|undefined;
     let keyPickup:{x:number;y:number}|undefined;
     while(acc>=STEP) {
+      if(tombPreview && game.expedition && !game.expedition.relics.has('frostRune')){
+        const p=game.player.translation();
+        if(Math.abs(p.x-plinth)<.74 && p.y>=109 && p.y<110.85){
+          game.expedition.relics.add('frostRune');
+          audio.playEffect('portalBlink',.57);
+        }
+      }
+      if(game.expedition?.tomb.busy){
+        game.step(0);
+        priorPosition=game.player.translation();
+        acc-=STEP;
+        continue;
+      }
       // Only the mechanism moves while the player is off camera.
       if(game.machinery.busy){
         const view=game.machinery.preview!;
@@ -2820,6 +2857,7 @@ async function start() {
       acc-=STEP;flowFrame++;
       if(pickupsThisFrame || game.expedition?.newReward){acc=0;break;}
     }
+    tomb.update(game,time,reducedMotion.matches);
     shop.update(usingPad,controlsLocked() || !hasStarted || game.dead);
     chart.button.hidden=menu.open || !game.expedition?.relics.has('map');
     const mapLabel=usingPad ? 'Map · View' : touch ? 'Map' : 'Map · M';
@@ -2832,7 +2870,7 @@ async function start() {
         playWorldEffect('portalBlink',game.player.translation());
       }
       if(now>saveAt || savedRevision!==e.revision || pickupsThisFrame || game.keyDoorOpened)saveWorld();
-      if((!store && !debug && !standalone || storageFailed) && !chart.button.dataset.warned){
+      if((!store && !debug && !standalone && !tombPreview || storageFailed) && !chart.button.dataset.warned){
         chart.button.dataset.warned='1';
         status.textContent='Local save unavailable · This session only';messageUntil=time+4;
       }
@@ -3291,7 +3329,7 @@ async function start() {
         {x:camera.position.x,y:camera.position.y-CAMERA_LIFT,halfWidth,halfHeight});
     }
     const heroLine=updateDialogue(dt,p);
-    const idle=idleAnimation.update(dt,!heroLine && !portalTravel && !watchingIntro && !holdingSnowball && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
+    const idle=idleAnimation.update(dt,!game.expedition?.tomb.busy && !heroLine && !portalTravel && !watchingIntro && !holdingSnowball && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
       !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
       stroke===null && !carrying && !dead && !game.stunned && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
       !swing && !queuedAim && !toolHeld && !jumping() && !(usingPad && pad.aim));
@@ -3786,7 +3824,7 @@ async function start() {
     if((prize || reward) && !dead && respawns===game.respawns && !portalTravel){
       const rows=prize ? (isEquipment(prize) ? liftedTools[prize] : abilityPixels[prize]) : treasurePixels(reward!);
       const heart=reward?.id.startsWith('heart');
-      const color=prize ? upgrades[prize].color : heart ? '#ff4954' : '#ffd85a';
+      const color=prize ? upgrades[prize].color : reward && 'rows' in reward ? reward.color : heart ? '#ff4954' : '#ffd85a';
       const pose=showcase.show(dialogue.character,rows,color,renderX,baseY,isEquipment(prize));
       pose(0);
       avatar.group.visible=rollBall.visible=reticle.visible=tileGizmos.visible=false;

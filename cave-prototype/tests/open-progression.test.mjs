@@ -7,6 +7,7 @@ import {arenas,camps,treasures,mapAir} from '../src/exploration.ts';
 import {portals,safeLanding} from '../src/relic-portals.ts';
 import {Material} from '../src/cave.ts';
 import {openWorld} from '../src/open-world.ts';
+import {tombRunes} from '../src/tomb.ts';
 import {seals} from '../src/royal-seals.ts';
 import {mineFire,mineGold,mineHeart,mineSpider,mineRoosts} from '../src/shovel-mine.ts';
 import {raised} from '../src/world-depth.ts';
@@ -387,7 +388,7 @@ function shovelTo(g,step,x){
   }
 }
 
-play('missing the boosted jump leaves a dry channel and a shovel route to the throne room',(g,e,step,place)=>{
+play('missing the boosted jump leaves a dry channel and a shovel route to the descent',(g,e,step,place)=>{
   g.owned.add('roll');
   g.owned.add('shovel');
   place(329,173.9);
@@ -408,7 +409,8 @@ play('missing the boosted jump leaves a dry channel and a shovel route to the th
   assert.equal(g.hearts,3);
   assert.equal(g.respawns,0);
   step(18,1);
-  assert.equal(g.activeBoss?.boss,'pharaoh');
+  assert.ok(!g.activeBoss);
+  assert.ok(g.ladders.some(l=>l.x===378 && l.top===175 && l.bottom===162));
 });
 
 play('excavating the dune reaches the causeway without Ball Roll',(g,e,step,place)=>{
@@ -438,6 +440,65 @@ play('excavating the dune reaches the causeway without Ball Roll',(g,e,step,plac
   step(88,0,{vertical:1});
   assert.equal(Math.floor(g.player.translation().y),175);
   assert.equal(g.respawns,0);
+});
+
+play('the west ladders reach the tomb fire without gear and the roof does not wake the army',(g,e,step,place)=>{
+  place(359,109.8);
+  const pos=()=>g.player.translation();
+  const walk=x=>{
+    for(let i=0;pos().x<x-.06;i++){
+      assert.ok(i<120);
+      step(1,1);
+    }
+    step(10);
+  };
+  for(const [x,y] of [[359,95],[362,71]]){
+    walk(x);
+    step(340,0,{vertical:-1});
+    assert.equal(Math.floor(pos().y),y);
+  }
+  walk(363);
+  g.jump();walk(367);step(45);
+  step(170,0,{vertical:-1});
+  step(18,-1);
+  assert.deepEqual(e.checkpoint,{x:365,y:59.9});
+  assert.equal(g.respawns,0);
+  assert.equal(g.owned.size,0);
+  place(375,67.8);
+  step(90);
+  assert.ok(!g.activeBoss && !e.won.has('pharaoh'));
+  const restored=resumeWorld(1479,structuredClone(snapshot(g,1479,100,'hands'))).game;
+  try{
+    assert.equal(restored.player.translation().x,365);
+    assert.equal(Math.floor(restored.player.translation().y),59);
+    assert.ok(!restored.activeBoss);
+    for(let f=0;f<50;f++)restored.step(1);
+    assert.equal(restored.activeBoss?.boss,'pharaoh');
+  }finally{restored.dispose();}
+});
+
+test('a v20 save opens the new descent while retaining its camp and earned drill',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,20).level);
+  let save;
+  try{
+    old.expedition.resumeCamp(camps.findIndex(c=>c.x===329 && c.y===173));
+    old.expedition.won.add('pharaoh');
+    old.owned.add('drill');
+    old.cave.change(382,175,Material.Air);
+    save=structuredClone({...snapshot(old,seed,110,'drill'),version:20});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    assert.deepEqual(game.expedition.checkpoint,{x:329,y:173.9});
+    assert.equal(game.cave.solid[382+175*640],Material.Air);
+    assert.equal(game.cave.solid[378+174*640],Material.Air);
+    assert.equal(game.cave.solid[382+59*640],Material.Tungsten);
+    assert.ok(game.owned.has('drill') && game.expedition.won.has('pharaoh'));
+    const king=game.monsters.find(m=>m.boss==='pharaoh');
+    assert.equal(king.y,59);
+    assert.equal(king.hearts,0);
+  }finally{game.dispose();}
 });
 
 test('a v7 save retains the Pharaoh victory and excavations when the tomb expands',()=>{
@@ -494,7 +555,9 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   // or encounter state changes once we arrive at the bearing.
   for(const id of ['pickaxe','shovel','roll','spin','jet','grapple','drill'])g.owned.add(id);
   for(const s of seals)e.won.add(s.id);
-  e.relics.add('glider');
+  // This return trip starts after the three underground branches.
+  e.relics.add('glider').add('thermo');
+  for(const rune of tombRunes)e.relics.add(rune.id);
   place(598,195.85);step(9);
   const pos=()=>g.player.translation();
   function walk(x,input={},strike=false){
@@ -545,7 +608,8 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   assert.equal(e.checkpoint.x,304);
   // Descend the seven alternating flights. Cross both submerged throats
   // under their real ceilings, stopping on the central cooling island.
-  walk(287);step(32);
+  walk(288);step(15);step(12,-1);step(450);
+  assert.ok(e.tomb.opened);
   for(let i=0;i<7;i++){walk(i%2 ? 287 : 263);step(23);}
   walk(261);assert.ok(e.relics.has('thermo'));
   walk(268);step(200,0,{vertical:-1});

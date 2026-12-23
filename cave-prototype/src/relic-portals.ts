@@ -1,3 +1,4 @@
+import {tombBolt} from './tomb.ts';
 import {deepBolts,raised} from './world-depth.ts';
 import type {Game} from './game.ts';
 import {royalBolt,skyArch,stairRoom} from './royal-vault.ts';
@@ -18,7 +19,7 @@ const upperBolts=[
 ] as const;
 // The socket names and the two landing IDs are stable save keys. Neither end
 // is inside a boss arena, beyond the vault door or on a ladder.
-export const bolts=[...upperBolts.map(raised),...deepBolts];
+export const bolts=[...upperBolts.map(raised),...deepBolts,tombBolt];
 export const classicPortals=[
   ...pair('amber','#ffb54d',{id:'camp',name:'Forest camp',x:139,y:93,shortcut:true},{id:'keep',name:'Castle dungeons',x:272,y:66}),
   ...pair('bell','#51f0cf',{id:'shore',name:'Beach',x:71,y:88,shortcut:true},{id:'marsh',name:'Jungle',x:420,y:97}),

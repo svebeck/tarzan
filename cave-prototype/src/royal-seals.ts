@@ -10,7 +10,7 @@ export const seals=[
     rows:['Q.......Q','.Q.QQQ.Q.','..QQwQQ..','QQ.QQQ.QQ','..QQQQQ..','QQ.QQQ.QQ','..Q.Q.Q..','.Q.....Q.','Q.......Q']},
   {id:'captain',name:'Anchor',region:'Beach',route:'Go west from forest camp. Cross the lagoon and board the ship.',ink:'l',
     rows:['...www...','...l.l...','....l....','..lllll..','....l....','l...l...l','ll..l..ll','.lllllll.','...lll...']},
-  {id:'pharaoh',name:'Sun',region:'Desert',route:'Descend the oasis well east of the castle. Follow the buried causeway.',ink:'y',
+  {id:'pharaoh',name:'Sun',region:'Desert',route:'Below the oasis, cross the causeway. Descend the ladders into the Bottomless Shaft.',ink:'y',
     rows:['....y....','.y..y..y.','...yyy...','..ywwyy..','yyyyyyyyy','..yyyyy..','...yyy...','.y..y..y.','....y....']},
   {id:'serpent',name:'Serpent',region:'Jungle',route:'Climb out east of the tomb. Swing across the swamp to the shrine.',ink:'L',
     rows:['...LLLLL.','..LLLw.LL','..LL..LL.','..LL.....','...LLLL..','......LL.','.LL...LL.','..LLLLL..','.........']},

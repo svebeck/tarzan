@@ -290,9 +290,11 @@ test('Thermo Suit overheats in nine seconds, the lining buys five more',()=>{
   });
 });
 
-test('the western caldera lining can be reached with the original suit',()=>{
-  visit(240,21,['gravityBoots'],(g,e,pos,step,walk)=>{
-    e.relics.add('thermo');
+test('descend the caldera ladder for the suit, Ember rune and lining',()=>{
+  visit(240,38,['gravityBoots'],(g,e,pos,step,walk)=>{
+    step(285,0,{vertical:-1});
+    walk(241.5);
+    assert.ok(e.relics.has('thermo'));
     for(const [entry,exit,island] of [[230,217,211],[205,196,186],[180,168,163]]){
       walk(entry,{vertical:1});step(104,0,{vertical:-1});
       walk(exit);
@@ -300,6 +302,7 @@ test('the western caldera lining can be reached with the original suit',()=>{
       step(106,0,{vertical:1});walk(island,{vertical:1});step(200);
       assert.ok(g.grounded && !g.inLava && g.suitHeat===0);
     }
+    assert.ok(e.relics.has('emberRune'));
     assert.ok(e.relics.has('lining') && g.hearts===3);
   });
 });

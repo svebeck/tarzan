@@ -1,3 +1,4 @@
+import {tombRunes,type RuneId} from './tomb.ts';
 import {depth,upperHeight} from './world-depth.ts';
 import {portals} from './relic-portals.ts';
 import {seals,type SealId} from './royal-seals.ts';
@@ -14,6 +15,7 @@ export type WorldSave={
   gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;
   discovered?:string[];installed?:string[];
   oilFires?:[number,number][];
+  tombSockets?:RuneId[];
   socketed?:SealId[];vaultSeen?:boolean;
   visited:number[];camp:number;chart:Uint8Array;pins:Point[];
   solid:Uint8Array;water:Float32Array;swamp:Float32Array;lava:Float32Array;
@@ -83,6 +85,11 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     if(game.duel && e.wizardFled)game.duel.courtWarp=1;
     for(const i of save.visited)e.visited.add(i);
     for(const id of save.relics)e.relics.add(id);
+    // Do not strand explorers who passed the old, unsealed staircase.
+    if(save.version<22 && (save.opened || e.relics.has('thermo') || e.won.has('king'))){
+      for(const {id} of tombRunes)e.relics.add(id);
+      e.tomb.restore(tombRunes.map(r=>r.id));
+    }else e.tomb.restore((save.tombSockets ?? []).filter(id=>e.relics.has(id)));
     for(const {from,relic} of portals){
       if(save.discovered?.includes(from.id))e.discovered.add(from.id);
       if(save.installed?.includes(relic.id) && e.relics.has(relic.id))e.installed.add(relic.id);

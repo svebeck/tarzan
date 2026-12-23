@@ -80,7 +80,7 @@ Head west to **Smuggler’s Cove**. Cross on sinking logs or swim to the island 
 
 East of the castle, climb down the oasis well. Shovel west through the **Sand Vault** and take the ladder down to the camp. Roll east through the low passage to pick up **Ball Boost**. Build speed until the trail lights up and jump at the gold marks. If you miss, climb back up for another run or dig east underneath the gap.
 
-You can also dig into the causeway from the dune between the obelisks. Defeat the **Sun King** and take the drill beneath the winged sun. Bore through the turquoise tungsten on the right, then climb to the jungle or descend into the dungeons.
+You can also dig into the causeway from the dune between the obelisks. Follow the east ladder down through the dungeon galleries. At the Bottomless Shaft, ride the cable and jump back across the timbers or take the ladders along the west wall. Rest at the fire beneath the last ladder. Defeat the **Sun King** under the winged sun, take the drill and bore east through the turquoise tungsten. The chain lift returns to the jungle ladder.
 
 Swing across **Mangrove Crossing** by holding Up in the air near each vine and jumping off on the forward swing. If you miss, swim to the rungs. Rest by the jungle arch, then head east. Jump the River Coil’s lunge and strike while it recovers. Take the air tank at the shrine and let it fill before diving beneath the roots. Gravity boots let you walk along the bottom to the far ladder.
 
@@ -92,7 +92,13 @@ Eight heart containers can raise your maximum health from three to eleven. The f
 
 Find the **Sled bearing** below the summit and fit it into the arch on the Sky ledges beside the heart. The arch leads to a hidden chapel. Walk east to unbolt the door from inside, descend the stairs to the west and drop down the broken bell shaft east of the campfire.
 
-Dodge the wizard’s bolts and collect the **royal vault key** in his gallery. Take the east ladder down, rest at the crypt fire and drill east through the tungsten. Approach the door with the key. Jump or fly over the Usurper King’s shockwaves and claim the crown between the banners. You can keep exploring after the fight.
+Dodge the wizard’s bolts and collect the **royal vault key** in his gallery. Take the east ladder down and rest at the crypt fire. West of the fire, a split floor covers the staircase to the Old King’s Tomb. Approach it to fit your runes. Empty sockets stay visible until you return with the rest. The map’s Gear panel tracks each rune.
+
+- **Tide** lies underwater beyond the air dome in the Sunken Cathedral.
+- **Ember** rests on a cooling island in the western Molten Abyss. Collect the Thermo Suit at the foot of the caldera ladder before diving beneath the basalt.
+- **Frost** sits on the narrow ice shelf just below the top of the Frozen Observatory.
+
+When the floor opens, descend the spiral stairs. Dive beneath the two lava siphons, cooling off on the island between them. Drill east through the tungsten. Approach the door with the key. Jump or fly over the Usurper King’s shockwaves and claim the crown between the banners. You can keep exploring after the fight.
 
 You can also reach the castle on foot. At the desert moat, cross the drawbridge and jump from the raised landing onto the stairs to the throne room. Double back up the tower stairs through the royal chambers to reach the battlements. The east wing stairs lead down to the dungeons. Look for cracked masonry near the gate for a shortcut. You can also reach the dungeons from the forest by climbing down the first ladder and heading east through the caves.
 

@@ -5,6 +5,7 @@ import {spriteMap,spritePart} from './pixel-sheet.ts';
 import {portalEffect} from './portal-effect.ts';
 import {liftingGateArt} from './cave-trial-art.ts';
 import {bolts,portals} from './relic-portals.ts';
+import {runePixels} from './tomb.ts';
 import {pixelRig} from './forest-enemies.ts';
 import {vault} from './royal-vault.ts';
 import {kingRig} from './royal-court.ts';
@@ -130,6 +131,7 @@ export const tongues=[
 ];
 
 export function treasurePixels(t:typeof treasures[number]){
+  if('rows' in t)return runePixels(t);
   return icons['icon' in t ? t.icon : t.label==='Heart container' ? 'heart' : t.id];
 }
 
@@ -171,12 +173,25 @@ export function explorationArt(texture:T.Texture){
     return {gate,rig,socket,field};
   });
   const items=treasures.map(t=>{
-    const rig=pixelRig(),rows=treasurePixels(t);
+    const rig=pixelRig('rows' in t ? {k:'#27142e',W:'#fffbdc',[t.ink]:t.color} : undefined);
+    const rows=treasurePixels(t);
+    if('rows' in t){
+      // Emissive runes remain visible beyond the hero's lamp.
+      const halo=glow(texture,Number('0x'+t.color.slice(1)),1.75,1.75,0,0,-.02,.82);
+      halo.renderOrder=9;
+      rig.group.add(halo);
+    }
     const match=portals.find(g=>g.relic.id===t.id);
     if(match){
       rig.group.add(socketRim(match.color).group);
       rig.piece(rows,0,0,.03,rows[0].length/2,rows.length/2);
-    }else rig.piece(rows,0,0,0,Math.floor(rows[0].length/2),5);
+    }else {
+      const item=rig.piece(rows,0,0,0,Math.floor(rows[0].length/2),5);
+      if('rows' in t){
+        item.material.transparent=true;
+        item.renderOrder=10;
+      }
+    }
     rig.group.scale.setScalar(1.45);
     group.add(rig.group);return rig.group;
   });
