@@ -40,8 +40,11 @@ export function pixelRig(palette=inks) {
   return {group,body,materials,piece};
 }
 
-export function forestEnemy(kind:'bandit'|'wolf') {
-  const {group,body,materials,piece}=pixelRig();
+const hellhound={...inks,n:'#230e2a',u:'#431034',f:'#752042',g:'#ba2637',
+  j:'#ff6731',h:'#ffd38c',e:'#ffbe18',o:'#ffea44',y:'#fffddb'};
+
+export function forestEnemy(kind:'bandit'|'wolf',infernal=false) {
+  const {group,body,materials,piece}=pixelRig(infernal ? hellhound : inks);
   const wolf=kind==='wolf';
   const legs:T.Mesh[]=[];
   let tail:T.Mesh,head:T.Mesh,blade:T.Mesh,jaw:T.Mesh,sleeve:T.Mesh;
@@ -110,6 +113,17 @@ export function forestEnemy(kind:'bandit'|'wolf') {
       '.kkkkk.....kk','kdrRRrkkkkkhk','kfjggrrrrrhhk','.kfjhhhhhjjk','..kkgggkkkk','....kkk'
     ],1,-2,-.015,0,1);
     head.add(jaw);
+    if(infernal){
+      // A swept bone horn pivots with the skull above the biting jaw.
+      head.add(piece([
+        'kk','khkk','kwhhkk','.kwhhhkk','..khmhhmkk',
+        '...kkmmmbbk','.....kkbbkk','.......kk'
+      ],-11,13,.025));
+      piece([
+        '..k......k','..krk....krk','..kork...kork','k.kyrk..krork',
+        'krkoyrkkkryork','koroyorrryorbk','.krooryoyorbbk','..krrbororbkk','...kkbrbrkk'
+      ],-11,26,-.01);
+    }
   } else {
     for(const x of [-4,3]) legs.push(piece([
       'kttttk','kaattk','kttvvk','ktvvvk','kssssk','kcccdk','kcdddk','kdddckk','kdcddcdk','kkkkkkkk'

@@ -115,7 +115,7 @@ export function castleEnemy(kind:Guard) {
     const strike=smooth(t,impact-(heavy ? .22 : .16),impact+.015);
     sweep?.(smooth(strike,.23,1),smooth(t,impact-.028,impact+.19));
     const wind=smooth(t,0,impact-(heavy ? .22 : .16))-strike;
-    const hit=strike*(1-smooth(t,impact+.09,impact+.53));
+    const hit=strike*(1-smooth(t,impact+.09+enemy.rush,impact+.53+enemy.rush));
     const brace=enemy.guardPose,fall=enemy.collapse;
     const walk=enemy.canAttack && !bow ? Math.sin(enemy.stride*.48) : 0;
     group.position.set(enemy.x,enemy.y,1.04);
@@ -136,6 +136,13 @@ export function castleEnemy(kind:Guard) {
     const y=bow ? 19+9*draw : 17+(heavy?13:10)*wind+3*hit+4*brace;
     weapon.position.set(x/22,y/22,.08);
     if(!vampire && !bow) weapon.rotation.z=-.47+.12*walk+(heavy ? 1.65 : .82)*wind-(heavy ? 1.47 : .99)*hit+.5*brace+fall;
+    if(knight)weapon.material.color.setRGB(1,1,1);
+    if(enemy.charging){
+      body.rotation.z+=.18*wind-.24*hit;
+      body.position.y-=.18*wind+.1*hit;
+      weapon.rotation.z-=.44*wind;
+      weapon.material.color.setRGB(1+.9*wind,1-.42*wind,1-.4*wind);
+    }
     arm.rotation.z=Math.atan2(y-19,x)+(vampire ? Math.PI/2 : 0);
     if(vampire) arm.scale.y=Math.hypot(x,y-19)/8;
     else arm.scale.x=Math.hypot(x,y-19)/5;

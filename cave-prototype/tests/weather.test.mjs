@@ -65,13 +65,16 @@ test('snow gets lighter or heavier without moving existing flakes or entering ca
   weather.activate(level.mountain,level.layout.solid);
   weather.terrainChanged(level.layout);
   const flakes=weather.root.children.find(child=>child.isInstancedMesh);
-  const sample=(change,y=75)=>{
-    weather.update(10,0,1,camera,y,change);
+  const sample=(change,y=75,density=1)=>{
+    weather.update(10,0,1,camera,y,change,density);
     return flakes.instanceMatrix.array.slice(0,flakes.count*16);
   };
   const light=sample(-1),normal=sample(0),heavy=sample(1);
   assert.ok(light.length>0 && light.length<normal.length/2);
   assert.equal(heavy.length,normal.length*2);
+  const sparse=sample(1,75,.35),medium=sample(1,75,.65);
+  assert.ok(sparse.length>0 && sparse.length<medium.length && medium.length<heavy.length);
+  assert.deepEqual(sparse,heavy.slice(0,sparse.length));
   assert.deepEqual(normal.slice(0,light.length),light);
   assert.deepEqual(heavy.slice(0,normal.length),normal);
   assert.deepEqual(sample(0),normal);

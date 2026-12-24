@@ -1,4 +1,4 @@
-import {caveLevel,CaveTrial} from './cave-trials.ts';
+import {basinRig,caveLevel,CaveTrial} from './cave-trials.ts';
 import {sealedSpringSuccessor} from './desert-maps.ts';
 import {storyFires,readFire,type FireSave} from './story-fires.ts';
 import {buildKeyExit} from './key-exits.ts';
@@ -516,24 +516,24 @@ function splitBasin(startingGear:readonly Upgrade[]):StoryChapter {
   paint(37,22,43,25,Material.Stone);
   paint(12,48,21,54,Material.Air);
   paint(12,47,18,48,Material.Stone);
-  // The passage above the cistern is permanent. The drain dries out its
-  // floor so a player arriving low on fuel can launch from the shelf.
+  // The plug spills onto the left paddles. Keep the wheel pit open to
+  // the lower spillway so the reservoir drains even with a full shaft.
   const box=(x:number,y:number,w:number,h:number,m:number)=>{
     for(let row=y;row<y+h;row++)layout.solid.fill(m,row*WIDTH+x,row*WIDTH+x+w);
   };
   box(41,35,1,21,Material.Bedrock);
   box(42,43,8,1,Material.Bedrock);
-  box(42,32,1,12,Material.Air);
+  box(42,43,1,1,Material.Air);
   box(42,30,7,5,Material.Air);
-  box(42,41,5,2,Material.Bedrock);
-  box(42,42,5,1,Material.Air);
-  box(46,34,1,8,Material.Air);
+  box(42,38,5,5,Material.Air);
+  box(42,37,4,1,Material.Bedrock);
+  box(46,34,1,4,Material.Air);
   box(43,44,1,4,Material.Bedrock);
-  box(43,44,1,1,Material.Obsidian);
+  box(basinRig.plug.x,basinRig.plug.y,1,1,Material.Obsidian);
   box(42,45,1,3,Material.Bedrock);
   box(49,44,1,4,Material.Bedrock);
   box(44,44,5,4,Material.Air);
-  box(41,49,1,5,Material.Air);
+  box(41,basinRig.door.bottom,1,basinRig.door.top-basinRig.door.bottom,Material.Air);
   for(let row=44;row<48;row++)layout.water.fill(1,row*WIDTH+44,row*WIDTH+49);
   box(31,54,19,HEIGHT-54,Material.Bedrock);
   box(33,45,8,5,Material.Air);

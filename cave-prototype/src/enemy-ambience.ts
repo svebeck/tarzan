@@ -9,7 +9,9 @@ const calls={
   mummy:['moan','drag'],vampire:['breath','flutter'],wizard:['chime'],gnome:['chatter'],
   knight:['steel','mail'],swordsman:['bones','steel'],archer:['bones'],axeman:['bones','mail'],
   pirate:['steel','boots'],gunner:['steel'],bandit:['steel','boots'],
-  monkey:['chatter'],bat:['squeak','flutter'],snake:['hiss','rustle'],cactus:['rustle'],
+  caveHopper:['rattle','scuttle'],vaultFiend:['growl','claws'],
+  gargoyle:['growl','flutter'],
+  imp:['chatter','claws'],monkey:['chatter'],bat:['squeak','flutter'],snake:['hiss','rustle'],cactus:['rustle'],
   crab:['claws','scuttle'],maggot:['squelch'],lavaFly:['buzz'],eel:['current'],
   piranha:['bubbles'],shark:['swish'],crocodile:['rumble','swish'],
 } as const satisfies Record<EnemyKind,readonly [string,string?]>;
@@ -47,7 +49,7 @@ export class EnemyAmbience {
     let best=0,chosen:PatrolMonster|undefined,cue:EnemyCue|undefined;
     for(const enemy of enemies){
       const dx=enemy.x-player.x;
-      if(Math.abs(dx)>=11 || !enemy.hearts || enemy.concealed)continue;
+      if(Math.abs(dx)>=11 || !enemy.hearts || enemy.concealed || enemy.gargoyle?.phase==='stone')continue;
       const dy=enemy.y+enemy.rules.centerY-player.y;
       const distance=Math.hypot(dx,dy);
       if(distance>=11 || (enemy.bossId && enemy!==activeBoss))continue;

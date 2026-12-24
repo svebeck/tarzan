@@ -67,8 +67,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,pause:()=>void,resume:
         const improved=!!e?.relics.has(id);
         if(improved && !slot.contains(icon)){
           slot.append(icon);slot.title=title;
-          if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-            icon.animate([{transform:'scale(1.7)',filter:'brightness(3)'},{transform:'scale(1)'}],{duration:540});
+          icon.animate([{transform:'scale(1.7)',filter:'brightness(3)'},{transform:'scale(1)'}],{duration:540});
         }else if(!improved && slot.contains(icon)){icon.remove();slot.removeAttribute('title');}
         slot.classList.toggle('improved',improved);
       }

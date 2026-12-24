@@ -4,6 +4,7 @@ import { Pad } from './controller.ts';
 // Rebuild rows only on navigation, since changing mode or filtering can hide controls.
 export function controllerMenu(menu:HTMLDialogElement) {
   const help=menu.querySelector<HTMLDetailsElement>('#controls-help')!;
+  const graphics=menu.querySelector<HTMLDetailsElement>('#graphics-settings')!;
   const world=menu.querySelector<HTMLSelectElement>('#map-picker select')!;
   const visible=(selector:string)=>Array.from(menu.querySelectorAll<HTMLElement>(selector))
     .filter(el=>el.getClientRects().length && !el.matches(':disabled'));
@@ -31,6 +32,8 @@ export function controllerMenu(menu:HTMLDialogElement) {
     group('#emberdeep-link');
     group('#controls-help summary');
     group('.game-options input');
+    group('#graphics-settings summary');
+    if(graphics.open) group('#graphics-settings input');
     return rows;
   }
   function focus(element:HTMLElement) {
@@ -70,9 +73,10 @@ export function controllerMenu(menu:HTMLDialogElement) {
     if(active===help.querySelector('summary') && help.open) help.scrollIntoView({block:'nearest'});
   }
   function closeHelp() {
-    if(!help.open) return false;
-    help.open=false;
-    focus(help.querySelector('summary')!);
+    const panel=graphics.open && (graphics.contains(document.activeElement) || !help.open) ? graphics : help;
+    if(!panel.open) return false;
+    panel.open=false;
+    focus(panel.querySelector('summary')!);
     return true;
   }
   return {initial,navigate,confirm,closeHelp};

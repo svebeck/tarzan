@@ -7,6 +7,7 @@ import {arenas,camps,treasures,mapAir} from '../src/exploration.ts';
 import {portals,safeLanding} from '../src/relic-portals.ts';
 import {Material} from '../src/cave.ts';
 import {openWorld} from '../src/open-world.ts';
+import {breach,lastFire,throneX} from '../src/abyss.ts';
 import {tombRunes} from '../src/tomb.ts';
 import {seals} from '../src/royal-seals.ts';
 import {mineFire,mineGold,mineHeart,mineSpider,mineRoosts} from '../src/shovel-mine.ts';
@@ -288,37 +289,37 @@ play('upper castle knights brace against a second shovel hit and counter the thi
   g.owned.add('shovel');
   place(knight.x-1.3,knight.y+.8);
   const swing=()=>g.strikeMonster({x:1,y:0},'shovel',true);
-  assert.equal(knight.hearts,10);
+  assert.equal(knight.hearts,12);
   assert.equal(swing()?.monster,knight);
   step(21);
   assert.ok(knight.guarding);
   assert.equal(swing()?.monster,knight);
-  assert.equal(knight.hearts,8.5);
+  assert.equal(knight.hearts,10.5);
   assert.ok(knight.blockFlash && knight.countering);
   step(21);
   assert.equal(swing(),null);
-  assert.equal(knight.hearts,8.5);
+  assert.equal(knight.hearts,10.5);
 });
 
 play('tool upgrades shorten fights without scaling up the enemy',(g,e,step,place)=>{
   const knight=g.monsters.find(m=>m.kind==='knight' && m.y===200);
   place(knight.x-1.3,knight.y+.8);
-  for(const [weapon,relic,base,boost] of [['shovel','spade',1,1.5],['pickaxe','hammer',1.5,3],['drill','cooler',2,2.5]]){
+  for(const [weapon,relic,base,boost] of [['shovel','spade',1,2.5],['pickaxe','hammer',1.5,3],['drill','cooler',1.5,3.5]]){
     g.owned.add(weapon);
     for(const damage of [base,boost]){
       knight.resetBoss();
-      assert.equal(knight.rules.hearts,10);
+      assert.equal(knight.rules.hearts,12);
       assert.equal(g.strikeMonster({x:1,y:0},weapon,true)?.monster,knight);
-      assert.equal(knight.hearts,10-damage);
+      assert.equal(knight.hearts,knight.rules.hearts-damage);
       e.relics.add(relic);
     }
   }
   g.owned.add('grapple');
-  for(const damage of [.5,1]){
+  for(const damage of [.5,1.5]){
     knight.resetBoss();
     g.useGrapple({x:1,y:0});
     step(6);
-    assert.equal(knight.hearts,10-damage);
+    assert.equal(knight.hearts,knight.rules.hearts-damage);
     e.relics.add('cable');
   }
 });
@@ -328,7 +329,7 @@ play('Expedition health follows encounter difficulty and survives sabre stance c
   assert.ok(hp('wolf')<hp('swordsman') && hp('swordsman')<hp('axeman') && hp('axeman')<hp('knight'));
   assert.ok(g.monsters.some(m=>m.kind==='knight' && !m.king && m.y===13 && m.hearts>hp('knight')));
   const bosses=Object.fromEntries([...e.bosses].map(([m,a])=>[a.id,m]));
-  const order=['bear','captain','pharaoh','serpent','yeti','wizard','king'];
+  const order=['bear','captain','pharaoh','serpent','yeti','wizard','king','demon'];
   assert.equal(bosses.webSpider.hearts,bosses.bear.hearts);
   for(let i=1;i<order.length;i++)assert.ok(bosses[order[i]].hearts>bosses[order[i-1]].hearts);
   const captain=bosses.captain;
@@ -340,8 +341,8 @@ play('Expedition health follows encounter difficulty and survives sabre stance c
   assert.ok(g.monsters.filter(m=>m.summoned).every(m=>m.hearts===0));
 });
 
-play('all eight arenas have local fights, reset on retreat and pay out once',(g,e,step,place)=>{
-  assert.equal(e.bosses.size,8);
+play('all nine arenas have local fights, reset on retreat and pay out once',(g,e,step,place)=>{
+  assert.equal(e.bosses.size,9);
   for(const [boss,a] of e.bosses){
     place(a.x-3,a.y+.9);
     assert.equal(g.activeBoss,boss,a.id);
@@ -353,6 +354,12 @@ play('all eight arenas have local fights, reset on retreat and pay out once',(g,
     boss.hearts=0;step(2);
     assert.ok(e.won.has(a.id));
     assert.ok(!g.activeBoss);
+    if(a.id==='king'){
+      assert.ok(e.abyss.busy && !e.available('crown'));
+      step(530);
+      assert.ok(!e.abyss.busy);
+      continue;
+    }
     const relic=treasures.find(t=>t.id===a.reward);
     place(relic?.x ?? a.x,relic?.y ?? a.y+.8);
     assert.ok(e.relics.has(a.reward) || g.owned.has(a.reward),a.id);
@@ -556,7 +563,7 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   for(const id of ['pickaxe','shovel','roll','spin','jet','grapple','drill'])g.owned.add(id);
   for(const s of seals)e.won.add(s.id);
   // This return trip starts after the three underground branches.
-  e.relics.add('glider').add('thermo');
+  e.relics.add('glider').add('thermo').add('heart1').add('heart3').add('heart8').add('hammer').add('twin');
   for(const rune of tombRunes)e.relics.add(rune.id);
   place(598,195.85);step(9);
   const pos=()=>g.player.translation();
@@ -610,7 +617,7 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   // under their real ceilings, stopping on the central cooling island.
   walk(288);step(15);step(12,-1);step(450);
   assert.ok(e.tomb.opened);
-  for(let i=0;i<7;i++){walk(i%2 ? 287 : 263);step(23);}
+  for(let i=0;i<7;i++){walk(i%2 ? 287 : 263,{},true);step(23);}
   walk(261);assert.ok(e.relics.has('thermo'));
   walk(268);step(200,0,{vertical:-1});
   walk(272);step(90,0,{vertical:-1});
@@ -630,44 +637,166 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   assert.equal(g.keysCarried,0);
   const king=g.activeBoss;
   assert.ok(king.king);
-  const court=g.monsters.filter(m=>m.kind==='knight' && m.y<116);
+  const court=[...e.abyss.guards,king];
+  const charges=new Set();
+  let bitWarm=false;
   let impacts=0;
   for(let i=0;i<2200 && king.hearts;i++){
     const distance=m=>Math.abs(m.x-pos().x);
-    const nearest=court.filter(m=>m.hearts).sort((a,b)=>distance(a)-distance(b))[0];
+    const nearest=court.filter(m=>m.hearts && (!m.king || !e.abyss.seated)).sort((a,b)=>distance(a)-distance(b))[0];
     const dir=Math.sign(nearest.x-pos().x),t=king.attackTime;
     const gap=Math.abs(king.slam.origin-pos().x)-king.slam.radius;
     const overhead=t!==null && t>.38 && t<.61 && distance(king)<6;
-    if(g.grounded && (overhead || king.slam.radius>0 && gap>0 && gap<3))g.jump();
-    step(1,distance(nearest)>1.45?dir:0,{drill:true,drillAim:{x:dir,y:0}});
+    const rush=nearest.charging && distance(nearest)<5.4 && nearest.attackTime>.55 && nearest.facing===-dir;
+    if(g.grounded && (rush || overhead || king.slam.radius>0 && gap>0 && gap<3))g.jump();
+    // Use Stonebreaker against the king and while the stock drill cools.
+    const usePick=nearest.king || g.drillCoolingDown;
+    if(usePick && i%21===5)g.strikeMonster({x:dir,y:0},'pickaxe',true);
+    step(1,distance(nearest)>1.45?dir:0,{drill:!usePick,drillAim:{x:dir,y:0}});
+    for(const guard of e.abyss.guards)if(guard.charging && Math.abs(guard.vx)>10)charges.add(guard);
+    if(e.abyss.seated){
+      assert.equal(king.x,throneX);
+      assert.equal(king.hearts,king.rules.hearts);
+      assert.equal(king.slam.radius,-1);
+    }
+    bitWarm ||= g.drillHeat>0;
     if(king.slam.impact)impacts++;
   }
+  assert.equal(charges.size,2);
+  assert.ok(bitWarm);
   assert.ok(impacts>=2 && e.won.has('king'));
   assert.ok(!e.relics.has('crown'));
-  walk(339,{},true);step(15);
+  assert.ok(e.abyss.busy);
+  step(530);
+  const fly={jet:true};
+  walk(334,glide);step(240,0,glide);
+  // Aim the drill at the next threat while flying, then hold the
+  // landing against the ground patrol until the pack refuels.
+  function cross(x,input,rest){
+    let landed=0;
+    for(let i=0;i<480 && landed<rest;i++){
+      const p=pos(),dx=x-p.x;
+      const foe=g.monsters.find(m=>m.hearts && (m.infernal || m.kind==='imp' || m.kind==='vaultFiend') &&
+        Math.hypot(m.x-p.x,m.center.y-p.y)<2.2);
+      const moving=Math.abs(dx)>.35;
+      step(1,moving?Math.sign(dx):0,{
+        ...(moving && !landed ? input : {}),
+        drill:!!foe,drillAim:foe && {x:foe.x-p.x,y:foe.center.y-p.y}
+      });
+      if(g.grounded && !moving)landed++;
+    }
+    assert.ok(landed>=rest,'failed crossing at '+x+' from '+JSON.stringify(pos()));
+  }
+  cross(325,glide,90);
+  cross(315,fly,120);
+  cross(304,fly,120);
+  walk(298,fly);step(52,-1,glide);walk(288);step(100);
+  assert.equal(e.checkpoint.x,288);
+  walk(281);
+  const demon=g.activeBoss;
+  assert.ok(demon.demon);
+  const patterns=new Set();
+  for(let i=0;i<2200 && demon.hearts && !g.dead;i++){
+    const dx=demon.x-pos().x,dir=Math.sign(dx)||1,mode=e.abyss.round%3;
+    if(e.abyss.wave>=0 || e.abyss.bolts.length || e.abyss.marks.length)patterns.add(mode);
+    const avoid=mode===2 && e.abyss.clock<1.78 && e.abyss.marks.some(x=>Math.abs(x-pos().x)<1.36);
+    if(mode===0 && e.abyss.clock>1.18 && e.abyss.clock<1.5 && g.grounded)g.jump();
+    if(i%20===1)g.strikeMonster({x:dir,y:0},'pickaxe',true);
+    step(1,avoid ? (pos().x>270?-1:1) : Math.abs(dx)>1.35?dir:0);
+  }
+  assert.deepEqual([...patterns],[0,1,2]);
+  assert.ok(e.won.has('demon'));
+  walk(260);step(15);
   assert.ok(e.relics.has('crown') && !g.dead && !g.respawns);
   const {game}=resumeWorld(1479,structuredClone(snapshot(g,1479,66,'pickaxe')));
   try{
     assert.ok(game.expedition.relics.has('crown'));
     assert.equal(game.monsters.find(m=>m.king).hearts,0);
+    assert.equal(game.expedition.abyss.demon.hearts,0);
+    assert.equal(game.expedition.checkpoint.x,lastFire.x);
     assert.ok(game.expedition.shortcuts.find(s=>s.id==='stair').door.unlocked);
     assert.ok(game.expedition.linked(portals.find(p=>p.from.id==='stair')));
     assert.ok(game.keyDoor.unlocked && !game.keysCarried);
   }finally{game.dispose();}
 });
 
+play('the court cannot be skipped, and reloading during the last breath preserves the breach',(g,e,step,place)=>{
+  g.owned.add('drill');
+  place(throneX-1,13.8);
+  step(4,0,{drill:true,drillAim:{x:1,y:0}});
+  assert.equal(g.king.hearts,g.king.rules.hearts);
+  place(334,13.8);
+  step(8,0,{drill:true,drillAim:{x:0,y:-1}});
+  assert.equal(g.cave.solid[334+12*g.cave.width],Material.Bedrock);
+  for(const guard of e.abyss.guards)guard.setSummoned(false);
+  g.king.hearts=0;
+  step();
+  const here=g.player.translation();
+  step(350,1,{drill:true,drillAim:{x:0,y:-1}});
+  assert.ok(Math.abs(g.player.translation().x-here.x)<.05 && g.grounded);
+  assert.ok(e.abyss.busy && !e.available('crown'));
+  const check=game=>{
+    for(let x=breach.left;x<breach.right;x++)for(let y=10;y<=12;y++)
+      assert.equal(game.cave.solid[x+y*game.cave.width],Material.Air);
+  };
+  assert.equal(g.cave.solid[334+12*g.cave.width],Material.Bedrock);
+  const {game}=resumeWorld(1479,structuredClone(snapshot(g,1479,66,'drill')));
+  try{
+    check(game);
+    assert.ok(!game.expedition.abyss.seated && !game.expedition.abyss.busy);
+    assert.ok(!game.expedition.available('crown'));
+  }finally{game.dispose();}
+  step(20);check(g);
+  step(250);
+  assert.ok(!g.dead && g.grounded && g.player.translation().y<9);
+  place(lastFire.x,lastFire.y+.8);
+  place(271,3.8);
+  const boss=g.activeBoss;
+  boss.hit(1,'pickaxe');
+  assert.ok(boss.hearts<boss.rules.hearts);
+  g.hearts=1;
+  for(let i=0;i<600 && !g.respawns;i++)step();
+  assert.equal(g.respawns,1);
+  assert.equal(g.player.translation().x,lastFire.x);
+  assert.equal(boss.hearts,boss.rules.hearts);
+  assert.ok(e.won.has('king') && !e.won.has('demon'));
+  check(g);
+});
+
+play('drilling from adjacent tunnels cannot cut straight through rune chambers',(g,e,step,place)=>{
+  g.owned.add('drill');
+  for(const [x,y,dir,stop] of [[125,20,-1,120],[609,82,1,611],[217,21,1,219]]){
+    place(x,y);
+    step(60,dir,{drill:true,drillAim:{x:dir,y:0}});
+    assert.equal(g.cave.solid[stop+y*g.cave.width],Material.Bedrock);
+    assert.ok((g.player.translation().x-stop)*dir<0);
+  }
+  for(const rune of tombRunes)assert.ok(!e.relics.has(rune.id));
+});
+
 play('the vault walls isolate the fight and retreat clears a travelling shockwave',(g,e,step,place)=>{
   place(353,13.8);step(60);
   assert.ok(!g.activeBoss);
-  place(332,13.8);step(46);
+  place(332,13.8);
+  assert.ok(e.abyss.seated);
+  for(const guard of e.abyss.guards)guard.setSummoned(false);
+  step(46);
   const king=g.activeBoss;
   assert.ok(king.king && king.slam.radius>0);
   king.hit(1,'grapple');
   assert.ok(king.hearts<king.rules.hearts);
+  const remaining=king.hearts;
+  place(318.8,13.8);
+  assert.equal(g.activeBoss,king);
+  assert.equal(king.hearts,remaining);
+  assert.ok(!e.abyss.seated);
   place(317,13.8);
   assert.ok(!g.activeBoss && king.slam.radius<0);
   assert.equal(king.hearts,king.rules.hearts);
-  place(332,13.8);step(85);
+  place(332,13.8);
+  assert.ok(e.abyss.guards.every(m=>m.hearts===m.rules.hearts));
+  for(const guard of e.abyss.guards)guard.setSummoned(false);
+  step(115);
   assert.ok(g.hearts<3,'a stationary player takes damage from the travelling wave');
 });
 
@@ -1161,7 +1290,7 @@ play('swing from the tomb exit, defeat the River Coil, dive for the roost and gl
   step(42,1);
   const serpent=g.monsters.find(m=>m.boss==='serpent');
   let dodges=0;
-  for(let i=0;i<1600 && serpent.hearts;i++){
+  for(let i=0;i<2500 && serpent.hearts;i++){
     const dx=serpent.x-pos().x,d=Math.abs(dx),t=serpent.attackTime;
     let axis=d>1.5 ? Math.sign(dx) : 0;
     if(!e.active || serpent.dive)axis=1;

@@ -224,7 +224,7 @@ export class Decorations {
     }
   }
 
-  animate(time:number,center:number,width:number,centerY:number,height:number,cave:Cave) {
+  animate(time:number,center:number,width:number,centerY:number,height:number,cave:Cave,density=1) {
     const {grass,leaves,drops,rings,fish}=this;
     grass.count=leaves.count=drops.count=rings.count=fish.count=0;
     const inView=(x:number,y:number)=>Math.abs(x-center)<=width+1 && Math.abs(y-centerY)<=height+1;
@@ -233,7 +233,7 @@ export class Decorations {
       const bend=-.13-.19*Math.sin(time*1.92-x*.72)-.13*Math.sin(time*2.7+phase);
       this.place(grass,x,y-.025,z,width,height,1,bend);
     }
-    if(this.surface!==undefined) for(let i=0;i<leaves.instanceMatrix.count;i++) {
+    if(this.surface!==undefined) for(let i=0;i<leaves.instanceMatrix.count*density;i++) {
       const phase=noise(i,5), sway=time*(.73+.89*phase)+i*2.29;
       const x=sway%(cave.width+5)-2;
       const y=this.surface+.5+noise(i,2)*4.3+.32*Math.sin(time*1.8+i*2.4);

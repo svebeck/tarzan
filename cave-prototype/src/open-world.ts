@@ -1,4 +1,6 @@
 import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
+import {galleryRoosts,populateCaverns} from './cavern-life.ts';
+import {carveAbyss,throneX} from './abyss.ts';
 import {carveTomb} from './tomb.ts';
 import {Material as M,ridge} from './generator.ts';
 import {recessPools} from './cave.ts';
@@ -43,6 +45,7 @@ export function alpineAt(x:number,y:number) {
   return y>88+depth && surfaceRegion(x).sky==='snow';
 }
 export function locationAt(surface:Uint8Array,x:number,y:number) {
+  if(x>=253 && x<349 && y>=3 && y<10)return x<283?'The Hollow Heart':'Ashen Crossing';
   if(insideVault({x,y}))return 'Royal vault';
   if(x>=389 && x<393 && y>=burialChamber.y && y<179)return 'Tomb lift';
   if(x>=361 && x<384 && y>=burialChamber.y && y<66)return 'Tomb of the Sun';
@@ -88,37 +91,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22;
-export const worldVersion=22;
-
-// Choose real overhangs in the finished galleries, clear of ladders and pools.
-function galleryRoosts(level:AuthoredLevel){
-  const {solid,water,lava,swamp}=level.layout;
-  const roosts:NonNullable<AuthoredLevel['roosts']>[number][]=[];
-  function hang(kind:'bat'|'spider',left:number,right:number,base:number){
-    for(let x=left;x<=right;x++)for(let roof=base+5;roof<=base+14;roof++){
-      const top=x+roof*worldWidth;
-      if(!solid[top] || !solid[top-1] || !solid[top+1])continue;
-      let y=roof-1;
-      while(y>=base-5 && !solid[x+y*worldWidth])y--;
-      if(y<base-5 || roof-y<7 || roof-y>15)continue;
-      if(level.ladders!.some(l=>Math.abs(l.x-x)<3 && l.bottom<roof && l.top>y))continue;
-      let dry=true;
-      for(let j=y+1;j<roof;j++){
-        const i=x+j*worldWidth;
-        if(water[i] || swamp?.[i] || lava[i] || j>=roof-2 && (solid[i+1] || solid[i-1]))dry=false;
-      }
-      if(!dry)continue;
-      roosts.push({kind,x:x+.5,roof});
-      return;
-    }
-  }
-  hang('bat',46,59,depth+39);
-  hang('spider',108,139,depth+66);
-  hang('bat',416,429,depth+39);
-  hang('bat',539,562,depth+39);
-  return roosts;
-}
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23;
+export const worldVersion=23;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -553,8 +527,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   box(width-2,0,2,height,M.Bedrock);
   box(0,height-1,width,1,M.Bedrock);
   for(let i=0;i<size;i++) if(solid[i]) water[i]=swamp[i]=lava[i]=0;
-  function enemy(kind:PatrolKind,x:number,y=surface[x],range=4) {
-    patrols.push({...patrol(kind,x,y,range),x:x+.5});
+  function enemy(kind:PatrolKind,x:number,y=surface[x],range=4,eliteId?:string) {
+    patrols.push({...patrol(kind,x,y,range),x:x+.5,eliteId});
   }
   if(coast){
     enemy('crab',65,96,2);
@@ -567,7 +541,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   else enemy('bandit',175);
   enemy('scorpion',254);enemy('mummy',351);enemy('cactus',366);
   enemy('swordsman',version>=17 ? 295 : 289,96,3);enemy('axeman',version>=17 ? 304 : 320,96,2);
-  enemy('knight',296,104,1);enemy('knight',308,104,2);
+  enemy('knight',296,104,1,'west-keep');enemy('knight',308,104,2,'east-keep');
   enemy('swordsman',302,116,3);
   enemy('snake',384);
   if(river)patrols.push(...mangrove.patrols);
@@ -589,8 +563,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     bossPatrol('captain',{x:16,y:95,left:8,right:27}),
     bossPatrol('pharaoh',{...sunKing,left:369,right:381}),
     bossPatrol('serpent',{...riverCoil,left:440,right:455}),
-    {kind:'knight',king:true,shockBounds:vault,x:339,y:13,left:327,right:346},
-    ...[326,344].map(x=>({kind:'knight' as const,x,y:13,left:x-2,right:x+2})),
+    {kind:'knight',king:true,shockBounds:vault,x:throneX,y:13,left:321,right:347},
+    ...[330,340].map(x=>({kind:'knight' as const,blackKnight:true,x,y:13,left:320.8,right:347})),
     ...[380,372,378,370].map(x=>({kind:'mummy' as const,summon:true,x,y:sunKing.y,left:369,right:381}))
   );
   if(version>=18){
@@ -631,7 +605,9 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     }
     if(version>=21)connectSunTomb(level);
     if(version>=22)carveTomb(level);
-    if(version>=18)level.roosts=[...galleryRoosts(level),...mineRoosts];
+    if(version>=23)carveAbyss(level);
+    if(version>=18)level.roosts=[...galleryRoosts(level,version>=23),...mineRoosts,...(level.roosts ?? [])];
+    if(version>=23)populateCaverns(level,floors);
     // Preserve the flooded city's surfacing ledge and the floating log crossing.
     if(version>=19)recessPools(level.layout,(left,right,top)=>
       (top===drownedCity.top && left<drownedCity.right && right>drownedCity.left) ||

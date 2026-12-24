@@ -2,6 +2,7 @@ import * as T from 'three';
 import {depthArt,enhancements} from './depths-art.ts';
 import {glow} from './art.ts';
 import {spriteMap,spritePart} from './pixel-sheet.ts';
+import {snapActor} from './render-scale.ts';
 import {portalEffect} from './portal-effect.ts';
 import {liftingGateArt} from './cave-trial-art.ts';
 import {bolts,portals} from './relic-portals.ts';
@@ -246,6 +247,7 @@ export function explorationArt(texture:T.Texture){
     for(const [i,t] of treasures.entries()){
       items[i].visible=e.available(t.id);
       items[i].position.set(t.x,t.y+.085*Math.sin(3*time+i),1.3);
+      snapActor(items[i]);
     }
     fires.forEach(({fire,halo},i)=>{
       const lit=e.camp===i;
@@ -309,21 +311,31 @@ function royalSockets(){
 export function usurper(){
   const {king,crown}=kingRig();
   const mace=king.piece(['....kyk....','..kkkykkk..','.kgyyyyogk.','kguyRRRyugk','.kgyyyyojk.','..kkkykkk..','....kyk....','....kck....','....kck....','....kck....','....kck....','....kck....','....kck....','....kck....','....kck....','....kck....','...kpppk...','...kccck...','....kyk....'], -12,13,.1,5,17);
+  const boots=[-1,1].map(side=>king.piece([
+    '.kkkkykk.','kRrrryrrk','kyyoyyook','kcccccddk',
+    'kkyyyyykk','kbbggbbbk','kmggbbssk','kkkkkkkkk'
+  ],side*8,7,.06,4));
   const {group}=king,death=deathFinish(group);
-  return {group,update(m:PatrolMonster,time:number){
+  return {group,update(m:PatrolMonster,time:number,seated=false,age=-1){
     group.visible=m.visible;if(!m.visible)return;
     const t=m.attackTime ?? -1,hit=m.rules.windup;
     const strike=T.MathUtils.smoothstep(t,hit-.2,hit)-T.MathUtils.smoothstep(t,hit+.17,hit+.7);
     const wind=T.MathUtils.smoothstep(t,0,hit-.2)-T.MathUtils.smoothstep(t,hit-.2,hit);
-    group.scale.set(-m.facing*1.72,1.72,1);
+    const collapse=age<0?0:T.MathUtils.smoothstep(age,1.47,2.1);
+    group.scale.set(-m.facing*1.72,seated?1.52:1.72,1);
     group.position.set(m.x,m.y,1.12);
-    group.rotation.z=0;
-    king.body.position.y=.075*Math.abs(Math.sin(m.stride));
+    group.rotation.z=collapse*1.49;
+    group.position.y+=collapse*.85;
+    for(const boot of boots)boot.visible=seated;
+    king.body.position.y=seated ? .15 : .075*Math.abs(Math.sin(m.stride));
     king.body.rotation.z=.21*strike-.1*wind;
-    crown.rotation.z=Math.sin(time*4)*.06+m.hitFlash*.37;
-    mace.rotation.z=.46-.93*wind+1.62*strike;
+    crown.rotation.z=Math.sin(time*4)*.06+m.hitFlash*.37-(age>=0 ? .23 : 0);
+    crown.position.y=(age>=0 ? 18 : 20)/22;
+    mace.rotation.z=seated?-.36:.46-.93*wind+1.62*strike+collapse;
     mace.material.color.setRGB(1,1-.54*wind,1-.76*wind);
-    if(!m.hearts)topple(group,m,1.15,.59);
-    death.enemy(m);
+    if(age<0){
+      if(!m.hearts)topple(group,m,1.15,.59);
+      death.enemy(m);
+    }else if(age>2.12)group.visible=false;
   }};
 }

@@ -1,0 +1,108 @@
+import RAPIER from '@dimforge/rapier2d-compat';
+import type {Game} from './game.ts';
+import type {PatrolMonster} from './patrol-monster.ts';
+
+type Point={x:number;y:number};
+export type LifeDrop=Point & {vy:number;age:number;bounced:boolean};
+const wildlife=new Set(['spider','bat','maggot','caveHopper','lavaFly']);
+const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
+
+export function lifeChance(m:PatrolMonster){
+  if(m.summoned || m.bossId)return 0;
+  if(m.eliteId || m.blackKnight || m.kind==='knight' || m.kind==='vaultFiend')return .5;
+  if(wildlife.has(m.kind) || m.kind==='piranha')return .1;
+  switch(m.kind){
+    case 'troll':case 'bear':case 'ram':case 'shark':case 'axeman':case 'vampire':
+    case 'crocodile':case 'bandit':return .35;
+    default:return m.infernal ? .35 : .2;
+  }
+}
+
+export class CombatRewards {
+  readonly drops:LifeDrop[]=[];
+  private criticalMisses=0;
+  private returning=new Map<PatrolMonster,number>();
+  private shape=new RAPIER.Ball(.22);
+  inView?:(point:Point)=>boolean;
+  onHeal?:(point:Point,slot:number)=>void;
+  random=()=>Math.random();
+
+  reset(){
+    this.returning.clear();
+    this.drops.length=this.criticalMisses=0;
+  }
+
+  private nearby(m:PatrolMonster,p:Point){
+    const home=m.spawnPoint;
+    return Math.abs(home.x-p.x)<=26 && Math.abs(home.y-p.y)<=24 || this.inView?.(home);
+  }
+
+  // Resting is automatic. Never pop a patrol back into a visible fight.
+  deferAtCamp(m:PatrolMonster,p:Point){
+    if(!this.nearby(m,p) && !this.inView?.(m))return false;
+    if(!m.hearts)this.returning.set(m,0);
+    return true;
+  }
+
+  defeat(game:Game,m:PatrolMonster){
+    const chance=lifeChance(m);
+    if(!chance)return;
+    if(game.expedition){
+      if(m.eliteId)game.expedition.revision++;
+      else if(wildlife.has(m.kind))this.returning.set(m,game.simulationTime+180);
+    }
+    const hp=game.hearts;
+    if(hp>1)this.criticalMisses=0;
+    if(hp<=0 || hp>=game.maxHearts)return;
+    const rolled=this.random()<chance*(hp<game.maxHearts/2 ? 2 : 1);
+    if(!rolled){
+      if(hp>1)return;
+      this.criticalMisses++;
+      if(this.criticalMisses<3)return;
+    }
+    this.criticalMisses=0;
+    this.drops.push({...m.center,vy:3.8,age:0,bounced:false});
+  }
+
+  step(game:Game,p:Point,dt:number){
+    for(const [enemy,due] of this.returning){
+      if(game.simulationTime<due || this.nearby(enemy,p))continue;
+      this.returning.delete(enemy);
+      game.restorePatrol(enemy);
+    }
+    if(game.hearts>1)this.criticalMisses=0;
+    for(let i=this.drops.length-1;i>=0;i--){
+      const d=this.drops[i];
+      d.age+=dt;
+      const dx=p.x-d.x,dy=p.y-d.y,r=Math.hypot(dx,dy);
+      if(d.age>12 || r>25){
+        this.drops.splice(i,1);
+        continue;
+      }
+      if(d.age>=.28 && game.hearts<game.maxHearts && r<2.35 &&
+        (r<.01 || !game.physics.castRay(new RAPIER.Ray(d,{x:dx,y:dy}),1,true,fixed))){
+        if(r<.52){
+          game.hearts=Math.min(game.maxHearts,game.hearts+.5);
+          this.drops.splice(i,1);
+          this.onHeal?.(d,Math.ceil(game.hearts)-1);
+        }else{
+          const pull=Math.min(1,dt*9/r);
+          d.x+=dx*pull;
+          d.y+=dy*pull;
+          d.vy=0;
+        }
+        continue;
+      }
+      // Recheck support so a heart falls if the player mines the floor.
+      d.vy=Math.max(-10,d.vy-16*dt);
+      const dir=Math.sign(d.vy);
+      const hit=game.physics.castShape(d,0,{x:0,y:dir},this.shape,0,Math.abs(d.vy)*dt,false,fixed);
+      if(!hit)d.y+=d.vy*dt;
+      else{
+        d.y+=dir*Math.max(0,hit.time_of_impact-.005);
+        d.vy=dir<0 && !d.bounced ? 2.45 : 0;
+        if(dir<0)d.bounced=true;
+      }
+    }
+  }
+}

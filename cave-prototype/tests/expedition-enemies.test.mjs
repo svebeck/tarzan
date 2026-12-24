@@ -23,14 +23,17 @@ test('Expedition patrols have their own health and do not duplicate guardian rew
     const e=g.expedition;
     const patrols=g.monsters.filter(m=>!e.bosses.has(m));
     const variants=kind=>[...new Set(patrols.filter(m=>m.kind===kind).map(m=>m.rules.hearts))].sort((a,b)=>a-b);
-    assert.deepEqual(variants('spider'),[2,3,4,5]);
-    assert.deepEqual(variants('bat'),[2,3]);
-    assert.deepEqual(variants('snake'),[4,6]);
-    assert.deepEqual(variants('mummy'),[2,5]);
+    assert.deepEqual(variants('spider'),[2,3,5,6]);
+    assert.deepEqual(variants('bat'),[2,3,5]);
+    assert.deepEqual(variants('wolf'),[3,9]);
+    assert.deepEqual(variants('maggot'),[1,2,4]);
+    assert.deepEqual(variants('imp'),[6]);
+    assert.deepEqual(variants('snake'),[4,8]);
+    assert.deepEqual(variants('mummy'),[2,6]);
     assert.deepEqual(variants('troll'),[4,6]);
     assert.deepEqual(variants('cactus'),[4]);
     assert.deepEqual(variants('bear'),[8]);
-    assert.equal(patrols.find(m=>m.kind==='spider' && m.icy).hearts,5);
+    assert.equal(patrols.find(m=>m.kind==='spider' && m.icy).hearts,6);
     assert.equal(g.monsters.find(m=>m.boss==='bear').hearts,12);
     e.victory(g,e.bosses.get(g.monsters.find(m=>m.boss==='bear')));
     const {game:restored}=resumeWorld(1479,structuredClone(snapshot(g,1479,0,'hands')));
@@ -39,6 +42,31 @@ test('Expedition patrols have their own health and do not duplicate guardian rew
       assert.equal(restored.monsters.find(m=>m.kind==='bear').hearts,8);
     }finally{restored.dispose();}
   }finally{g.dispose();}
+});
+
+test('the crossing has distinct defenders and lava crawlers have rock under them',()=>{
+  for(const seed of [0,1479,27456,0xffffffff]){
+    const {layout:{width,solid,lava},patrols,roosts}=openWorld(seed).level;
+    const crossing=patrols.filter(m=>m.y<10 && m.x>=293 && m.x<348);
+    assert.equal(crossing.filter(m=>m.kind==='imp').length,2);
+    assert.equal(crossing.filter(m=>m.kind==='wolf' && m.infernal).length,2);
+    assert.equal(roosts.filter(m=>m.infernal && m.roof===10).length,2);
+    const bugs=patrols.filter(m=>m.kind==='maggot' && m.infernal);
+    assert.ok(bugs.some(m=>m.y<30) && bugs.some(m=>m.y>100));
+    for(const {x,y} of [...crossing,...bugs]){
+      const i=Math.floor(x)+width*y;
+      assert.ok(solid[i-width] && !solid[i] && !lava[i],`bad perch at ${x}/${y} in ${seed}`);
+    }
+  }
+});
+
+encounter('demonic bats wait over the lava until the player leaves the ledge',325,5.8,(g,step)=>{
+  const bat=g.monsters.find(m=>m.infernal && m.kind==='bat' && m.x>310);
+  step(15);
+  assert.equal(bat.ceiling.phase,'rest');
+  g.player.setTranslation({x:320,y:7.8},true);
+  step(24);
+  assert.equal(bat.ceiling.phase,'dive');
 });
 
 test('gallery ambushes hang from solid ceilings over dry gaps across seeds',()=>{
@@ -77,6 +105,8 @@ encounter('a wounded cave bat retreats and can dive again',47,136,(g,step)=>{
 });
 
 for(const [name,x,y,cause] of [
+  ['imp',325,5.8,'blade'],['demon wolf',315,4.8,'bite'],
+  ['dungeon archer',346,162.8,'arrow'],['skeleton swordsman',268,162.8,'skeleton'],
   ['shore gunner',103,191.8,'cannon'],['battlement archer',307,212.8,'arrow'],
   ['jungle monkey',472,198.8,'coconut'],['valley bear',198,190,'bite'],
   ['channel shark',53,186.7,'bite'],['Mirror Lake ice bat',569,213,'icicle']

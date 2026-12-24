@@ -1,4 +1,5 @@
 import { expeditionHealth } from './enemy-catalog.ts';
+import {Abyss,lastFire,pit,crackFloor} from './abyss.ts';
 import {Tomb,tombRunes,atTomb} from './tomb.ts';
 import {Purveyor} from './mora.ts';
 import {chambers} from './forgotten-depths.ts';
@@ -7,7 +8,7 @@ import type { Game } from './game.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import {KeyDoor} from './key-door.ts';
 import {bolts,portalAt,portals,safeLanding,type Passage} from './relic-portals.ts';
-import {insideVault} from './royal-vault.ts';
+import {insideVault,vault} from './royal-vault.ts';
 import {seals,sealFlightTime,type SealId} from './royal-seals.ts';
 import {summit,summitFire,iceHeart} from './high-pass.ts';
 import {riverCoil,gliderRoost} from './river-coil.ts';
@@ -24,7 +25,7 @@ export const upperCamps=[
   {x:140,y:98},{x:73,y:97},{x:222,y:98},{x:288,y:66},
   {x:331,y:39},cryptFire,{x:422,y:97},{x:535,y:113},mineFire,silkCamp,lookout,coveFire,tombFire,summitFire
 ];
-export const camps=[...upperCamps.map(raised),...deepCamps,burialFire];
+export const camps=[...upperCamps.map(raised),...deepCamps,burialFire,lastFire];
 export const treasures=[...([
   ...finds,
   mineHeart,
@@ -44,7 +45,7 @@ export const treasures=[...([
   {id:'heart4',x:31,y:34.8,label:'Heart container'},
   {id:'heart5',x:597,y:94.8,label:'Heart container'},
   ...chambers,
-  {id:'crown',x:339,y:13.8,label:'The crown is yours · Keep exploring!'}
+  {id:'crown',x:260,y:3.8,label:'The crown is yours · Keep exploring!'}
 ] as const;
 export type Relic=typeof treasures[number]['id'];
 export const heartContainers=treasures.filter(t=>t.id.startsWith('heart'));
@@ -57,7 +58,8 @@ export const arenas=[...([
   {id:'wizard',x:298,y:39,rx:14,ry:12,reward:'key'},
   ] as const).map(raised),
   {id:'pharaoh',...burialChamber,rx:7,ry:7,reward:'drill'},
-  {id:'king',x:339,y:13,rx:19,ry:8,reward:'crown'}
+  {id:'king',x:339,y:13,rx:19,ry:8,reward:undefined},
+  {id:'demon',x:266,y:3,rx:17,ry:7,reward:'crown'}
 ] as const;
 export type Encounter=typeof arenas[number];
 export const mapWater=240,mapLava=241,mapAir=242,mapMarsh=243,mapMud=244;
@@ -76,6 +78,7 @@ export class Expedition {
   get vaultReady(){return this.socketed.size===seals.length;}
   get sealCount(){return seals.filter(s=>this.won.has(s.id)).length;}
   readonly tomb:Tomb;
+  readonly abyss:Abyss;
   readonly purse=new Purveyor();
   readonly relics=new Set<Relic>();
   readonly shortcuts;
@@ -95,6 +98,7 @@ export class Expedition {
   private echoAt=0;
   constructor(game:Game) {
     this.tomb=new Tomb(game);
+    this.abyss=new Abyss(game);
     this.shortcuts=bolts.map(b=>({...b,door:new KeyDoor(game.physics,b.x,b.y,3)}));
     this.chart=new Uint8Array(game.cave.solid.length);
     for(const enemy of game.monsters) {
@@ -140,8 +144,15 @@ export class Expedition {
       this.prize={id:seal.id,time:0};
       this.notice=seal.name+' seal · '+this.sealCount+'/'+seals.length+' for the Royal Vault';
     }
+    if(arena.id==='king'){
+      if(restoring){
+        crackFloor(game);
+        for(const guard of this.abyss.guards)guard.setSummoned(false);
+      }else this.abyss.transform(game.king!);
+    }
+    if(arena.id==='demon')this.abyss.clear();
     const kind=arena.reward;
-    if(kind!=='key' && kind!=='tank' && kind!=='crown')
+    if(kind && kind!=='key' && kind!=='tank' && kind!=='crown')
       game.pickups.push({kind,x:arena.x,y:arena.y+.8});
     this.revision++;
   }
@@ -161,8 +172,9 @@ export class Expedition {
     if(arena.id==='yeti')game.yeti?.clear();
     if(arena.id==='wizard')game.duel?.reset();
     boss.slam?.clear();
+    if(arena.id==='king' || arena.id==='demon')this.abyss.clear();
     if(arena.id==='king' && boss.hearts)
-      for(const m of game.monsters)if(m.kind==='knight' && !m.king && m.y<24)m.setSummoned(true);
+      for(const guard of this.abyss.guards)guard.setSummoned(true);
     this.active=undefined;
   }
   linked({relic,from,to}:Passage){
@@ -258,8 +270,16 @@ export class Expedition {
     if(gate && game.grounded)this.discover(gate);
     let next:PatrolMonster|undefined;
     for(const [boss,a] of this.bosses) {
-      if(a.id==='king' && !insideVault(p))continue;
-      if((a.id==='wizard' || a.id==='pharaoh') && p.y<a.y)continue;
+      if(a.id==='king'){
+        // A charge can push the player back into the doorway. Require a
+        // real retreat before restoring both guards and the king.
+        const doorway=boss===this.active && p.x>=vault.left-2.5 && p.x<vault.left &&
+          p.y>=vault.floor && p.y<vault.ceiling;
+        if(boss.hearts && (insideVault(p) || doorway)){next=boss;break;}
+        continue;
+      }
+      if(a.id==='demon' && (!this.won.has('king') || p.y>=10 || p.x<pit.left || p.x>=pit.right || p.y<pit.floor))continue;
+      if(a.id==='pharaoh' && p.y<a.y)continue;
       // Keep damage through a toss and the climb back out of the bowl.
       const bottom=a.id==='yeti' ? summit.landing.y+depth-1 : a.y-3;
       if(boss.hearts && Math.abs(p.x-a.x)<=a.rx && p.y>=bottom && p.y<=a.y+a.ry) {
@@ -283,7 +303,7 @@ export class Expedition {
       if(fire>=0 && !this.active){
         this.camp=fire;this.visited.add(fire);
         game.hearts=this.maxHearts;
-        game.resetPatrols();
+        game.resetPatrols(p);
         this.notice='Rested · Camp saved';
         this.revision++;
       }
@@ -338,9 +358,13 @@ export class Expedition {
     }
     if(this.active?.kind==='webSpider')return 'Dodge the webs. Strike when she drops her guard.';
     if(this.active?.kind==='wizard')return 'Dodge his bolts. He carries the royal vault key.';
-    if(this.active?.king)return 'Jump the shockwave. Strike as he lifts his mace.';
+    if(this.active?.king)return this.abyss.seated ? 'Leap over the knights as they charge.' : 'Jump the shockwave. Strike as he lifts his mace.';
+    if(this.won.has('king') && p.x>=253 && p.x<348 && p.y<11){
+      if(this.won.has('demon'))return this.relics.has('crown') ? 'The crown is yours. The world is open.' : 'Claim the crown in the ashes.';
+      return this.active?.demon ? 'Dodge the slam. Move off glowing cracks.' : 'Follow the demon west across the lava.';
+    }
     if(insideVault(p) && this.won.has('king'))
-      return this.relics.has('crown') ? 'The crown is yours. The world is open.' : 'Claim the crown between the banners.';
+      return this.won.has('demon') ? 'The demon has fallen.' : 'Descend through the shattered floor.';
     if(p.x>=357 && p.x<393 && p.y>=burialChamber.y && p.y<179){
       if(p.x>=389)return p.y>=175 ? 'Step west to the jungle ladder.' : 'Ride the chain lift up to the jungle ladder.';
       if(p.y<66 && p.x>=361){

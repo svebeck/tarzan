@@ -6,20 +6,24 @@ import type { PatrolMonster } from './patrol-monster.ts';
 const frost={k:'#081436',s:'#2657a3',b:'#408aca',m:'#89dfef',l:'#e2fbff',h:'#caf4ff',
   w:'#ffffff',r:'#69d2ed',V:'#a2ecff',P:'#ffffff',d:'#3883c9',o:'#ff8a2c',y:'#ffed65'};
 
-export function batModel(icy=false) {
-  const {group,body,materials,piece}=pixelRig(icy ? frost : undefined);
+const ember={k:'#10091f',s:'#331331',b:'#653451',m:'#b14747',l:'#ffc25a',h:'#f7d8ac',
+  w:'#fff5da',r:'#ed4320',V:'#ad1635',P:'#ff9131',d:'#700c2d',o:'#ffbd11',y:'#fffdb9'};
+
+export function batModel(icy=false,infernal=false) {
+  const {group,body,materials,piece}=pixelRig(infernal ? ember : icy ? frost : undefined);
   const wings=[-1,1].map(side=>{
     const wing=piece([
       '.........kkk','.......kkllmkk','.....kkmmsssbmk','....kmsssVPPVsbk',
       '...kmsVVrVVVVVsbk','..kmsVrVVVrrVVVsk','kksbVrVVrrdsrVVVsk',
       'ksbVrVrrddsksrdVsk','ksVrrddsssk.ksrdsk','ksrddkkkssk..kssdsk',
-      'ksdkk...kkk...kkkkk','kkk.......k.......kk','.k'
+      'ksdkk...kkk...kkkkk','kkk.......k.......kk',infernal?'.h........y.......h':'.k'
     ],side*3,8,-.01,1,7);
     wing.scale.x=side;
     return {wing,side};
   });
   const face=piece([
-    'k..........k','kbk......kbk','kmVk....kVmk','ksVbkkkkbVsk',
+    ...(infernal ? ['khk......khk','kwhk....khwk','kbwhk..khwbk','ksbbkkkkbbsk'] :
+      ['k..........k','kbk......kbk','kmVk....kVmk','ksVbkkkkbVsk']),
     '.ksbmmmmbsk','.kbbssssbbk','.kskssssksk',
     '.ksoykkyosk','.kkyyssyykk','..kssrrssk','..kkwhhwkk',
     '...kwrrwk','...ksddsk','...kssssk','...kksskk','..kk.kk.kk'

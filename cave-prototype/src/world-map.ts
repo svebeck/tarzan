@@ -41,6 +41,7 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
   const paths=atlasPaths(viewport.querySelector<HTMLElement>('.atlas-land')!,hero,center,occupy);
   let region=0,level=0,detail=false;
   let currentChapter=0;
+  let travel:{lastFrame?:number;elapsed:number;arrived?:number}|undefined;
   let choices:number[]=[];
   const lastLevel=new Map<number,number>();
   let save:StorySave|null=null;
@@ -108,6 +109,9 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
   }
 
   function draw(fromRegion?:number) {
+    travel=fromRegion!==undefined && !detail && hasZoneMap(id()) ? {elapsed:0} : undefined;
+    panel.classList.toggle('travelling',!!travel);
+    stops.inert=!!travel;
     title.textContent=detail ? regions[region].name : 'World map';
     panel.classList.toggle('mountains',mountains());
     void showArt(mountains());
@@ -143,15 +147,20 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
       stops.append(button);
     });
     select(index(),true,fromRegion);
+    if(travel && fromRegion!==undefined) {
+      caption.textContent=regions[fromRegion].name+' cleared';
+      label.textContent='Next · '+regions[region].name;
+    }
     title.tabIndex=-1;
     title.focus({preventScroll:true});
   }
   function move(delta:number) {
-    if(choices.length<2) return;
+    if(travel || choices.length<2) return;
     title.focus({preventScroll:true});
     sound();select(choices[(choices.indexOf(index())+delta+choices.length)%choices.length]);
   }
   function confirm() {
+    if(travel) return;
     if(!detail && hasZoneMap(id())) {
       sound();detail=true;draw();
     } else if(!go.disabled) {
@@ -183,8 +192,21 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
       panel.showModal();
       draw(fromRegion);
     },
-    animate(now:number) {
-      if(!viewport.hasAttribute('aria-busy')) paths.animate(now,weather(now,mountains()));
+    animate(now:number,density=1) {
+      if(viewport.hasAttribute('aria-busy') || document.hidden) return;
+      const redraw=weather(now,mountains(),density);
+      if(!travel) {paths.animate(now,redraw);return;}
+      // Start on the visible departure frame. A loading hitch or background tab
+      // mustn't consume the walk while the player can't see it.
+      travel.elapsed+=Math.min(100,now-(travel.lastFrame ?? now));
+      travel.lastFrame=now;
+      paths.animate(travel.elapsed,redraw);
+      if(paths.moving) return;
+      travel.arrived??=travel.elapsed;
+      if(travel.elapsed-travel.arrived>=650) {
+        detail=true;
+        draw();
+      }
     },
     key(e:KeyboardEvent) {
       const key=e.key;

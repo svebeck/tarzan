@@ -6,6 +6,7 @@ import {Cave,Material} from '../src/cave.ts';
 import {CHUNK_SIZE} from '../src/contour.ts';
 import {fluidRibbons} from '../src/fluid-surface.ts';
 import {openWorld,locationAt,regions,keep} from '../src/open-world.ts';
+import {camps} from '../src/exploration.ts';
 import {postFoot} from '../src/woodlands.ts';
 import {mineRoosts,mineSpider,mineHeart} from '../src/shovel-mine.ts';
 
@@ -135,6 +136,33 @@ test('the opening bluffs stop running jumps with the shovel on either side',()=>
   }
 });
 
+test('Expedition seeds have dry encounters across all three cave routes and the deep chambers',()=>{
+  for(const seed of [1,128,1479,1731,2342]){
+    const {level}=openWorld(seed);
+    const {solid,width,water,lava,swamp}=level.layout;
+    for(const y of [162,135,109]){
+      const tier=level.patrols.filter(p=>Math.abs(p.y-y)<=6);
+      for(const [left,right] of [[0,145],[145,287],[387,502],[502,640]]){
+        assert.ok(tier.some(p=>p.x>=left && p.x<right),`empty gallery at ${left}/${y} in ${seed}`);
+      }
+    }
+    const guards=level.patrols.filter(p=>p.caveTroll && p.y<180 || p.icy && p.kind==='spider');
+    assert.ok(guards.some(p=>p.y<95) && guards.some(p=>p.y>150));
+    for(const p of guards){
+      assert.ok(!camps.some(c=>Math.abs(c.x-p.x)<6 && Math.abs(c.y-p.y)<5));
+      for(let x=Math.floor(p.left);x<=Math.floor(p.right);x++){
+        const i=p.y*width+x;
+        assert.ok(solid[i-width] && !solid[i] && !solid[i+width] && !water[i] && !lava[i] && !swamp[i]);
+      }
+    }
+    assert.ok(level.roosts.some(r=>r.roof<96 && r.kind==='bat'));
+    for(const {roof,x} of level.roosts){
+      const i=roof*width+Math.floor(x);
+      assert.ok(solid[i] && !solid[i-width] && !water[i-width] && !lava[i-width]);
+    }
+  }
+});
+
 function fromMine(visit){
   const {level,surface}=openWorld(1479);
   const game=new Game(1479,level);
@@ -142,7 +170,7 @@ function fromMine(visit){
     let ticks=0,sandFell=false;
     // Resting at a fire renews the ambush, so track the actor across rests.
     const ambushes=mineRoosts.map(r=>game.monsters.find(m=>m.ceiling?.home.x===r.x && m.ceiling.home.roof===r.roof));
-    const seen=new Set();
+    const seen=new Set(),fought=new Set();
     function step(axis,input) {
       assert.ok(++ticks<20000,`route timed out at ${JSON.stringify(game.player.translation())}`);
       game.step(axis,input);
@@ -170,10 +198,13 @@ function fromMine(visit){
         if((target-x)*dir<=.04)break;
         assert.ok(f<3800,`stuck at ${x} heading for ${target}`);
         if(game.grounded && jumps.some(a=>(x-a)*dir>=0 && (x-a)*dir<.7))game.jump();
-        const foe=game.monsters.find(m=>m.hearts && (m.kind==='spider'||m.kind==='bat') &&
+        const foe=game.monsters.find(m=>m.hearts && (m.kind==='spider'||m.kind==='bat'||m.kind==='caveHopper') &&
           Math.abs(m.x-x)<1.55 && Math.abs(m.center.y-y)<1.2);
         if(foe){
-          if(f%21===6)game.strikeMonster({x:foe.x-x,y:foe.center.y-y},tool,true);
+          if(f%21===6){
+            const hit=game.strikeMonster({x:foe.x-x,y:foe.center.y-y},tool,true);
+            if(hit && !hit.monster.ceiling)fought.add(hit.monster);
+          }
           step(0);
           continue;
         }
@@ -202,6 +233,8 @@ function fromMine(visit){
     digAcross(109.2,'shovel',[227.5,222.5],218,230);
     assert.ok(!game.owned.has('pickaxe'));
     assert.equal(seen.size,3);
+    assert.ok([...fought].filter(m=>m.kind==='spider').length>=4,'both legs of the mine should have reachable ground spiders');
+    assert.ok([...fought].some(m=>m.kind==='caveHopper'));
     assert.equal(game.expedition.purse.coins,6);
     assert.equal(game.cave.solid[151+174*game.cave.width],Material.Stone);
     advance(105,0,{vertical:1});
@@ -422,7 +455,9 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     assert.equal(e.shortcuts.find(s=>s.id==='roots').door.lift,1);
     advance(160,0,{vertical:1});
     assert.equal(place(),'Caves');
-    while(game.player.translation().x<286) {
+    // Fight through the timberworks and castle approach.
+    for(let i=0;game.player.translation().x<286;i++) {
+      if(i%21===6)game.strikeMonster({x:1,y:0},'pickaxe',true);
       const {x}=game.player.translation();
       if(game.grounded && (x>178 && x<186 || x>206.2 && x<208 || x>260.5 && x<261.9)) game.jump();
       step(1);

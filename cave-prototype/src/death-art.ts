@@ -1,6 +1,13 @@
 import * as T from 'three';
 import type { PatrolMonster } from './patrol-monster.ts';
 
+// Three soft pulses during combat recovery. Leave the silhouette visible
+// even at the dimmest point so jumps and landings remain readable.
+export function recoveryOpacity(remaining:number){
+  if(remaining<=0)return 1;
+  return 1-.66*Math.sin(remaining*3*Math.PI)**2;
+}
+
 // Accelerate into the ground, then settle once without changing body size.
 export function fallPose(progress:number) {
   const t=Math.min(1,progress/.82);

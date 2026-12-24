@@ -10,14 +10,24 @@ export const lanternRig={
   mirrorY:30.3,
   prismX:32.5,
   receiverY:33.7,
+  warmStart:.72,chainStart:1.75,liftStart:3.18,liftEnd:4.55,returnStart:4.92,previewSeconds:5.7,
   door:{x:53.5,bottom:27,top:32,width:.85}
 } as const;
 export const faultSteps=[[28,41],[43,36],[59,31],[75,26],[86,21]];
 const faultBottom=5;
 const faultRockHeight=2;
 const faultCollapseSpeed=6.15;
-const faultFirstBreak=10;
+export const faultBase=18;
+export const faultLastBreak=86;
+const faultDelay=1.5;
 export const bellX=30;
+export const basinRig={
+  plug:{x:43,y:44},wheel:{x:43.9,y:40.6},
+  door:{x:41.5,bottom:49,top:54,width:.9},
+  previewSeconds:3.85
+} as const;
+export const quarryBraces=[42,32] as const;
+const catchTime=.52;
 export const vaultTube={x:84,y:22.44,radius:12} as const;
 export const vaultTakeoffs=[
   {takeoff:20,top:31,direction:1},
@@ -37,7 +47,27 @@ export class CaveTrial {
   released=false;
   open=false;
   motion=0;
+  hoistTime=0;
+  basinFlow=0;
+  private spillRevision=-1;
+  private spilled=0;
+  get hoistPreview(){
+    return this.released && (this.kind==='basin' && this.hoistTime<basinRig.previewSeconds ||
+      this.kind==='lantern' && this.hoistTime<lanternRig.previewSeconds);
+  }
+  quarryAge=0;
+  readonly braceCutAt=[Infinity,Infinity];
+  get bridgeFalling(){return this.kind==='quarry' && this.released && !this.open;}
+  get bridgeCaught(){return this.quarryAge>=catchTime;}
+  get bridgeY(){
+    // Take up the slack, fall one tile onto the remaining stop, then drop eight.
+    const slack=Math.min(1,Math.max(0,(this.quarryAge-.24)/(catchTime-.24)));
+    return 37-slack*slack-8*this.motion*this.motion;
+  }
   front=4;
+  faultAge=0;
+  private faultRetry=false;
+  get faultImpact(){return this.kind==='fault' && this.open && !this.faultRetry;}
   turn=0;
   private vaultCheckpoint?:Point;
   get checkpoint(){
@@ -69,24 +99,25 @@ export class CaveTrial {
   hint(hasKey=false,y=Infinity) {
     switch(this.kind) {
       case 'quarry':return hasKey ? (y<28?'Head left to the door.':'Go down the steps on the right, then turn left to the door.') :
-        this.open?'Cross the bridge to the right. The brass key is one ledge down.':
+        this.open?(y>38?'Climb down to the bridge.':'Cross the bridge. The key is one ledge down.'):
+        this.released?'The bridge is dropping!':
         y<32?'Climb the ladder beside the door. The key is across the pit.':
         this.lights.every(Boolean)?'Step left of the pit to drop the block into place.':
-        this.lights[0]?'Break the striped brace beside the bottom of the tall ladder.':
-        this.lights[1]?'Climb the tall ladder and break the striped brace on the right.':
-        'Break both striped braces with your pickaxe to make a bridge to the key.';
+        this.lights[0]?(y>35?'Climb down to the last striped brace.':'Break the last striped brace with your pickaxe.'):
+        this.lights[1]?(y<41?'Climb up to the last striped brace.':'Break the last striped brace with your pickaxe.'):
+        'Break both striped braces with your pickaxe.';
       case 'lantern':
         if(this.open) return y>=38 ? 'Take the right ladder down to the open door.' : 'Go through the raised door.';
-        if(this.released) return y>=38 ? 'Both beams are on. Take the right ladder down.' : 'The receiver is lifting the door.';
+        if(this.released) return this.hoistTime<lanternRig.chainStart ? 'The receiver is warming up.' : 'The chain is pulling the door up.';
         if(y<34) return 'Climb back up to dig through the striped shutters.';
         return 'Dig through the striped shutters to power the door. '+this.lights.filter(Boolean).length+'/2';
       case 'bell':return this.open?'Swim right through the side passage, then surface.':
         this.released?'Stay under the brass dome for air. The side passage is near the top.':
         'Dive down the left well. Break the clay pin inside the diving bell.';
       case 'fault':return this.open?'Keep moving! Jump the breaks and drop down the steps.':
-        'Break the cracked foot of the pillar. Cross as soon as it lands.';
-      case 'basin':return this.open?'Refuel on the drained shelf. Fly up, then skim left below the roof.':
-        'The passage is above the pool. Drill through the purple drain if you need a dry place to refuel.';
+        'Break the striped base. Be ready to run.';
+      case 'basin':return this.open?'Refuel in the basin. Fly up and left through the door.':
+        this.released?'The waterwheel is lifting the door.':'Drill the striped plug to feed the waterwheel.';
       case 'mine':return 'Drill diagonally down through the purple vein, or mine across via the air pocket.';
     }
   }
@@ -106,6 +137,8 @@ export class CaveTrial {
     if(this.kind==='fault'){
       for(let x=5;x<=this.front;x++)if(!faultGap(x))cave.closeGate(x,faultFloor(x)-2,2);
       this.front=4;
+      this.faultRetry=this.open;
+      this.faultAge=0;
       this.motion=this.open?1:0;
     }
   }
@@ -114,8 +147,12 @@ export class CaveTrial {
   }
   faultBreakAge(column:number) {
     if(!this.open || column<5 || column>this.front || faultGap(column))return Infinity;
-    const brokenAt=1+Math.max(0,column-faultFirstBreak)/faultCollapseSpeed;
-    return Math.max(0,this.motion-brokenAt);
+    const age=this.faultAge-faultDelay-Math.abs(column-faultBase)/faultCollapseSpeed;
+    return age>=0 ? age : Infinity;
+  }
+  faultCracked(column:number){
+    return this.open && column>=5 && column<=faultLastBreak && !faultGap(column) &&
+      this.faultAge>.04+Math.abs(column-faultBase)*.056 && this.faultBreakAge(column)===Infinity;
   }
   // The collapse removes footing. Only a landing can cause fall damage.
   step(cave:Cave,p:Point,dt:number){
@@ -123,13 +160,30 @@ export class CaveTrial {
     switch(this.kind){
       case 'quarry': {
         if(this.open)break;
-        this.lights[0]=empty(19,42)||empty(19,43);
-        this.lights[1]=empty(19,32)||empty(19,33);
+        for(const [i,y] of quarryBraces.entries()){
+          if(!this.lights[i] && (empty(19,y)||empty(19,y+1))){
+            this.lights[i]=true;
+            this.braceCutAt[i]=this.quarryAge;
+            cave.openGate(19,y,2);
+          }
+        }
+        if(!this.lights.some(Boolean))break;
+        const caught=this.bridgeCaught;
+        this.quarryAge+=dt;
+        if(!this.bridgeCaught)break;
+        if(!caught){
+          for(let x=21;x<32;x++){
+            cave.openGate(x,40,1);
+            cave.closeGate(x,36,1);
+          }
+        }
         // The lower passage runs under the right bank. Keep the return
         // ladder clear until the player is safely on the left ledge.
-        if(this.lights.every(Boolean) && p.x<20.6){
-          if(!this.released)for(let x=21;x<32;x++)cave.openGate(x,37,4);
+        if(!this.released && this.lights.every(Boolean) && p.x<20.6){
+          for(let x=21;x<32;x++)cave.openGate(x,36,4);
           this.released=true;
+        }
+        if(this.released){
           this.motion=Math.min(1,this.motion+dt*1.35);
           if(this.motion===1){
             for(let x=21;x<32;x++)cave.closeGate(x,28,4);
@@ -141,9 +195,12 @@ export class CaveTrial {
       case 'lantern': {
         lanternRig.shafts.forEach((x,i)=>this.lights[i]=empty(x,lanternRig.shutterY));
         this.released=this.lights.every(Boolean);
-        if(!this.open && this.released){
-          this.motion=Math.min(1,this.motion+dt/2.5);
-          this.open=this.motion===1;
+        if(this.hoistPreview){
+          const {liftStart,liftEnd}=lanternRig;
+          this.hoistTime+=dt;
+          const t=Math.max(0,Math.min(1,(this.hoistTime-liftStart)/(liftEnd-liftStart)));
+          this.motion=t*t*(3-2*t);
+          this.open=t===1;
         }
         break;
       }
@@ -154,9 +211,30 @@ export class CaveTrial {
           if(this.bellY===34)this.open=true;
         }
         break;
-      case 'basin':
-        if(!this.open && empty(43,44) && cave.water[tile(46,44)]<.12)this.open=true;
+      case 'basin': {
+        const {x,y}=basinRig.plug;
+        // The fluid solver runs at half the physics rate. Count only water
+        // that actually spills left over the lip, once per sweep.
+        this.basinFlow=Math.max(0,this.basinFlow-2*dt);
+        if(cave.waterRevision!==this.spillRevision){
+          this.spillRevision=cave.waterRevision;
+          if(empty(x,y)){
+            const flow=cave.slopeFlow(x,y,-1);
+            this.spilled+=flow;
+            this.basinFlow=Math.max(this.basinFlow,Math.min(1,flow*3));
+          }
+        }
+        if(!this.spilled)break;
+        this.released=true;
+        this.hoistTime+=dt;
+        // The flywheel limits the hoist speed. Sixteen tiles of water
+        // wind the full chain, leaving a little margin for the last trickle.
+        if(this.hoistTime>.12 && !this.open){
+          this.motion=Math.min(1,this.spilled/16,this.motion+dt*.32);
+          this.open=this.motion===1;
+        }
         break;
+      }
       case 'fault':
         if(!this.released && (empty(18,46)||empty(18,47))){
           cave.openGate(18,46,1);
@@ -164,17 +242,20 @@ export class CaveTrial {
           cave.openGate(18,47,9);
         }
         if(this.released && !this.open){
-          this.motion=Math.min(1,this.motion+dt*1.7);
-          if(this.motion===1){
-            for(let x=18;x<28;x++)cave.closeGate(x,44,2);
-            this.open=true;
-          }
-        } else if(this.open && (p.x>=17 || this.motion>1)){
-          this.motion+=dt;
-          const limit=Math.min(86,Math.floor(faultFirstBreak+(this.motion-1)*faultCollapseSpeed));
+          this.motion=Math.min(1,this.motion+dt*1.35);
+          this.open=this.motion===1;
+        } else if(this.open && (this.faultImpact || p.x>=17 || this.faultAge>0)){
+          this.faultAge+=dt;
+          if(this.faultAge<faultDelay)break;
+          // The impact fractures the rock under the hinge first. Both
+          // halves of the shelf then unzip away from the strike.
+          const limit=Math.min(faultLastBreak,faultBase+Math.floor((this.faultAge-faultDelay)*faultCollapseSpeed));
+          if(this.front<faultBase)this.front=faultBase-1;
           while(this.front<limit){
             const x=++this.front;
-            cave.openGate(x,faultFloor(x)-2,2);
+            if(!faultGap(x))cave.openGate(x,faultFloor(x)-2,2);
+            const west=2*faultBase-x;
+            if(west>=5 && west<x)cave.openGate(west,faultFloor(west)-2,2);
           }
         }
         break;
@@ -182,7 +263,7 @@ export class CaveTrial {
   }
 }
 
-const faultGap=(x:number)=>x>=39&&x<43 || x>=69&&x<75;
+export const faultGap=(x:number)=>x>=39&&x<43 || x>=69&&x<75;
 
 export function faultFloor(x:number){
   let y=46;
@@ -228,7 +309,7 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
     profile(solid,6,50,[-3,-3,-2,-2,-1],M.Stone);
     profile(solid,15,50,[-1,-2,-1],M.Bedrock);
     level.keyDoor={x:19.5,y:24};
-    fill(19,20,42,44,M.Stone);fill(19,20,32,34,M.Stone);
+    for(const y of quarryBraces)fill(19,20,y,y+2,M.Stone);
     fill(20,21,42,50,M.Bedrock);
     level.ladders=[{x:16.4,bottom:32,top:42},{x:21.7,bottom:24,top:32}];
     level.spider={x:35,y:24,left:31,right:38};
@@ -317,7 +398,7 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
     }
     for(let x=5;x<98;x++){
       const y=faultFloor(x);
-      if(x>=20&&x<28 || faultGap(x))continue;
+      if(faultGap(x))continue;
       fill(x,x+1,y-2,y,M.Bedrock);
       if(x>=29)fill(x,x+1,y+11,58,M.Bedrock);
     }

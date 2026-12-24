@@ -214,7 +214,9 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
       guard('axeman',x+15,y);
     } else {
       fill(x+5,x+15,y,y+4);ladder(x+5,y,y+4);ladder(x+15.99,y,y+4);
-      guard('vampire',x+10,y+4);
+      // The cloisters, watchtower and library have carved sentries on the dais.
+      if(id===224 || id===230 || id===233) guard('gargoyle',x+7,y+4,0);
+      else guard('vampire',x+10,y+4);
     }
   });
   approach(86,base);

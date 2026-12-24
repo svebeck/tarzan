@@ -191,16 +191,18 @@ export function glow(texture:T.Texture,color:number,w:number,h:number,x:number,y
   sprite.scale.set(w,h,1);sprite.position.set(x,y,z);return sprite;
 }
 
-export function lavaAnimation(emberdeep=false) {
+export function lavaAnimation(emberdeep=false,quality={value:2}) {
   const material=facetMaterial.clone(),moltenTime={value:0};
   material.onBeforeCompile=shader=>{
     shader.uniforms.moltenTime=moltenTime;
+    shader.uniforms.lavaDetail=quality;
     shader.vertexShader=`varying vec2 lavaPoint;\n`+shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       lavaPoint = vec2(position.x, position.y + position.z * 0.53);
     `);
     shader.fragmentShader=/* glsl */`
       uniform float moltenTime;
+      uniform int lavaDetail;
       varying vec2 lavaPoint;
 
       float lavaHash(vec2 tile) {
@@ -220,16 +222,16 @@ export function lavaAnimation(emberdeep=false) {
       #include <color_fragment>
       // Sample in cave coordinates so the heat crosses the seams between fluid patches.
       vec2 drift = lavaPoint - vec2(0.14, 0.075) * moltenTime;
-      float warp = lavaNoise(drift * 0.27 + vec2(18.9, 7.3)) - 0.5;
+      float warp = lavaDetail>0 ? lavaNoise(drift * 0.27 + vec2(18.9, 7.3)) - 0.5 : 0.;
       float broad = lavaNoise(drift * vec2(0.38, 0.62) + vec2(warp, -warp) * 1.8);
-      float detail = lavaNoise(mat2(0.8, 0.6, -0.6, 0.8) * drift * 0.91 + vec2(4.2, 19.7));
+      float detail = lavaDetail>0 ? lavaNoise(mat2(0.8, 0.6, -0.6, 0.8) * drift * 0.91 + vec2(4.2, 19.7)) : broad;
       float heat = smoothstep(0.39, 0.79, 0.72 * broad + 0.28 * detail);
       diffuseColor.rgb = diffuseColor.rgb * (0.82 + 0.28 * broad) + vec3(0.22, 0.17, 0.028) * heat;
       ${emberdeep ? `
       vec2 vein = drift * vec2(1.57,3.8) + vec2(detail,warp)*3.0;
       vein.y+=.36*sin(drift.x*3.4+moltenTime)+.14*cos(drift.x*7.3);
-      float crust = lavaNoise(vein + lavaNoise(vein*1.7 + moltenTime*.35)*.6);
-      float flecks = lavaNoise(vein*5. + crust*4.);
+      float crust = lavaNoise(vein + (lavaDetail==2 ? lavaNoise(vein*1.7 + moltenTime*.35)*.6 : 0.));
+      float flecks = lavaDetail>0 ? lavaNoise(vein*5. + crust*4.) : broad;
       float h = abs(crust-.51)+.15*(flecks-.5);
       vec3 magma = h<.021 ? vec3(1.,.86,.13) : h<.065 ? vec3(1.,.33,.012) :
         h<.13 ? vec3(1.,.055,.002) : h<.23 ? vec3(.68,.009,.006) : vec3(.3,.002,.018);

@@ -181,14 +181,14 @@ export function mountainWeather(basalt:T.Texture) {
         skyline[x]=y;
       }
     },
-    update(time:number,dt:number,wind:number,camera:T.OrthographicCamera,focusY:number,snowfallChange=0) {
+    update(time:number,dt:number,wind:number,camera:T.OrthographicCamera,focusY:number,snowfallChange=0,particleScale=1) {
       if(!root.visible) return;
       const center=camera.position.x,spanX=camera.right-camera.left+8,spanY=camera.top-camera.bottom+6;
       dropClouds.position.x=Math.sin(time*.56)*.44;
       drift+=dt*(.42+.69*wind);
       flakes.count=0;
       // Keep the first flakes in flight as the snowfall thins or thickens.
-      const density=calmCount+Math.round(calmCount*snowfallChange*(snowfallChange<0 ? .7 : 1));
+      const density=Math.round(particleScale*(calmCount+calmCount*snowfallChange*(snowfallChange<0 ? .7 : 1)));
       for(let i=0;i<density;i++) {
         const s=seeds[i];
         const x=wrap(s.x*spanX+drift+Math.sin(time*1.6+s.y*14)*.23,center-spanX*.5,spanX);

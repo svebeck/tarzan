@@ -132,7 +132,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     }
     for(const {x,y} of stalls)landmark(x,y,'✦','#ea90ff','Mora · Shop');
     for(const {entry:[x,y],name} of chambers)landmark(x,y,'Ω','#91ffcc',name);
-    for(const a of arenas)if(!e.won.has(a.id))mark(a.x,a.y+1,'♛','#ff846b');
+    for(const a of arenas)if(!e.won.has(a.id) && (a.id!=='demon' || e.won.has('king')))mark(a.x,a.y+1,'♛','#ff846b');
     landmark(center,floor,'▤',e.tomb.opened?'#8af9be':'#ffce68',
       'Old King’s Tomb · '+(e.tomb.opened?'Open':e.tomb.fitted.size+'/3 runes fitted'));
     if(e.vaultSeen && game.keyDoor){

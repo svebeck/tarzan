@@ -13,11 +13,12 @@ import { drillAim, pickaxeAim } from './tool-aim.ts';
 import { OilFire } from './oil-fire.ts';
 import type {Flood} from './flood.ts';
 import {meltGate, quarryLift, tarnValve, type AlpinePass} from './alpine-pass.ts';
-import { lanternRig, type CaveTrial } from './cave-trials.ts';
+import { basinRig, lanternRig, type CaveTrial } from './cave-trials.ts';
 import type {IslandTrial} from './island-trial.ts';
 import type {RiverTrial} from './river-trial.ts';
 import type {Grove} from './canopy.ts';
 import {oilState,windCenter,within,type DesertPlan} from './desert-maps.ts';
+import { CombatRewards } from './combat-rewards.ts';
 import type { PatrolMonster, MonsterAttack, MonsterWeapon } from './patrol-monster.ts';
 import { generatedEnemies, spawnEnemies, type EnemyPlan } from './enemy-roster.ts';
 import { Weather } from './weather.ts';
@@ -450,6 +451,7 @@ export class Game {
   private fastFireTicks=0;
   private drowningTicks=0;
   private attackRecovery=0;
+  get combatGrace(){return this.dead ? 0 : this.attackRecovery/ATTACK_RECOVERY_TICKS;}
   private stunTicks=0;
   private mauled=false;
   get knockdown() {
@@ -547,7 +549,8 @@ export class Game {
         .setTranslation(x,y+length/2).setRotation(-Math.PI/2));
       this.physics.createCollider(RAPIER.ColliderDesc.cuboid(length/2,.25).setFriction(0),this.bridge);
     }
-    const gate=this.trial?.kind==='lantern' ? lanternRig.door : this.alpine?.id===121 ? meltGate : undefined;
+    const gate=this.trial?.kind==='lantern' ? lanternRig.door : this.trial?.kind==='basin' ? basinRig.door :
+      this.alpine?.id===121 ? meltGate : undefined;
     if(gate) {
       const {x,bottom,top,width}=gate;
       const base=(bottom+top)/2;
@@ -612,14 +615,22 @@ export class Game {
       else door.restoreClosed();
     });
   }
-  resetPatrols(){
+  readonly rewards=new CombatRewards();
+
+  restorePatrol(enemy:PatrolMonster){
+    enemy.restoreSpawn();
+    const item=enemy.carriedPickup?.kind;
+    if(item && (this.owned.has(item) || this.pickups.some(p=>p.kind===item)))enemy.carriedPickup=undefined;
+    enemy.icicle?.reset(true);
+  }
+
+  resetPatrols(camp?:RAPIER.Vector){
     this.projectiles.reset();
+    this.rewards.reset();
     for(const enemy of this.monsters){
-      if(enemy.summoned || enemy.bossId)continue;
-      enemy.restoreSpawn();
-      const item=enemy.carriedPickup?.kind;
-      if(item && (this.owned.has(item) || this.pickups.some(p=>p.kind===item)))enemy.carriedPickup=undefined;
-      if(enemy.icicle)enemy.icicle.reset(true);
+      if(enemy.summoned || enemy.bossId || enemy.blackKnight || (enemy.eliteId && !enemy.hearts))continue;
+      if(camp && this.rewards.deferAtCamp(enemy,camp))continue;
+      this.restorePatrol(enemy);
     }
   }
 
@@ -752,11 +763,11 @@ export class Game {
     return {x,y,tile,material:this.cave.solid[tile.x+tile.y*this.cave.width]};
   }
 
-  terrainImpact(direction:RAPIER.Vector,reach:number,adjacent=false):TerrainImpact|null {
+  terrainImpact(direction:RAPIER.Vector,reach:number,adjacent=false):TerrainContact|null {
     const p=this.player.translation();
     const hit=this.terrainContact(p,direction,reach);
     if(!hit || adjacent && !inPickaxeReach(hit.tile.x,hit.tile.y,p.x,p.y)) return null;
-    return {x:hit.x,y:hit.y,material:hit.material};
+    return hit;
   }
 
   shovelImpact(direction:RAPIER.Vector):TerrainContact|null {
@@ -918,7 +929,7 @@ export class Game {
     const origin={x:p.x,y:p.y-(keyboard && !direction.y ? .24 : 0)};
     let target:(RAPIER.Vector & {monster:PatrolMonster})|null=null,nearest=Infinity;
     for(const monster of this.monsters) {
-      if(!monster.ready || monster.dive || monster.concealed) continue;
+      if(!monster.ready || monster.dive || monster.concealed || this.waitingInCourt(monster))continue;
       const point=monster.strikePoint(this.physics,origin,direction);
       if(!point) continue;
       const distance=Math.hypot(point.x-origin.x,point.y-origin.y);
@@ -937,7 +948,13 @@ export class Game {
     return point;
   }
 
+  private waitingInCourt(m:PatrolMonster){
+    const e=this.expedition;
+    return !!e && (m.king && e.abyss.seated || m.blackKnight && !e.active?.king || m.demon && !!m.hearts && !e.active?.demon);
+  }
+
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
+    if(this.waitingInCourt(monster))return false;
     if(this.fires.length && this.protectedAtFire(this.player.translation()) && monster.bossId)return false;
     if(this.expedition?.bosses.has(monster) && this.expedition.active!==monster)return false;
     if(monster.vulnerableFromX!==undefined && this.player.translation().x<monster.vulnerableFromX) return false;
@@ -949,6 +966,7 @@ export class Game {
     if(!monster.blockFlash) this.onMonsterHit?.(monster,attack);
     const fight=this.expedition?.bosses.get(monster);
     if(fight && !monster.hearts)this.expedition!.victory(this,fight);
+    if(!monster.hearts)this.rewards.defeat(this,monster);
     if(!monster.hearts && monster.carriedPickup) {
       const pickup=monster.carriedPickup;
       monster.carriedPickup=undefined;
@@ -987,7 +1005,7 @@ export class Game {
   private projectileTarget(shape:RAPIER.Shape,origin:RAPIER.Vector,velocity:RAPIER.Vector,limit:number) {
     let target:{monster:PatrolMonster;elapsed:number}|undefined;
     for(const monster of this.monsters) {
-      if(!monster.hearts || monster.dive || monster.concealed) continue;
+      if(!monster.hearts || monster.dive || monster.concealed || this.waitingInCourt(monster)) continue;
       const elapsed=monster.projectileHit(shape,origin,velocity,limit);
       if(elapsed!==undefined && elapsed<limit) {
         target={monster,elapsed};
@@ -1092,7 +1110,11 @@ export class Game {
       return;
     }
     this.drillDirection=dir;
-    this.strikeMonster(dir,'drill');
+    const struck=this.strikeMonster(dir,'drill')?.monster;
+    if(!submerged && this.expedition && struck && (struck.king || struck.demon || struck.blackKnight)){
+      // The bit heats against royal armour even when it hits no terrain.
+      this.drillHeat+=this.expedition.relics.has('cooler') ? .14 : .22;
+    }
     // Sample the face before cutting it. The bore can also hit rock beside the ray.
     const face=this.terrainImpact(dir,1.2);
     let cutMaterial:number=Material.Air;
@@ -1235,7 +1257,7 @@ export class Game {
     this.hearts=this.maxHearts;
     this.deathCause=this.lastDamage=null;
     this.springTicks=0;
-    this.hurtTicks=this.drowningTicks=0;
+    this.attackRecovery=this.hurtTicks=this.drowningTicks=0;
     this.chilledUntil=this.muddyUntil=this.dampUntil=0;
     this.inLava=false;
     this.webs?.clear();
@@ -1349,10 +1371,16 @@ export class Game {
       this.takeDamage(1,buried?'sand':'oxygen');
     }
 
+    if(this.expedition?.abyss.busy)return;
     this.projectiles.shots.length=this.projectiles.impacts.length=0;
     for(const monster of this.monsters) if(this.brew!=='ghost' && this.inRange(monster,p)) this.updateMonsterContact(monster,p,v,startX);
     const king=this.worldBoss;
-    if(king?.slam && !this.dead && king.hearts && this.activeBoss===king){
+    const abyss=this.expedition?.abyss;
+    if(abyss && king?.hearts && (king.king || king.demon) && !this.dead){
+      const away=abyss.fight(king,p,foot,STEP);
+      if(away && !this.attackRecovery && this.brew!=='ghost')this.knockBack('magic',away);
+    }
+    if(king?.slam && !abyss?.seated && !this.dead && king.hearts && this.activeBoss===king){
       const away=king.slam.step(king,p.x,foot,STEP);
       if(away && !this.attackRecovery)this.knockBack('knight',away);
     }
@@ -1370,13 +1398,14 @@ export class Game {
   }
 
   private inRange(monster:PatrolMonster,p:RAPIER.Vector) {
+    if(this.waitingInCourt(monster))return false;
     if(this.protectedAtFire(p) && (monster.bossId || monster.summoned || monster.cannon))return false;
     if(this.expedition?.bosses.has(monster) && monster.hearts)return this.expedition.active===monster;
     return !this.cave.streamed || Math.abs(monster.x-p.x)<=26 && Math.abs(monster.y-p.y)<=24;
   }
 
   private updateMonsterContact(monster:PatrolMonster,p:RAPIER.Vector,v:RAPIER.Vector,startX:number) {
-    if(monster.kind==='yeti') return;
+    if(monster.demon || monster.kind==='yeti') return;
     if(monster.cannon && !this.dead) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       const away=monster.cannon.step(this.physics,this.cave,monster,p,shape,STEP);
@@ -1393,12 +1422,28 @@ export class Game {
     const distance=Math.abs(p.x-monster.x),foot=p.y-this.footOffset;
     if(monster.contactOnly){
       if(!monster.hearts || this.attackRecovery || distance>=1.2)return;
+      if(monster.gargoyle && !monster.gargoyle.dangerous)return;
       if(monster.kind==='eel' && !this.cave.isWaterAt(monster.x,monster.center.y))return;
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       if(monster.touches(shape,p)){
-        const cause=monster.kind==='eel' ? 'shock' : monster.kind==='lavaFly' ? 'lavaFly' : 'spikes';
+        monster.gargoyle?.retreat();
+        const cause=monster.gargoyle ? 'bite' : monster.kind==='eel' ? 'shock' : monster.kind==='lavaFly' ? 'lavaFly' : 'spikes';
         this.knockBack(cause,Math.sign(p.x-monster.x) || monster.facing);
       }
+      return;
+    }
+    if(monster.leap){
+      if(!monster.ready || distance>trigger || p.y+this.footOffset<=monster.y)return;
+      const center=monster.center;
+      if(Math.abs(p.y-center.y)>2.4 ||
+        this.physics.castRay(new RAPIER.Ray(center,{x:p.x-center.x,y:p.y-center.y}),1,true,RAPIER.QueryFilterFlags.ONLY_FIXED))return;
+      const toward=Math.sign(p.x-monster.x) || monster.facing;
+      if(monster.canAttack)monster.beginAttack(toward,false,distance);
+      if(this.attackRecovery)return;
+      const slam=monster.kind==='vaultFiend' && monster.leap.impact>0;
+      const hit=slam ? distance<reach && foot<monster.y+attackHeight :
+        monster.touches(this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule,p);
+      if(hit && monster.strike())this.knockBack(monster.kind==='vaultFiend'?'club':'bite',toward);
       return;
     }
     if(monster.kind==='gnome') {
@@ -1435,7 +1480,7 @@ export class Game {
     if(monster.fish && (!this.cave.isWaterAt(monster.x,monster.y+.1) || !this.inWater)) return;
     // A normal jump peaks at 1.67 tiles. Both bosses lower their heads
     // during the rush, so the player can dodge before earning Spin Jump.
-    const lowCharge=this.expedition && (monster.boss==='bear' || monster.boss==='serpent') && monster.attackTime!==null &&
+    const lowCharge=this.expedition && (monster.charging || monster.boss==='bear' || monster.boss==='serpent') && monster.attackTime!==null &&
       monster.attackTime>=monster.rules.windup && monster.attackTime<monster.rules.windup+monster.rush;
     if(distance>Math.max(trigger,reach) || foot>=monster.y+(lowCharge ? 1.13 : height) || p.y+this.footOffset<=monster.y) return;
     // A swimming bite can carry the fish's center past the swimmer before
@@ -1478,7 +1523,7 @@ export class Game {
       return;
     }
     this.knockBack(monster.kind==='cactus' || monster.kind==='mummy' || monster.kind==='ram' ? monster.kind :
-      club ? 'club' : monster.kind==='bandit' ? 'blade' :
+      club ? 'club' : monster.kind==='bandit' || monster.kind==='imp' ? 'blade' :
       monster.kind==='crab' ? 'pinch' : monster.sabre ? (monster.sabre.move==='stab' ? 'stab' : 'sabre') :
       monster.kind==='snake' || monster.kind==='spider' || monster.kind==='scorpion' ? 'poison' : 'bite',away);
   }
@@ -1516,7 +1561,7 @@ export class Game {
     const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
     this.webs.step(this.physics,this.webSpider,player,shape,STEP,gear.length>0);
     const impact=this.webs.impact;
-    if(!impact?.hitPlayer) return;
+    if(!impact?.hitPlayer || this.attackRecovery) return;
     this.webSlowTicks=WEB_SLOW_TICKS;
     if(impact.snare && gear.length) {
       let spot:RAPIER.Vector|undefined,best=Infinity;
@@ -1541,6 +1586,7 @@ export class Game {
         return;
       }
     }
+    this.attackRecovery=ATTACK_RECOVERY_TICKS;
     this.takeDamage(1,'web');
   }
 
@@ -1554,8 +1600,10 @@ export class Game {
     const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
     const target=position ? {position,shape,headY:position.y+this.footOffset} : undefined;
     for(const icicle of this.icicles) {
-      if(icicle.step(this.physics,STEP,this.icicleSupported(icicle),this.dead ? undefined : target))
+      if(icicle.step(this.physics,STEP,this.icicleSupported(icicle),this.dead ? undefined : target) && !this.attackRecovery){
+        this.attackRecovery=ATTACK_RECOVERY_TICKS;
         this.takeDamage(1,'icicle');
+      }
     }
   }
 
@@ -1624,6 +1672,33 @@ export class Game {
 
   step(axis: number, input: AbilityInput = {}) {
     if(this.machinery.busy){this.machinery.tick(this);return;}
+    // Let water and the hoist keep moving during the cutaway without
+    // spending oxygen or letting held drill input carry the miner away.
+    if(this.trial?.hoistPreview && this.slidingGate){
+      this.drilling=this.jetting=false;
+      this.drillDirection=this.drillImpact=null;
+      if(++this.frame%2===0)this.cave.flow(this.player.translation());
+      this.trial.step(this.cave,this.player.translation(),STEP);
+      const {body,x,base,travel}=this.slidingGate;
+      body.setTranslation({x,y:base+travel*this.trial.motion},true);
+      if(this.revision!==this.cave.revision)this.rebuild();
+      return;
+    }
+    if(this.expedition?.abyss.busy){
+      // Controls and combat pause, but the hero must still land after a
+      // midair killing blow or fall with the shattered floor.
+      if(!this.expedition.abyss.age){
+        this.grapple.release();
+        this.drilling=this.jetting=this.spinning=this.expedition.gliding=false;
+        this.player.setGravityScale(1,true);
+        this.player.setLinvel({x:0,y:Math.min(0,this.player.linvel().y)},true);
+      }
+      this.expedition.abyss.reveal(this,STEP);
+      if(this.revision!==this.cave.revision)this.rebuild();
+      this.crates.step(this.player,this.simulationTime);
+      this.grounded=Math.abs(this.player.linvel().y)<.01;
+      return;
+    }
     if(this.expedition?.tomb.tick(this,STEP))return;
     if(this.cave.streamed) this.cave.focus(this.player.translation());
     if(!this.combatStarted && this.fires.length && !this.dead){
@@ -1708,6 +1783,11 @@ export class Game {
       this.drillCoast=0;
     }
     this.trial?.step(this.cave,this.player.translation(),STEP);
+    // Keep the miner clear until the falling bridge or pillar lands.
+    if(this.trial?.bridgeFalling || this.trial?.kind==='fault' && this.trial.released && !this.trial.open){
+      if(this.revision!==this.cave.revision)this.rebuild();
+      return;
+    }
     if(this.bridge && this.bridgeProgress<1) {
       const {x,length}=drawbridge,y=drawbridge.y+depth;
       const p=this.player.translation();
@@ -2126,6 +2206,7 @@ export class Game {
       }
     }
     this.updateIcicles(p);
+    if(!this.dead)this.rewards.step(this,p,STEP);
     if(this.expedition && !this.dead && this.grounded && !this.riding && !this.inWater && !this.inLava && !this.onFire)
       this.expedition.purse.rememberGround(this,p.x,foot.y);
     if(!this.dead && !this.expedition){

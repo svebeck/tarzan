@@ -8,8 +8,14 @@ const shell={
   m:'#b89974',b:'#75515c'
 };
 
-export function maggotModel(){
-  const {group,piece,materials}=pixelRig(shell);
+const molten={
+  k:'#100b21',s:'#331634',p:'#eb3d1c',a:'#ffb11a',o:'#ffea76',
+  r:'#ff411b',f:'#ffb21c',y:'#ffffcc',w:'#ffce5e',h:'#a73931',
+  m:'#512440',b:'#291a39'
+};
+
+export function maggotModel(hot=false){
+  const {group,piece,materials}=pixelRig(hot?molten:shell);
   const tail=piece([
     '.kk','.kyk','.kffkk','..krrkkk',
     '.kkhhhhmk','kwhwmmhbk','khhmbbbsk',
@@ -17,7 +23,8 @@ export function maggotModel(){
   ],-12,5,0);
   const plates=[-8,-3,2].map((x,i)=>piece([
     '..kk','..kyk','..kofk','..kfrk','..krrsk',
-    '.kkhhkk','kwwhwhmk','kwhhhhbk','khhmmmbk',
+    ...(hot ? ['.kroykk','kwhofhhk','khmfrmmk','kmrmmmbk'] :
+      ['.kkhhkk','kwwhwhmk','kwhhhhbk','khhmmmbk']),
     'khmmbbsk','kmbppssk','.kspssk','.kkakk','..kk'
   ],x,8,.01*(i+1)));
   const jaws=piece([
@@ -26,7 +33,7 @@ export function maggotModel(){
     '.ksskwwkwwk','..kkksrrkk','...kakkk','...kk'
   ],4,5,.05);
   const finish=deathFinish(group);
-  return {group,update(enemy:PatrolMonster|null,_time:number,_acc:number){
+  return {group,update(enemy:PatrolMonster|null,time:number,_acc:number){
     group.visible=!!enemy?.visible;
     if(!enemy?.visible)return;
     const fall=fallPose(enemy.collapse);
@@ -39,7 +46,7 @@ export function maggotModel(){
       plate.position.y=(8+Math.max(0,wave(i+2)))/22;
     });
     jaws.position.x=(4+wave(4))/22;
-    for(const material of materials)material.color.setScalar(1+enemy.hitFlash*5);
+    for(const material of materials)material.color.setScalar(1+enemy.hitFlash*5+(hot ? .32+.22*Math.sin(time*6+enemy.x) : 0));
     finish.enemy(enemy);
   }};
 }

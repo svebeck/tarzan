@@ -9,12 +9,11 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
   effects.before(canvas);
   const ctx=canvas.getContext('2d')!,light=effects.getContext('2d')!;
   const w=canvas.width/100,h=canvas.height/100;
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let trail=worldTrail,position=0,target=0,start=0,began=0,duration=0;
   let active=-1,destination=-1;
   let states:ReturnType<typeof trailStates>=[];
   let opening=false;
-  const pause=280,unfurl=1000;
+  const pause=650,unfurl=900;
 
   function paint(progress=1) {
     ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -61,7 +60,7 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
     destination=index;
     trail=snow ? mountainTrail : worldTrail;
     states=trailStates(snow,save,preview ? index : undefined);
-    opening=!reduced.matches && !snow && fromRegion===index-1 && states[index-1]==='active';
+    opening=!snow && fromRegion===index-1 && states[index-1]==='active';
     paint(opening ? 0 : 1);
     hero.classList.remove('walking');
     duration=0;
@@ -78,7 +77,7 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
     }
     // Older saves can have missing chapters between two replayable ones.
     const gap=states.slice(Math.min(previous,index),Math.max(previous,index)).includes('mist');
-    walk(reduced.matches || gap ? 0 : Math.min(1150,210+Math.abs(target-position)*8));
+    walk(gap ? 0 : Math.min(1150,210+Math.abs(target-position)*8));
   }
   function walk(ms:number) {
     start=position;
@@ -91,7 +90,8 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
   function animate(now:number,redrawLight:boolean) {
     if(opening) {
       if(began<0) began=now;
-      const progress=reduced.matches ? 1 : Math.max(0,Math.min(1,(now-began-pause)/unfurl));
+      if(now-began<pause) return;
+      const progress=Math.min(1,(now-began-pause)/unfurl);
       if(redrawLight || progress===1) paint(progress);
       if(progress<1) {
         if(redrawLight && progress>0) spark(position+progress*(target-position));
@@ -99,10 +99,10 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
       }
       opening=false;
       began=now;
-      walk(reduced.matches ? 0 : Math.min(2350,800+(target-position)*14));
+      walk(Math.min(3400,1050+(target-position)*24));
     }
     if(duration) {
-      const t=reduced.matches ? 1 : Math.max(0,Math.min(1,(now-began)/duration));
+      const t=Math.max(0,Math.min(1,(now-began)/duration));
       place(t===1 ? target : start+(target-start)*t);
       if(t===1) {duration=0;hero.classList.remove('walking');occupy(destination);}
       else return;
@@ -121,5 +121,5 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
     light.fillStyle='#fffee3';
     light.fillRect(x-1,y-4,2,8);light.fillRect(x-4,y-1,8,2);
   }
-  return {select,animate};
+  return {select,animate,get moving(){return opening || duration>0;}};
 }

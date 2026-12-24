@@ -159,6 +159,19 @@
         <label><input type="checkbox" id="game-sound" checked> Game audio</label>
         <label><input type="checkbox" id="game-music" checked> Music</label>
       </div>
+      <details id="graphics-settings">
+        <summary>Graphics &amp; camera</summary>
+        <div class="camera-options">
+          <label><input type="checkbox" name="shake"> Camera shake</label>
+          <label><input type="checkbox" name="pans"> Decorative pans</label>
+        </div>
+        <div data-setting="quality" role="radiogroup" aria-labelledby="quality-label">
+          <span id="quality-label">Graphics quality</span>
+        </div>
+        <div data-setting="particles" role="radiogroup" aria-labelledby="density-label">
+          <span id="density-label">Particle density</span>
+        </div>
+      </details>
       <div class="pad-only" id="pad-prompt">
         <span><kbd>✚</kbd> Navigate</span><span><kbd>A</kbd> Select</span><span><kbd>B</kbd> Back</span>
       </div>

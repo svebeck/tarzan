@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { snapActor } from './render-scale.ts';
 import { glow, noise, LIQUID_FRONT } from './art.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
@@ -534,6 +535,7 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
     mesh.position.x=light.position.x=level.key!.x;
     light.position.y=level.key!.y;
     mesh.position.y=light.position.y+(inSnow ? .48 : .08+.12*Math.sin(time*3));
+    snapActor(mesh);
     light.material.opacity=.65+.22*Math.sin(time*5);
   }};
 }

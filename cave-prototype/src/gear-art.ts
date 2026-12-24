@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {spritePart} from './pixel-sheet.ts';
+import {ART_PIXELS,snapActor} from './render-scale.ts';
 import { CHILLED_COLOR, glow, HIT_FLASH_COLOR, MUD_STAIN_COLOR } from './art.ts';
 import { upgrades, type Upgrade } from './upgrades.ts';
 
@@ -139,12 +140,12 @@ function ballTexture() {
   return map;
 }
 
-function ballShell() {
+function ballShell(size=.89) {
   const group=new T.Group();
   // Share the sheet, but keep the pickup independent of the player's frame.
   const map=(ballAtlas??=ballTexture()).clone();
   const material=new T.MeshBasicMaterial({map,alphaTest:.5,side:T.DoubleSide});
-  const shell=new T.Mesh(new T.PlaneGeometry(.89,.89),material);
+  const shell=new T.Mesh(new T.PlaneGeometry(size,size),material);
   group.add(shell);
   return {group,material,map};
 }
@@ -237,13 +238,42 @@ export function gearModel(kind: Upgrade) {
   return group;
 }
 
+// Mirror one quadrant to keep the one-pixel rim continuous at both sizes.
+function pickupRim(quarter:string[]) {
+  const top=quarter.map(row=>row+[...row].reverse().join(''));
+  return [...top,...top.slice().reverse()];
+}
+const rim=pickupRim([
+  '..........WWWW','........WW....','......WW......','.....W........',
+  '....W.........','...W..........','..W...........','..W...........',
+  '.W............','.W............','W.............','W.............',
+  'W.............','W.............'
+]);
+const boostRim=pickupRim([
+  '......WWW','....WW...','...W.....','..W......','.W.......',
+  '.W.......','W........','W........','W........'
+]);
+
 export function pickupMarker(kind:Upgrade, texture:T.Texture) {
   const group=new T.Group();
-  const ring=new T.Mesh(new T.TorusGeometry(kind==='ballBoost' ? .4 : .62,.022,6,36),
-    new T.MeshBasicMaterial({color:upgrades[kind].color}));
-  group.add(ring,gearModel(kind),glow(texture,new T.Color(upgrades[kind].color).getHex(),
+  const rows=kind==='ballBoost' ? boostRim : rim, size=rows.length;
+  const ring=spritePart([rows,size,size,size/2,size/2]);
+  ring.material.color.set(upgrades[kind].color);
+  // Display the full atlas frame. Odd-sized images center on a pixel.
+  const item=kind==='roll' ? ballShell(BALL_SIZE/ART_PIXELS).group : gearModel(kind);
+  if(kind==='roll')item.position.set(.5/ART_PIXELS,.5/ART_PIXELS,0);
+  if(kind==='ballBoost')item.position.y=.5/ART_PIXELS;
+  if(kind==='drill')item.position.x=-2/ART_PIXELS;
+  group.add(ring,item,glow(texture,new T.Color(upgrades[kind].color).getHex(),
     2.4,2.4,0,0,-.12,.46));
   return group;
+}
+
+// Keep the icon and rim rigid together. A yaw oscillation resamples the
+// artwork even when the sprite frame and the camera are both stationary.
+export function positionPickup(marker:T.Group,x:number,y:number,time:number,index:number) {
+  marker.position.set(x,y+.09*Math.sin(time*2.7+index),1);
+  snapActor(marker);
 }
 
 export function lostGearEffect() {

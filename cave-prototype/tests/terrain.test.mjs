@@ -7,6 +7,7 @@ import { contour } from '../src/contour.ts';
 import { geology } from '../src/art.ts';
 import { Game } from '../src/game.ts';
 import { keyboardAim } from '../src/tool-aim.ts';
+import { DigHints } from '../src/dig-hints.ts';
 
 await RAPIER.init();
 
@@ -120,6 +121,50 @@ test('blocked tool strikes report the material on the reachable surface', () => 
     assert.equal(game.drillImpact?.material,Material.Bedrock);
     assert.equal(game.drilling,false);
   } finally { game.dispose(); }
+});
+
+test('tool thoughts match the blocked surface and equipment, and stay quiet while digging works',()=>{
+  const {Stone,Clay,Obsidian,Tungsten,Bedrock,Ice}=Material;
+  for(const [wall,tool,gear,expected] of [
+    [Clay,'hands',['shovel','pickaxe'],'shovel'],
+    [Stone,'shovel',['pickaxe','drill'],'pickaxe'],
+    [Ice,'hands',['pickaxe'],'pickaxe'],
+    [Obsidian,'shovel',['pickaxe','drill'],'drill'],
+    [Obsidian,'shovel',['pickaxe'],'pickaxe'],
+    [Obsidian,'pickaxe',['drill'],undefined],
+    [Tungsten,'pickaxe',['drill'],'drill'],
+    [Tungsten,'shovel',['pickaxe'],undefined],
+    [Bedrock,'shovel',['pickaxe','drill'],undefined],
+  ]){
+    const solid=new Uint8Array(WIDTH*HEIGHT);
+    solid.fill(Bedrock,0,20*WIDTH);
+    for(let y=20;y<24;y++)solid[21+y*WIDTH]=wall;
+    const game=new Game(undefined,{
+      layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)},
+      spawn:{x:20.5,y:20.81},pickups:[],crates:[],startingGear:tool==='hands'?gear:[tool,...gear]
+    });
+    try {
+      game.step(0);
+      const p=game.player.translation(),direction={x:1,y:0};
+      const hit=tool==='shovel'?game.shovelImpact(direction):game.terrainImpact(direction,1.55,true);
+      assert.equal(hit?.material,wall);
+      for(const keyboard of [true,false]){
+        const hints=new DigHints();
+        const swing=t=>hints.blocked(game,tool,{direction,keyboard},hit,t);
+        swing(0);
+        assert.equal(hints.current(p,0),undefined);
+        swing(.6);
+        assert.equal(hints.current(p,.6),expected);
+        for(let t=1;t<=4;t+=.5)swing(t);
+        assert.equal(hints.current(p,4),undefined);
+        swing(9);
+        swing(9.6);
+        assert.equal(hints.current(p,9.6),expected);
+        assert.equal(hints.current({x:p.x-4,y:p.y},10),undefined);
+        assert.equal(hints.current(p,10),undefined);
+      }
+    } finally { game.dispose(); }
+  }
 });
 
 test('a crouched shovel can scoop the adjacent soft tile on a downward diagonal from flat ground', () => {

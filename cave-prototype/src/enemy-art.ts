@@ -5,6 +5,9 @@ import type { EnemyProjectiles } from './enemy-projectiles.ts';
 import type { EnemyKind, WorldBoss } from './enemy-catalog.ts';
 import { pixelRig, forestEnemy } from './forest-enemies.ts';
 import { patrolSpiderModel } from './spider-art.ts';
+import { leaperModel } from './leaper-art.ts';
+import { gargoyleModel } from './gargoyle-art.ts';
+import { impModel } from './imp-art.ts';
 import { batModel } from './bat-art.ts';
 import { maggotModel } from './maggot-art.ts';
 import { lavaFlyModel } from './lava-fly-art.ts';
@@ -18,13 +21,18 @@ import { worldBossArt } from './world-boss-art.ts';
 import { islandEnemy } from './island-enemies.ts';
 
 type MonsterView=ReturnType<typeof patrolSpiderModel>;
-type Skin=Exclude<EnemyKind,'wizard'|'yeti'>|WorldBoss|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll';
+type Skin=Exclude<EnemyKind,'wizard'|'yeti'>|WorldBoss|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll'|'demonBat'|'demonWolf'|'lavaMaggot';
 
-// The king, wizard and yeti have their own scene controllers.
+// The demon, king, wizard and yeti have their own scene controllers.
 function skinFor(m:PatrolMonster):Skin|undefined{
-  if(m.king || m.kind==='wizard' || m.kind==='yeti')return;
+  if(m.demon || m.king || m.kind==='wizard' || m.kind==='yeti')return;
   if(m.boss)return m.boss;
   if(m.caveTroll)return 'caveTroll';
+  if(m.infernal){
+    if(m.kind==='bat')return 'demonBat';
+    if(m.kind==='wolf')return 'demonWolf';
+    if(m.kind==='maggot')return 'lavaMaggot';
+  }
   if(m.icy){
     if(m.kind==='bat')return 'iceBat';
     if(m.kind==='spider')return 'iceSpider';
@@ -37,7 +45,12 @@ export function enemyModel(skin:Skin):MonsterView{
   switch(skin){
     case 'bear':case 'serpent':case 'captain':case 'pharaoh':return worldBossArt(skin);
     case 'bat':case 'iceBat':return batModel(skin==='iceBat');
-    case 'maggot':return maggotModel();
+    case 'caveHopper':case 'vaultFiend':return leaperModel(skin);
+    case 'imp':return impModel();
+    case 'gargoyle':return gargoyleModel();
+    case 'demonBat':return batModel(false,true);
+    case 'demonWolf':return forestEnemy('wolf',true);
+    case 'maggot':case 'lavaMaggot':return maggotModel(skin==='lavaMaggot');
     case 'lavaFly':return lavaFlyModel();
     case 'eel':return eelModel();
     case 'gnome':return iceGnome();

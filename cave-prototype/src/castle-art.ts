@@ -1,4 +1,5 @@
 import { pixelRig } from './forest-enemies.ts';
+import { snapActor } from './render-scale.ts';
 import { KEEP } from './wizard-duel.ts';
 import { hallLayout, hatchWidth, axeLength, type CastleHall } from './castle.ts';
 import type { UpperPlan } from './upper-castle.ts';
@@ -125,6 +126,7 @@ export function castleArt(upper?:UpperPlan) {
       view.update(gate);
       token.visible=glint.visible=!gate.taken;
       token.position.y=gate.keyY+.1*Math.sin(time*4);
+      snapActor(token);
       glint.position.y=token.position.y+.26;
       glint.scale.setScalar(.7+.6*Math.sin(time*7));
     });

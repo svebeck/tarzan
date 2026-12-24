@@ -1,10 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
+import {recoveryOpacity} from '../src/death-art.ts';
 import { Game, DEATH_TICKS, MAX_HEARTS } from '../src/game.ts';
 import { HEIGHT, WIDTH, Material } from '../src/cave.ts';
 
 await RAPIER.init();
+
+test('the blink tracks the full combat grace period, including after the initial flinch',t=>{
+  const game=new Game(undefined,arena());
+  t.after(()=>game.dispose());
+  assert.equal(recoveryOpacity(game.combatGrace),1);
+  game.knockBack('bite',1);
+  assert.equal(game.combatGrace,1);
+  ticks(game,11);
+  assert.ok(recoveryOpacity(game.combatGrace)<.4);
+  ticks(game,11);
+  assert.equal(game.hurtTicks,0);
+  assert.equal(recoveryOpacity(game.combatGrace),1);
+  ticks(game,33);
+  assert.ok(recoveryOpacity(game.combatGrace)<.4);
+  ticks(game,11);
+  assert.equal(game.combatGrace,0);
+  assert.equal(recoveryOpacity(game.combatGrace),1);
+});
 
 function arena(spider) {
   const solid=new Uint8Array(WIDTH*HEIGHT);
@@ -152,6 +171,31 @@ test('the miner can jump a counter, wait out the guard or flank it',()=>{
         assert.equal(enemy.countering,false);
       }
     } finally { game.dispose(); }
+  }
+});
+
+test('giant spider webs reach the far edge of hook range but respect solid cover',t=>{
+  t.mock.method(Math,'random',()=>.9);
+  for(const range of [15,22]){
+    const level=arena(),x=level.spawn.x+range+1;
+    level.startingGear=['grapple'];
+    level.webSpider={x,y:4,left:x,right:x,arenaLeft:9,dropSpots:[]};
+    for(let row=4;row<8;row++)level.layout.solid[18+row*WIDTH]=Material.Bedrock;
+    const game=new Game(undefined,level);
+    t.after(()=>game.dispose());
+    if(range===22){
+      game.grapple.range=range;
+      game.monster.setExpeditionHealth(12);
+    }
+    ticks(game,130);
+    assert.equal(game.webs.aim,null);
+    assert.equal(game.hearts,3);
+    game.cave.openGate(18,4,4);
+    game.useGrapple({x:1,y:0});
+    ticks(game,150);
+    assert.ok(game.monster.hearts<game.monster.rules.hearts);
+    assert.equal(game.hearts,2);
+    assert.equal(game.lastDamage,'web');
   }
 });
 

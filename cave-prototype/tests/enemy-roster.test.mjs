@@ -36,6 +36,123 @@ for(const [x,cause] of [[11,'arrow'],[32,'coconut'],[54,'cannon']]){
   });
 }
 
+for(const kind of ['caveHopper','vaultFiend']){
+  const setup=t=>room(t,11.5,{patrols:[patrolBetween(kind,10,19,4)]});
+  test(kind+' telegraphs its jump and strikes only once',t=>{
+    const game=setup(t),m=game.monsters[0];
+    let peak=4;
+    for(let i=0;i<110;i++){
+      game.step(0);
+      if(i<24)assert.equal(game.hearts,3);
+      peak=Math.max(peak,m.y);
+    }
+    assert.ok(peak>5);
+    assert.equal(game.hearts,2);
+    assert.equal(game.lastDamage,kind==='vaultFiend'?'club':'bite');
+    assert.equal(m.leap.airborne,false);
+  });
+
+  test(kind+' commits to the original target, only the fiend strikes beyond its body',t=>{
+    const game=setup(t),m=game.monsters[0];
+    for(let i=0;i<10;i++)game.step(0);
+    assert.ok(Math.abs(m.leap.target-11.5)<.1);
+    game.player.setTranslation({x:10.2,y:4.81},true);
+    for(let i=0;i<100 && !m.leap.impact;i++){
+      assert.equal(game.hearts,3);
+      game.step(0);
+    }
+    assert.ok(m.leap.impact>0);
+    assert.ok(Math.abs(m.x-11.5)<.12);
+    assert.equal(game.hearts,kind==='vaultFiend'?2:3);
+  });
+
+  test(kind+' can be interrupted before takeoff',t=>{
+    const game=setup(t),m=game.monsters[0];
+    for(let i=0;i<10;i++)game.step(0);
+    assert.ok(m.attackTime!==null);
+    assert.ok(m.hit(1,'pickaxe'));
+    assert.equal(m.attackTime,null);
+    assert.equal(m.leap.airborne,false);
+    assert.equal(m.leap.impact,0);
+  });
+
+  test(kind+' cannot jump through a low ceiling or strike through a wall',t=>{
+    const game=setup(t),m=game.monsters[0];
+    for(let i=0;i<8;i++)game.step(0);
+    for(let x=10;x<18;x++)game.cave.change(x,6,Material.Stone);
+    for(let y=4;y<6;y++)game.cave.change(12,y,Material.Stone);
+    let rose=false;
+    for(let i=0;i<100;i++){
+      game.step(0);
+      rose ||= m.y>4.25;
+      assert.ok(m.center.y+m.rules.halfHeight<=6.01);
+      assert.ok(m.x-m.rules.halfWidth>=13-.01);
+    }
+    assert.ok(rose);
+    assert.equal(game.hearts,3);
+  });
+}
+
+test('a gargoyle warns, lands one contact hit, folds up on its perch and rests',t=>{
+  const game=room(t,11,{patrols:[patrol('gargoyle',16,4)]});
+  const m=game.monsters[0],bird=m.gargoyle;
+  for(let i=0;i<32;i++)game.step(0);
+  assert.equal(bird.phase,'wake');
+  assert.equal(m.x,16);
+  assert.equal(game.hearts,3);
+  let rose=false;
+  for(let i=0;i<65 && game.hearts===3;i++){
+    game.step(0);
+    rose ||= m.y>4.5;
+  }
+  assert.ok(rose);
+  assert.equal(game.hearts,2);
+  assert.equal(bird.phase,'return');
+  for(let i=0;i<120;i++)game.step(0);
+  assert.deepEqual([bird.phase,bird.unfold,m.x,m.y,game.hearts],['stone',0,16,4,2]);
+  game.player.setTranslation({x:16,y:4.81},true);
+  for(let i=0;i<10;i++)game.step(0);
+  assert.equal(game.hearts,2);
+  for(let i=0;i<110;i++)game.step(0);
+  assert.equal(bird.phase,'wake');
+  assert.ok(m.hit(1,'pickaxe'));
+  assert.equal(bird.phase,'settle');
+  m.restoreSpawn();
+  assert.equal(m.gargoyle.phase,'stone');
+});
+
+test('gargoyles respect line of sight and commit to the launch point even if the player dodges',t=>{
+  const game=room(t,11,{patrols:[patrol('gargoyle',16,4)]});
+  const m=game.monsters[0];
+  for(let y=4;y<9;y++)game.cave.change(13,y,Material.Stone);
+  for(let i=0;i<70;i++)game.step(0);
+  assert.equal(m.gargoyle.phase,'stone');
+  for(let y=4;y<9;y++)game.cave.change(13,y,Material.Air);
+  for(let i=0;i<48;i++)game.step(0);
+  assert.equal(m.gargoyle.phase,'swoop');
+  game.player.setTranslation({x:9,y:4.81},true);
+  let nearest=16;
+  for(let i=0;i<120;i++){
+    game.step(0);
+    nearest=Math.min(nearest,m.x);
+  }
+  assert.ok(Math.abs(nearest-11)<.1);
+  assert.equal(game.hearts,3);
+  assert.equal(m.gargoyle.phase,'stone');
+});
+
+test('gargoyles have solid perches in both castle campaigns',()=>{
+  for(const level of [...[224,230,233].map(id=>storyChapter(id).level),openWorld(1479).level]){
+    const {solid,width=WIDTH}=level.layout;
+    const sentries=level.patrols.filter(m=>m.kind==='gargoyle');
+    assert.equal(sentries.length,width===WIDTH?1:3);
+    for(const {x,y} of sentries){
+      const i=Math.floor(x)+y*width;
+      assert.ok(solid[i-width] && !solid[i] && !solid[i+width]);
+    }
+  }
+});
+
 test('cave maggots hurt on contact without stopping or winding up an attack',t=>{
   const game=room(t,16,{patrols:[patrol('maggot',14,4)]});
   const bug=game.monsters[0];
@@ -198,7 +315,7 @@ test('changing rooms reuses enemy models and hides leftover actors and shots',t=
   t.after(()=>game.dispose());
   const scene=new Scene(),views=enemyViews(scene);
   views.bind(game.monsters);
-  assert.equal(views.active.length,game.monsters.length-3); // King, wizard and yeti have separate rigs.
+  assert.equal(views.active.length,game.monsters.length-4); // Demon, King, wizard and yeti have separate rigs.
   for(const {monster,view} of views.active)view.update(monster,1,0);
   const actors=scene.children.length;
   views.bind([]);

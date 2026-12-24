@@ -3,10 +3,11 @@ import type { Pickup } from './upgrades.ts';
 export type WorldBoss=keyof typeof bosses;
 export type PatrolArea={
   x:number;y:number;left:number;right:number;
-  icy?:boolean;caveTroll?:boolean;icicle?:boolean;
+  eliteId?:string;
+  icy?:boolean;caveTroll?:boolean;icicle?:boolean;infernal?:boolean;
   carriedPickup?:Pickup;
   bowGun?:boolean;mortar?:boolean;
-  boss?:WorldBoss;king?:boolean;summon?:boolean;
+  boss?:WorldBoss;king?:boolean;blackKnight?:boolean;demon?:boolean;summon?:boolean;
   shockBounds?:{left:number;right:number};
   // Optional encounter boundaries, in world coordinates.
   attackFromX?:number;vulnerableFromX?:number;
@@ -76,6 +77,14 @@ const monsters={
     windup:.23,duration:1.03,halfWidth:.45,halfHeight:.28,strikeY:.27,centerY:.27},
   crocodile:{hearts:3,speed:1.24,height:1.18,contact:0,trigger:2.44,reach:2.03,attackHeight:1.08,
     windup:.44,duration:1.68,halfWidth:1.44,halfHeight:.39,strikeY:.42,centerY:.42},
+  caveHopper:{hearts:1,speed:1.05,height:.72,contact:0,trigger:3.5,reach:.68,attackHeight:.72,
+    windup:.42,duration:1.56,halfWidth:.42,halfHeight:.34,strikeY:.38,centerY:.38},
+  vaultFiend:{hearts:3,speed:1.24,height:1.34,contact:0,trigger:3.6,reach:1.48,attackHeight:.55,
+    windup:.78,duration:2.55,halfWidth:.56,halfHeight:.63,strikeY:.67,centerY:.67},
+  gargoyle:{hearts:3,speed:9,height:1.55,contact:0,trigger:6.5,reach:0,attackHeight:0,
+    windup:.6,duration:2.4,halfWidth:.52,halfHeight:.62,strikeY:.72,centerY:.72},
+  imp:{hearts:2,speed:2.15,height:1.04,contact:.54,trigger:2.1,reach:1.29,attackHeight:.99,
+    windup:.51,duration:1.47,halfWidth:.42,halfHeight:.52,strikeY:.53,centerY:.53},
   wolf:{hearts:2,speed:2.55,height:.82,contact:.83,trigger:2.45,reach:1.04,attackHeight:.78,
     windup:.33,duration:1.14,halfWidth:.82,halfHeight:.47,strikeY:.52,centerY:.49},
   bandit:{hearts:3,speed:1.55,height:1.34,contact:.68,trigger:2.20,reach:1.92,attackHeight:1.22,
@@ -86,7 +95,8 @@ const monsters={
     windup:SPIDER_BITE_WINDUP,duration:SPIDER_BITE_DURATION,halfWidth:.70,halfHeight:.35,strikeY:.43,centerY:.32},
   troll:{hearts:3,speed:1.15,height:1.22,contact:.79,trigger:2.05,reach:1.85,attackHeight:1.13,
     windup:TROLL_BASH_WINDUP,duration:TROLL_BASH_DURATION,halfWidth:.55,halfHeight:.78,strikeY:.83,centerY:.83},
-  webSpider:{hearts:6,speed:1.4,height:1.16,contact:1.02,trigger:8.2,reach:0,attackHeight:0,
+  // The hook can hit the near edge of her body from 15 tiles away.
+  webSpider:{hearts:6,speed:1.4,height:1.16,contact:1.02,trigger:17,reach:0,attackHeight:0,
     windup:BOSS_WEB_WINDUP,duration:BOSS_WEB_DURATION,halfWidth:1.28,halfHeight:1.03,strikeY:1.17,centerY:1.15},
 };
 const caveTrollRules={...monsters.troll,hearts:2,speed:1.28,height:.89,contact:.58,trigger:1.50,reach:1.35,
@@ -110,7 +120,7 @@ export type MonsterRules=(typeof monsters)[keyof typeof monsters];
 
 export type EnemyKind=keyof typeof monsters;
 export type ArenaBoss='webSpider'|'wizard'|'yeti';
-export type BossId=WorldBoss|ArenaBoss|'king';
+export type BossId=WorldBoss|ArenaBoss|'king'|'demon';
 export type PatrolKind=Exclude<EnemyKind,ArenaBoss>;
 export type Patrol=PatrolArea & {kind:PatrolKind};
 
@@ -130,13 +140,18 @@ export function bossPatrol(boss:WorldBoss,area:Omit<PatrolArea,'boss'|'king'>):P
 }
 
 export function enemyRules(kind:EnemyKind,area:PatrolArea){
-  const standard=area.king ? kingRules : area.boss ? bosses[area.boss] :
+  const standard=area.demon ? {...kingRules,halfWidth:1.55,halfHeight:2.08,strikeY:2.12,centerY:2.12,height:4.25} :
+    area.blackKnight ? {...monsters.knight,speed:2.65,windup:.64,duration:1.92} :
+    area.king ? kingRules : area.boss ? bosses[area.boss] :
+    // The bats guard the air over lava. Let the player fight on the banks.
+    area.infernal && kind==='bat' ? {...monsters.bat,trigger:3.25} :
     kind==='troll' && area.caveTroll ? caveTrollRules : monsters[kind];
   const thrust=kind==='pirate' ? area.boss==='captain' ? captainStab : stab : undefined;
   return {standard,thrust};
 }
 
 export function bossId(kind:EnemyKind,area:PatrolArea):BossId|undefined{
+  if(area.demon)return 'demon';
   if(area.king)return 'king';
   if(area.boss)return area.boss;
   if(kind==='webSpider' || kind==='wizard' || kind==='yeti')return kind;
@@ -144,39 +159,48 @@ export function bossId(kind:EnemyKind,area:PatrolArea):BossId|undefined{
 
 export const bossNames:Record<BossId,string>={
   bear:'Old Bristleback',serpent:'The River Coil',captain:'Captain Black Gale',pharaoh:'The Sun King',
-  webSpider:'Giant Spider',yeti:'Yeti',wizard:'Wizard',king:'The Usurper King'
+  webSpider:'Giant Spider',yeti:'Yeti',wizard:'Wizard',king:'The Usurper King',demon:'Vharos, the Hollow Hunger'
 };
 
 // Fixed by the encounter and spawn, never by what the player has found.
 // The deeper galleries share enemies with the surface and get hardier variants.
 const guardianHealth:Record<BossId,number>={
-  webSpider:12,bear:12,captain:16,pharaoh:18,serpent:20,yeti:22,wizard:24,king:30
+  webSpider:12,bear:12,captain:16,pharaoh:21,serpent:24,yeti:28,wizard:30,king:38,demon:54
 };
-export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;icy:boolean;caveTroll:boolean;summoned:boolean},heightAboveDeepCaves:number):number{
+export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;infernal?:boolean;icy:boolean;caveTroll:boolean;summoned:boolean},heightAboveDeepCaves:number):number{
   if(m.bossId)return guardianHealth[m.bossId];
   const deep=heightAboveDeepCaves<0;
   switch(m.kind){
     case 'spider':
-      if(deep)return 4;
-      if(m.icy)return 5;
+      if(deep)return 5;
+      if(m.icy)return 6;
       return heightAboveDeepCaves<30 ? 3 : 2;
-    case 'bat':return m.icy ? 3 : 2;
-    case 'maggot':case 'lavaFly':return deep ? 2 : 1;
+    case 'caveHopper':return deep ? 4 : 2;
+    case 'vaultFiend':return 9;
+    case 'imp':return 6;
+    case 'gargoyle':return deep ? 8 : 5;
+    case 'bat':return m.infernal ? 5 : m.icy || deep ? 3 : 2;
+    case 'maggot':return m.infernal ? 4 : deep ? 2 : 1;
+    case 'lavaFly':return deep ? 2 : 1;
     case 'piranha':return deep ? 2 : 1;
-    case 'eel':return deep ? 3 : 2;
+    case 'eel':return deep ? 4 : 2;
     case 'bear':return 8;
     case 'shark':return 5;
-    case 'archer':case 'monkey':case 'gunner':return 4;
-    case 'wolf':case 'crab':return 3;
-    case 'pirate':case 'scorpion':case 'cactus':case 'gnome':return 4;
-    case 'bandit':case 'snake':return deep ? 6 : 4;
-    case 'mummy':return m.summoned ? 2 : 5;
-    case 'troll':return m.caveTroll ? 4 : 6;
-    case 'ram':case 'crocodile':return 6;
-    case 'swordsman':return deep ? 7 : 5;
-    case 'axeman':return deep ? 9 : 7;
-    case 'vampire':return 8;
-    case 'knight':return deep ? 12 : 10;
+    case 'archer':return deep ? 7 : 5;
+    case 'monkey':return 5;
+    case 'gunner':return 4;
+    case 'wolf':return m.infernal ? 9 : 3;
+    case 'crab':return 3;
+    case 'pirate':case 'scorpion':case 'cactus':return 4;
+    case 'gnome':return 6;
+    case 'bandit':case 'snake':return deep ? 8 : 4;
+    case 'mummy':return m.summoned ? 2 : 6;
+    case 'troll':return deep ? 9 : m.caveTroll ? 4 : 6;
+    case 'ram':case 'crocodile':return 8;
+    case 'swordsman':return deep ? 9 : 6;
+    case 'axeman':return deep ? 12 : 9;
+    case 'vampire':return 10;
+    case 'knight':return deep ? 16 : 12;
     case 'webSpider':case 'wizard':case 'yeti':return guardianHealth[m.kind];
   }
 }

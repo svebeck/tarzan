@@ -3,6 +3,32 @@ import test from 'node:test';
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Texture, Vector3 } from 'three';
 import { RenderScale, positionPixelCamera, resizePixelCamera, snapActor } from '../src/render-scale.ts';
 import {alignActorSprites,pixelMap} from '../src/pixel-sheet.ts';
+import {pickupMarker,positionPickup} from '../src/gear-art.ts';
+import {upgrades} from '../src/upgrades.ts';
+
+test('floating pickups keep a rigid pixel footprint during bobbing, rack travel and camera pans',t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+  t.after(()=>delete globalThis.document);
+  const camera=new OrthographicCamera();
+  const {width,height}=resizePixelCamera(camera,1280/800);
+  for(const [index,kind] of Object.keys(upgrades).entries()){
+    const marker=pickupMarker(kind,new Texture()),heights=new Set();
+    const point=new Vector3(.43,.21,.03);
+    let first;
+    for(let i=0;i<90;i++){
+      const x=342.5+(kind==='pickaxe' ? i/90 : 0);
+      positionPickup(marker,x,251.85,i/30,index);
+      heights.add(marker.position.y);
+      positionPixelCamera(camera,342+i/80,251-i/100);
+      const screen=marker.localToWorld(point.clone()).project(camera);
+      first??=screen;
+      for(const delta of [(screen.x-first.x)*width/2,(screen.y-first.y)*height/2])
+        assert.ok(Math.abs(delta-Math.round(delta))<1e-8,kind);
+      assert.equal(marker.quaternion.w,1,kind);
+    }
+    assert.ok(heights.size>1,kind+' still bobs');
+  }
+});
 
 test('a moving rig translates by whole art pixels without moving any joints',()=>{
   const camera=new OrthographicCamera(-16,16,10,-10,.1,110);

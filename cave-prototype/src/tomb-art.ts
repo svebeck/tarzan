@@ -164,7 +164,7 @@ export function tombArt(texture:T.Texture,preview:boolean){
     }
   }
   let pan=0,shake=0,clock=0;
-  function update(game:Game,time:number,reduced:boolean){
+  function update(game:Game,time:number,shakeEnabled:boolean){
     clock=time;
     const e=game.expedition;
     const p=game.player.translation();
@@ -175,7 +175,7 @@ export function tombArt(texture:T.Texture,preview:boolean){
     slide(travel);
     pan=order.length?smooth(age/.56)*(1-smooth((age-end+.66)/.66)):0;
     seal.material.opacity=complete ? 1.65*smooth((age-begin+.46)/.44)*(1-smooth((age-begin)/.65)) : 0;
-    if(complete && !reduced){
+    if(complete && shakeEnabled){
       shake=age<begin-.4 ? 0 : age<begin ? .065 :
         age<begin+3.6 ? .033 : .1*(1-smooth((age-begin-3.6)/.28));
     }

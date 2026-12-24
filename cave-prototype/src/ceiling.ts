@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { WIDTH, HEIGHT, type Cave } from './cave.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 
-export type Roost={kind:'bat'|'spider';x:number;roof:number};
+export type Roost={kind:'bat'|'spider';x:number;roof:number;infernal?:boolean};
 const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
 const ease=(t:number)=>t*t*(3-2*t);
 

@@ -20,7 +20,7 @@ const sounds={
 type SceneSound='rain'|'woodland'|'cave'|'raid'|'duel';
 type RaidVoice='trolls'|'help'|'dad'|'mum'|'wizard';
 type Sound=keyof typeof sounds;
-type PlayingSound={source:AudioBufferSourceNode;gain:GainNode};
+type PlayingSound={source:AudioScheduledSourceNode;gain:GainNode};
 type ActiveSound={strength:number;submerged:boolean;playing?:PlayingSound};
 type EffectsBus={filter:BiquadFilterNode;level:GainNode};
 const UNDERWATER_CUTOFF=1100;
@@ -221,6 +221,38 @@ export class GameAudio {
       if(age>.17 || age>=buffer.duration) return;
       this.startSound(sound,buffer,age,false,.008,this.effects,strength,this.effectDestination(submerged));
     });
+  }
+
+  heal(submerged:boolean){
+    this.chime([[0,660],[.072,990]],submerged);
+  }
+
+  pickup(major:boolean){
+    // Use the audio clock while the world is frozen. The high note lands
+    // as the wrist straightens, then a soft fifth rings out under the sparkle.
+    this.chime(major ? [
+      [0,392,.23,.13],[.066,494,.26,.12],[.137,659,.28,.12],
+      [.216,988,.57,.14],[.216,494,.46,.065],[.35,1480,.46,.045]
+    ] : [[0,880,.16,.09],[.064,1319,.24,.085]],false);
+  }
+
+  private chime(notes:[number,number,number?,number?][],submerged:boolean){
+    const ctx=this.context;
+    if(!ctx || this.paused || this.muted)return;
+    const now=ctx.currentTime;
+    for(const [delay,hz,duration=.24,volume=.085] of notes){
+      const note=ctx.createOscillator(),gain=ctx.createGain(),start=now+delay;
+      note.frequency.value=hz;
+      gain.gain.setValueAtTime(0,start);
+      gain.gain.linearRampToValueAtTime(volume,start+.008);
+      gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+      note.connect(gain).connect(this.effectDestination(submerged));
+      const playing={source:note,gain};
+      this.effects.add(playing);
+      note.onended=()=>{this.effects.delete(playing);note.disconnect();gain.disconnect();};
+      note.start(start);
+      note.stop(start+duration+.01);
+    }
   }
 
   updateEnemies(game:Game,player:{x:number;y:number}){

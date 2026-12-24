@@ -42,6 +42,7 @@ button:hover,button:focus-visible { background: #364448; border-color: #e2b77f }
 #aim-mode[aria-pressed="false"] .mouse-icon,#aim-mode[aria-pressed="true"] .keyboard-icon { display:none }
 .tools svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .mission { --mission-left:34px; --mission-y:calc(var(--mission-top,77px) + var(--heart-size) + var(--hud-gap)); left:var(--mission-left); top:var(--mission-y); max-width: 275px; padding: 13px 15px 11px; background: linear-gradient(90deg,#121f25e5,#16252acf); border-left: 2px solid #d6a56c; border-radius: 0 5px 5px 0; pointer-events: none }
+.mission.transforming { visibility: hidden }
 .mission-label { display: flex; align-items: center; gap: 7px; color: #d7b48a; font-size: 9px }
 .mission-label i { flex:0 0 6px; height: 6px; border: 1px solid currentColor; transform: rotate(45deg) }
 .mission p { font-size: 14px; font-weight: 550; margin: 7px 0 10px }

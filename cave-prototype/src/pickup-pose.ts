@@ -1,13 +1,14 @@
 import * as T from 'three';
 import {glow} from './art.ts';
 import type {Character} from './emberdeep.ts';
+import type {Equipment} from './upgrades.ts';
 import {recolor,spritePart} from './pixel-sheet.ts';
 import {CAMERA_DISTANCE,CAMERA_LIFT,snapPixel} from './render-scale.ts';
 
 type Rows=readonly string[];
 
-// The shafts run across both palms. HUD silhouettes are angled for square slots.
-export const liftedTools={
+// Tools are drawn along the shaft, then turned upright around the grip.
+const liftedTools={
   shovel:[
     '...kkkkkk..................kkkkk.',
     '..kWhhhhMk................kgcccBk',
@@ -69,8 +70,12 @@ export const liftedTools={
   ]
 };
 
-// Facing the viewer keeps both palms visible even when the pickup interrupts
-// a roll, a ladder climb or a tool swing. Coordinates are pixels above the boots.
+// Grip pivots measured from the top left of each tool sprite.
+const grips:Record<Equipment,[number,number]>={
+  shovel:[24,5],pickaxe:[9,9],drill:[4,6],grapple:[9,8]
+};
+
+// The hero turns toward the viewer. Coordinates are pixels above the boots.
 const heads={
   hearthkeeper:[
     '......kkkkkkkk......','....kkgywwyyggkk....','...kgyyygggggggck...',
@@ -109,18 +114,24 @@ const suit=[
   '..kktttkkkktttkk..','.kccBBBk..kBBBcck.','kBBBbbbk..kbbbBBBk',
   'kggccBBk..kBBccggk','kkkkkkkk..kkkkkkkk'
 ];
-const sleeve=[
-  '...kkkkkk....','...kgyyygk...','...kBcccBk...','....kbbbbk...',
-  '.....kpppsk..','.....kwppsk..','......kpppsk.','......kwppsk.',
-  '.......kppsk.','.......kwppsk','.......kwppsk','.......knppsk',
-  '.......kpppsk','.......kppssk','......kpppssk','......knppsk.',
-  '.....kwppssk.','....kwpppsk..','...kkppsssk..','..kggksssk...',
-  '.kgycgkbk....','kgyccBBk.....','kgcccBBk.....','kccBBBbk.....',
-  'kBbbbbk......','kbbbk........','.kkk.........'
+const hip=[
+  '.....kkkkk','...kkgyyyk','..kgyggcck','.kggcccBBk','kccBBbbbk.',
+  'kBBbbkkk..','kssppsk...','kwppssk...','.kpskkk...',
+  '.kkkgygkk.','..kgyggck.','..kgcccBk.','...kBBBbk.','....kkkk..'
 ];
-const mitt=[
-  '.....kk..','..kkkygkk','.kyyyggck','kyggggcbk',
-  'kgcBBBbk.','kBbbbbk..','.kkkkk...'
+const upper=[
+  '......kkk..','.....kppsk.','....kwppsk.','...kwppssk.','..kppsssk..',
+  '.kkkpssk...','kgyykkk....','kyggcBk....','kgccBBk....','kBBbbk.....','.kkkk......'
+];
+const forearm=[
+  '.kkkkkk.','kgyyyggk','kccBBbbk','.kbbbbk.','.kwppsk.','.kwppsk.',
+  '.knppsk.','.kppssk.','.kpsssk.','..kssk..','...kk...'
+];
+const grip=[
+  '..kkkkk..','.kygyggk.','kygcgcgck','kgcccccBk','kBbyyygbk','.kBccBBk.','..kkkkk..'
+];
+const palm=[
+  '......kkk','kk..kkgyk','kykkgygck','kgyyggck.','.kgccBk..','..kBBbk..','...kkk...'
 ];
 const glint=['...w...','...y...','..ywy..','wywWwyw','..ywy..','...y...','...w...'];
 const colors:Record<Character,Record<string,string>>={
@@ -139,20 +150,22 @@ function sprite(rows:Rows,x=0,y=0,z=0){
 function liftingHero(id:Character){
   const root=new T.Group();
   const head=sprite(heads[id],0,14,.06);
-  root.add(sprite(recolor(suit,colors[id])),head);
-  const arms=[-1,1].map(side=>{
-    const upper=sprite(recolor(sleeve,colors[id]),side*10.5,12,.02);
-    const hand=sprite(mitt,side*10.5,0,.09);
-    upper.scale.x=hand.scale.x=side;
-    root.add(upper,hand);
-    return {upper,hand,side};
-  });
-  return {root,pose(raise:number){
-    head.position.y=(13+Math.round(2*raise))/22;
-    for(const {upper,hand,side} of arms){
-      upper.scale.y=(16+12*raise)/sleeve.length;
-      hand.position.set(side*(10.5-Math.round(3*raise))/22,(26+Math.round(12*raise))/22,.09);
-    }
+  const free=sprite(recolor(hip,colors[id]),-9,5,.03);
+  const shoulder=sprite(recolor(upper,colors[id]),11.5,10,.02);
+  const arm=sprite(recolor(forearm,colors[id]),14,19,.03);
+  const fist=sprite(grip,14,0,.09),hand=sprite(palm,14,0,.09);
+  root.add(sprite(recolor(suit,colors[id])),free,shoulder,arm,head,fist,hand);
+  return {root,pose(raise:number,tool:boolean){
+    // Pivot around the elbow and keep the prize attached to the wrist.
+    const angle=-1.24*(1-raise);
+    arm.rotation.z=angle;
+    const x=14-Math.round(10*Math.sin(angle)),y=19+Math.round(10*Math.cos(angle));
+    fist.visible=tool;
+    hand.visible=!tool;
+    fist.position.set(x/22,y/22,.09);
+    hand.position.copy(fist.position);
+    head.position.y=(12+Math.round(2*raise))/22;
+    return {x,y:y+4};
   }};
 }
 
@@ -172,26 +185,36 @@ export function pickupPose(texture:T.Texture){
   });
   light.add(halo,core,...rays,...stars);
   group.add(light);
-  function show(id:Character,rows:Rows,color:string,x:number,feet:number,tool:boolean){
+  function show(id:Character,prize:Rows|Equipment,color:string,x:number,feet:number){
+    const tool=typeof prize==='string' ? prize : undefined;
+    const rows=typeof prize==='string' ? liftedTools[prize] : prize;
     let hero=heroes.get(id);
     if(!hero){hero=liftingHero(id);heroes.set(id,hero);}
     let item=items.get(rows);
-    if(!item){item=sprite(rows,0,0,.08);items.set(rows,item);}
+    if(!item){
+      item=tool ? spritePart([rows,rows[0].length,rows.length,...grips[tool]]) : sprite(rows);
+      items.set(rows,item);
+    }
     group.clear().add(light,hero.root,item);
     group.position.set(snapPixel(x),snapPixel(feet)+2*CAMERA_LIFT/CAMERA_DISTANCE,2);
     group.visible=true;
     halo.material.color.set(color).lerp(new T.Color(0xff9d25),.35);
-    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     return (t:number)=>{
-      const rise=reduced ? 1 : T.MathUtils.smoothstep(t,0,.23);
-      hero.pose(rise);
+      const rise=T.MathUtils.smoothstep(t,0,.23);
+      const wrist=hero.pose(rise,!!tool);
       const shine=T.MathUtils.smoothstep(t,0,.15)*(1-T.MathUtils.smoothstep(t,.72,1));
-      item.scale.setScalar((tool ? 1 : 1.45)*(.7+.3*rise));
-      item.position.y=(30+Math.round(12*rise)-(tool ? Math.floor(rows.length/2)-1 : 0))/22;
-      light.position.y=item.position.y+rows.length*item.scale.y/44;
+      if(tool){
+        item.rotation.z=(tool==='shovel' ? -1 : 1)*Math.PI/2-.65*(1-rise);
+        item.position.set(wrist.x/22,wrist.y/22,.08);
+        light.position.set((wrist.x+8*(1-rise))/22,(wrist.y+12)/22,0);
+      }else{
+        item.scale.setScalar(1.45*(.7+.3*rise));
+        item.position.set(wrist.x/22,(wrist.y+3)/22,.08);
+        light.position.set(item.position.x,item.position.y+rows.length*item.scale.y/44,0);
+      }
       halo.material.opacity=shine*1.25;
       core.material.opacity=shine;
-      const angle=reduced ? 0 : .42*t;
+      const angle=.42*t;
       rays.forEach((ray,i)=>{
         ray.rotation.z=i*Math.PI/6+angle;
         ray.position.set(-Math.sin(ray.rotation.z)*.58,Math.cos(ray.rotation.z)*.58,-.2);
@@ -199,7 +222,7 @@ export function pickupPose(texture:T.Texture){
         ray.material.opacity=.52*shine;
       });
       stars.forEach((star,i)=>{
-        const phase=reduced ? .5 : (i*.37+t*1.3)%1;
+        const phase=(i*.37+t*1.3)%1;
         const a=i*2.4+angle,r=.73+phase*(.62+.23*(i%3));
         star.position.set(Math.cos(a)*r,Math.sin(a)*r,-.15);
         star.scale.setScalar(shine*Math.sin(phase*Math.PI)*(i%2 ? .77 : 1.15));

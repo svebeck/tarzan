@@ -78,7 +78,7 @@ export function stormParticles(root:T.Group) {
   });
   const wrap=(v:number,span:number)=>v-span*Math.floor(v/span);
   return (time:number,cx:number,cy:number,hw:number,hh:number,
-          {floor,intensity,kind,wind,drift}:Weather)=>{
+          {floor,intensity,kind,wind,drift}:Weather,density=1)=>{
 
     drops.visible=!!floor && intensity>0;
     if(!drops.visible || !floor) return;
@@ -87,7 +87,8 @@ export function stormParticles(root:T.Group) {
     const sand=kind==='sandstorm';
     drops.material.opacity=intensity*(sand ? .7 : kind==='thunderstorm' && stormPhase(time)>0 ? .65 : .46);
     let visible=0;
-    for(let i=0;i<seeds.length;i++) {
+    const count=Math.round(seeds.length*density);
+    for(let i=0;i<count;i++) {
       const d=seeds[i];
       if(sand) {
         const x=cx+wrap(d.x*width+drift*d.speed/14-cx,width)-width/2;

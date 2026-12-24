@@ -22,9 +22,12 @@ function visit(x,y,gear,run){
   function step(n=1,axis=0,input={}){
     for(let i=0;i<n;i++)g.step(axis,input);
   }
-  function walk(target,input={}){
+  function walk(target,input={},fight=false){
     const dir=Math.sign(target-pos().x);
-    for(let i=0;i<520 && (target-pos().x)*dir>.05;i++)step(1,dir,input);
+    for(let i=0;i<520 && (target-pos().x)*dir>.05;i++){
+      if(fight && i%21===6)g.strikeMonster({x:dir,y:0},'pickaxe',true);
+      step(1,dir,input);
+    }
     assert.ok(Math.abs(pos().x-target)<.2,'missed '+target+' at '+JSON.stringify(pos()));
   }
   try{
@@ -295,6 +298,7 @@ test('descend the caldera ladder for the suit, Ember rune and lining',()=>{
     step(285,0,{vertical:-1});
     walk(241.5);
     assert.ok(e.relics.has('thermo'));
+    step(65); // Let the first patrol pass before committing to the dives.
     for(const [entry,exit,island] of [[230,217,211],[205,196,186],[180,168,163]]){
       walk(entry,{vertical:1});step(104,0,{vertical:-1});
       walk(exit);
@@ -347,7 +351,9 @@ test('a miner with just a pickaxe can escape the shaft pool and reopen the board
   visit(362,15,['pickaxe'],(g,e,pos,step,walk)=>{
     step(170,0,{vertical:1});
     for(const [x,y] of [[355,36],[329,58],[347,89],[326,107]]){
-      walk(x);step(12);
+      // Clear the guards on the haulway with the same pickaxe.
+      walk(x,{},true);
+      step(12);
       for(let i=0;i<350 && pos().y<y+.5;i++)step(1,0,{vertical:1});
     }
     for(const x of [326,325])for(let i=0;i<3;i++){

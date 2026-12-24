@@ -1,4 +1,5 @@
 import {beastPart} from './beast-sprites.ts';
+import {alignActorSprites,spritePart} from './pixel-sheet.ts';
 import {pixelRig} from './forest-enemies.ts';
 import * as T from 'three';
 import { deathFinish } from './death-art.ts';
@@ -170,7 +171,22 @@ export function spiderWebArt() {
   const net=new T.BufferGeometry().setFromPoints(points);
   const slow=new T.LineSegments(net,silk);
   const stash=new T.LineSegments(net,new T.LineBasicMaterial({color:tinted,transparent:true,opacity:.76,depthWrite:false}));
-  const shot=new T.Mesh(new T.IcosahedronGeometry(.15,1),new T.MeshBasicMaterial({color:white,wireframe:true}));
+  const shot=spritePart([[
+    '.....kkk.....',
+    '.kk.khWhk.kk.',
+    '.kWWWhWhWWMk.',
+    '..Wk.WWW.kW..',
+    '.kW.WiWih.Wk.',
+    'khhWiWWWihhMk',
+    'kWWWWWWWWWhhk',
+    'khhWiWWWihhMk',
+    '.kW.hiWih.hk.',
+    '..hk.hhh.kh..',
+    '.kMhhhWhhhMk.',
+    '.kk.kMhMk.kk.',
+    '.....kkk.....',
+  ],13,13,6.5,6.5]);
+  alignActorSprites(shot);
   const tail=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3()]),silk.clone());
   const drag=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(),new T.Vector3()]),
     new T.LineBasicMaterial({color:tinted,transparent:true,opacity:0,depthWrite:false}));
@@ -196,11 +212,9 @@ export function spiderWebArt() {
     if(active) {
       const {x,y}=active.position;
       shot.position.set(x,y,1.36);
-      shot.rotation.set(time*18,time*15,time*26);
-      shot.scale.setScalar(active.snare ? 1.45 : 1);
       shot.material.color.setHex(active.snare ? tinted : white);
       const pos=tail.geometry.getAttribute('position');
-      const length=Math.min(active.snare ? 4.2 : .8,Math.hypot(x-active.origin.x,y-active.origin.y));
+      const length=Math.min(active.snare ? 4.2 : 2,Math.hypot(x-active.origin.x,y-active.origin.y));
       pos.setXYZ(0,x,y,1.36);
       pos.setXYZ(1,x-active.direction.x*length,y-active.direction.y*length,1.36);
       pos.needsUpdate=true;

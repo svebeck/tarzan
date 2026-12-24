@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import type { PatrolMonster } from './patrol-monster.ts';
 
 const WEB_SPEED=13;
-const WEB_RANGE=10.4;
+const WEB_OVERSHOOT=2.2;
 const FIXED=RAPIER.QueryFilterFlags.ONLY_FIXED;
 type Point=RAPIER.Vector;
 type Shot={origin:Point;position:Point;direction:Point;remaining:number;snare:boolean};
@@ -23,7 +23,6 @@ export class SpiderWebs {
   step(world:RAPIER.World,spider:PatrolMonster,player:Point,shape:RAPIER.Shape,dt:number,canSteal:boolean) {
     this.fired=false;
     this.impact=null;
-    if(!spider.hearts) { this.clear(); return; }
     const shot=this.shot;
     if(shot) {
       const length=Math.min(shot.remaining,WEB_SPEED*dt);
@@ -36,9 +35,10 @@ export class SpiderWebs {
       if(hitPlayer || wall) this.impact={position:shot.position,hitPlayer,snare:shot.snare};
       if(this.impact || shot.remaining<=0) this.shot=null;
     }
+    // Defeating the spider stops new attacks, not silk already in flight.
+    if(!spider.hearts) {this.aim=null;return;}
 
-    // A block starts the boss's counter before the normal targeting pass.
-    // Aim it once, just as for a regular web shot.
+    // Blocks and hook hits can start a counter before the normal targeting pass.
     if(spider.attackTime===null || (spider.countering && !this.aim)) {
       this.aim=null;
       const from=spider.center;
@@ -51,7 +51,11 @@ export class SpiderWebs {
       this.snare=canSteal && Math.random()<.45;
     } else if(this.aim && spider.strike()) {
       const origin=spider.center;
-      this.shot={origin,position:origin,direction:this.aim,remaining:WEB_RANGE,snare:this.snare};
+      // Reacquire a retreating attacker at release. Once airborne the web
+      // flies straight, so a jump can still send it into the obsidian.
+      const dx=player.x-origin.x,dy=player.y-origin.y,distance=Math.hypot(dx,dy);
+      const direction=spider.countering && distance>.1 ? {x:dx/distance,y:dy/distance} : this.aim;
+      this.shot={origin,position:origin,direction,remaining:spider.rules.trigger+WEB_OVERSHOOT,snare:this.snare};
       this.fired=true;
     }
   }

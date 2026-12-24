@@ -102,13 +102,13 @@ const terrainFunctions=/* glsl */`
 
   vec3 deepRock(sampler2D basalt,vec2 p,float edge,float grit) {
     // Plum slate with copper glints, cooled to violet under the snow.
-    vec2 cleft=vec2(fracture(p.y/16.,9.),fracture(p.x/19.,11.))-.5;
+    vec2 cleft=terrainDetail>0 ? vec2(fracture(p.y/16.,9.),fracture(p.x/19.,11.))-.5 : vec2(0.);
     vec3 plate=texture2D(basalt,(vec2(p.x-.32*p.y,p.y)+cleft*8.)/vec2(157.,104.)).rgb;
     float relief=dot(plate,vec3(.55,.35,.10));
     vec3 facet=winter ? vec3(.45,.39,.95) : vec3(.61,.235,.51);
     vec3 glint=winter ? vec3(.49,.57,.91) : vec3(.82,.31,.14);
     vec3 color=vec3(.006,.002,.011)+relief*facet;
-    color+=glint*max(0.,plate.r-.29)*(.28+.55*fracture((p.x+p.y)/34.,17.));
+    color+=glint*max(0.,plate.r-.29)*(terrainDetail==2 ? .28+.55*fracture((p.x+p.y)/34.,17.) : .55);
     if(edge>=3.){
       // Follow each exposed side continuously across tile and chunk seams.
       bool wall=edge>=5.;
@@ -135,7 +135,7 @@ const terrainFunctions=/* glsl */`
   vec3 weatheredRock(sampler2D basalt,vec2 p,float dust) {
     // Break the tall columns into smaller, worn fragments. Use the same
     // sediment grain as the adjacent soil to chip the edges and dull the shine.
-    vec2 wear=vec2(fracture(p.y/13.,5.),fracture(p.x/11.,7.))-.5;
+    vec2 wear=terrainDetail==2 ? vec2(fracture(p.y/13.,5.),fracture(p.x/11.,7.))-.5 : vec2(0.);
     vec2 uv=vec2(p.x+.32*p.y,p.y)+wear*8.+(dust-.35)*3.;
     vec3 chips=texture2D(basalt,uv/vec2(135.,94.)).rgb;
     float relief=dot(chips,vec3(.55,.35,.10));
@@ -187,7 +187,7 @@ const terrainFunctions=/* glsl */`
 
 // The material masks come from the diggable contour mesh. Anchor the pixel
 // clusters in world space so opening the dam never moves the surrounding stone.
-export function emberdeepRock(damDemo:boolean) {
+export function emberdeepRock(damDemo:boolean,detail={value:2}) {
   const material=new T.MeshBasicMaterial({map:art.basalt,side:T.DoubleSide});
   const tint={value:new T.Vector3(1,1,1)},castle={value:false},woodland={value:false};
   const connected={value:false};
@@ -196,6 +196,7 @@ export function emberdeepRock(damDemo:boolean) {
   const winter={value:false},portal={value:new T.Vector2(-100,-100)};
   const jungle={value:false};
   material.onBeforeCompile=shader=>{
+    shader.uniforms.terrainDetail=detail;
     shader.uniforms.winter=winter;
     shader.uniforms.trailTint=tint;
     shader.uniforms.castle=castle;
@@ -216,6 +217,7 @@ export function emberdeepRock(damDemo:boolean) {
       rock=position;
     `);
     shader.fragmentShader=varyings+`
+      uniform int terrainDetail;
       uniform bool winter;
       uniform bool castle;
       uniform bool connected;
@@ -262,7 +264,7 @@ export function emberdeepRock(damDemo:boolean) {
 
       vec3 stone=vec3(0.);
       if(cover.w+minerals.x+cover.y>0.){
-        vec3 soil=texture2D(earth,p/256.).rgb;
+        vec3 soil=terrainDetail==0 && minerals.x+cover.y==0. ? vec3(.35) : texture2D(earth,p/256.).rgb;
         stone=soil*(minerals.x+cover.y*vec3(.68,.77,.88));
         if(cover.w>0.){
           vec3 rockColor=weatheredRock(map,p,soil.r);
@@ -1480,7 +1482,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
       if(!passage) {
         const group=new T.Group();
         root.add(group);
-        passage={group,alpine:chapter.level.alpine && alpineArt(group,chapter.level),cues:caveTrialArt(group,chapter.level),markers:trailMarkers(group,texture,chapter.level,[],[])};
+        passage={group,alpine:chapter.level.alpine && alpineArt(group,chapter.level),cues:caveTrialArt(group,chapter.level,texture),markers:trailMarkers(group,texture,chapter.level,[],[])};
         passages.set(chapter.name,passage);
       }
       passage.group.visible=true;
@@ -1509,12 +1511,12 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     for(const wisp of wisps) {wisp.start=-10;wisp.puff.visible=false;}
     lastTick=-1;
   }
-  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number,bridgeAngle=0) {
+  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number,bridgeAngle=0,density=1) {
     const {kind,intensity,drift}=weather;
     const storm=kind==='thunderstorm';
     // Keep passing clouds lighter than the two permanent thunderstorms.
     const shade=storm ? 1 : Math.max(0,intensity)*(scene==='snow' ? .55 : .8);
-    particles(simulationTime,cx,cy,halfWidth,halfHeight,weather);
+    particles(simulationTime,cx,cy,halfWidth,halfHeight,weather,density);
     passage?.markers?.update(time,hasKey);
     if(current?.level.alpine)passage?.alpine?.(current.level.alpine);
     if(current?.level.trial)passage?.cues(current.level.trial,simulationTime);
@@ -1546,10 +1548,11 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     }
     aura.material.opacity=(cooled ? .72 : .35)+.12*Math.sin(time*3);
     furnace.material.opacity=(cooled ? .09 : .43)+.055*Math.sin(time*5);
-    motes.count=18+Math.min(58,embers.length*3);
+    const distant=Math.round(18*density);
+    motes.count=distant+Math.round(Math.min(58,embers.length*3)*density);
     for(let i=0;i<motes.count;i++) {
       const t=(noise(i,12)+time*(.21+.37*noise(i,7)))%1;
-      const far=i<18;
+      const far=i<distant;
       const source=embers[Math.floor(noise(i,1)*embers.length)];
       const x=far ? cx+T.MathUtils.euclideanModulo(noise(i,1)*26-cx*.55,26)-13 : source.x;
       const y=far ? cy-5 : source.y;
