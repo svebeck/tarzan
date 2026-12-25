@@ -5,6 +5,7 @@ import { SNOW_DEPTH } from './generator.ts';
 import type { Chunk, Vertex } from './contour.ts';
 import type { FluidPatch } from './fluid-surface.ts';
 import type { IdlePose } from './idle-animation.ts';
+import { ART_PIXELS } from './render-scale.ts';
 
 export function noise(x: number, y: number) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -497,7 +498,7 @@ export function miner(emberdeep=false) {
     // crosses the helmet and slide the grip out to the end of the handle.
     arm.position.y=.265+(swing?.lift ?? 0);
     if(swing) arm.position.x=.19-.15*swing.windup;
-    grip.position.x=.32+.09*(swing?.active ?? 0);
+    grip.position.set(.32+.09*(swing?.active ?? 0),0,.01);
     grip.scale.setScalar(swing?.size ?? 1);
     trail.visible=!!swing && swing.opacity>.01 && swing.tail-swing.lead>.04;
     if(!swing || !trail.visible) return;
@@ -569,16 +570,20 @@ export function miner(emberdeep=false) {
     const pose=stroke??idle;
     arm.visible=!pose;
     posedFront.upper.visible=posedBack.upper.visible=!!pose;
-    closedEye.visible=idle?.move==='sleep' && idle.weight>.55;
+    closedEye.visible=!!idle?.eyesClosed;
     whistleMouth.visible=idle?.move==='whistle' && idle.weight>.5;
     if(!pose) return;
     if(emberdeep) backArm.visible=false;
-    // Scratch with the hand nearest the camera.
-    const scratch=emberdeep && idle?.move==='scratch' && !stroke;
-    posedFront.upper.rotation.z=T.MathUtils.lerp(-1.35,scratch ? pose.backArm : pose.frontArm,pose.weight);
-    posedBack.upper.rotation.z=T.MathUtils.lerp(emberdeep ? freeArmRest : -1.65,scratch ? pose.frontArm : pose.backArm,pose.weight);
-    posedFront.forearm.rotation.z=(scratch ? pose.backElbow : pose.frontElbow)*pose.weight;
-    posedBack.forearm.rotation.z=(scratch ? pose.frontElbow : pose.backElbow)*pose.weight;
+    // Idle poses already contain the in-between frames. Only action poses
+    // blend joint angles continuously (swimming, swinging and tumbling).
+    const lift=stroke ? 0 : (idle?.shoulderLift ?? 0)/ART_PIXELS;
+    posedFront.upper.position.y=.265+(idle?.move==='shrug' ? lift : 0);
+    posedBack.upper.position.y=.265+lift;
+    const blend=stroke?.weight ?? 1;
+    posedFront.upper.rotation.z=T.MathUtils.lerp(-1.35,pose.frontArm,blend);
+    posedBack.upper.rotation.z=T.MathUtils.lerp(emberdeep ? freeArmRest : -1.65,pose.backArm,blend);
+    posedFront.forearm.rotation.z=pose.frontElbow*blend;
+    posedBack.forearm.rotation.z=pose.backElbow*blend;
   }
 
   return {group,legs,poseLeg,legHipLimit,torso,head,arm,backArm,freeArmRest,posedFront,posedBack,grip,pickaxe,poseToolSwing,poseHands,poseArms,

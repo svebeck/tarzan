@@ -19,9 +19,11 @@ import { stormParticles, stormSky, sandstormSky } from './storm-art.ts';
 import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
-import {alignActorSprites,pixelMap,pixels,spriteMap} from './pixel-sheet.ts';
+import {alignActorSprites,pixelMap,pixels,recolor,spriteMap} from './pixel-sheet.ts';
 import {ballBoostPixels} from './gear-art.ts';
 import { climbingMiner } from './climber.ts';
+import type { IdlePose } from './idle-animation.ts';
+import {bootFrame,travelArt,travelGrip,type TravelPose} from './travel-art.ts';
 
 const art:Record<string,T.Texture>={};
 
@@ -853,7 +855,8 @@ function lanternBeam() {
     ctx.fillStyle='rgba(255,199,92,'+Math.pow(1-i/12,2)*.49+')';
     ctx.fillRect(i*6,15-i,6,4+i*2);
   }
-  const beam=plane(pixelMap(new T.CanvasTexture(canvas)),72/22,34/22,.43+36/22,.395,-.25);
+  const beam=plane(pixelMap(new T.CanvasTexture(canvas)),72/22,34/22,.43,.395,-.25);
+  beam.geometry.translate(36/22,0,0);
   beam.material.alphaTest=0;
   beam.material.transparent=true;
   beam.material.depthWrite=false;
@@ -882,13 +885,18 @@ function scarfTail(long:boolean) {
   mesh.position.set(-.16,long ? .43 : .39,long ? .015 : -.025);
   const angles=new Float32Array(steps+1);
   let first=true,ripple=0;
-  return {mesh,update(time:number,dt:number,vx:number,vy:number,facing:number,water:boolean,tuck:number) {
+  return {mesh,update(time:number,dt:number,vx:number,vy:number,facing:number,water:boolean,tuck:number,originalIdle:boolean) {
     const speed=T.MathUtils.smoothstep(Math.abs(vx),.12,5);
     const flow=water ? .72 : speed;
     const lift=T.MathUtils.clamp(-vy*.064,-.58,.85);
     const heading=T.MathUtils.lerp(facing,Math.sign(vx),speed);
     ripple+=(flow-ripple)*(1-Math.exp(-dt*9));
     const phase=time*(water ? 4 : 10)+(long ? 0 : 1.1);
+    // Let a slow ripple travel out from the collar while standing still.
+    // Hold each cloth pose for a few frames so tiny edge pixels don't crawl.
+    const breeze=Math.floor(time*12)/12*3.6+(long ? 0 : .85);
+    const sway=originalIdle ? 0 : (long ? .18 : .15)*(1-T.MathUtils.smoothstep(ripple,0,.35))*
+      (1-T.MathUtils.smoothstep(Math.abs(vy),0,2))*(water ? 0 : 1);
     const length=(long ? 1.29 : 1.02)/steps;
     let x=0,y=0;
     for(let i=0;i<=steps;i++) {
@@ -898,11 +906,12 @@ function scarfTail(long:boolean) {
       const ease=first ? 1 : 1-Math.exp(-dt*(long ? 19 : 23)/(1+2*t));
       angles[i]+=(angle-angles[i])*ease;
       // Propagate the wave along the cloth independently of the turn lag.
-      const wave=Math.sin(phase-t*7.5)*(.06+.65*ripple)*(.45+.55*t);
+      const wave=Math.sin(phase-t*7.5)*(originalIdle ? .06+.65*ripple : .71*ripple)*(.45+.55*t);
       const bend=angles[i]+Math.sin(angles[i])*wave;
       // Wrap the cloth around the tucked back without shortening either tail.
       const arc=1.72-t*(long ? 3.22 : 2.8)+.12*wave;
-      const local=T.MathUtils.lerp(facing*bend,arc,tuck);
+      const flutter=sway*t*Math.sin(breeze-t*4.2);
+      const local=T.MathUtils.lerp(facing*bend+flutter,arc,tuck);
       const dx=-Math.sin(local),dy=-Math.cos(local);
       if(i) { x+=dx*length;y+=dy*length; }
       const w=(long ? .125 : .105)*(1-.22*t);
@@ -914,6 +923,41 @@ function scarfTail(long:boolean) {
   }};
 }
 
+// Keep the helmet, beard and hood exactly registered. The Tinkerer's
+// illuminated lens dims to a slit when the other heroes close their eyes.
+function restingFace(c:typeof characters[number]) {
+  const rows:string[]=[...c.face];
+  if(c.id==='hearthkeeper') {
+    rows[11]='....kBBbbppbppppppppk...';
+    rows[12]='...kBcbbspsbppppkkkpk...';
+  } else if(c.id==='wayfarer') {
+    rows[11]='....kqGGLqkspbppppppk...';
+    rows[12]='....kqGLGqpspbpppkkpk...';
+    rows[13]='.....koGLqsspppppppgpk..';
+  } else {
+    rows[10]='...kbbbBggBkgyktttbgk...';
+    rows[11]='...kMhWWssbkgTttttTgk...';
+    rows[12]='..khhWhspsbkgTallaTgk...';
+    rows[13]='...kkMhsbsskbTttttBbk...';
+  }
+  return spriteMap(rows);
+}
+
+// A raised palm needs a wider silhouette than the closed fist on a tool.
+const palmUp=[
+  '.............kkk',
+  '........kk..kcck',
+  '.......kgkkkcgBk',
+  '.......kcggcBBk.',
+  '......kkBcBBbk..',
+  '..kkkkwwkbbbk...',
+  '.kwwwwppskkk....',
+  'kwpppppssk......',
+  'kppppsssk.......',
+  '.kssskkk........',
+  '..kkk...........'
+];
+
 export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   const {head,torso,arm,grip,blockMaterial,clothMaterial}=avatar;
   const climber=climbingMiner(pixels);
@@ -923,9 +967,14 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   const material=(rows:readonly string[])=>new T.MeshBasicMaterial({
     map:spriteMap(rows),side:T.DoubleSide,alphaTest:.5
   });
-  const outfits=characters.map(c=>({
-    id:c.id,face:material(c.face),body:material(c.body),arm:material(c.arm),boot:material(c.boot),legs:c.legs
-  }));
+  const outfits=characters.map(c=>{
+    const face=material(c.face);
+    const palm=c.id==='hearthkeeper' ? palmUp : recolor(palmUp,c.id==='wayfarer'
+      ? {w:'L',p:'G',s:'q'} : {w:'c',p:'B',s:'b',g:'M',c:'i',B:'N',b:'m'});
+    return {id:c.id,face,awake:face.map!,resting:restingFace(c),palm:material(palm),travel:travelArt(c.id,c.boot),
+      body:material(c.body),arm:material(c.arm),boot:material(c.boot),legs:c.legs};
+  });
+  let outfit=outfits[0];
   function part(surface:T.MeshBasicMaterial,x:number,y:number,z:number) {
     const {width,height}=surface.map!.image as HTMLCanvasElement;
     const mesh=new T.Mesh(new T.PlaneGeometry(width/22,height/22),surface);
@@ -940,6 +989,14 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   // Split the same 14-pixel sleeve at the elbow for gestures and swim strokes.
   // One shared column keeps the joint closed when the wrist bends.
   const arms=[hand,freeHand];
+  const palms=[avatar.posedFront,avatar.posedBack].map(({upper},i)=>{
+    const side=i ? -1 : 1;
+    const palm=part(outfit.palm,upper.position.x+side*6/22,0,upper.position.z);
+    palm.scale.x=side;
+    palm.visible=false;
+    torso.add(palm);
+    return palm;
+  });
   for(const {upper,forearm} of [avatar.posedFront,avatar.posedBack]) {
     for(const [joint,from,to] of [[upper,0,8],[forearm,7,14]] as const) {
       const piece=part(outfits[0].arm,(from+to-7)/44-(joint===forearm ? .21 : 0),0,joint===forearm ? .01 : 0);
@@ -958,6 +1015,24 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     avatar.group.add(boot);
     return boot;
   });
+  // Dedicated materials allow the two limbs to hold different frames while
+  // keeping action sprites and equipment attached to their usual joints.
+  const strideArms=[arm,avatar.backArm].map((joint,i)=>{
+    const surface=outfit.arm.clone();
+    surface.map=outfit.travel.arms[0];
+    const mesh=part(surface,0,0,i ? 0 : .105);
+    mesh.visible=false;
+    joint.add(mesh);
+    return mesh;
+  });
+  const strideBoots=boots.map(boot=>{
+    const surface=outfit.boot.clone();
+    surface.map=outfit.travel.boots[2];
+    const mesh=part(surface,0,0,boot.position.z);
+    mesh.visible=false;
+    avatar.group.add(mesh);
+    return mesh;
+  });
   const legMatrix=new T.Matrix4();
   avatar.snowPatches[0].position.set(-.02,.687,.19);
   const beam=lanternBeam();
@@ -968,10 +1043,11 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   alignActorSprites(avatar.group);
   function equip(id:Character) {
     climber.equip(id);
-    const outfit=outfits.find(item=>item.id===id)!;
+    outfit=outfits.find(item=>item.id===id)!;
+    for(const palm of palms) palm.material=outfit.palm;
     face.material=outfit.face;
     // Keep the crown and eyes fixed while allowing a longer beard over the bib.
-    const height=(outfit.face.map!.image as HTMLCanvasElement).height;
+    const height=(outfit.awake.image as HTMLCanvasElement).height;
     face.scale.y=height/(22*face.geometry.parameters.height);
     face.position.y=.244+(21-height)/44;
     clothes.material=outfit.body;
@@ -979,14 +1055,37 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     for(const boot of boots) boot.material=outfit.boot;
     lantern.visible=id==='wayfarer';
     for(const tail of tails) tail.mesh.visible=lantern.visible;
-    beam.position.set((id==='tinkerer' ? .28 : .43)+36/22,id==='tinkerer' ? .23 : .395,-.25);
+    beam.position.set(id==='tinkerer' ? .28 : .43,id==='tinkerer' ? .23 : .395,-.25);
     beam.material.color.setHex(id==='tinkerer' ? 0x6fffff : 0xffffff);
     outfit.legs.forEach((color,index)=>avatar.legs.setColorAt(index,new T.Color(color)));
     avatar.legs.instanceColor!.needsUpdate=true;
   }
-  return {equip,update(time:number,dt:number,vx:number,vy:number,water:boolean,lit:boolean,tuck:number,climbing:boolean,jetpack:boolean) {
+  // The sleeve stays upright while the blade, trail and launcher follow
+  // the aim angle. Set the wrist before sampling the rope's endpoint.
+  function alignGrip({far}:TravelPose) {
+    const wrist=travelGrip(Math.abs(far));
+    const x=Math.sign(far)*wrist.x,y=wrist.y;
+    const c=Math.cos(arm.rotation.z),s=Math.sin(arm.rotation.z);
+    grip.position.set((x*c+y*s)/22,(y*c-x*s)/22,.01);
+  }
+  return {equip,alignGrip,update(time:number,dt:number,vx:number,vy:number,water:boolean,lit:boolean,tuck:number,climbing:boolean,jetpack:boolean,idle?:IdlePose,travel?:TravelPose,aim=0,originalIdle=false,plottedBoots=!!travel) {
+    outfit.face.map=idle?.eyesClosed ? outfit.resting : outfit.awake;
+    const shrug=idle?.move==='shrug' && idle.weight>.55;
+    for(const palm of palms) {
+      palm.visible=shrug;
+      if(shrug) {
+        palm.position.y=avatar.posedBack.upper.position.y;
+        palm.material.color.copy(clothMaterial.color);
+      }
+    }
+    if(shrug) avatar.posedFront.upper.visible=avatar.posedBack.upper.visible=false;
     torso.visible=avatar.legs.visible=!climbing;
-    for(const boot of boots) boot.visible=!climbing;
+    hand.visible=freeHand.visible=!travel;
+    for(let i=0;i<2;i++) {
+      boots[i].visible=!climbing && !plottedBoots;
+      strideBoots[i].visible=!climbing && plottedBoots;
+      strideArms[i].visible=!!travel && !climbing;
+    }
     climber.mesh.visible=climbing;
     if(climbing) {
       // Cancel the normal profile flip. Moving the cursor must not swap hands.
@@ -995,24 +1094,38 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
       return;
     }
     tool.visible=avatar.pickaxe.visible;
+    face.material.color.copy(blockMaterial.emissive).multiplyScalar(blockMaterial.emissiveIntensity).add(blockMaterial.color);
+    clothes.material.color.copy(clothMaterial.color);
+    hand.material.color.copy(face.material.color);
     beam.visible=lit;
+    // Let the lamp track aim without tipping the face through fractional angles.
+    beam.rotation.z=travel ? aim*.76 : 0;
+    if(travel) {
+      for(let i=0;i<2;i++) {
+        const mesh=strideArms[i],frame=i ? travel.near : travel.far;
+        mesh.material.map=outfit.travel.arms[Math.abs(frame)];
+        mesh.material.color.copy(hand.material.color);
+        mesh.scale.x=frame<0 ? -1 : 1;
+        mesh.rotation.z=-(i ? avatar.backArm : arm).rotation.z;
+      }
+    }
     if(lantern.visible) for(const tail of tails) {
-      tail.update(time,dt,vx,vy,avatar.group.scale.x,water,tuck);
+      tail.update(time,dt,vx,vy,avatar.group.scale.x,water,tuck,originalIdle);
       tail.mesh.material.color.copy(clothMaterial.color);
     }
-    lantern.rotation.z=Math.sin(time*11)*Math.min(.24,Math.abs(vx)*.04);
+    lantern.position.x=-.09+(travel?.lanternX ?? 0)/22;
+    lantern.rotation.z=travel ? 0 : Math.sin(time*11)*Math.min(.24,Math.abs(vx)*.04);
     lantern.material.color.copy(clothMaterial.color);
     for(let i=0;i<boots.length;i++) {
       avatar.legs.getMatrixAt(3*i+2,legMatrix);
-      const m=legMatrix.elements,boot=boots[i];
-      boot.rotation.z=Math.atan2(m[1],m[0]);
+      const m=legMatrix.elements,boot=plottedBoots ? strideBoots[i] : boots[i];
+      const angle=Math.atan2(m[1],m[0]);
+      if(plottedBoots) boot.material.map=outfit.travel.boots[bootFrame(angle)];
+      else boot.rotation.z=angle;
       boot.position.x=m[12];
       boot.position.y=m[13]+.08;
       boot.material.color.copy(clothMaterial.color);
     }
-    face.material.color.copy(blockMaterial.emissive).multiplyScalar(blockMaterial.emissiveIntensity).add(blockMaterial.color);
-    clothes.material.color.copy(clothMaterial.color);
-    hand.material.color.copy(face.material.color);
   }};
 }
 

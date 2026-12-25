@@ -1,37 +1,57 @@
 export type IdleSpeech = '♪' | '...' | 'zzz';
 
-const IDLE_MOVES = ['whistle','scratch','shrug','bored','sleep'] as const;
+export const IDLE_MOVES = ['whistle','scratch','shrug','bored','sleep'] as const;
 type IdleMove = typeof IDLE_MOVES[number];
 
 const FIRST_IDLE_DELAY = 3.2;
 const BETWEEN_IDLES = 2.6;
 const DURATIONS:Record<IdleMove,number>={whistle:2.5,scratch:1.75,shrug:2.05,bored:2.55,sleep:3.8};
 
-const rest={head:0,lean:0,dip:0,frontArm:-1.35,frontElbow:0,backArm:-1.65,backElbow:0,toeLift:0};
+// Translations are in art pixels. Quarter turns keep the original glove and
+// sleeve pixels intact. The free arm (backArm) is nearest the viewer.
+const down=-Math.PI/2,up=Math.PI/2;
+const rest={headX:0,headY:0,dip:0,frontArm:down,frontElbow:0,backArm:down,backElbow:0,
+  shoulderLift:0,toeLift:0,eyesClosed:false};
 
-function gesture(move:IdleMove,t:number):typeof rest & {speech?:IdleSpeech} {
+function gesture(move:IdleMove,t:number,weight:number):typeof rest & {speech?:IdleSpeech} {
+  const ready=weight>.55;
+  const lift=(px:number)=>Math.round(px*weight);
   switch(move) {
-    case 'whistle':
-      return {...rest,head:.21+Math.sin(t*7)*.10,lean:.06+Math.sin(t*4)*.045,frontArm:-1.93,frontElbow:.78,
-        backArm:-1.66,backElbow:.21,speech:'♪'};
-    case 'scratch':
-      return {...rest,head:-.20+Math.sin(t*13)*.045,lean:-.06,frontArm:1.12+Math.sin(t*19)*.09,
-        frontElbow:.96+Math.sin(t*19)*.20,backArm:-1.76};
+    case 'whistle': {
+      const note=Math.sin(t*7);
+      return {...rest,headX:-lift(1),headY:lift(1+.7*note),dip:note>.55 ? -lift(1) : 0,
+        backElbow:ready ? up : 0,eyesClosed:ready && note>.85,speech:'♪'};
+    }
+    case 'scratch': {
+      const rub=Math.round(Math.sin(t*19));
+      const raised=weight>.22;
+      return {...rest,headX:lift(1),headY:-lift(1),backArm:raised ? Math.PI : down,
+        backElbow:ready ? down : 0,shoulderLift:ready ? 2+rub : 0};
+    }
     case 'shrug':
-      return {...rest,head:.18+Math.sin(t*6)*.11,lean:.08,frontArm:.43,frontElbow:.82,
-        backArm:2.82,backElbow:-.86,speech:'...'};
+      return {...rest,headY:-lift(1),shoulderLift:lift(2+Math.sin(t*6)),
+        frontArm:weight>.22 ? 0 : down,frontElbow:ready ? up : 0,
+        backArm:weight>.22 ? Math.PI : down,backElbow:ready ? down : 0,speech:'...'};
     case 'bored':
-      return {...rest,head:-.37+Math.sin(t*4)*.12,lean:-.16,dip:.085,frontArm:-1.58,frontElbow:.39,
-        backArm:-1.15,backElbow:-.46,toeLift:.062*Math.max(0,Math.sin(t*15)),speech:'...'};
+      return {...rest,headX:lift(2),headY:-lift(1),dip:lift(1),backElbow:ready ? up : 0,
+        toeLift:Math.sin(t*15)>.25 ? lift(1) : 0,eyesClosed:ready && t>1.3 && t<1.46,speech:'...'};
     case 'sleep': {
       const breath=Math.sin(t*3.2);
-      return {...rest,head:-.63+breath*.16,lean:-.23+breath*.06,dip:.12+breath*.018,frontArm:-1.47,
-        backArm:-1.57,speech:'zzz'};
+      return {...rest,headX:lift(3),headY:-lift(2-.65*breath),dip:lift(2-.65*breath),
+        eyesClosed:ready,speech:'zzz'};
     }
   }
 }
 
 export type IdlePose = ReturnType<typeof gesture> & {move:IdleMove;time:number;weight:number};
+
+export function idlePose(move:IdleMove,time:number):IdlePose|undefined {
+  const remaining=DURATIONS[move]-time;
+  if(remaining<=0) return;
+  const blend=Math.min(1,time/.28,remaining/.35);
+  const weight=blend*blend*(3-2*blend);
+  return {...gesture(move,time,weight),move,time,weight};
+}
 
 export class IdleAnimation {
   private next=0;
@@ -56,14 +76,11 @@ export class IdleAnimation {
     } else this.active.time+=dt;
 
     const {move,time}=this.active;
-    const remaining=DURATIONS[move]-time;
-    if(remaining<=0) {
+    const pose=idlePose(move,time);
+    if(!pose) {
       this.active=undefined;
       this.wait=BETWEEN_IDLES;
-      return;
     }
-    const blend=Math.min(1,time/.28,remaining/.35);
-    const weight=blend*blend*(3-2*blend);
-    return {...gesture(move,time),move,time,weight};
+    return pose;
   }
 }

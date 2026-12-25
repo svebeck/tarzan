@@ -30,7 +30,7 @@ import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
 import { Decorations } from './decorations.ts';
 import { caveLight } from './cave-light.ts';
-import { CAMERA_DISTANCE, CAMERA_LIFT, resizePixelCamera, positionPixelCamera, snapActor } from './render-scale.ts';
+import { ART_PIXELS, CAMERA_DISTANCE, CAMERA_LIFT, resizePixelCamera, positionPixelCamera, snapActor, snapPixel } from './render-scale.ts';
 import {watercourseHint} from './watercourses.ts';
 import { Weather } from './weather.ts';
 import { mountainWeather } from './mountain-weather.ts';
@@ -46,6 +46,7 @@ import {oilFireView} from './desert-art.ts';
 import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
 import { isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
 import { WalkCycle } from './walk-cycle.ts';
+import { actionPose, airAction, pointingArm, tiltedAim, type Action } from './action-poses.ts';
 import { STRIKE_TICK, SWING_TICKS, toolSwing } from './tool-swing.ts';
 import { IdleAnimation } from './idle-animation.ts';
 import {FamilyTrail} from './family-trail.ts';
@@ -71,7 +72,7 @@ import { portalBlink, portalWarp } from './portal-effect.ts';
 import { thunderDue } from './canopy.ts';
 import { GameAudio } from './audio.ts';
 import { gameplayTheme } from './score.ts';
-import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, guardMarker, pixelJetpack, abilityPixels } from './emberdeep.ts';
+import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, guardMarker, pixelJetpack, abilityPixels, type Character } from './emberdeep.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
 import { cableY, woods, ziplineHang } from './woodlands.ts';
@@ -168,7 +169,7 @@ const resultsTotal=document.querySelector<HTMLElement>('#story-total')!;
 const resultsSplits=document.querySelector<HTMLDListElement>('#story-splits')!;
 const resultsScroll=document.querySelector<HTMLElement>('#story-splits-scroll')!;
 const HANDS_STRIKE_TICK=5;
-const WALK_ARM_SWING:Record<Tool,number>={hands:Math.PI*.295,pickaxe:Math.PI/4,shovel:Math.PI/4,grapple:Math.PI/6,drill:Math.PI/12};
+
 const WALK_ARM_RATE:Record<Tool,number>={hands:1,pickaxe:.90,shovel:.93,grapple:1,drill:.86};
 const WHEEL_STEP=36;
 const DOWN_DOUBLE_TAP_MS=300;
@@ -378,8 +379,12 @@ async function start() {
   const updatePulley=zipPulley(scene);
   const pixelHero=emberdeepMiner(avatar);
   const playerDeath=deathFinish(avatar.group);
-  const walkCycle=new WalkCycle();
+  const stridePreview=import.meta.env.DEV && debug && previewParams.has('stride')
+    ? new (await import('./stride-preview.ts')).StridePreview() : undefined;
+  const walkCycle=stridePreview ?? new WalkCycle();
   const idleAnimation=new IdleAnimation();
+  let looking=false;
+  let landedAt=-Infinity;
   const shoulder=new T.Vector3();
   const snowOrigin=new T.Vector3();
   let playerSnow=0;
@@ -568,14 +573,15 @@ async function start() {
   const roster=heroRoster(profile);
   if(storySave?.chapter===LAST_CHAPTER)roster.unlock('wayfarer');
   if(store?.save && (store.save.won.includes('demon') || store.save.version<23 && store.save.won.includes('king')))roster.unlock('tinkerer');
-  const refreshCharacters=characterPicker(menu.querySelector<HTMLElement>('#character-picker')!,playButton,roster,character=>{
+  function equipHero(character:Character) {
     dialogue.character=character;
     playerWarp.reset();
     playerDeath.reset();
     pixelHero.equip(character);
     lamp.position.set(character==='tinkerer' ? .28 : .435,character==='tinkerer' ? .23 : .395,.42);
     lamp.material.color.setHex(character==='tinkerer' ? 0x7affff : 0xffdb91);
-  },()=>audio.playMenu('select'));
+  }
+  const refreshCharacters=characterPicker(menu.querySelector<HTMLElement>('#character-picker')!,playButton,roster,equipHero,()=>audio.playMenu('select'));
   const dungeonLights=new T.Group();
   dungeonLights.add(
     glow(texture,0x90d5bb,17,14,9,SHELF+6,-9,.22),
@@ -980,7 +986,8 @@ async function start() {
   }
   function horizontalMovement() {
     if(usingPad) return controlsLocked() ? 0 : pad.x;
-    return Number(held.has('KeyD')||held.has('ArrowRight'))-Number(held.has('KeyA')||held.has('ArrowLeft'));
+    const axis=Number(held.has('KeyD')||held.has('ArrowRight'))-Number(held.has('KeyA')||held.has('ArrowLeft'));
+    return stridePreview?.walk ? axis*.4 : axis;
   }
   function mouseDirection(p:{x:number;y:number}) {
     if(!pointerKnown) return undefined;
@@ -1209,6 +1216,8 @@ async function start() {
     puffs.length=0;drillSpinUntil=nextDrillSmoke=nextSkidDust=nextSnowPowder=nextWetDrip=0;
     snowFootPlanted.fill(false);
     lastDownTap=-Infinity;crouchBlend=hipAdjustment=spinTuck=0;
+    landedAt=-Infinity;
+    looking=false;
     walkCycle.reset();
     idleAnimation.cancel();
     if(chapter) {
@@ -2330,7 +2339,7 @@ async function start() {
       last=now;atlas.animate(now,graphics.density);requestAnimationFrame(frame);return;
     }
     const elapsed=last ? now-last : 0;
-    const dt=menu.open ? 0 : Math.min(elapsed/1000,.1);last=now;
+    const dt=menu.open ? 0 : Math.min(elapsed/1000,.1)*(stridePreview?.slow ? .25 : 1);last=now;
     if(hasStarted && !menu.open){
       const {x,y}=game.player.translation();
       audio.updateMusic(gameplayTheme(game,chapter,x,y));
@@ -2864,6 +2873,7 @@ async function start() {
         playerSnow=Math.min(1,playerSnow+STEP/SNOW_BUILDUP_SECONDS);
       }
       if(game.landingSpeed>=3) {
+        landedAt=time;
         const landed=game.player.translation();
         playWorldEffect(game.landingSpeed>=17 ? 'landHard' : 'landSoft',{x:landed.x,y:landed.y-game.footOffset+.06});
       }
@@ -3447,10 +3457,21 @@ async function start() {
         {x:camera.position.x,y:camera.position.y-CAMERA_LIFT,halfWidth,halfHeight});
     }
     const heroLine=updateDialogue(dt,p);
-    const idle=idleAnimation.update(dt,!game.expedition?.tomb.busy && !heroLine && !portalTravel && !watchingIntro && !holdingSnowball && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
+    const pitch=carrying || dead ? 0 : swing?.angle ?? (isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : 0);
+    looking=!game.spinning && !game.rolling && !game.zipline && !game.jungle?.held && !game.climbing &&
+      !game.stunned && !game.knockdown && !portalTravel && !watchingIntro && tiltedAim(pitch,looking);
+    const landing=time-landedAt;
+    const standing=landing>.12 && !game.expedition?.tomb.busy && !portalTravel && !watchingIntro && !holdingSnowball && game.grounded && !axis && !vertical && Math.abs(v.x)<.15 && Math.abs(v.y)<.8 &&
       !game.crouching && !game.rolling && !game.slideSpeed && !game.spinning && !game.inWater && !game.jetting &&
+      !game.climbing && !game.zipline && !game.jungle?.held && !family?.answering &&
       stroke===null && !carrying && !dead && !game.stunned && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
-      !swing && !queuedAim && !toolHeld && !jumping() && !(usingPad && pad.aim));
+      !swing && !queuedAim && !toolHeld && !jumping() && !(usingPad && pad.aim);
+    const demoSpeed=stridePreview?.demoSpeed(standing,game.facing,dt) ?? 0;
+    const strideSpeed=demoSpeed || v.x;
+    const idle=stridePreview ? stridePreview.idle(dt,standing && !heroLine && !demoSpeed && !looking) :
+      idleAnimation.update(dt,standing && !heroLine);
+    const originalIdle=idle && stridePreview?.original ? stridePreview.originalIdle(idle) : undefined;
+    const pixelIdle=originalIdle ? undefined : idle;
     audio.setEffectActive('idleWhistle',idle?.move==='whistle' && idle.time>=.18);
     if(idle && idle.time>=.18 && idle.time-dt<.18) {
       if(idle.move==='scratch' || idle.move==='bored') audio.playEffect('idleHmm');
@@ -3468,7 +3489,6 @@ async function start() {
     updatePulley(riding,renderX);
     const facing=riding ? 1 : carrying || dead || game.knockdown ? game.facing : swing?.facing ??
       (stroke!==null && axis && !toolHeld ? Math.sign(axis) : isAiming && Math.abs(direction.x)>.06 ? Math.sign(direction.x) : game.facing);
-    const pitch=carrying || dead ? 0 : swing?.angle ?? (isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : 0);
     const poseEase=1-Math.exp(-dt*19);
     // Keep feet and collision fixed. Local X mirrors when the miner turns.
     const hurtAge=HURT_TICKS-game.hurtTicks+acc/STEP;
@@ -3481,7 +3501,7 @@ async function start() {
     spinTuck=curling ? T.MathUtils.lerp(spinTuck,1,poseEase) : 0;
     const swinging=game.jungle?.held && !swing && !toolHeld && !dead ? game.jungle.held : undefined;
     const vineAngle=swinging ? Math.atan2(renderX-swinging.x,swinging.y-renderY) : 0;
-    const posePitch=game.spinning || swinging || riding ? 0 : pitch*(1-idleWeight);
+    const posePitch=game.spinning || swinging || riding || pixelIdle ? 0 : pitch*(1-idleWeight);
     crouchBlend=T.MathUtils.lerp(crouchBlend,game.crouching ? 1 : 0,poseEase);
     const aimDip=Math.max(0,-posePitch)/(Math.PI/2);
     const stretch=Math.max(0,posePitch)/(Math.PI/2);
@@ -3496,14 +3516,15 @@ async function start() {
     const overhead=drive*(melee?.up ?? 0);
     const weightShift=(drive*(swing?.blocked ? -.75 : 1)-.55*windup)*(tool==='pickaxe' ? 1 : .77);
     const hipX=T.MathUtils.lerp(-.19*crouchBlend-.07*slideDirection*facing*slideBlend+.085*weightShift,-.26,spinTuck);
-    let hipY=-.31-.355*crouchBlend-.05*aimDip*(1-crouchBlend)-(idle?.dip ?? 0)*idleWeight;
+    const idleDip=originalIdle ? originalIdle.dip*idleWeight : (pixelIdle?.dip ?? 0)/ART_PIXELS;
+    let hipY=-.31-.355*crouchBlend-.05*aimDip*(1-crouchBlend)-idleDip;
     const climbing=game.climbing && !dead;
     const walking=!climbing && game.grounded && stroke===null && !game.rolling && !dead && !game.drilling && !game.jetting && !game.spinning;
     const moving=dt>0 && !portalTravel && Math.abs(v.x)>.6;
     let targetHipAdjustment=0;
-    let feet:{x:number;y:number;angle:number}[]|undefined;
+    let feet:{x:number;y:number;angle:number;hip:number}[]|undefined;
     if(walking) {
-      walkCycle.update(renderX,slideDirection ? 0 : v.x,dt,crouchBlend,game.groundSlope,WALK_ARM_RATE[tool]);
+      walkCycle.update(renderX,slideDirection ? 0 : strideSpeed,dt,crouchBlend,game.groundSlope,WALK_ARM_RATE[tool]);
       feet=[0,1].map(i=>{
         const index=facing>0 ? i : 1-i;
         const step=walkCycle.foot(index);
@@ -3531,14 +3552,16 @@ async function start() {
         }
         // The boots are in front of the cave face and project slightly lower.
         const sole=floor ? floor.y-baseY+.06 : .05;
-        const toeLift=i===1 ? (idle?.toeLift ?? 0)*idleWeight : 0;
-        return {x:offset*facing,y:-.80+sole+step.lift*(1-slideBlend)+toeLift,
+        const toeLift=i===0 ? 0 : originalIdle ? originalIdle.toeLift*idleWeight : (pixelIdle?.toeLift ?? 0)/ART_PIXELS;
+        // Bring the hips in with the stride so the rear ankle stays in reach.
+        const hip=hipX+(i ? -1 : 1)*walkCycle.hipInset*(1-slideBlend);
+        return {hip,x:offset*facing,y:-.80+sole+step.lift*(1-slideBlend)+toeLift,
           angle:((floor?.angle ?? 0)+step.pitch*(1-slideBlend))*facing};
       });
       const [left,right]=feet;
-      const reach=Math.min(avatar.legHipLimit(0,hipX,left.x,left.y,left.angle),
-        avatar.legHipLimit(1,hipX,right.x,right.y,right.angle));
-      const strideDip=.065*T.MathUtils.smoothstep(Math.abs(v.x),0,4)*(1-crouchBlend);
+      const reach=Math.min(avatar.legHipLimit(0,left.hip,left.x,left.y,left.angle),
+        avatar.legHipLimit(1,right.hip,right.x,right.y,right.angle));
+      const strideDip=.065*T.MathUtils.smoothstep(Math.abs(strideSpeed),0,4)*(1-crouchBlend);
       targetHipAdjustment=Math.max(left.y+.13,right.y+.13,hipY-.25,Math.min(hipY-strideDip,reach))-hipY;
     } else {
       walkCycle.reset();
@@ -3550,14 +3573,50 @@ async function start() {
     hipAdjustment=T.MathUtils.lerp(hipAdjustment,targetHipAdjustment,1-Math.exp(-dt*11));
     hipY=T.MathUtils.lerp(hipY+hipAdjustment+walkCycle.torsoBob*(1-slideBlend),-.13,spinTuck);
     const ropeLean=game.grove?.kind==='rope' ? -.46*game.grove.balance : 0;
-    const strideRock=.075*walkCycle.strideSwing*(1-slideBlend)*(1-.5*crouchBlend);
+    const armsFree=!carrying && !holdingSnowball && !toolHeld && !swing && !queuedAim && !drillRunning && !game.grapple.deployed;
+    const freeStride=walking && landing>=.08 && Math.abs(strideSpeed)>.2 && !slideDirection && !idle && armsFree &&
+      !(tool==='drill' && overheat>0) &&
+      !family?.answering && !riding && !swinging && !game.stunned && !game.knockdown && !flinch && !reaction &&
+      !portalTravel && !ropeLean;
+    const travel=freeStride && !stridePreview?.original ? walkCycle.travelPose(facing,tool!=='hands',crouchBlend) : undefined;
+    function currentAction():Action|undefined {
+      if(idle || freeStride || climbing || game.rolling || portalTravel || watchingIntro) return;
+      if(dead || game.knockdown) return 'down';
+      if(riding) return 'hang';
+      if(swinging) return 'vine';
+      if(curling && armsFree) return 'spin';
+      if(carrying) return 'lift';
+      if(swing?.throwing || holdingSnowball) return 'throw';
+      if(swing) return windup>drive ? 'windup' : swing.tick<=swing.strikeTick+1 ? 'strike' : 'follow';
+      if(game.grapple.deployed) return 'reel';
+      if(toolHeld || queuedAim || drillRunning || game.drilling) return 'brace';
+      if(flinch) return 'hurt';
+      if(game.stunned) return 'stun';
+      if(family?.answering) return 'wave';
+      if(stroke!==null || game.swimming && !game.grounded) return 'swim';
+      if(game.jetting) return 'jet';
+      if(!game.grounded) return airAction(v.y);
+      if(slideDirection) return 'slide';
+      if(crouchBlend>.35) return 'crouch';
+      if(landing<.12) return landing<.06 ? 'land' : 'recover';
+      return 'stand';
+    }
+    const action=currentAction();
+    const posed=action && !stridePreview?.original ? actionPose(action,tool!=='hands',stroke) : undefined;
+    const stowed=action==='spin' || action==='hang' || action==='vine' || action==='swim' || action==='down' || action==='lift' || action==='wave';
+    // Let the original shoulder, grip and helmet turn together when aiming.
+    // Keep the new leg cycle, but don't rock a held aim with every step.
+    const legPose=travel ?? posed;
+    const body=looking && !stowed ? undefined : legPose;
+    const strideRock=legPose && !body ? 0 : .075*walkCycle.strideSwing*(1-slideBlend)*(1-.5*crouchBlend);
     avatar.group.position.set(renderX-facing*(swinging ? .29 : riding ? .06 : 0),baseY+.80-.41*game.knockdown-(burn!==null && game.inLava ? .38*collapse : 0),1);
     avatar.group.visible=!game.rolling;
     snapActor(avatar.group);
     avatar.group.scale.set(facing,1,1);
     avatar.group.rotation.z=dead ? facing*(collapse*1.54+(burn===null ? 0 : Math.sin(burn*29)*.16*(1-soot))) :
       game.spinning ? avatar.group.rotation.z-game.facing*dt*14 :
-      game.knockdown ? facing*1.56*game.knockdown : game.stunned ? facing*(.17+.12*Math.sin(time*28)) : riding ? .16 : vineAngle*.72+ropeLean;
+      game.knockdown ? facing*1.56*game.knockdown : posed ? 0 :
+      game.stunned ? facing*(.17+.12*Math.sin(time*28)) : riding ? .16 : vineAngle*.72+ropeLean;
     stunStars.visible=game.stunned && !dead && !portalTravel;
     if(stunStars.visible) {
       stunStars.position.set(renderX-facing*.56*game.knockdown,baseY+1.79-.78*game.knockdown,1.34);
@@ -3581,15 +3640,22 @@ async function start() {
     }
     lavaBurn.update(burn,renderX,renderY,!dead && game.onFire ? time : undefined);
     const flightLean=game.jetting ? .14*facing*T.MathUtils.clamp(v.x/5,-1,1) : 0;
-    const lean=T.MathUtils.lerp(avatar.torso.rotation.z,curling ? -.73 :
+    const lean=pixelIdle || body ? 0 : T.MathUtils.lerp(avatar.torso.rotation.z,curling ? -.73 :
       posePitch*.21*(1-.5*crouchBlend)-.54*crouchBlend+.23*slideDirection*facing*slideBlend+
-      strideRock+(idle?.lean ?? 0)*idleWeight-.14*reaction-(axis ? .42 : .22)*strokeWeight-.31*weightShift+.25*overhead-flightLean-.35*recoil,poseEase);
+      strideRock+(originalIdle?.lean ?? 0)*idleWeight-.14*reaction-(axis ? .42 : .22)*strokeWeight-.31*weightShift+.25*overhead-flightLean-.35*recoil,poseEase);
     avatar.torso.rotation.z=lean;
     avatar.torso.position.set(hipX-Math.sin(lean)*.08+.09*recoil,hipY+Math.cos(lean)*.08+.025*stretch-.06*drive+.12*overhead-.10*flinch,0);
-    avatar.head.position.x=-.10*spinTuck;
+    if(body) {
+      const torso=avatar.torso.position;
+      torso.x=(Math.round(torso.x*ART_PIXELS+4*crouchBlend-5*ropeLean*facing)+body.torsoX)/ART_PIXELS;
+      torso.y=(Math.round(torso.y*ART_PIXELS)-(posed?.dip ?? 0))/ART_PIXELS;
+    }
+    const offsets=pixelIdle ?? body;
+    avatar.head.position.x=offsets ? offsets.headX/ART_PIXELS : -.10*spinTuck;
+    avatar.head.position.y=.43+(offsets?.headY ?? 0)/ART_PIXELS;
     // Let the shoulders rock on each step without rolling the face and lamp.
-    avatar.head.rotation.z=T.MathUtils.lerp(avatar.head.rotation.z,curling ? -.56 :
-      posePitch*.28+.18*crouchBlend+(idle?.head ?? 0)*idleWeight+.22*reaction-.14*recoil-strideRock,poseEase);
+    avatar.head.rotation.z=pixelIdle || body ? 0 : T.MathUtils.lerp(avatar.head.rotation.z,curling ? -.56 :
+      posePitch*.28+.18*crouchBlend+(originalIdle?.head ?? 0)*idleWeight+.22*reaction-.14*recoil-strideRock,poseEase);
     rollBall.visible=game.rolling;
     rollBall.position.set(renderX+.08*flinch*game.hurtDirection,renderY-.04*flinch,1);
     if(rollBall.visible)snapActor(rollBall);
@@ -3652,8 +3718,13 @@ async function start() {
     for(let i=0;i<2;i++) {
       const side=i ? 1 : -1;
       if(feet) {
-        const {x,y,angle}=feet[i];
-        avatar.poseLeg(i,hipX,hipY,x,y,angle,true);
+        const {x,y,angle,hip}=feet[i];
+        // Snap the contact in world space so the rounded root can't drag a planted boot.
+        const footX=legPose ? (snapPixel(renderX+x*facing)-avatar.group.position.x)*facing : x;
+        avatar.poseLeg(i,hip,hipY,footX,y,angle,true);
+      } else if(posed?.feet) {
+        const [x,y,angle]=posed.feet[i];
+        avatar.poseLeg(i,hipX,hipY,x/ART_PIXELS,y/ART_PIXELS,angle);
       } else if(dead) {
         avatar.poseLeg(i,hipX,hipY,side*(.18-.08*collapse)+.04,-.74+(side>0 ? .14 : .02)*collapse,side*.26);
       } else if(riding) {
@@ -3678,19 +3749,11 @@ async function start() {
     avatar.legs.instanceMatrix.needsUpdate=true;
     avatar.pickaxe.visible=!idle && !dead && tool==='pickaxe';
     shovel.visible=!idle && !dead && tool==='shovel' && !game.rolling;
-    const swingArms=walking && !idle && !carrying && !holdingSnowball && !toolHeld && !swing && !queuedAim &&
-      !drillRunning && !(tool==='drill' && overheat>0) && !game.grapple.deployed;
-    const armWalkBlend=swingArms ? T.MathUtils.smoothstep(Math.abs(v.x),.2,2.4)*(1-slideBlend) : 0;
-    const armSwing=walkCycle.armSwing;
-    const swingRange=WALK_ARM_SWING[tool];
-    const armCenter=tool==='hands' ? -swingRange : -Math.PI/2;
-    const crouchArm=tool==='hands' ? -1.075+.425*armSwing : -.115+.225*swingRange*armSwing;
-    const crouchBack=-1.25-(tool==='hands' ? .35 : .50*swingRange)*armSwing;
-    const walkArm=T.MathUtils.lerp(armCenter+swingRange*armSwing,crouchArm,crouchBlend);
-    const walkBack=T.MathUtils.lerp(armCenter-swingRange*armSwing,crouchBack,crouchBlend);
-    const backSwing=melee ? avatar.freeArmRest+.85*windup-.53*drive :
-      armWalkBlend>.01 ? T.MathUtils.lerp(avatar.freeArmRest,walkBack,armWalkBlend)-lean : undefined;
-    let armAngle=T.MathUtils.lerp(restingArm,walkArm,armWalkBlend);
+    const original=freeStride && stridePreview?.original
+      ? stridePreview.arms(tool,strideSpeed,crouchBlend,slideBlend,restingArm,avatar.freeArmRest,lean,isAiming) : undefined;
+    const backSwing=travel ? (body ? 0 : avatar.freeArmRest+.35*walkCycle.armSwing-lean) :
+      melee ? avatar.freeArmRest+.85*windup-.53*drive : original?.back;
+    let armAngle=travel && !isAiming ? 0 : original?.arm ?? restingArm;
     let reach=0,closed=0;
     if(holdingSnowball) {armAngle=-.20;reach=.65;closed=1;}
     if(carryPosition) {
@@ -3721,14 +3784,18 @@ async function start() {
     }
     // Cancel the torso's lean at the arm so the tool stays on its aim line.
     avatar.arm.rotation.z=armAngle-avatar.torso.rotation.z;
-    // Keep the tool angled forward at the wrist so its tip clears the ground.
-    const carriedToolAngle=T.MathUtils.lerp(-.42+.32*swingRange*armSwing,-.06+.16*swingRange*armSwing,crouchBlend);
-    avatar.grip.rotation.z=tool==='hands' ? 0 : armWalkBlend*(carriedToolAngle-armAngle);
-    if(tool==='pickaxe' && !isAiming) avatar.grip.rotation.z+=1.17*(1-armWalkBlend)*(1-(melee?.active ?? 0));
-    avatar.poseHands(tool==='hands' && (!!swing || holdingSnowball),reach,closed,avatar.arm.rotation.z,backSwing);
+    avatar.grip.rotation.z=original?.grip ?? (tool==='pickaxe' && !isAiming && !body ? 1.17*(1-(melee?.active ?? 0)) : 0);
+    avatar.poseHands(!body && tool==='hands' && (!!swing || holdingSnowball),reach,closed,avatar.arm.rotation.z,backSwing);
     avatar.poseToolSwing(melee);
-    const armsFree=!carrying && !holdingSnowball && !toolHeld && !swing && !queuedAim && !drillRunning && !game.grapple.deployed;
-    if(dead) {
+    const aimed=!!swing || holdingSnowball || action==='brace' || action==='reel' || isAiming && tool!=='hands';
+    // Keep the stride and free arm moving while the tool follows the aim.
+    const limbs=body && aimed && !stowed ? {...body,far:pointingArm(armAngle,reach>.55)} : body;
+    if(limbs) {
+      if(stowed) avatar.pickaxe.visible=shovel.visible=bit.visible=false;
+      if(!aimed) avatar.grip.rotation.z=-avatar.arm.rotation.z;
+      avatar.poseArms(undefined);
+      pixelHero.alignGrip(limbs);
+    } else if(dead) {
       avatar.poseArms(undefined,{weight:1,frontArm:armAngle,frontElbow:.58*collapse,
         backArm:-1.38-.36*collapse,backElbow:.26*collapse});
     } else if(riding) {
@@ -3752,8 +3819,8 @@ async function start() {
       });
     } else if(family?.answering && armsFree && !game.rolling){
       avatar.poseArms(undefined,{weight:family.answering,frontArm:1.32,frontElbow:.28,backArm:.35,backElbow:.22});
-    } else avatar.poseArms(idle);
-    launcher.visible=!idle && tool==='grapple' && !dead && !game.rolling && !swinging && !riding;
+    } else avatar.poseArms(pixelIdle,originalIdle);
+    launcher.visible=!idle && tool==='grapple' && !dead && !game.rolling && !swinging && !riding && !(posed && stowed);
     rope.visible=hook.visible=launcher.visible && ropePoints.length>0;
     if(rope.visible) {
       launcher.localToWorld(ropeGrip.set(.4,0,0));
@@ -3928,10 +3995,10 @@ async function start() {
     const viewY=camera.position.y-CAMERA_LIFT;
     scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible,
       game.hasKey || game.keyHidden,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle,graphics.density);
-    pixelHero.update(time,dt,v.x,game.grounded ? 0 : v.y,game.inWater,
+    pixelHero.update(time,dt,strideSpeed,game.grounded ? 0 : v.y,game.inWater,
       lamp.visible && (!chapter?.outdoors || chapter.mountain!==undefined ||
         !!chapter.forest && renderY<chapter.forest.surface[Math.floor(renderX)]),spinTuck,
-      climbing && armsFree,jetpack.pack.visible);
+      climbing && armsFree,jetpack.pack.visible,pixelIdle,limbs,posePitch,!!originalIdle,!!legPose);
     if(dead) playerDeath.update(T.MathUtils.smoothstep(death,.09,.43),
       T.MathUtils.smoothstep(death,1-DEATH_FADE_TICKS/DEATH_TICKS,1));
     if(standalone || chapter?.environment) headlamp.mesh.visible=false;
@@ -3974,11 +4041,15 @@ async function start() {
     const blink=game.combatGrace && !portalTravel && !lift ? (game.rolling ? ballFade : playerDeath) : null;
     blink?.update(0,1-recoveryOpacity(game.combatGrace));
     renderer.render(scene,camera);
+    stridePreview?.showFrame(canvas,camera,avatar.group.position,freeStride,idle,action,posePitch);
     blink?.reset();
     if(!loading.hidden) {
       finishLoading();
       openMenu();
-      if(debug && previewParams.has('atlas')) showAtlas(FROSTFANG_CHAPTER);
+      if(stridePreview && picker) {
+        stridePreview.mount(stage,dialogue.character,equipHero,()=>controlsLocked() || atlas.open);
+        picker.restart(6); // The Long Seam starts on a flat ledge with both digging tools.
+      } else if(debug && previewParams.has('atlas')) showAtlas(FROSTFANG_CHAPTER);
     }
     requestAnimationFrame(frame);
   }
