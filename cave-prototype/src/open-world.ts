@@ -8,6 +8,8 @@ import type {AuthoredLevel} from './game.ts';
 import type {Ladder} from './woodlands.ts';
 import {carveUnderworld,carveSilkHollow,galleryName,silkCamp} from './underworld.ts';
 import {carveDepths} from './forgotten-depths.ts';
+import {connectDepths} from './deep-passages.ts';
+import {carveGearRoutes} from './gear-routes.ts';
 import {classicPortals} from './relic-portals.ts';
 import {carveShovelMine,shapeStarterMine,mineFire,toolCache,mineSpider,mineRoosts} from './shovel-mine.ts';
 import {carveRoyalPassage,insideVault,vault} from './royal-vault.ts';
@@ -91,8 +93,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23;
-export const worldVersion=23;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26;
+export const worldVersion=26;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -506,6 +508,14 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(!shortcuts)for(const x of [136,78,232])box(x-1,97,2,1,M.Bedrock);
   }
   if(version>=5)carveSilkHollow({box,fillWater,shaft,floors});
+  if(version>=26){
+    // The amber seam and the old west bolt still lead out on foot.
+    // Beyond the clay, let the player see the spool and socket together.
+    box(160,56,8,3,M.Air);
+    box(161,59,2,1,M.Air);
+    box(161,55,2,1,M.Bedrock);
+    box(137,97,2,1,M.Bedrock);
+  }
   if(highPass){
     carveHighPass(surface,box,shaft,fillWater,version>=11);
     box(summitFire.x-1,summitFire.y-1,2,1,M.Bedrock);
@@ -606,6 +616,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(version>=21)connectSunTomb(level);
     if(version>=22)carveTomb(level);
     if(version>=23)carveAbyss(level);
+    if(version>=24)connectDepths(level);
+    if(version>=25)carveGearRoutes(level);
     if(version>=18)level.roosts=[...galleryRoosts(level,version>=23),...mineRoosts,...(level.roosts ?? [])];
     if(version>=23)populateCaverns(level,floors);
     // Preserve the flooded city's surfacing ledge and the floating log crossing.

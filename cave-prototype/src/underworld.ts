@@ -14,7 +14,8 @@ export const finds=[
   {id:'plume',label:'Frost plume',icon:'wing',x:575,y:47.8},
   {id:'amber',label:'Root amber',icon:'gem',x:171,y:56.8},
   {id:'jade',label:'Jade beetle',icon:'gem',x:398,y:56.8},
-  {id:'coral',label:'Red coral',icon:'gem',x:22,y:57.8}
+  {id:'coral',label:'Red coral',icon:'gem',x:22,y:57.8},
+  {id:'spool',label:'Silk spool',icon:'spool',x:166,y:56.8}
 ] as const;
 
 export function galleryName(x:number,y:number){

@@ -26,7 +26,7 @@ test('the forest zipline post follows both sides of the dune down to the excavat
   assert.equal(footing(),196);
 });
 
-test('after clearing the mine and starter plugs the surface, all ladder mouths and all three castle galleries share a connected air space',()=>{
+test('after clearing the mine, starter plugs and Furnace entrance, all ladders and castle galleries connect to the surface',()=>{
   for(const seed of [0,1479,27456,0xffffffff]) {
     const {level,surface}=openWorld(seed);
     const {width,solid,water,lava}=level.layout;
@@ -60,6 +60,12 @@ test('after clearing the mine and starter plugs the surface, all ladder mouths a
     // The west burial passage is deliberately packed with loose sand.
     for(let x=324;x<329;x++)for(let y=178;y<180;y++){
       assert.equal(solid[x+y*width],Material.Sand);
+      solid[x+y*width]=Material.Air;
+    }
+    // The west kiln ladder sits between the first two drill seams. Open
+    // only the entrance, keeping the other seams and lower barrier intact.
+    for(let x=117;x<119;x++)for(let y=26;y<28;y++){
+      assert.equal(solid[x+y*width],Material.Tungsten);
       solid[x+y*width]=Material.Air;
     }
     const visited=new Uint8Array(solid.length);

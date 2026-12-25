@@ -2,7 +2,10 @@ import type {Game} from './game.ts';
 import type {AuthoredLevel} from './game.ts';
 import {Material as M} from './generator.ts';
 
-export type Track={x:number;stops:number[];kind:'chain'|'wood'|'water'|'ice'|'press'|'crumble';dx:number;width:number};
+export type Track={
+  x:number;stops:number[];kind:'chain'|'wood'|'water'|'ice'|'press'|'crumble';dx:number;width:number;
+  startAtTop?:boolean;callDistance?:number;
+};
 export class Car {
   hearts=1;
   x:number;
@@ -18,7 +21,8 @@ export class Car {
   constructor(track:Track){
     this.track=track;
     this.x=track.x;
-    this.y=track.kind==='crumble'?track.stops.at(-1)!:track.stops[0];
+    if(track.startAtTop)this.target=track.stops.length-1;
+    this.y=track.kind==='crumble'?track.stops.at(-1)!:track.stops[this.target];
   }
   advance(p:{x:number;y:number},foot:number,riding:boolean,axis:number,dt:number){
     const {x,dx,stops,kind}=this.track,last=stops.length-1;
@@ -39,7 +43,7 @@ export class Car {
     if(!automatic && !riding){
       // Call from the landing, including an intermediate stop after a missed ride.
       const call=stops.findIndex(y=>Math.abs(foot-y)<.6);
-      if(call>=0 && Math.abs(p.x-x)<9)this.target=call;
+      if(call>=0 && Math.abs(p.x-x)<(this.track.callDistance ?? 9))this.target=call;
       this.boarded=false;
     }
     const here=this.y===stops[this.target];
@@ -70,14 +74,17 @@ export class Car {
   }
 }
 
-export function buildTransit(level:AuthoredLevel){
+export function terrainBox(level:AuthoredLevel){
   const {solid,water,lava,swamp,width}=level.layout,w=width!;
-  function box(x:number,y:number,n:number,h:number,m:number=M.Air){
+  return function box(x:number,y:number,n:number,h:number,m:number=M.Air){
     for(let row=y;row<y+h;row++){
       const i=x+row*w;
       solid.fill(m,i,i+n);water.fill(0,i,i+n);lava.fill(0,i,i+n);swamp?.fill(0,i,i+n);
     }
-  }
+  };
+}
+export function buildTransit(level:AuthoredLevel){
+  const box=terrainBox(level);
   const tracks:Track[]=[];
   function track(x:number,stops:number[],kind:Track['kind']='chain',dx=0,width=3.4){
     tracks.push({x,stops,kind,dx,width});

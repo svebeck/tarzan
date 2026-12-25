@@ -3,6 +3,7 @@ import type {AuthoredLevel} from './game.ts';
 import {Material as M} from './generator.ts';
 import {buildTransit} from './deep-transit.ts';
 import {mineGold} from './shovel-mine.ts';
+import {routeGold} from './gear-routes.ts';
 
 export const chambers=[
   {name:'Buried Workshop',entry:[197,69],id:'spade',x:215,y:74.8,label:'Gravedigger · Faster, stronger swings stun foes'},
@@ -20,7 +21,8 @@ export const caches=[
   ...mineGold,
   ['belfry',11,86,6],['hut',171,65,4],['loft',203,69,5],['forge',252,48,8],
   ['silk',129,90,7],['frost',617,75,9],['coals',136,26,8],['apse',103,19,6],
-  ['jail',322,68,5],['prism',519,100,9],['landing',483,66,4],['roots',160,48,5]
+  ['jail',322,68,5],['prism',519,100,9],['landing',483,66,4],['roots',160,48,5],
+  ...routeGold
 ] as const;
 
 export function carveDepths(level:AuthoredLevel) {

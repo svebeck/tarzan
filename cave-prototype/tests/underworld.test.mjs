@@ -53,6 +53,40 @@ function visit(x,y,gear,run,seed=1479){
   try{step(0,{},6);run(g,step,pos);}finally{g.dispose();}
 }
 
+test('roll out of the nest, uncover the spool, install it and return through the forest arch',()=>{
+  visit(183,56,['roll','pickaxe'],(g,step,pos)=>{
+    const e=g.expedition;
+    g.requestStance('roll');
+    for(let i=0;i<180 && pos().x>171;i++)step(-1);
+    step(0,{},22);
+    assert.ok(e.relics.has('amber') && !e.relics.has('spool'));
+    g.requestStance('stand');step(0,{},12);
+    for(let f=0;f<210 && pos().x>162.1;f++){
+      if(f%18===7){
+        const t=g.digTarget(-1,0,'pickaxe',true);
+        if(t)g.dig(t.x,t.y,'pickaxe',{x:-1,y:0},true);
+      }
+      step(-1);
+    }
+    step(0,{},18);
+    assert.equal(e.newReward?.id,'spool');
+    assert.match(e.hint(g,pos()),/install Silk spool/);
+    assert.equal(e.usePortal(g),undefined);
+    assert.deepEqual([...e.installed],['spool']);
+    assert.ok(!e.discovered.has('grove'));
+    const out=e.usePortal(g);
+    assert.equal(out.to.id,'grove');
+    assert.ok(g.crossPortal(out));
+    step(0,{vertical:1},45);
+    assert.ok(Math.abs(pos().x-138)<.1 && pos().y>194);
+    assert.match(e.hint(g,pos()),/travel to Amber Roots/);
+    assert.ok(g.crossPortal(e.usePortal(g)));
+    step(0,{},15);
+    assert.ok(Math.abs(pos().x-162)<.1 && pos().y>152);
+    assert.ok(!e.discovered.has('keep') && !e.installed.has('amber'));
+  });
+});
+
 for(const [x,y,dir,prize,frames] of [[189,15,1,'whistle',203],[485,19,-1,'mill',167],[555,95,1,'runner',242]]){
   test(prize+' needs the powered jump to cross the gap from the runway',()=>{
     for(const boosted of [false,true]){

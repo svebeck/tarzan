@@ -17,6 +17,11 @@ import {camps,treasures} from './exploration.ts';
 import {seals,sealFlightTime} from './royal-seals.ts';
 
 const icons={...enhancements,
+  spool:[
+    '..kkkkkkkkk..','.kywwyyyyygk.','.kggggggccck.','..kWlllTaak..',
+    '..kllTWLLTk..','..kTWLLTaak..','..kLLTaalTk..','..kTaalLTak..',
+    '..kalLTaaaakk','.kyyyyyyyygkk','.kcggggccco.k','..kkkkkkkkk..'
+  ],
   lining:[
     '..kkk...kkk..','.kywk...kyyk.','kowykkkkkyyok','kookhhyhhkook',
     '.kkkoyooykkk.','..krrokorrk..','..krokykork..','..koywwwyok..',
@@ -167,11 +172,13 @@ export function explorationArt(texture:T.Texture){
     rig.group.add(crest.group);
     const rows=icons[relic.icon];
     const socket=rig.piece(rows,0,31,.05,rows[0].length/2,rows.length/2);
+    const halo=glow(texture,Number('0x'+color.slice(1)),1.9,1.9,0,31/22,.04,.6);
+    rig.group.add(halo);
     rig.group.position.set(from.x,from.y,.57);rig.group.scale.setScalar(1.7);
     field.group.position.set(from.x,from.y+1.06,.34);
     field.group.scale.set(1.1,.95,1);
     group.add(rig.group,field.group);
-    return {gate,rig,socket,field};
+    return {gate,rig,socket,field,halo};
   });
   const items=treasures.map(t=>{
     const rig=pixelRig('rows' in t ? {k:'#27142e',W:'#fffbdc',[t.ink]:t.color} : undefined);
@@ -235,13 +242,15 @@ export function explorationArt(texture:T.Texture){
     vaultTrim.update(g,x,y);
     depths(g,x,y,time);
     shutters.forEach((show,i)=>show(e.shortcuts[i].door.lift));
-    for(const {gate,rig,socket,field} of gates){
+    for(const {gate,rig,socket,field,halo} of gates){
       const visible=Math.abs(gate.from.x-x)<40 && Math.abs(gate.from.y-y)<26;
       rig.group.visible=visible;
       field.group.visible=visible && e.linked(gate);
       if(!visible)continue;
-      socket.material.color.setScalar(e.installed.has(gate.relic.id) ? 1 :
-        e.relics.has(gate.relic.id) ? .52+.25*Math.sin(5*time) : .22);
+      const installed=e.installed.has(gate.relic.id);
+      halo.visible=!installed && !gate.from.returnOnly && e.relics.has(gate.relic.id);
+      halo.material.opacity=.52+.19*Math.sin(4*time);
+      socket.material.color.setScalar(installed || halo.visible ? 1 : .45);
       if(field.group.visible)field.update(time,true,0);
     }
     for(const [i,t] of treasures.entries()){

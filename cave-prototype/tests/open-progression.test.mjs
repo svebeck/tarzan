@@ -1134,6 +1134,30 @@ for(const id of ['camp','timber','shore']){
   });
 }
 
+test('a v25 save keeps the amber shortcut and gains two unpowered Silk Spool landings',()=>{
+  const seed=1479;
+  const old=new Game(seed,openWorld(seed,25).level);
+  let save;
+  try{
+    old.expedition.relics.add('amber');
+    old.expedition.installed.add('amber');
+    old.expedition.discovered.add('keep').add('camp');
+    save=structuredClone({...snapshot(old,seed,60,'hands'),version:25});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    const e=game.expedition;
+    assert.ok(e.linked(portals.find(p=>p.from.id==='keep')));
+    assert.ok(e.available('spool'));
+    const arches=portals.filter(p=>p.relic.id==='spool');
+    assert.equal(arches.length,2);
+    for(const gate of arches){
+      assert.ok(safeLanding(game,gate.from));
+      assert.equal(e.linked(gate),false);
+    }
+  }finally{game.dispose();}
+});
+
 test('migrate a v2 surface portal to its underground return without losing edits or closing a known link',()=>{
   const seed=1479;
   const old=new Game(seed,openWorld(seed,2).level);

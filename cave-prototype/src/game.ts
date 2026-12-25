@@ -79,7 +79,7 @@ const FOOT_RADIUS = .29;
 const CRAB_SHELL={height:.85,halfWidth:.5};
 const CROC_PLATFORM={height:CROC_BACK,halfWidth:CROC_WIDTH};
 type Driftwood={x:number;y:number;rest:number;load:number;hearts:number};
-type MovingPlatform={machine?:boolean;monster:Pick<PatrolMonster,'x'|'y'|'hearts'>;height:number;halfWidth:number};
+type MovingPlatform={machine?:boolean;rung?:boolean;monster:Pick<PatrolMonster,'x'|'y'|'hearts'>;height:number;halfWidth:number};
 const WATER_SINK_SPEED = 1.15;
 const DROWNED_RISE_SPEED = 1.2;
 const SWIM_STROKE_TICKS=26;
@@ -493,8 +493,10 @@ export class Game {
     this.ladders=level?.ladders?.slice() ?? [];
     // The top rung supports a step sideways. Pressing Down engages
     // the ladder and lets the player pass through the rung again.
+    // Overlap the sloped collider at either lip of an Expedition shaft.
+    // Otherwise a walking miner can sink below the rung before reaching it.
     for(const {x,top,landing} of this.ladders)if(landing)
-      this.platforms.push({monster:{x,y:top,hearts:1},height:0,halfWidth:1});
+      this.platforms.push({rung:true,monster:{x,y:top,hearts:1},height:0,halfWidth:this.surface ? 1.4 : 1});
     this.ziplines=level?.ziplines ?? [];
     this.key=level?.key;
     this.mountain=level?.mountain;
@@ -2099,7 +2101,10 @@ export class Game {
         for(const platform of this.platforms) {
           const {monster,height,halfWidth}=platform;
           const car=monster instanceof Car;
-          if(!monster.hearts || (this.ladder && monster.y===this.ladder.top && monster.x===this.ladder.x) || (car ? !transit : this.grounded && !onDock && !quarry && !(crossing && platform.machine))) continue;
+          if(!monster.hearts || (this.ladder && monster.y===this.ladder.top && monster.x===this.ladder.x))continue;
+          // A foot can still touch the bevel as it crosses onto a rung.
+          const supported=(crossing && platform.machine) || (transit && platform.rung);
+          if(car ? !transit : this.grounded && !onDock && !quarry && !supported)continue;
           const top=monster.y+height;
           const x=p.x+(ride===platform && this.grove?.kind!=='rope' ? monster.x-rideX! : 0);
           // Use the previous deck height for an existing rider. A fast

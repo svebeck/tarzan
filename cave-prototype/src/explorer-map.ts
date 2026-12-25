@@ -3,7 +3,8 @@ import {Pad} from './controller.ts';
 import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './exploration.ts';
 import {Material as M} from './generator.ts';
 import {glowcaps} from './deep-materials.ts';
-import {portals,safeLanding} from './relic-portals.ts';
+import {portals,safeLanding,socketFor} from './relic-portals.ts';
+import {treasurePixels} from './exploration-art.ts';
 import {chambers,stalls} from './forgotten-depths.ts';
 import {backpack,enhancements} from './depths-art.ts';
 import {depth} from './world-depth.ts';
@@ -43,7 +44,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     <canvas aria-label="Explored terrain"></canvas>
     <section class="royal-journal"><strong></strong><div></div><output></output></section>
     <div class="chart-key"><b></b> You　 ▲ Camp　 ◆ Find　 ♛ Boss　 ◎ Portal　 × Pin　 <span></span></div>
-    <section id="equipment" aria-label="Enhanced equipment" hidden></section>
+    <section id="equipment" aria-label="Equipment and portal artifacts" hidden></section>
     <section id="material-legend" aria-label="Material legend" hidden></section>
     <footer><button data-act="out">−</button><button data-act="in">+</button>
     <button data-act="pin">Pin</button><button data-act="home">Center</button>
@@ -66,6 +67,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   const gear=dialog.querySelector<HTMLElement>('#equipment')!,gearToggle=dialog.querySelector<HTMLButtonElement>('[data-act=gear]')!;
   function showGear(show:boolean){
     gear.hidden=!show;gearToggle.setAttribute('aria-pressed',String(show));
+    if(show)gear.scrollTop=0;
     dialog.classList.toggle('show-equipment',show);
   }
   function showLegend(show:boolean){
@@ -153,10 +155,15 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     for(const {door} of e.shortcuts)mark(door.x,door.y+1,'▥',door.unlocked?'#8af9be':'#ffce68');
     for(const gate of portals){
       const {from,to,color,relic}=gate;
-      if(!e.discovered.has(from.id))continue;
+      // A surveyed arch can be found again, but seeing it through a
+      // doorway never counts as a visit for two-way travel.
+      if(!e.discovered.has(from.id) && !e.chart[from.x+(from.y+1)*w])continue;
       const active=e.linked(gate);
+      const ready=!from.returnOnly && e.relics.has(relic.id) && !e.installed.has(relic.id);
       if(Math.hypot(cx-from.x,cy-from.y-1)<2){
-        const state=!e.installed.has(relic.id) ? 'Needs '+relic.label : !active ? 'Find other end' :
+        const state=ready ? 'Install '+relic.label :
+          !e.installed.has(relic.id) ? (from.returnOnly ? 'Power from the other side' : 'Needs '+relic.label) :
+          !e.discovered.has(from.id) ? 'Visit this arch' : !active ? 'Find other end' :
           safeLanding(game,to) ? 'Linked' : 'Blocked';
         const hidden=e.unknownReturn(gate);
         notes.unshift(from.name+' ↔ '+(hidden?'???':to.name)+' · '+state);
@@ -166,7 +173,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
           ctx.lineTo(x0+(to.x-cx)*zoom,y0+(cy-to.y-1)*zoom);ctx.stroke();ctx.restore();
         }
       }
-      mark(from.x,from.y+1,active?'◎':'○',color,true);
+      mark(from.x,from.y+1,active?'◎':ready?'◉':'○',color,true);
     }
     for(const pin of e.pins)mark(pin.x,pin.y,'×','#ed9afd',true);
     const lost=e.purse.lost;
@@ -234,8 +241,21 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       dialog.querySelector('.chart-key b')!.replaceChildren(hero);
       showGear(false);
       gear.replaceChildren();
+      const {width,height}=g.cave,e=g.expedition!;
+      for(const find of finds){
+        if(!e.relics.has(find.id))continue;
+        const gate=socketFor(find.id);
+        if(!gate)continue;
+        const row=document.createElement('span');
+        row.style.color=gate.color;
+        const {from,to}=gate;
+        const known=e.discovered.has(to.id) && e.discovered.has(from.id);
+        const route=known || !to.shortcut ? from.name+' ↔ '+to.name : from.name;
+        row.append(pixels(treasurePixels(find)),find.label+(e.installed.has(find.id)?' · Installed · ':' → ')+route);
+        gear.append(row);
+      }
       for(const rune of tombRunes){
-        const row=document.createElement('span'),e=g.expedition!;
+        const row=document.createElement('span');
         const acquired=e.relics.has(rune.id);
         const icon=pixels(runePixels(rune));
         if(!acquired)icon.style.opacity='.45';
@@ -251,7 +271,6 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
         row.append(owned ? c.label : '◇  Undiscovered');gear.append(row);
       }
       gearToggle.textContent=pad?'Gear (L3)':'Gear (G)';
-      const {width,height}=g.cave,e=g.expedition!;
       e.survey(g,g.player.translation());
       selected=-1;
       journal.querySelector('strong')!.textContent='Seals '+e.sealCount+'/'+seals.length;
@@ -282,6 +301,10 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     },
     key(ev:KeyboardEvent){
       ev.preventDefault();
+      if(!gear.hidden && gear.scrollHeight>gear.clientHeight && (ev.code==='ArrowUp' || ev.code==='ArrowDown')){
+        gear.scrollTop+=ev.code==='ArrowDown' ? 36 : -36;
+        return;
+      }
       if(/^Digit[1-6]$/.test(ev.code)){inspect(Number(ev.code.slice(-1))-1);return;}
       const names:Record<string,string>={Escape:'close',KeyM:'close',KeyP:'pin',KeyL:'legend',KeyG:'gear',Home:'home',Equal:'in',Minus:'out'};
       if(names[ev.code]){if(!ev.repeat)action(names[ev.code]);return;}
@@ -298,6 +321,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       else if(press&Pad.hints)home();
       else if(press&Pad.previous)action('out');
       else if(press&Pad.next)action('in');
+      else if(!gear.hidden && y && gear.scrollHeight>gear.clientHeight)gear.scrollTop-=y*8;
       else if(x || y){cx+=x*4/zoom;cy+=y*4/zoom;draw();}
     }
   };

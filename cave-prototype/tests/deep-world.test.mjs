@@ -5,6 +5,7 @@ import {Game} from '../src/game.ts';
 import {openWorld,worldWidth} from '../src/open-world.ts';
 import {resumeWorld,snapshot} from '../src/open-world-save.ts';
 import {deepBolts,depth} from '../src/world-depth.ts';
+import {passageBolts,passageCamps} from '../src/deep-passages.ts';
 import {Material as M} from '../src/generator.ts';
 import {glowcaps} from '../src/deep-materials.ts';
 import {mapAir,mapMud} from '../src/exploration.ts';
@@ -262,6 +263,98 @@ test('Hollow Roots crosses two gaps with consecutive grapples, without a jet pac
   });
 });
 
+test('the belfry high hoist takes a jump cast or a standing Longshot',()=>{
+  for(const longshot of [false,true])visit(22,68,['grapple'],(g,e,pos,step)=>{
+    if(longshot)g.grapple.range=22;
+    function swing(x,y,reel,run,settle=15){
+      g.useGrapple({x,y});
+      step(reel,0,{grappleReel:1});
+      assert.ok(g.grapple.attached);
+      g.jump();step(run,1);step(settle);
+      assert.ok(g.grounded);
+    }
+    swing(7,10,89,85);
+    if(longshot)swing(5,15,115,75);
+    else{
+      g.useGrapple({x:5,y:15});
+      assert.ok(!g.grapple.attached);
+      g.jump();step(31);
+      swing(5,13,89,75,25);
+    }
+    assert.ok(e.purse.taken.has('rafters'));
+    if(longshot){
+      swing(8,8,75,49);
+      assert.ok(pos().x>72 && pos().y>78);
+    }
+  });
+});
+
+test('sink through the west siphon, breathe in the bell and surface in the east current',()=>{
+  visit(431,34,[],(g,e,pos,step)=>{
+    step(180,0,{vertical:-1});
+    assert.ok(pos().y>45);
+  });
+  visit(431,34,['gravityBoots'],(g,e,pos,step,walk)=>{
+    e.relics.add('tank');
+    step(200);walk(447);
+    assert.ok(e.purse.taken.has('siphon'));
+    const remaining=g.oxygen;
+    g.toggleBoots();step(140,0,{vertical:1});
+    assert.ok(g.oxygen>remaining && pos().y>16);
+    g.toggleBoots();step(110);walk(465);
+    g.toggleBoots();step(530,0,{vertical:1});
+    assert.ok(pos().y>55 && g.oxygen>0 && !g.dead);
+  });
+});
+
+test('the Lower Kiln can be crossed under both ribs without overheating',()=>{
+  visit(151,26,['drill'],(g,e,pos,step,walk)=>{
+    e.relics.add('thermo');
+    const down={vertical:-1},up={vertical:1};
+    step(190,0,down);walk(147);step(105,0,down);walk(141);
+    assert.ok(pos().y<9 && g.suitHeat>0);
+    step(96,0,up);walk(139.6,up);step(130);
+    assert.equal(g.suitHeat,0);
+    walk(134,{drill:true,drillAim:{x:-1,y:0}});
+    assert.ok(e.purse.taken.has('kiln'));
+    walk(131);step(116,0,down);walk(126);
+    assert.ok(pos().y<9);
+    step(105,0,up);walk(122,up);step(195,0,up);
+    assert.ok(pos().y>26 && !g.onFire && g.hearts===3);
+  });
+});
+
+test('boost twice from the Spires camp to reach the snowbank and its cache',()=>{
+  visit(531,26,['roll','ballBoost'],(g,e,pos,step,walk)=>{
+    walk(536);step(60);g.requestStance('roll');
+    walk(552);g.jump();walk(579);
+    assert.ok(pos().y>22);
+    g.jump();step(135,1);step(40);
+    assert.ok(pos().x>610 && pos().y>21);
+    g.requestStance('stand');walk(607);
+    assert.ok(e.purse.taken.has('skate'));
+  });
+});
+
+test('missed ice jumps have return ladders and the start has steps back to camp',()=>{
+  visit(535.5,22,['roll'],(g,e,pos,step,walk)=>{
+    g.requestStance('roll');walk(552);g.jump();step(130,1);
+    assert.ok(pos().y<16);
+    g.requestStance('stand');walk(552);step(130,0,{vertical:1});
+    assert.ok(pos().y>21 && !g.dead);
+  });
+  visit(575,22,[],(g,e,pos,step,walk)=>{
+    step(140,1);
+    assert.ok(pos().y<16);
+    walk(578);step(130,0,{vertical:1});
+    assert.ok(pos().y>22 && !g.dead);
+  });
+  visit(535.5,22,[],(g,e,pos,step)=>{
+    g.jump();step(62,-1);
+    assert.ok(pos().x<532 && pos().y>26);
+  });
+});
+
 test('the Drowned City upwelling holds a swimmer up, boots sink, and switching off lets the swimmer return',()=>{
   for(const boots of [false,true])visit(41,65,boots?['gravityBoots']:[],(g,e,pos,step,walk)=>{
     e.relics.add('tank');
@@ -300,6 +393,9 @@ test('descend the caldera ladder for the suit, Ember rune and lining',()=>{
     assert.ok(e.relics.has('thermo'));
     step(65); // Let the first patrol pass before committing to the dives.
     for(const [entry,exit,island] of [[230,217,211],[205,196,186],[180,168,163]]){
+      // The foundry bridge now spans the old drop. Jump from the
+      // suit landing over the first ridge instead of climbing back up.
+      if(entry===230){walk(238.5);g.jump();}
       walk(entry,{vertical:1});step(104,0,{vertical:-1});
       walk(exit);
       assert.ok(g.inLava && g.suitHeat>0);
@@ -331,7 +427,7 @@ test('Crystal Spires can be flown in seven stages on standard fuel',()=>{
 });
 
 test('deep shortcuts resist the outside approach and stay open after an inside approach and reload',()=>{
-  for(const {id,x,y,inside} of deepBolts)for(const dir of [-1,1]){
+  for(const {id,x,y,inside} of [...deepBolts,...passageBolts])for(const dir of [-1,1]){
     visit(x+dir*1.25,y,[],(g,e,pos,step)=>{
       step(40,-dir);
       const door=e.shortcuts.find(s=>s.id===id).door;
@@ -344,6 +440,134 @@ test('deep shortcuts resist the outside approach and stay open after an inside a
         assert.equal(game.expedition.shortcuts.find(s=>s.id===id).door.lift,1);
       }finally{game.dispose();}
     });
+  }
+});
+
+test('the crypt cage, bell crossing and west cut lead to the suit without drilling into lava',()=>{
+  visit(260,109,['pickaxe','jet'],(g,e,p,step,walk)=>{
+    walk(252);
+    step(350,0,{vertical:-1});
+    assert.ok(Math.abs(p().y-48.5)<.5);
+    walk(251);
+    walk(230,{jet:true},true);
+    step(80);
+    assert.ok(e.relics.has('hammer'));
+    walk(216.5);
+    assert.ok(e.shortcuts.find(s=>s.id==='bellExit').door.unlocked);
+    step(20);
+    walk(240,{},true);
+    assert.equal(e.checkpoint.x,237);
+    step(210,0,{vertical:-1});
+    walk(241.5);
+    assert.ok(e.relics.has('thermo') && !g.dead);
+  });
+});
+
+test('the lower cable, freight stop and boosted jump return to the crypt with the tomb sealed',()=>{
+  visit(110,69,['roll','ballBoost'],(g,e,p,step,walk)=>{
+    const up={vertical:1};
+    g.jump();
+    step(140,0,up);
+    assert.equal(g.zipline?.left,110);
+    step(205,0,up);
+    assert.ok(g.grounded && p().x>161);
+    walk(183);
+    assert.equal(e.checkpoint.x,174);
+    for(let i=0;i<420 && p().y<88.7;i++)step(1,0,up);
+    walk(186);
+    step(30);
+    g.requestStance('roll');
+    let jumped=false;
+    for(let i=0;i<380 && p().x<246;i++){
+      if(!jumped && p().x>218.2){g.jump();jumped=true;}
+      step(1,1);
+    }
+    g.requestStance('stand');
+    step(25);
+    assert.ok(e.shortcuts.find(s=>s.id==='copperLanding').door.unlocked);
+    walk(251.7);
+    step(160,0,up);
+    walk(270);
+    assert.ok(p().y>109 && !e.tomb.opened && !g.dead);
+  });
+});
+
+test('the west cooling island leads through the Furnace to the dry cathedral approach',()=>{
+  visit(161,20,['jet','drill','pickaxe'],(g,e,p,step,walk)=>{
+    e.relics.add('thermo');
+    walk(149,{jet:true},true);
+    step(95);
+    assert.ok(e.relics.has('cooler'));
+    walk(115.7,{drill:true,drillAim:{x:-1,y:0}});
+    walk(113);
+    step(360,0,{vertical:1});
+    walk(110);
+    step(60);
+    assert.equal(e.checkpoint.x,110);
+    assert.ok(g.grounded && !g.dead);
+  });
+});
+
+test('a v23 camp and old excavations survive opening the new routes',()=>{
+  const old=new Game(seed,openWorld(seed,23).level);
+  let save;
+  const dig=187+47*worldWidth;
+  try{
+    old.expedition.resumeCamp(5);
+    old.expedition.visited.add(5);
+    assert.equal(old.cave.solid[dig],M.OilShale);
+    old.cave.solid[dig]=M.Air;
+    assert.ok(old.cave.solid[252+70*worldWidth]);
+    save=structuredClone({...snapshot(old,seed,10,'hands'),version:23});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    assert.deepEqual(game.expedition.checkpoint,{x:304,y:109.9});
+    assert.ok(game.expedition.visited.has(5));
+    assert.equal(game.cave.solid[dig],M.Air);
+    assert.equal(game.cave.solid[252+70*worldWidth],M.Air);
+    assert.ok(game.cars.some(c=>c.x===252));
+    assert.ok(!game.expedition.tomb.opened);
+  }finally{game.dispose();}
+});
+
+test('the Observatory bolt opens onto two refuelling perches and the exit ladder',()=>{
+  visit(617,75,['jet'],(g,e,p,step,walk)=>{
+    const fly={jet:true};
+    function hold(x,n,input={}){
+      for(let i=0;i<n;i++)step(1,Math.max(-1,Math.min(1,(x-p().x)*1.5)),input);
+    }
+    walk(609);
+    assert.ok(e.shortcuts.find(s=>s.id==='iceFlue').door.unlocked);
+    hold(607.1,70);
+    hold(607.1,58,fly);hold(604,33,fly);hold(604,100);
+    assert.ok(g.grounded && p().y>83);
+    hold(605,59,fly);hold(608,37,fly);hold(608,100);
+    assert.ok(g.grounded && p().y>89);
+    hold(605,50,fly);walk(600,fly);step(80);
+    assert.ok(g.grounded && p().y>94 && !g.dead);
+  });
+});
+
+test('the new fires are dry, stable respawns and keep their identities on reload',()=>{
+  for(const {x,y} of passageCamps){
+    const {level}=openWorld(seed);
+    level.spawn={x,y:y+.82};
+    const g=new Game(seed,level);
+    try{
+      for(let i=0;i<20;i++)g.step(0);
+      assert.deepEqual(g.expedition.checkpoint,{x,y:y+.9});
+      g.takeDamage(10,'fall');
+      for(let i=0;i<240 && !g.respawns;i++)g.step(0);
+      assert.equal(g.respawns,1);
+      assert.ok(Math.abs(g.player.translation().x-x)<.1);
+      const {game}=resumeWorld(seed,structuredClone(snapshot(g,seed,10,'hands')));
+      try{
+        for(let i=0;i<120;i++)game.step(0);
+        assert.deepEqual(game.expedition.checkpoint,g.expedition.checkpoint);
+        assert.ok(game.grounded && !game.inWater && !game.inLava && game.hearts===game.maxHearts);
+      }finally{game.dispose();}
+    }finally{g.dispose();}
   }
 });
 

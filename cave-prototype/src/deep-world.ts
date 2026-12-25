@@ -2,12 +2,13 @@ import { patrol, type PatrolKind } from './enemy-catalog.ts';
 import type {AuthoredLevel} from './game.ts';
 import {Material as M,ridge} from './generator.ts';
 import {depth,raised,deepBolts,deepCamps} from './world-depth.ts';
+import {siphons} from './gear-routes.ts';
 
 // Entries are the continuous upwellings, not whole pools. Keep the visual
 // bubble curtains and the force in exactly the same columns.
 export const vents=[
   {x:38,bottom:29,top:51,width:5},{x:58,bottom:28,top:55,width:4},
-  {x:429,bottom:29,top:53,width:4},{x:463,bottom:31,top:58,width:5}
+  ...siphons
 ];
 export const falls=[{x:413,top:82,bottom:55},{x:451,top:94,bottom:55}];
 export const drownedCity={left:4,right:94,top:65};

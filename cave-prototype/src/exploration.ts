@@ -3,11 +3,12 @@ import {Abyss,lastFire,pit,crackFloor} from './abyss.ts';
 import {Tomb,tombRunes,atTomb} from './tomb.ts';
 import {Purveyor} from './mora.ts';
 import {chambers} from './forgotten-depths.ts';
+import {passageCamps} from './deep-passages.ts';
 import {depth,raised,deepCamps} from './world-depth.ts';
 import type { Game } from './game.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import {KeyDoor} from './key-door.ts';
-import {bolts,portalAt,portals,safeLanding,type Passage} from './relic-portals.ts';
+import {bolts,portalAt,relicClues,safeLanding,socketFor,type Passage} from './relic-portals.ts';
 import {insideVault,vault} from './royal-vault.ts';
 import {seals,sealFlightTime,type SealId} from './royal-seals.ts';
 import {summit,summitFire,iceHeart} from './high-pass.ts';
@@ -25,7 +26,7 @@ export const upperCamps=[
   {x:140,y:98},{x:73,y:97},{x:222,y:98},{x:288,y:66},
   {x:331,y:39},cryptFire,{x:422,y:97},{x:535,y:113},mineFire,silkCamp,lookout,coveFire,tombFire,summitFire
 ];
-export const camps=[...upperCamps.map(raised),...deepCamps,burialFire,lastFire];
+export const camps=[...upperCamps.map(raised),...deepCamps,burialFire,lastFire,...passageCamps];
 export const treasures=[...([
   ...finds,
   mineHeart,
@@ -202,14 +203,14 @@ export class Expedition {
   portalHint(game:Game,gate:Passage){
     const {relic,to}=gate;
     if(game.rolling)return 'Press Up to stand in the arch.';
-    if(gate.from.returnOnly && !this.installed.has(relic.id))return 'The socket is on the other side.';
-    if(gate.from.id==='sky' && !this.relics.has('runner'))return 'Find the Sled Bearing below High Camp.';
+    if(gate.from.returnOnly && !this.installed.has(relic.id))return 'Power this arch from the other side.';
     if(!this.installed.has(relic.id)){
-      return this.relics.has(relic.id) ? 'Press Up to install '+relic.label+'.' : (this.unknownReturn(gate)?'Sealed passage':'Portal to '+to.name)+' · Find '+relic.label+'.';
+      return this.relics.has(relic.id) ? 'Press Up to install '+relic.label+'.' :
+        'Find the '+relic.label+' '+relicClues[relic.id]+'.';
     }
     if(!this.linked(gate))return 'Socket powered · Visit the portal at '+to.name+'.';
     if(!safeLanding(game,to))return 'The far landing is blocked.';
-    if(this.unknownReturn(gate))return 'Press Up to enter the unknown.';
+    if(this.unknownReturn(gate))return 'Press Up to try the shortcut.';
     return 'Press Up to travel to '+to.name+'.';
   }
   // One fresh Up press installs OR travels. Walking across an active portal
@@ -222,7 +223,7 @@ export class Expedition {
     if(!gate.from.returnOnly && !this.installed.has(relic.id) && this.relics.has(relic.id)){
       this.installed.add(relic.id);
       this.revision++;
-      this.notice=relic.label+' installed · '+(this.unknownReturn(gate) ? 'A passage opens' :
+      this.notice=relic.label+' installed · '+(this.unknownReturn(gate) ? 'Shortcut ready' :
         (this.linked(gate)?'Linked to ':'Find the portal in ')+to.name);
       return;
     }
@@ -311,7 +312,7 @@ export class Expedition {
     for(const t of treasures) {
       if(Math.hypot(t.x-p.x,t.y-p.y)>.94 || !this.available(t.id))continue;
       this.relics.add(t.id);
-      if(!('icon' in t) && t.id!=='key')this.newReward=t;
+      if(t.id==='spool' || !('icon' in t) && t.id!=='key')this.newReward=t;
       if(t.id.startsWith('heart'))game.hearts=this.maxHearts;
       if(t.id==='key')game.hasKey=true;
       if(t.id==='mask')game.oxygen=game.maxOxygen;
@@ -319,8 +320,10 @@ export class Expedition {
       if(t.id==='cable')game.grapple.range=22;
       if('icon' in t){
         game.hearts=this.maxHearts;
-        const socket=portals.find(g=>g.relic.id===t.id);
-        this.notice=t.label+' · '+(socket ? (socket.from.shortcut && !this.discovered.has(socket.from.id) ? 'Fits the arch in '+socket.to.name : socket.from.name+' ↔ '+socket.to.name) : this.findsCount+'/'+finds.length+' finds · Hearts restored');
+        const socket=socketFor(t.id);
+        if(!socket)this.notice=t.label+' · '+this.findsCount+'/'+finds.length+' finds · Hearts restored';
+        else if(t.id==='spool')this.notice='Silk spool · Fits the arch to the left';
+        else this.notice=t.label+' · Fits the arch in '+socket.from.name;
       }else this.notice=t.label;
       this.revision++;
     }
@@ -346,6 +349,8 @@ export class Expedition {
     const gate=portalAt(p);
     if(gate && game.grounded)return this.portalHint(game,gate);
     if(this.shortcuts.some(s=>s.door.needsKey && Math.abs(s.x-p.x)<1.1))return 'Bolted from the other side.';
+    if(p.x>=249.5 && p.x<=254.5 && p.y>=48 && p.y<112)
+      return 'Chain lift · Crypt above, Bell Foundry below.';
     if(game.keyDoor?.needsKey){
       if(this.fitting || !this.vaultReady && this.sealCount===seals.length)
         return 'Royal Vault · '+this.socketed.size+'/'+seals.length+' bolts released';
@@ -382,8 +387,28 @@ export class Expedition {
     if(p.y<depth+3){
       const car=game.cars.find(c=>c.track.kind==='chain' && Math.abs(c.x-p.x)<1.9 && Math.abs(c.y-p.y+.8)<.6);
       if(car)return 'Chain lift · Ride up or down. Step off at a landing.';
+      if(p.x>=20 && p.x<77 && p.y>=68){
+        if(p.x>=35 && p.x<43 && game.grapple.range<18)return 'Jump before casting at the high beam.';
+        return 'Belfry rafters · Reel in and leap between the beams.';
+      }
+      if(p.x>=120 && p.x<153 && p.y<25)return !this.relics.has('thermo') ?
+        'Lower Kiln · The Thermo Suit protects against lava.' : 'Cool off on the island between dives.';
+      if(p.x>=428 && p.x<469 && p.y<31){
+        if(p.x>=443 && p.x<452 && p.y<22)return game.weighted ?
+          'Switch off the boots for air under the arch.' : 'Catch your breath under the arch.';
+        return game.weighted ? 'Take off the boots to ride the bubbles.' : 'Gravity boots sink against the current.';
+      }
+      if(p.x>=535 && p.x<610 && p.y<29){
+        if(p.y<19)return 'Climb back up for another run.';
+        return game.ballBoost ? 'Ice Run · Keep rolling between jumps.' : 'The long gaps need the ball boost.';
+      }
       if(p.x>=196 && p.x<219 && p.y>=69 && p.y<80)return 'Buried Workshop · Watch for loose sand.';
-      if(p.x>=227 && p.x<265 && p.y>=43 && p.y<54)return 'Bell Foundry · Cross the moving counterweights.';
+      if(p.x>=222 && p.x<237 && p.y>=46 && p.y<54)return 'The west passage leads down to the caldera.';
+      if(p.x>=237 && p.x<265 && p.y>=43 && p.y<54)return 'Bell Foundry · Cross the moving counterweights.';
+      if(p.x>=603 && p.x<616 && p.y>=75 && p.y<80)return 'The ice shelves lead back to the high spire.';
+      if(p.x>=104 && p.x<=113 && p.y>=69 && p.y<75)return 'Ride the cable east to the freight lift.';
+      if(p.x>=108 && p.x<114 && p.y>=48 && p.y<52)return this.relics.has('tideRune') ?
+        'Climb to the cable above the water.' : 'Dive west to the Sunken Cathedral.';
       if(p.x>=109 && p.x<157 && p.y>=89 && p.y<99)return 'Spider Nursery · Swing from the timbers.';
       if(p.x>=612 && p.x<636 && p.y>=64 && p.y<91)return 'Frozen Observatory · Rest on the ice to refuel.';
       if(p.x>=112 && p.x<153 && p.y>=26 && p.y<34)return 'The Furnace · Let the drill cool between seams.';
@@ -523,8 +548,13 @@ export class Expedition {
       if(!game.owned.has('roll'))return 'Too low to stand. Look in the nest below.';
       return game.rolling ? 'Roll west through the roots.' : 'Double-tap Down to roll under the roots.';
     }
-    if(p.y>55 && p.y<59 && p.x>=159 && p.x<174 && this.relics.has('amber'))
-      return 'Break through the clay to open the shortcut west.';
+    if(p.y>55 && p.y<59 && p.x>=159 && p.x<174){
+      if(p.x<168 && !this.relics.has('spool'))return 'The silk spool matches the arch.';
+      if(p.x>=168 && this.relics.has('amber'))return 'Dig west through the clay.';
+      if(p.x>163 && this.relics.has('spool') && !this.installed.has('spool'))
+        return 'The silk spool fits the arch on the left.';
+      if(p.x<161)return 'The west gate opens from this side.';
+    }
     if(game.owned.has('pickaxe') && !this.won.has('webSpider')){
       if(p.x>147 && p.x<159 && p.y>=60 && p.y<74){
         const hatch=game.ladders.find(l=>l.x===155)!;
