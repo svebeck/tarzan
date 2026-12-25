@@ -3,17 +3,19 @@ import {Material as M} from './generator.ts';
 
 type Point={x:number;y:number};
 export type Machine={
-  id:'coal'|'bell'|'balance'|'chute'|'rack'|'timber'|'bars';
-  control:'lever'|'button'|'plate'|'piston';
+  id:'coal'|'bell'|'balance'|'chute'|'toolGate'|'timber'|'bars';
+  control:'lever'|'button'|'plate'|'piston'|'pull';
   stations:Point[]; // feet of the operator
   target:Point; // deck centre or foot of gate
   width:number;
   travel:number;
 };
 function mechanism(m:Machine){
-  return {...m,progress:0,used:false,latched:false,deck:{...m.target,hearts:m.id==='coal'?1:0}};
+  return {...m,progress:0,extension:0,used:false,latched:false,deck:{...m.target,hearts:m.id==='coal'?1:0}};
 }
 type Device=ReturnType<typeof mechanism>;
+export const leverStroke=16/22;
+const approachTicks=12,leverTicks=36;
 function ease(t:number){
   t=Math.min(1,Math.max(0,t));
   return t*t*(3-2*t);
@@ -21,27 +23,24 @@ function ease(t:number){
 
 export class Machinery {
   readonly devices:Device[];
-  private motion?:{device:Device;tick:number;duration:number;from:number;rider:boolean;near:boolean};
+  private motion?:{device:Device;tick:number;duration:number;delay:number;from:number;rider:boolean;near:boolean;startX:number};
   constructor(plans:Machine[]=[]){this.devices=plans.map(mechanism);}
   get busy(){return !!this.motion;}
   get preview(){
     if(!this.motion)return;
-    const {device:m,tick,duration,near,rider}=this.motion;
-    const t=tick/duration;
+    const {device:m,tick,duration,delay,near,rider}=this.motion;
+    const t=(tick-delay)/duration;
     const pan=ease(t/.29)*ease((1-t)/.26);
-    const offset=m.id==='coal'?1.7:m.id==='bars'||m.id==='balance'?m.travel/2:0;
+    const offset=m.id==='coal'?1.7:m.id==='bars'||m.id==='balance'||m.id==='toolGate'?m.travel/2:0;
     // Keep the descending bell in view until it meets the rising bridge.
     const x=m.target.x+(m.id==='chute'?m.width/2:m.id==='bell'?1.5:0);
     const y=m.id==='bell'?32-6*m.progress:m.deck.y+offset;
     return {x,y,
-      pan:pan*(near && !rider ? .55 : 1),rider,tick,stop:Math.round(duration*.74)};
+      pan:pan*(near && !rider ? .55 : 1),rider,tick,stop:delay+Math.round(duration*.74)};
   }
   available(g:Game,m:Device){
+    if(m.id==='toolGate')return g.grounded && !g.rolling && !g.crouching && !g.crates.carried && !g.grapple.deployed;
     if(m.id!=='coal' && m.used)return false;
-    if(m.id==='rack'){
-      const {x,y}=m.stations[0],i=Math.floor(x)+y*g.cave.width;
-      return !g.owned.has('pickaxe') && !g.cave.solid[i] && !g.cave.solid[i+g.cave.width];
-    }
     return true;
   }
   nearby(g:Game){
@@ -50,6 +49,10 @@ export class Machinery {
     for(const m of this.devices){
       if(m.control==='plate'||!this.available(g,m))continue;
       for(const s of m.stations){
+        if(m.id==='toolGate'){
+          if(g.facing>0 && p.x>=s.x-1.85 && p.x<s.x+.5 && Math.abs(p.y-g.footOffset-s.y)<.2)return {m,s};
+          continue;
+        }
         const dx=(s.x-p.x)*g.facing;
         if(dx>=-.17 && dx<=1.65 && Math.abs(p.y-g.footOffset-s.y)<.8)return {m,s};
       }
@@ -77,13 +80,25 @@ export class Machinery {
     const rider=m.id==='coal' && Math.abs(p.x-m.deck.x)<m.width/2-.25 &&
       Math.abs(p.y-g.footOffset-m.deck.y)<.25;
     const near=Math.hypot(m.target.x-p.x,m.deck.y-p.y)<6 && m.id!=='coal' && m.id!=='chute';
-    this.motion={device:m,tick:0,duration:m.used?68:near?76:148,from:m.progress,rider,near};
+    const duration=m.used?68:near?76:148;
+    this.motion={device:m,tick:0,duration,delay:m.id==='toolGate'?leverTicks:0,from:m.progress,rider,near,startX:p.x};
+    if(m.id==='toolGate')g.player.setLinvel({x:0,y:0},true);
     m.used=true;
     if(g.expedition)g.expedition.revision++;
   }
   tick(g:Game){
     const a=this.motion!;
-    const m=a.device,t=++a.tick/a.duration;
+    const m=a.device;
+    a.tick++;
+    const t=(a.tick-a.delay)/a.duration;
+    // Step to the grip, then move the player and handle together before panning.
+    if(a.tick<=a.delay){
+      m.extension=a.from+(1-2*a.from)*ease((a.tick-approachTicks)/(leverTicks-approachTicks));
+      const grip=m.stations[0].x-leverStroke*m.extension;
+      const x=a.startX+(grip-.68-a.startX)*ease(a.tick/approachTicks);
+      g.player.setTranslation({x,y:g.player.translation().y},true);
+      return;
+    }
     const prev=m.deck.y,oldProgress=m.progress;
     m.progress=a.from+(1-2*a.from)*ease((t-.29)/.45);
     if(m.id==='coal'||m.id==='bell'||m.id==='timber'){
@@ -103,7 +118,13 @@ export class Machinery {
         g.cave.openGate(m.target.x+i,m.target.y,1);
       if(a.tick%2===0)g.cave.flow();
     }
-    if(t>=.74 && !m.latched)this.finish(g,m);
+    if(m.id==='toolGate'){
+      // Only whole rows still behind the moving shutter block the passage.
+      const bottom=Math.ceil(m.travel*oldProgress),next=Math.ceil(m.travel*m.progress);
+      if(next>bottom)g.cave.openGate(m.target.x,m.target.y+bottom,next-bottom);
+      if(next<bottom)g.cave.closeGate(m.target.x,m.target.y+next,bottom-next);
+      m.latched=m.progress===1;
+    }else if(t>=.74 && !m.latched)this.finish(g,m);
     if(t>=1)this.motion=undefined;
   }
   finish(g:Game,m:Device){
@@ -112,6 +133,10 @@ export class Machinery {
     m.used=true;
     m.progress=1;
     const {x,y}=m.target;
+    if(m.id==='toolGate'){
+      m.extension=1;
+      g.cave.openGate(x,y,m.travel);
+    }
     if(m.id==='bars'||m.id==='balance'){
       for(let i=0;i<m.width;i++)g.cave.openGate(x+i,y,m.travel);
       if(m.id==='balance')g.sealOpen=true;
@@ -132,7 +157,14 @@ export class Machinery {
     for(let x=s.x-3;x<s.x+3;x++)for(let y=s.y;y<s.y+3 && g.cave.solid[x+y*g.cave.width]===M.Sand;y++)load++;
     if(load>=2)this.start(g,m);
   }
-  blocked(g:Game,kind:string){
-    return kind==='pickaxe' && !g.owned.has('pickaxe') && this.devices.some(d=>d.id==='rack' && !d.latched);
+  get pulling(){
+    const a=this.motion;
+    return a?.device.id==='toolGate' && a.tick>=approachTicks-3 && a.tick<=leverTicks+4;
+  }
+  get toolDoorOpening(){
+    return this.motion?.device.id==='toolGate' ? this.motion.from===0 : undefined;
+  }
+  get savedDevices(){
+    return this.devices.filter(m=>m.id==='toolGate' ? this.toolDoorOpening ?? m.latched : m.used).map(m=>m.id);
   }
 }

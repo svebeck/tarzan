@@ -98,6 +98,9 @@ for(const [x,y,dir,prize,frames] of [[189,15,1,'whistle',203],[485,19,-1,'mill',
           step(dir);
         }
         assert.equal(g.expedition.relics.has(prize),boosted);
+        const chest={whistle:'ore-cart',mill:'mill-loft',runner:'ice-flume'}[prize];
+        if(boosted)step(dir,{},24);
+        assert.equal(g.expedition.purse.taken.has(chest),boosted);
         if(!boosted)assert.ok(pos().y<96+y,'miss lands on a lower route');
       });
     }
@@ -184,6 +187,72 @@ test('returning with the jet pack gives a direct flight to each high find',()=>{
       assert.ok(g.expedition.relics.has(goal));
     });
   }
+});
+
+test('the entire Echo pocket stays sealed even after mining every pickaxe tile, including diagonals',()=>{
+  for(const seed of [0,1479,27456,0xffffffff]){
+    const {solid,width:w}=openWorld(seed).level.layout;
+    // Flood outward from the crystal. Treat every tile except bedrock and
+    // tungsten as empty, and allow even a one-cell diagonal to escape.
+    const inside=new Set([112+135*w]);
+    for(const i of inside){
+      const x=i%w,y=Math.floor(i/w);
+      assert.ok(x>=110 && x<=114 && y>=135 && y<149,`leak at ${x},${y} in seed ${seed}`);
+      for(const d of [1,-1,w,-w,w+1,w-1,-w+1,-w-1]){
+        if(solid[i+d]!==M.Bedrock && solid[i+d]!==M.Tungsten)inside.add(i+d);
+      }
+    }
+    assert.ok(inside.has(113+148*w));
+    for(let x=108;x<=117;x++)for(let y=131;y<=133;y++)assert.equal(solid[x+y*w],M.Air);
+  }
+});
+
+test('drill into Root Loft from either approach, pick up Echo and leave through the other seam',()=>{
+  for(const above of [true,false]){
+    visit(above?113:118,above?55:39,['pickaxe','drill'],(g,step,pos)=>{
+      const climb={vertical:1},down={vertical:-1};
+      const bore=(x,y)=>({drill:true,drillAim:{x,y}});
+      step(above?0:-1,above?down:{},30);
+      assert.ok(above ? pos().y>151 : pos().x>116);
+      assert.ok(!g.expedition.relics.has('echo'));
+      if(above){
+        step(0,bore(0,-1),35);
+        step(0,down,220);
+      }else step(-1,bore(-1,0),28);
+      step(-1,{},40);
+      assert.ok(g.expedition.relics.has('echo'));
+      for(let f=0;f<50 && pos().x<112.9;f++)step(1);
+      if(above){
+        step(1,bore(1,0),55);
+        assert.ok(pos().x>117);
+      }else{
+        step(0,climb,220);
+        step(0,bore(0,1),32);
+        step(0,climb,140);
+        assert.ok(pos().y>151);
+      }
+    });
+  }
+});
+
+test('old Root Loft bypasses close on upgrade without taking Echo or restoring drilled ore',()=>{
+  const seed=1479,old=new Game(seed,openWorld(seed,28).level);
+  let save;
+  try{
+    old.expedition.relics.add('echo');
+    old.cave.change(111,149,M.Air);
+    old.cave.change(112,149,M.Air);
+    old.cave.change(110,149,M.Air);
+    save=structuredClone({...snapshot(old,seed,10,'hands'),version:28});
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    const {solid,width}=game.cave;
+    assert.equal(solid[111+149*width],M.Bedrock);
+    assert.equal(solid[112+149*width],M.Air);
+    assert.equal(solid[110+149*width],M.Air);
+    assert.ok(game.expedition.relics.has('echo'));
+  }finally{game.dispose();}
 });
 
 test('each ore lift stops at solid rock, then climbs both ways after boring through',()=>{

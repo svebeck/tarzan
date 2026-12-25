@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { PatrolMonster } from './patrol-monster.ts';
+import {ART_PIXELS} from './render-scale.ts';
 import { deathFinish, fallPose, topple } from './death-art.ts';
 import { swordSweep } from './sword-sweep.ts';
 
@@ -30,10 +31,10 @@ export function pixelRig(palette=inks) {
     tex.magFilter=tex.minFilter=T.NearestFilter;tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=false;
     const material=new T.MeshBasicMaterial({map:tex,alphaTest:.5,side:T.DoubleSide});
     materials.push(material);
-    const geo=new T.PlaneGeometry(canvas.width/22,canvas.height/22);
-    geo.translate((canvas.width/2-px)/22,(py-canvas.height/2)/22,0);
+    const geo=new T.PlaneGeometry(canvas.width/ART_PIXELS,canvas.height/ART_PIXELS);
+    geo.translate((canvas.width/2-px)/ART_PIXELS,(py-canvas.height/2)/ART_PIXELS,0);
     const mesh=new T.Mesh(geo,material);
-    mesh.position.set(x/22,y/22,z);
+    mesh.position.set(x/ART_PIXELS,y/ART_PIXELS,z);
     body.add(mesh);
     return mesh;
   }
@@ -90,24 +91,24 @@ export function forestEnemy(kind:'bandit'|'wolf',infernal=false) {
     ],-13,21,0);
     // Swept ears, a torn cheek ruff and a bright eye below the brow.
     head=piece([
-      '..kk....kk',
-      '..kgkk..kfk',
-      '...kgfkkkffk',
-      '.kkkgdrfgffkk',
-      '..kgfudufggggk',
-      '...kfnuufgggjgk',
-      '.kkffnnfufgufggk',
-      'kgfunnuffknnkufk',
-      '.kfunnufgnkeoykfk',
-      '..knnufjgunkrekgjkkkk',
-      '.kknufjjggfukkfgjhmkk',
-      'kffufjhjjggggjjhhkkk',
-      '.knfgjjkknndddkkkkk',
-      'kufgjjk..kkhkhkwwk',
-      '.kkjgk....k..k.khk',
-      '..kgk..........kk',
-      '..kk'
-    ],7,12,.08,6,9);
+    '..kk.....k',
+    '..kgk...kgk',
+    '..kgfk.kguk',
+    '.kkgpfkgffkk',
+    '..kgrpffggffk',
+    '..kfnbuffgjjfk',
+    '.kgfnnufgjgffgk',
+    'kffnnuufgffkkgk',
+    '.kunnufjjfkeoykkk',
+    '..knufjhlgukkyggfkkk',
+    '.kknfjhljgffkkfjlhnkk',
+    'kfufjhljjggjgjjlhkkk',
+    '.kfjhlhjkknnrrkkkkkk',
+    'kufjhlk..kkhkhkwwhk',
+    '.kjhlk.....k.k.khk',
+    '..kjk...........kk',
+    '..kk'
+  ],7,12,.08,6,9);
     // Hinge at the cheek so the fangs stay fixed to the upper muzzle.
     jaw=piece([
       '.kkkkk.....kk','kdrRRrkkkkkhk','kfjggrrrrrhhk','.kfjhhhhhjjk','..kkgggkkkk','....kkk'
@@ -129,17 +130,39 @@ export function forestEnemy(kind:'bandit'|'wolf',infernal=false) {
       'kttttk','kaattk','kttvvk','ktvvvk','kssssk','kcccdk','kcdddk','kdddckk','kdcddcdk','kkkkkkkk'
     ],x,10,-.04,3,0));
     piece([
-      '....kkkkkkkkkk','..kkaaattvvtttk','.kaaatttttvvatk','kattvvcctvvvttk',
-      'ktttvcpctttttvk','ktvvcpctttttvvk','kvvcpcttttttvvk','kvccctttttvvvkk',
-      '.kddddddyyyddk','.kcccccoykyook','kvtvvvvdyyydvk','ktvvvttttttvvk','kvvkkvvkkttvvk','kkk..kk..kkkkk'
-    ],-8,21,0);
+    '..kkkkkkkkkkk',
+    '.kBFFGnnnsGBBk',
+    'kLFFGBGnnGBFBGk',
+    'kFFGBBGnnGBFBGk',
+    'kBGBBGcGGByFBGk',
+    '.kGBGpcGFyGBGk',
+    '.kFGpcGBBGGBGk',
+    '.kBpcGBBBGGBGk',
+    '.kpccccoyoccck',
+    '.kcddddoyodddk',
+    '.kGBGGGGGGGBBk',
+    'kFFBGnnnnGFFBGk',
+    'kBBGkknnkkGBBGk',
+    '.kkk..kk..kkk'
+  ],-8,21,0);
     piece(['......kkkkk','...kkkRRrrk','.kkRRrrrkk','kRrrkkk','.kkk'],-5,19,-.02,10,1);
     head=piece([
-      '......kkkkkk','....kkaaaattkk','...kaaiiaaatttk','..kaaattttttaatk',
-      '.katttvvvvtttaatk','.ktvvvkkkkkkkttak','kttvvkddpppppkkak','ktvvkdddkpppkpkk',
-      'ktvvkdkyykpkyyk','ktvvkrkkkrrrkkk','.kvkrRRRRRRRRrk','.krrroooRRRRrk',
-      '..kRRRrrrRRrrk','...krrRRrrrrk','.....kkkkkkk'
-    ],0,22,.03,8,12);
+    '......kkkkkk',
+    '....kkLLLFFFkk',
+    '...kLLFFLFFFBGk',
+    '..kLFFBBFLLLFFGk',
+    '.kFFBGBBBBBBBBGk',
+    '.kFBGkkccppcckk',
+    '.kBGkcpkkcppkkk',
+    'kFFGkpphykkpykk',
+    'kFBGkdccckkkkkk',
+    '.kBGkknsnnssuuk',
+    '.kGGkbffusssssk',
+    '.kGkksuuunnnnk',
+    '..kBknsssnkkk',
+    '...kkknnkk',
+    '....kkk'
+  ],0,22,.03,8,12);
     sleeve=piece(['.kkkkkkkkk','kaaaaattkkk','kaattttvccck','kttttvvvddck','.kvvvvkkkkk','..kkkk'],1,17,.05,0,3);
     sweep=swordSweep(body,33,RAISED,CUT);
     blade=piece([

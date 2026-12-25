@@ -5,6 +5,7 @@ import {buildTransit} from './deep-transit.ts';
 import {mineGold} from './shovel-mine.ts';
 import {routeGold} from './gear-routes.ts';
 import {settlementGold} from './lost-settlements.ts';
+import type {StockId} from './mora.ts';
 
 export const chambers=[
   {name:'Buried Workshop',entry:[197,69],id:'spade',x:215,y:74.8,label:'Gravedigger · Faster, stronger swings stun foes'},
@@ -16,10 +17,22 @@ export const chambers=[
   {name:'Forgotten Prison',entry:[312,63],id:'heart6',x:324,y:74.8,label:'Heart container'},
   {name:'Crystal Sanctuary',entry:[556,85],id:'heart7',x:512,y:100.8,label:'Heart container'}
 ] as const;
-export const stalls=[{x:173,y:65},{x:318,y:63},{x:531,y:26}];
+// Keep the trade radius clear of the Up action on ladders and arches.
+type Stall={x:number;y:number;line:string;items:[StockId]|[StockId,StockId]|[StockId,StockId,StockId]};
+export const stalls:Stall[]=[
+  {x:173,y:65,items:['lens','soup','frog'],line:'Still got all your fingers? Excellent.'},
+  {x:318,y:63,items:['quench','ghost','soup'],line:'Side effects? Such an ugly expression.'},
+  {x:518,y:12,items:['bellows','storm','frog'],line:'The last fellow wanted to fly. Haven’t seen him since.'},
+  {x:143.5,y:147,items:['lens','frog','mad'],line:'My lens finds gold. I charge for the irony.'},
+  {x:325,y:173,items:['pocket','frog','ghost'],line:'The dead don’t mind if you take their gold.'},
+  {x:608,y:226,items:['pocket','mad','gold'],line:'Cold hands? Have something that bites back.'},
+  {x:307.5,y:109,items:['quench','bellows','gold'],line:'The king owes me a fortune. Cash up front.'}
+];
 // Stable cache IDs are independent of array order and of camp/portal IDs.
 export const caches=[
   ...mineGold,
+  // The far landings of the three optional high-speed runs.
+  ['ore-cart',235.5,116,7],['mill-loft',439,117,8],['ice-flume',595,195,9],
   ['belfry',11,86,6],['hut',171,65,4],['loft',203,69,5],['forge',252,48,8],
   ['silk',129,90,7],['frost',617,75,9],['coals',136,26,8],['apse',103,19,6],
   ['jail',322,68,5],['prism',519,100,9],['landing',483,66,4],['roots',160,48,5],

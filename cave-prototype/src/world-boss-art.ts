@@ -6,12 +6,14 @@ import {islandEnemy} from './island-enemies.ts';
 import {desertEnemy} from './desert-enemies.ts';
 import type {PatrolMonster,WorldBoss} from './patrol-monster.ts';
 import {panel} from './woodland-art.ts';
+import {bristleback} from './bristleback-art.ts';
 
-export function worldBossArt(kind:WorldBoss) {
+export function worldBossArt(kind:WorldBoss|'wildBear') {
+  if(kind==='bear')return bristleback();
   if(kind==='captain') return islandEnemy('pirate',true);
   if(kind==='pharaoh') return desertEnemy('mummy',true);
   const {group,body,materials,piece}=pixelRig();
-  const bear=kind==='bear';
+  const bear=kind==='wildBear';
   function part(name:BeastPart,x:number,y:number,z:number){
     const m=beastPart(name,x,y,z);
     body.add(m);materials.push(m.material);
@@ -21,7 +23,6 @@ export function worldBossArt(kind:WorldBoss) {
   const legs=bear ? [-10,-7,4,8].map((x,i)=>part('paw',x,9,i===0||i===3 ? .015 : -.04)) : [];
   const coils=bear ? [] : Array.from({length:17},(_,i)=>part('coil',0,0,-.01*i));
   const head=part(bear?'grizzly':'viper',bear?9:0,13,.05);
-  const scar=bear ? piece(['..k..k..k','.kw.kw.kw','kypkypkyp','ko.ko.ko.','k..k..k..'],-13,15,.07) : null;
   const claws=bear ? piece(['....www','..hh...','....www','..hh...','....www'],14,9,.09) : null;
   const bubbles=bear ? [] : Array.from({length:11},()=>piece(['.ww.','w..L','L..G','.GG.'],0,0,.1,2));
   const finish=deathFinish(group);
@@ -47,20 +48,17 @@ export function worldBossArt(kind:WorldBoss) {
     const breath=Math.sin(time*3.4);
     const flash=1+enemy.hitFlash*5;
     for(const mat of materials)mat.color.setScalar(flash);
-    const scale=enemy.kind==='bear' ? 1.68 : BEAST_SCALE;
+    const scale=bear ? 1.68 : BEAST_SCALE;
     group.position.set(enemy.x,enemy.y+(enemy.inSnow ? .26 : 0),1.05);
     group.scale.set(scale*enemy.facing,scale,1);
     group.rotation.z=enemy.stagger*enemy.facing*.3;
-    if(hump && scar && claws){
+    if(hump && claws){
       // Dig in, drive from the hindquarters, then skid with the chin low.
       const bounce=(.25+.84*drive)*Math.abs(Math.sin(stride));
       const braced=enemy.attackDuration<enemy.rules.duration ? wind : 0;
       const shoulder=bounce+.28*breath-1.6*wind-1.7*recovery-braced;
       hump.position.y=(12+shoulder)/22;
       hump.rotation.z=-.12*wind-.09*drive-.12*recovery;
-      scar.position.set(-13/22,(15+shoulder-10*hump.rotation.z)/22,.07);
-      scar.visible=enemy.kind!=='bear';
-      scar.material.color.setScalar(flash+recovery*(2+.8*Math.sin(time*16)));
       head.position.set((8-2*wind+2*drive)/22,(12+shoulder-2.2*drive-1.6*recovery)/22,.05);
       head.rotation.z=.27*wind-.14*drive-.24*recovery+.035*breath;
       claws.visible=drive>.5 || braced>.35;

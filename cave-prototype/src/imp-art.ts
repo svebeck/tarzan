@@ -26,10 +26,20 @@ export function impModel(){
     '.kbpsork','.kbrbbpk','..kbbpsk','..kkkkkk'
   ],-5,13,0);
   const head=piece([
-    '.kk..........k','.khk........kfk','.kwhkk....kkhhk','..kfhkkoookhfk',
-    '..ksbbooyoorbk','kkbrroorrrrrok','kprrbkkkkbrrkkk','.ksrbkywwkkkyyk',
-    '..kpbkkyykkkykk','..kprrbkkrrrbk','...kbbkkhkhkhk','....kpskkkkkk',
-    '.....kbrrrrbk','......kkkkkk'
+    'kk..........kk',
+    'ksk...kk...ksk',
+    'kfsk.krok.kfsk',
+    '.ksbkrrokkbsk',
+    '.kbboroorobbk',
+    '.krroorrrooork',
+    'krbbkkorrkkbrk',
+    '.kskyykkkyykk',
+    '.kbrkkrrrkkbk',
+    '..krorkkkkrk',
+    '..kbrkwkwkwk',
+    '...kbksrrok',
+    '...kbbrrbk',
+    '....kkkkk'
   ],1,15,.04,7,9);
   const claw=piece([
     '.......kk..k','..kkkk.kwhkhk','.koorrbkhkhk','krrbbbrbbffhk',

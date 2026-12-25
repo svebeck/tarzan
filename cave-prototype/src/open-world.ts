@@ -6,13 +6,13 @@ import {Material as M,ridge} from './generator.ts';
 import {recessPools} from './cave.ts';
 import type {AuthoredLevel} from './game.ts';
 import type {Ladder} from './woodlands.ts';
-import {carveUnderworld,carveSilkHollow,galleryName,silkCamp} from './underworld.ts';
+import {carveUnderworld,carveSilkHollow,carveEchoLoft,galleryName,silkCamp} from './underworld.ts';
 import {carveDepths} from './forgotten-depths.ts';
 import {connectDepths} from './deep-passages.ts';
 import {carveGearRoutes} from './gear-routes.ts';
 import {carveSettlements,settlementAt} from './lost-settlements.ts';
 import {classicPortals} from './relic-portals.ts';
-import {carveShovelMine,shapeStarterMine,mineFire,toolCache,mineSpider,mineRoosts} from './shovel-mine.ts';
+import {carveShovelMine,carveToolRoom,shapeStarterMine,mineFire,toolCache,toolGate,mineSpider,mineRoosts} from './shovel-mine.ts';
 import {carveRoyalPassage,insideVault,vault} from './royal-vault.ts';
 import {carveHighPass,liftHead,summit,summitFire} from './high-pass.ts';
 import {growMangrove,mangrove,riverCoil} from './river-coil.ts';
@@ -94,8 +94,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27;
-export const worldVersion=27;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29;
+export const worldVersion=29;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -532,6 +532,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   if(river)growMangrove(surface,box,shaft,fillWater);
   if(mine)carveShovelMine({box,fillWater,shaft},version>=18);
   if(version>=18)shapeStarterMine(surface,box,solid,width);
+  if(version>=28)carveToolRoom(box);
+  if(version>=29)carveEchoLoft(box,floors[1]);
   // Seal only the outer boundary, including the sky above the cliffs.
   box(0,0,width,2,M.Bedrock);
   box(0,0,2,height,M.Bedrock);
@@ -609,7 +611,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(version>=20){
       for(let y=68;y<71;y++)level.layout.solid.fill(M.Bedrock,319+y*width,321+y*width);
       level.machines=[
-        {id:'rack',control:'piston',stations:[{x:138.5,y:86+depth}],target:{x:146.5,y:86+depth},width:2,travel:2},
+        toolGate,
         {id:'timber',control:'button',stations:[{x:132.45,y:92}],target:{x:138.5,y:98},width:11,travel:-6},
         {id:'bars',control:'lever',stations:[{x:323,y:63}],target:{x:319,y:68},width:2,travel:3}
       ];

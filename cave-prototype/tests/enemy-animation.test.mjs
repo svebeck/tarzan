@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, {before,after} from 'node:test';
 import {Texture,Vector3} from 'three';
 import RAPIER from '@dimforge/rapier2d-compat';
-import {PatrolMonster} from '../src/patrol-monster.ts';
+import {BEAR_ROAR_AT,PatrolMonster} from '../src/patrol-monster.ts';
 import {jungleEnemy} from '../src/jungle-art.ts';
 import {castleEnemy} from '../src/castle-enemies.ts';
 import {patrolSpiderModel} from '../src/spider-art.ts';
@@ -12,16 +12,55 @@ import {yetiArt} from '../src/yeti-art.ts';
 import {islandEnemy} from '../src/island-enemies.ts';
 import {Abyss,demonTiming} from '../src/abyss.ts';
 import {abyssArt} from '../src/abyss-art.ts';
+import {enemyModel} from '../src/enemy-art.ts';
+import {usurper} from '../src/exploration-art.ts';
+import {ART_PIXELS} from '../src/render-scale.ts';
 
 await RAPIER.init();
 before(()=>{
   // Only the rig transforms are needed. Skip texture decoding and WebGL.
   globalThis.document={
-    createElement:()=>({getContext:()=>({fillRect(){}})}),
+    createElement:()=>({getContext:()=>({fillRect(){
+      assert.ok(this.fillStyle,'sprite pixel has no palette colour');
+    }})}),
     createElementNS:()=>({addEventListener(){}})
   };
 });
 after(()=>delete globalThis.document);
+
+test('redrawn monsters share the hero pixel pitch in their resting pose',()=>{
+  function check(name,root){
+    let checked=0;
+    root.updateMatrixWorld(true);
+    root.traverseVisible(mesh=>{
+      const source=mesh.material?.map?.image;
+      if(!source || mesh.geometry?.type!=='PlaneGeometry' || !mesh.material.alphaTest)return;
+      const {width,height}=mesh.geometry.parameters;
+      const scale=mesh.getWorldScale(new Vector3());
+      assert.ok(Math.abs(width*Math.abs(scale.x)*ART_PIXELS-source.width)<.001,name+' width');
+      assert.ok(Math.abs(height*Math.abs(scale.y)*ART_PIXELS-source.height)<.001,name+' height');
+      checked++;
+    });
+    assert.ok(checked>0,name);
+  }
+  const boss=new PatrolMonster('knight',{x:265,y:3,left:255,right:281,demon:true});
+  const demon=abyssArt(new Texture());
+  demon.update(new Abyss({monsters:[boss]}),boss,0,270,3.8);
+  check('demon',demon.root.getObjectByName('abyss-demon'));
+  const king=usurper();
+  king.update(new PatrolMonster('knight',{x:0,y:0,left:-5,right:5,king:true}),0);
+  check('king',king.group);
+  const yeti=yetiArt();
+  const fight=new YetiFight({x:10,y:15,landing:{x:0,y:1}});
+  yeti.update({boss:fight.boss,windup:1,lift:0,recovery:0,release:fight.release},1,0);
+  check('yeti',yeti.group);
+  for(const name of ['knight','swordsman','axeman','archer','vampire','bandit','pirate','gunner',
+    'gargoyle','imp','vaultFiend','wolf','demonWolf','gnome','ram','cactus','mummy','scorpion',
+    'snake','monkey','crocodile','bat','iceBat','demonBat','caveHopper','maggot','lavaMaggot',
+    'lavaFly','eel','piranha','shark','crab']){
+    check(name,enemyModel(name).group);
+  }
+});
 
 function attack(kind,rig,part,facing,boss) {
   const enemy=new PatrolMonster(kind,{x:0,y:0,left:-5,right:5,boss});
@@ -99,6 +138,21 @@ test('the demon kindles the committed claw and lifts rock only at future eruptio
   assert.deepEqual(stones.filter(s=>s.visible).map(s=>s.position.x),a.marks);
   pose(demonTiming.erupt+.1);
   assert.ok(stones.every(s=>!s.visible));
+});
+
+test('Bristleback rears and opens its jaw with the roar, then plants before the charge',()=>{
+  const rig=worldBossArt('bear');
+  const mask=rig.group.getObjectByName('grizzly'),jaw=rig.group.getObjectByName('bear-jaw');
+  const bear=new PatrolMonster('wolf',{x:0,y:0,left:-5,right:5,boss:'bear'});
+  bear.beginAttack(1);
+  function pose(t){
+    rig.update(bear,0,t);
+    return {height:mask.position.y,gap:mask.position.y-jaw.position.y};
+  }
+  const rest=pose(0),start=pose(BEAR_ROAR_AT),roar=pose(.52),charge=pose(bear.rules.windup);
+  assert.ok(start.height>rest.height && roar.height>rest.height+1);
+  assert.ok(Math.abs(start.gap-rest.gap)<.01 && roar.gap>rest.gap+.24);
+  assert.ok(charge.height<rest.height && charge.gap<roar.gap);
 });
 
 test('the bear and serpent lower their heads and drive forward in both directions',()=>{

@@ -1,81 +1,296 @@
+import {alignActorSprites} from './pixel-sheet.ts';
 import {snapActor} from './render-scale.ts';
 import * as T from 'three';
 import { pixelRig } from './forest-enemies.ts';
 import { deathFinish, topple } from './death-art.ts';
-import { BOULDER_RADIUS, type YetiFight } from './yeti.ts';
+import type { YetiFight } from './yeti.ts';
 
 const fur={
   k:'#14132d',d:'#263062',b:'#39559c',m:'#5374bf',a:'#7daade',i:'#ade4fc',
   l:'#d6f6ff',w:'#fffdf9',r:'#c1293b',o:'#ff6432',y:'#ffec7a',t:'#844737',g:'#dc8946',h:'#ffd89d'
 };
 const smooth=T.MathUtils.smoothstep;
+// The same 0.72 tile radius as the projectile, rounded to 16 pixels.
 const ball=[
-  '.....kkkk.....','...kkiillkk...','..kilwwwwllk..','.kilwwlllilik.',
-  '.klwwliiilllk.','kiwwllllllliik','klwllliillliak','killllliiillak',
-  'kaillliilliaak','.kailillliaak.','.kmiaiiiiaamk.','..kmaaaammbk..',
-  '...kkmbbbkk...','.....kkkk.....'
+    '...........kkkkkkkkkk',
+    '.........kkliiillllllkk',
+    '.......kkllwwwwwwwwwlllkk',
+    '.....kkillwwwwllwwwwwlllikk',
+    '....klllwwwwwwwwwwwllwwlliik',
+    '...killlwwwwwwwwwwllllwwlliik',
+    '...killwwwwwwwwwwwwllllwwllik',
+    '..killwwwwwwllwwwwwwwwllllliik',
+    '..kllwwwwllillwwwwwllwwwwlliik',
+    '.killwwwllllwwwwwwwwllwwwlliiak',
+    '.killwwllwwwwwwwllwwwwwwllliiak',
+    'killwwwwwllwwwwwwlliiillllliiaak',
+    'killwwwwwwwwwwwwwwllllllliiiiaak',
+    'killlwwwwwwwwwwllllllwwllliiiaak',
+    'kiillwwwwwwwwlllillwwwwllliiaamk',
+    'kiilllwwwwwwwwllllwwwwwllliiaamk',
+    'kiillllwwwwwlllllwwwwlllliiiamak',
+    'kaiillllwlllllllliilllllliiiaamk',
+    'kaiillllllliillllliillllliiaaamk',
+    'kaiiilllliiiiillllllllliiiaaammk',
+    'kaiiiilliilllllllllllliiiiaaambk',
+    '.kaiiiiliilllllllllliiiiaaaambk',
+    '.kaaiiilllllllliiiiiiiaaaaammbk',
+    '..kaaiiiiilllliiiiiaaaaaaammbk',
+    '..kmaaiiiiiiiiaaaaaaaiiaammbbk',
+    '...kmaaaaiiaaaaaaiiiiiammmbbk',
+    '...kbmmaaaaaiiaaaaaaaammmbbbk',
+    '....kbbmmmaaiaaaaaaammmbbbbk',
+    '.....kkbbmmmaaaaaammmmbbbkk',
+    '.......kkbbmmmmmmmmbbbbkk',
+    '.........kkbbbbbbbbbbkk',
+    '...........kkkkkkkkkk'
 ];
 
-// Each half of the mane has a ragged silhouette around the darker chest.
-const mane=[
-  '......kkk......','....kkwwlkk....','..kkwwwwlllkk..','.kwwwlllillllkk',
-  'kwwllllllliiill','klllliliiliiaii','.klliiiliiaiaaa','kiliiaailiaamaa',
-  'kliaaamailammad','kiiammbmaammbdb','kaammbbbaabbdbb','kambbbddmmbbbbb',
-  '.kmbbdkdbbbbbaa','..kbdbkkdbbbaii','..kdbk.kbbaaill','...kk..kbaiilll',
-  '......kmaillili','......kailiilaa','.....kmaiiiaiam','.....kmiaamamma',
-  '......kabmbabmm','......kbmbbbdbb','.......kkdbbbdd','.........kkkddd'
-];
+// Mountain guardian, left pose in boss-reference.png. Half drawings
+// meet at the spine, with separate horns and shoulder tufts.
 const face=[
-  '...........kk..kk........','..kk.....kkwwkkllkk...kk.',
-  '.khk...kkwwwwwwwlllkk.kgk','kghk..kwwlwwwllwwwwwlkghk',
-  'kthgkkwwllwwlilllwwwlkgkk','ktgghklliwlliiililwikhtk.',
-  '.ktggtkiaiiiaaiaaiikgtk..','..kkttkmbbmiimmbbmakkk...',
-  '...kkabbddkbbkddbbmaik...','...kibkkkddkkddkkkbailk..',
-  '..klabkoyrkkkkryokbaiilk.','..kiamdkkrdbbdrkkdmaiaik.',
-  '.kliaamdbkddddkbdbmailak.','..kliabdkbkkkkbkdbaaiiak.',
-  '.kiiawkkddddddddkkwiamak.','..kamwhkkkkkkkkkkhwammk..',
-  '.kambhwkwwwkkwwwkwhbmak..','..kambwkkrkkkkrkkwbmak...',
-  '...kbabdkrrrrrrkdbaabk...','....kmaabddddddbaaimk....',
-  '.....kaiiiaaaaiiliak.....','....kmiiliaiaailiaak.....',
-  '.....kaiaamiamiiaak......','......kbmkbaakbmak.......',
-  '.......kk.kmk.kkk........','...........k.............'
+  '..........................kk',
+  '.....................kk...kw',
+  '.....................klkk.kl',
+  '.....................klwwkkw',
+  '...................k.kilwwlw',
+  '...................klkmlwwww',
+  '....................kiilwlww',
+  '..................kkkmiilllw',
+  '.................kllwwliiill',
+  '..................kiiilliiil',
+  '...............kkkkkaaiiiili',
+  '..............kdddkkiiiiiiii',
+  '..............kmbbbdkmaallii',
+  '..............kambddkkwwwwll',
+  '...............kdabdkliwwwww',
+  '............kkkdkddkmmillwww',
+  '...........klwwkdbkkddmmilll',
+  '..........klwwlkddkkkddkkmaa',
+  '..........kllilkdmkrookkdkdd',
+  '.........klwilllkdkryoykkdmm',
+  '........klwwlialkbkkkkddbmma',
+  '.......kllwwliaikbbmmbdbddbb',
+  '......klwwliiiaalkbbdddkdddd',
+  '......klwlilillwikddkkkddbbd',
+  '.....klliiilillwlkdktttkkkkk',
+  '.....kliailiiilwlkkhtwhkkkkk',
+  '....kliakillillwwkkktwhkkkkr',
+  '....kliikllliilwwlkkyghkkkkr',
+  '....kliiklliiilwwlkkygkkkrrr',
+  '.....kikkliiillwlkkkykkkkrrr',
+  '.....kmkkliailwwlkkkkykkrroo',
+  '......k.kiaillwllkkkgtkkrooo',
+  '........kailllwllkkgthkkrroo',
+  '.......kaialllwwllkhtwkkkhhh',
+  '.......kmkallllwwlkthhhttttt',
+  '........k.kaliilwlakkkkkkkkk',
+  '..........kaiiillwiammmbbbbb',
+  '..........kmailllwwliiiaaaai',
+  '...........kaillllwwlliiilil',
+  '...........kmiiailllwllilwll',
+  '............kmakallilliillww',
+  '.............kmkkiailliailww',
+  '..............k.kmailikallwl',
+  '................kmaalkkaiill',
+  '.................kmik.kkalli',
+  '..................kk...kmaii',
+  '........................kami',
+  '.........................kma',
+  '..........................ka',
+  '...........................k'
 ];
+const horn=[
+  '......kkkkkkkk',
+    '....kkhyyyhhggkk',
+    '...kghhyhhggtgggk',
+    '..kghhggtgggttgggk',
+    '.kghgggtgggttttgggk',
+    '.khggtttggttktktttgk',
+    'kghgttttttkkk.kkkkkk',
+    'khggttkkkk',
+    'kgtttkk..kk',
+    'kgttk...kghk',
+    'kggtk...ktgk',
+    'khggtk..kggk',
+    '.kggttkkggtk',
+    '.ktghhgggtk',
+    '..ktttggtk',
+    '...kkkkkk'
+];
+const mane=[
+  '..............kkkkkkkkkkkkkk',
+  '.........kkkkwwwwllllilllllk',
+  '.......kkwwwllliiiillliiiill',
+  '.....kkwwwwwwwwlliiwwlliiill',
+  '....kwwwwllwwwwwlllllliillii',
+  '...kwwwwliillllliililiiiaaii',
+  '..kllwlliilwlliililiiaiammai',
+  '.klwwlilllwwliaillliaammaami',
+  'kllwlilwllliiiallliammbmaama',
+  'kklliilllliiiaillliammmbmmaa',
+  'klliaililliaaailliammbbbmmaa',
+  'klialiilliaaaailiaambbbbmmaa',
+  'klikiiillaamaaiiammbbbbbmmma',
+  'kakialilaamamaaiammbbbdbbmmm',
+  'kkkaailiammbmamambbbbdddbbmm',
+  'k.kammikambbbbmmbbbbdddddbbm',
+  '..kammkkmbbbbbbbbbdddbdddbbb',
+  '...kmkkkbbdbbbbbdddbbbbbbdbb',
+  '....k.kbbddbbbbdddbbbbbbbbdb',
+  '.....kbbddbbbbdddbbbmmmaabbb',
+  '.....kbddbbbbdddbbbmmaaiimma',
+  '.....kdddbbbbddbbbmmmaiillii',
+  '.....kddbbbbbdbbbmmaaillllil',
+  '.....kdbbbbbdbbbmmaailllliii',
+  '.....kdbbbbbbbbmmaaalllliiia',
+  '.....kbbbbbbbmmaaailllliiaaa',
+  '.....kbbbbbmmmaaailllliiiaia',
+  '.....kbbbbmmmaailllliiaaiill',
+  '.....kbbbmmaaaillliiiaaillll',
+  '.....kbbmmaaailliiaaaillllli',
+  '.....kbmaaailliiaaaillllliia',
+  '......kmailliiaaaiillllliiam',
+  '......kaiilliiaailllliiaaamm',
+  '......kaiilliaamilliiammbbmm',
+  '......kailliaamiliaammbbbbbm',
+  '......kaiiiammiiiaammbbdddbb',
+  '......kammiamiiiaambbdddbbbb',
+  '......kmmaammiaaambbddbbbmmm',
+  '......kmmaammmaambbdbbbmmaai',
+  '......kmmmmmbmaabbdbbmmaaiil',
+  '.......kmmmbbmmbbdbmmaaiilll',
+  '.......kbmbbbmbbbbmmaailllli',
+  '.......kbbbbdbbbbmmailllliia',
+  '........kbbddbbbmaaililiiaaa',
+  '........kbbddbbmaaiiiliiaaim',
+  '.........kdddbmaaiiaiiiammai',
+  '..........kkkamaiiamaiimmbma',
+  '.............kmammmbmaambbmm',
+  '..............kmmbbbmbbbdbbm',
+  '...............kbbdbkbbddkbb',
+  '................kdk..kdk..kb',
+  '.................k....k....k'
+];
+
 const foot=[
-  '...kkkkkkkk..','..kiiaamaabk.','.kliaaamabbk.','kliiamabdbbk.',
-  'kimaambbbddk.','.kamabddddbk.','..kbbdkkddbk.','.kdddbbbbbbk.',
-  'kkbbbmmmbbdk.','khbkhbkhabdk.','kthkthkthddk.','.kkkkkkkkkkk.'
+    '......kkkkkkkkkkkk',
+    '....kklliiammaaiiakk',
+    '...killliaaaaammabbdk',
+    '..killiaiamabammabbdk',
+    '.kwwlliiaiammbbmbbbdk',
+    '.kwlliiaiammbdbabbbdk',
+    'kliliiaaiammddbambbdk',
+    'kliiaiaaammdbbdbbbbdk',
+    'kiliaammambdbbbdbbbdk',
+    'kiamammbbbdbbbdddbbdk',
+    'kiammbddbbddbddddbddk',
+    'kmbbbdddbdddddbddddk',
+    '.kbdkddbdddddbbbdddk',
+    '..kkdbbbdbbbdbbbbddk',
+    '...kbbmmmbbbmmmmmbddk',
+    '..kbmaaaambbaaaambbdk',
+    '.kbmaammmbdbmmmbbbbdk',
+    'kdbbmmmbbddbbbbddbbddk',
+    'kdddbdddbbbddddddbbddk',
+    'khhkdddkdddbddkhkdddk',
+    'khggkkkhhkkddkhhgkddk',
+    'kthgkkhhgtkkkthggkddk',
+    'kktgkktggtkkkktgtkkk',
+    '.kktk.kktgk...ktk',
+    '...kk...kkk....k'
 ];
 const sleeve=[
-  '...kkkkkk...','..klwwwwlkk.','.klwwwwlllik','klwwlllliiik','kwlliiiliiak',
-  'kliliiaiaaak','kliiaamaambk','kiaamabaabdk','kaammbbmbbdk','kmbbbdddbbdk',
-  '.kmaailiaabk','.kiilllliamk','klliliiliabk','kliaiaaambbk','kaammambbdk.',
-  '.kmmabbbbk..','..kkbbbbk...','....kkkk....'
+    '........kkkkkkkkkk',
+    '.....kkklllwwwllllkk',
+    '....klwwwwwwllllliilkk',
+    '..kklwwwwllwwwwwlliliik',
+    '.klwwwwlllwwllwlliiiliik',
+    '.kwwwllliwllillliialliik',
+    'klwwlllillliilliiialllik',
+    'kwlliiillliialiiiaaiiiak',
+    'klliwillliiailiiaaaiiamk',
+    'klilwlliiiailiiamiaiiamk',
+    'kilwlliilialiiaamiiiaambk',
+    'kilwlillialiiiamaiiamambk',
+    'killliiiialiiammiiamambbk',
+    'kililiiiaaiiammaiamabbdbk',
+    'kliiiiiaamiiambmammabbddk',
+    'kliaiiaamiiammbmambbdddk',
+    'kiamiiamamammbbmbbbddbdk',
+    'kamiiammbmmmbdbbbdddbdk',
+    'kmaiammbbmabdddbbdbbddk',
+    '.kaamdbdbmbdddkkdbdddk',
+    '.kamdddkbbdddk..kdddk',
+    '.kmbddk.kdddk....kkk',
+    '..kbdk..kbkk',
+    '...kk...kk'
 ];
 const fist=[
-  '...kkkkkk...','..kailiaakk.','.kiaaaammbk.','kmmmbbbbbdk.',
-  'kdbbddbddbdk','kbbmmkmbkmbk','kdbbbkbbkbbk','.kdddkddkddk',
-  '.khgkkhgkhgk','..ktk.ktkktk','...k...k..k.'
+    '......kkkkkkkkkkk',
+    '....kkiaiiiamaiiakk',
+    '...kiilliaaamammbbbkk',
+    '..kimaiiaaaammmmbbbbdk',
+    '.kmbbaammammbbbbbbdddk',
+    '.kmabmmmbbbbbbbddbbddk',
+    'kmbbdbbddbbddbbbddbddk',
+    'kdbbbddbdbbbbdbbbdbddk',
+    'kbmmbdbmbdbbbdbbbdbddk',
+    'kbaambbmmbdmmmbdbmmddk',
+    'kmmmbbaamdbmaambbmbbdk',
+    'kbbbdbmmmbdbmmbdbbbbdk',
+    'kdddbdbbbddbbbbddbdddk',
+    'kdddkdddddkkdddkhggkdk',
+    '.khhkkhhgkkhhgkthgtkk',
+    '.khhgkhhgtkthgtktgtk',
+    '.kghtkthgtkkhgtkkgk',
+    '..khtkktggkktgtk.kk',
+    '..kgtk.ktgk.kgtk',
+    '...kk...ktk..kk',
+    '.........kk'
 ];
 
 export function yetiArt() {
   const {group,body,materials,piece}=pixelRig(fur);
-  body.scale.setScalar(2.45);
+  // Pelvis and thighs stay behind the moving upper coat.
+  const haunch=[
+    '......kkkkkkkkkkkkkkkkkkkkkkk',
+    '....kkiaaiiaaaaaaaaammaabbbbb',
+    '...kiaiiiaaammaaaambbbbmbbbbb',
+    '..kiaaaiiammbmaammbbbbbbdbbdd',
+    '.kaiiaiaammbbmaambbbbbddddddd',
+    '.kaiiaiaambbbmambbbbbdddbdddd',
+    'kaiiiamammbbmaambbbbbbdbddddk',
+    'kaiiaammbbbmmammbbbbbdddddkkk',
+    'kiiaambbbbbmammmbbbddddddk...',
+    'kaammbbbbbmambdbbbdddddkk....',
+    'kmmmbbdbbammbddbbdddddkk.....',
+    'kmbbbddmbbbdddbbdddddk.......',
+    '.kbbddmbbbddddddddddk........',
+    '..kkdbbbdddddddddddk.........'
+  ];
   const arms:{arm:T.Mesh;hand:T.Mesh;side:number}[]=[];
   for(const side of [-1,1]) {
-    const boot=piece(foot,side*7,12,0,6,0);
-    boot.scale.x=-side;
-    const half=piece(mane,0,32,.04,15,0);
-    half.scale.x=-side;
-    const arm=piece(sleeve,side*11,27,side===1 ? .08 : .12,6,4);
-    const hand=piece(fist,side*15,12,.21,6,5);
+    piece(haunch,0,34,-.01,29).scale.x=-side;
+    piece(foot,side*17,25,0,11).scale.x=-side;
+    piece(mane,0,78,.04,28).scale.x=-side;
+    piece(sleeve,side*25,72,.06,12).scale.x=-side;
+    const arm=piece(sleeve,side*27,66,side===1 ? .08 : .12,12,10);
+    arm.scale.x=-side;
+    const hand=piece(fist,side*37,26,.21,11,10);
     hand.scale.x=-side;
     arms.push({arm,hand,side});
   }
-  const head=piece(face,-2,42,.16,12,0);
-  const orb=piece(ball,0,0,0,7,7);
+  const head=piece(face.map(r=>r+[...r].reverse().join('')),-6,102,.16,28);
+  for(const side of [-1,1]) {
+    const curl=piece(horn,side*11,-10,-.01,19);
+    curl.scale.x=-side;
+    head.add(curl);
+  }
+  const orb=piece(ball,0,0,0,16,16);
   orb.name='yeti-snowball';
   group.add(orb);
-  orb.scale.setScalar(BOULDER_RADIUS*22/7);
+  alignActorSprites(body);
   const finish=deathFinish(body);
   return {group,update(fight:YetiFight|null,time:number,acc:number) {
     group.visible=!!fight?.boss.visible;
@@ -87,33 +302,29 @@ export function yetiArt() {
     const brace=fight.fastball ? smooth(windup,0,.4)*(1-smooth(windup,.68,1)) : 0;
     const snap=Math.sin(Math.PI*recovery);
     body.position.set(boss.x,boss.y,1.05);
-    body.rotation.z=.075*snap-.045*raise-.08*boss.hitFlash;
+    body.rotation.z=0;
     if(!boss.hearts) topple(body,boss,1.45,.95);
     snapActor(body);
-    head.position.set((-2.6+raise-1.6*snap)/22,(41.5+.65*breath+raise)/22,.16);
-    head.rotation.z=-.1*raise+.11*snap;
+    head.position.set(Math.round(-6+3*raise-4*snap-2*boss.hitFlash)/22,Math.round(102+1.6*breath+2*raise)/22,.16);
     for(const {arm,hand,side} of arms) {
       const leading=side===-1;
-      const x=leading ? -17-5*snap-4*Math.sin(raise*Math.PI)+7*brace : 16+raise*2-19*brace;
-      const y=leading ? 10+26*raise+6*snap-12*brace : 10+5*raise+2*snap+9*brace;
-      hand.position.set(x/22,(y+.7*breath)/22,.21);
-      const dx=hand.position.x-arm.position.x,dy=hand.position.y-arm.position.y;
-      arm.rotation.z=Math.atan2(dx,-dy);
-      arm.scale.y=Math.hypot(dx,dy)*22/13;
-      hand.rotation.z=leading ? -raise*2.7+snap*.7 : .1*breath;
+      const hx=Math.round(leading ? -42-12*snap-10*Math.sin(raise*Math.PI)+17*brace : 39+5*raise-47*brace);
+      const hy=Math.round((leading ? 25+64*raise+15*snap-30*brace : 25+12*raise+5*snap+22*brace)+1.7*breath);
+      hand.position.set(hx/22,hy/22,.21);
+      arm.position.set(Math.round((side*27+hx)/2)/22,Math.round((57+hy)/2)/22,arm.position.z);
     }
     orb.visible=!!shot || windup>0;
     if(shot) {
       orb.position.set(shot.position.x+shot.velocity.x*acc,shot.position.y+shot.velocity.y*acc,1.75);
-      orb.rotation.z=shot.age*8;
+      orb.rotation.z=Math.floor(shot.age*8)*Math.PI/2;
     } else if(windup) {
-      // Follow the rotating wrist and meet the physics launch point.
+      // Follow the wrist and meet the physics launch point.
       const hand=arms[0].hand.position,angle=body.rotation.z;
       const x=boss.x+body.scale.x*(hand.x*Math.cos(angle)-hand.y*Math.sin(angle));
       const y=boss.y+body.scale.y*(hand.y*Math.cos(angle)+hand.x*Math.sin(angle))+.42;
       const release=fight.release,blend=smooth(windup,.76,1);
       orb.position.set(T.MathUtils.lerp(x,release.x,blend),T.MathUtils.lerp(y,release.y,blend),1.75);
-      orb.rotation.z=-raise;
+      orb.rotation.z=0;
     }
     for(const mat of materials) if(mat!==orb.material) mat.color.setScalar(1+boss.hitFlash*3.5);
     finish.enemy(boss);

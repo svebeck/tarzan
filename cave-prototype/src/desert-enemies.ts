@@ -9,17 +9,39 @@ type Rig=ReturnType<typeof pixelRig>;
 function cactus({piece,body}:Rig) {
   // The flower and eyebrows distinguish a live plant from the scenery.
   piece([
-    '........kk...kk','......kkPPk.kPRk','.....kRVPPPkPRVk','.....kPRRyoRRRVk',
-    '.....kkVRyyRVkk','....kGBkkRRkkFk','...kBFLLYkkLLFFk','..kBFLYLLFLLYLFk',
-    '..kBFLFLBFLFLFLBk','khkBFLLFFLLFLFFBkhk','.kGBFLkFLLLFFkFBGk',
-    '..kBFLkkkLFkkkFLk','..kBFBkyykkyykFBk','..kBFBkookkookFBk',
-    '..kBFFGkkFFkkGFLk','..kBFLFBGGGGBLFBk','.hkBFLFkkkkkkBFkh',
-    '..kBFBLkhkkhkFGBk','..kGBLFkrrrVkLFk','...kBFFBkkkkBFBk',
-    '...kGBFLFFFLFBBk','...kBBLFBFLFLBGk','..hkBFLFBFLFLFk',
-    '...kGBLFBFLFLBkh','...kGBLFBFLFLBk','...kGBFLBFLFLBk',
-    '....kBBFBFFLBGk','....kGBFBFFFBGk','....kGBFBFFFBGk',
-    '...kkGBGBBBGBGkk','..kBBGBBGGBGGBFBk','.kGGkkGBBGGkkGGBGk',
-    '.kk...kkkkk...kkkk'
+    '.......kk..kk',
+    '.....kkPPkkPRk',
+    '....kRReeRPRRk..kk',
+    '....krReeyRoRkkRrk',
+    '.....krRoyoRRRrrk',
+    '.....kkrrRRrrkkk',
+    '...kkFLYLYLLLFkk',
+    '..kFLYLFLFLFLFLFk',
+    '.kBFLFFLFFFBFLFBk',
+    'kYkFFBBFBBFFBFkYk',
+    '.kFFLFGGGFLGGGBk',
+    '.kFLFFkyykGkyykk',
+    '.kBLLGkhykkkhykFk',
+    '.kBFFGkkkkGkkkGBk',
+    'kkFLFFBBFBFBBFLFk',
+    'kYkFFkkkkkkkkkkGk',
+    '.kBFFkYkkYkkYkGBk',
+    '.kBFFGkYYkYYkGFBk',
+    '.kGBFBBkkkkkBFLBk',
+    '..kFFLFFFLFFFLFBk',
+    '.kGFLLFBFLFBFLFBk',
+    '.kBFLFFBFLFBFLFBk',
+    'kYkFLFFBFLFBFLFkYk',
+    '.kGFLFFBFYFBFLFBk',
+    '.kBFLYFBFLFFFLFBk',
+    '.kGBLFFBFLFBFLBGk',
+    '.kGFLFFBFLFBFLBGk',
+    '..kBFFFBBFFBFFBGk',
+    '..kGBBGGBGGBBBGk',
+    '...kkGBBGGGBGkk',
+    '....kGGGkkGGGk',
+    '...kGBGk..kGBGk',
+    '...kkkkk..kkkkk'
   ],-10,33,0);
   const fist=[
     '.....kh...hk','..kh.kLkkkLk','...kkLYYLLLFk..h','..kBLYLLLFLLFkk',
@@ -67,10 +89,22 @@ function mummy({piece,body,materials}:Rig,pharaoh:boolean) {
     '..kytkaiktyk','..kooyyyyook','..klhhllmmhk','..kmllhhhhlk','...kkkkkkkk'
   ],-7,25,0);
   const head=pharaoh ? beastPart('crown',1,25,.03) : piece([
-    '....kkkkkkkk','..kkhwhhhhlmkk','.khwlhhhllmmhlk','.klmmllhhhhhmlk',
-    'khhhhhlmmllhhhlk','kmllhhhhhhllmmhk','klhmmllhhhhhhlkk',
-    'kmhhhlkkkkkkkkvk','klmmhkviikviikkk','kmhhhkwiikwiitk','kmmllkttkkttvkk',
-    '.klhhllmmlhhhhk','..kmllhhhhhmlk','...khhllmmlllk','....kkmllhhkk','......kkkkk'
+    '......kkkkkk',
+    '....kkhwwhhhkk',
+    '...khhhllllllhk',
+    '..khllmmmlllhhlk',
+    '.klllhlhhwwwhhlk',
+    'kmlhwwwllllmmmkk',
+    'klhlmmllmmkkkkkk',
+    'kmlmkkkkkkkiiwkk',
+    '.klkkwiiikkkikk',
+    '.klmkkkkkkkllhk',
+    '.kllhhlmlllhhlk',
+    '..klllhlhhlmmk',
+    '...kmllllllhhk',
+    '....klhhhhhllk',
+    '.....kmlmmllk',
+    '......kkkkkk'
   ],1,24,.02,8,13);
   if(pharaoh){
     body.add(head);
@@ -116,11 +150,23 @@ function scorpion({piece,body}:Rig) {
     '..kkk.','.kyock','koccdk','kcddsk','.kdsk.','..kk..'
   ],0,0,-.08+i*.009,3,3));
   const barb=piece([
-    '..kkkkk','kkooyyokk','kocrrrRRek','.kddkkkRYk','..kk...kYk','.......kYk','.......kk'
+    '.kkkkkk',
+    'kRyoyookk',
+    'kRRoRRRook',
+    '.krRrrrRok',
+    '..kkk..kRk',
+    '.......krk',
+    '........k'
   ],0,0,.08,2,2);
   piece([
-    '....kkkkk..kkkk','..kkyppookkoccckk','.kocokccokdccpppckkk','kocddkdcokdcdkkdccock',
-    'kcdddkddckddkRekkRekk','kddsskdsskdskyykkook','.kssskssskssskdddkhk','..kkkkkkkkkkkkk.kkk'
+    '.....kkkkkk..kkkk',
+    '...kkoyyyookkoyyokk',
+    '.kkoyoocccoookkkookk',
+    'koyoccccooockReykoyk',
+    'koccddcccccokRokkock',
+    'kccdddddddcookkkcck',
+    '.kkdkkdddkkccddkkk',
+    '...k..kkk..kkkk'
   ],-12,11,0);
   const claws=[-1,1].map(side=>piece([
     '........kkkkk','......kkypook','....kkoocdkk','kkkkoocddk..k',

@@ -10,17 +10,37 @@ const palette={
 export function lavaFlyModel(){
   const {group,piece,materials}=pixelRig(palette);
   const far=piece([
-    '....kkkk','..kkllvk','.klwvvbk','klvvbbk','kvbbkk','kbkk','kk'
+    '....kkkk',
+    '..kkwwak',
+    '.kwyaapk',
+    'kyaappk',
+    'kappkk',
+    'kpkk',
+    'kk'
   ],2,3,0,1,6);
   const body=piece([
-    '..............k..k','..............k.k','...kkkkk.kkkk.kk',
-    '..koyyyrksppskkkk','.koywwyorkbskryyok','kroyyyorpsskrywyyk',
-    'kkkorrkkssskroyook','..kkyyrkppskkrrrk','...kookkssskkkkkak',
-    '....kk.kkskk..k.kk','......k.k..k..k','.....k..k...k..k'
+    '..............k..k',
+    '.............k..k',
+    '....kkkk.kkkk.kk',
+    '..kroyykkbsbskkkk',
+    '.koywwyorkbskoyyyk',
+    'koyyyoorrskkoywwyk',
+    'krryorkrpskkoyyyok',
+    '.kkoorkpsbskkrrrk',
+    '...krkkkssskkkkkak',
+    '....kk.kkskk..k.kk',
+    '......k.k..k..k',
+    '.....k..k...k..k'
   ],-10,8,.01);
   const near=piece([
-    '.kkkkk','klwwwlkk','klvvvvlkk','.klbbvvvvk','..kkbbvvvbk',
-    '....kkkbbvbk','.......kkkbk','..........kk'
+    '.kkkkk',
+    'kwwwwykk',
+    'kwyaaayyk',
+    '.kyaooaaak',
+    '..kkppooaak',
+    '....kkkpooak',
+    '.......kkkpk',
+    '..........kk'
   ],0,3,.02,11,7);
   const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,time:number,_acc:number){

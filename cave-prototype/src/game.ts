@@ -1099,7 +1099,8 @@ export class Game {
     const dir=aim || !this.drillDirection ? drillAim(axis,vertical,this.facing,this.player.linvel(),aim) : this.drillDirection;
     const submerged=DRILL_WATER_SAMPLES.some(distance=>this.cave.isWaterAt(p.x+dir.x*distance,p.y+dir.y*distance));
     if(this.drillCoolingDown) {
-      this.drillCooldownTicks=Math.max(0,this.drillCooldownTicks-(submerged ? DRILL_WATER_COOLDOWN_TICKS : 1));
+      const rate=(submerged ? DRILL_WATER_COOLDOWN_TICKS : 1)*(this.expedition?.purse.upgrades.has('quench') ? 2 : 1);
+      this.drillCooldownTicks=Math.max(0,this.drillCooldownTicks-rate);
       this.drillHeat=this.drillCooldownTicks/DRILL_COOLDOWN_TICKS;
     } else {
       // Short gaps in a dry bore shed less heat than a break from drilling.
@@ -1482,7 +1483,7 @@ export class Game {
     if(monster.fish && (!this.cave.isWaterAt(monster.x,monster.y+.1) || !this.inWater)) return;
     // A normal jump peaks at 1.67 tiles. Both bosses lower their heads
     // during the rush, so the player can dodge before earning Spin Jump.
-    const lowCharge=this.expedition && (monster.charging || monster.boss==='bear' || monster.boss==='serpent') && monster.attackTime!==null &&
+    const lowCharge=(monster.boss==='bear' || (this.expedition && (monster.charging || monster.boss==='serpent'))) && monster.attackTime!==null &&
       monster.attackTime>=monster.rules.windup && monster.attackTime<monster.rules.windup+monster.rush;
     if(distance>Math.max(trigger,reach) || foot>=monster.y+(lowCharge ? 1.13 : height) || p.y+this.footOffset<=monster.y) return;
     // A swimming bite can carry the fish's center past the swimmer before
@@ -1986,7 +1987,8 @@ export class Game {
     if(this.trial && inWater)vy=this.trial.lift(start,vy);
     if(this.island) ({vx,vy}=this.island.current(start,inWater,input.vertical ?? 0,STEP,vx,vy));
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
-      this.fuel=Math.min(this.maxFuel,this.fuel+STEP*(this.expedition?.relics.has('coil') ? 2.4 : 1.5));
+      const refill=(this.expedition?.relics.has('coil') ? 2.4 : 1.5)*(this.expedition?.purse.upgrades.has('bellows') ? 1.5 : 1);
+      this.fuel=Math.min(this.maxFuel,this.fuel+STEP*refill);
     }
     const bank=this.trial?.bank(start,this.rolling,vx,STEP);
     if(bank)({vx,vy}=bank);
@@ -2143,7 +2145,7 @@ export class Game {
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);
     for (const pickup of this.pickups) {
-      if (!this.owned.has(pickup.kind) && !this.machinery.blocked(this,pickup.kind) && Math.hypot(p.x-pickup.x,p.y-pickup.y)<.9) {
+      if (!this.owned.has(pickup.kind) && Math.hypot(p.x-pickup.x,p.y-pickup.y)<.9) {
         this.owned.add(pickup.kind);
         this.pickedUp.push(pickup.kind);
         if(pickup===this.stolenPickup) this.stolenPickup=null;

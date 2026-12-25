@@ -21,12 +21,13 @@ import { worldBossArt } from './world-boss-art.ts';
 import { islandEnemy } from './island-enemies.ts';
 
 type MonsterView=ReturnType<typeof patrolSpiderModel>;
-type Skin=Exclude<EnemyKind,'wizard'|'yeti'>|WorldBoss|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll'|'demonBat'|'demonWolf'|'lavaMaggot';
+type Skin=Exclude<EnemyKind,'wizard'|'yeti'>|WorldBoss|'wildBear'|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll'|'demonBat'|'demonWolf'|'lavaMaggot';
 
 // The demon, king, wizard and yeti have their own scene controllers.
 function skinFor(m:PatrolMonster):Skin|undefined{
   if(m.demon || m.king || m.kind==='wizard' || m.kind==='yeti')return;
   if(m.boss)return m.boss;
+  if(m.kind==='bear')return 'wildBear';
   if(m.caveTroll)return 'caveTroll';
   if(m.infernal){
     if(m.kind==='bat')return 'demonBat';
@@ -43,7 +44,7 @@ function skinFor(m:PatrolMonster):Skin|undefined{
 
 export function enemyModel(skin:Skin):MonsterView{
   switch(skin){
-    case 'bear':case 'serpent':case 'captain':case 'pharaoh':return worldBossArt(skin);
+    case 'wildBear':case 'bear':case 'serpent':case 'captain':case 'pharaoh':return worldBossArt(skin);
     case 'bat':case 'iceBat':return batModel(skin==='iceBat');
     case 'caveHopper':case 'vaultFiend':return leaperModel(skin);
     case 'imp':return impModel();

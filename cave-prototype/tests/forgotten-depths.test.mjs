@@ -6,8 +6,12 @@ import {Material} from '../src/generator.ts';
 import {PatrolMonster} from '../src/patrol-monster.ts';
 import {openWorld} from '../src/open-world.ts';
 import {snapshot,resumeWorld} from '../src/open-world-save.ts';
-import {wares} from '../src/mora.ts';
-import {chambers} from '../src/forgotten-depths.ts';
+import {stock,wares,upgradesForSale,stallStanding} from '../src/mora.ts';
+import {merchandise} from '../src/mora-art.ts';
+import {palette} from '../src/pixel-palette.ts';
+import {caches,chambers,stalls} from '../src/forgotten-depths.ts';
+import {arenas} from '../src/exploration.ts';
+import {portals} from '../src/relic-portals.ts';
 await R.init();
 
 function visit(x,y,gear,run){
@@ -209,8 +213,41 @@ test('Mora trades once, charges gold and persists the purse and upgrades',()=>vi
     assert.equal(restored.grapple.range,22);
     assert.deepEqual(restored.expedition.purse.save(),p.save());
   }finally{restored.dispose();}
-  for(const [i,w] of wares.entries()){
-    p.reset();p.coins=40;g.hearts=1;
+}));
+
+test('each of Mora’s goods has a distinct, complete pixel icon',()=>{
+  assert.equal(new Set(stock.map(item=>merchandise[item.id].join(''))).size,stock.length);
+  for(const {id} of stock){
+    const rows=merchandise[id];
+    assert.ok(rows.every(row=>row.length===rows[0].length),id);
+    for(const key of new Set(rows.join('')))assert.ok(key==='.' || palette[key],id+' '+key);
+  }
+});
+
+test('Mora carries up to three distinct goods per location, with two sources for each upgrade',()=>{
+  assert.equal(new Set(stalls.map(s=>[...s.items].sort().join(','))).size,stalls.length);
+  for(const {id} of upgradesForSale)assert.equal(stalls.filter(s=>s.items.includes(id)).length,2,id);
+  for(const s of stalls){
+    assert.ok(s.items.length>0 && s.items.length<=3);
+    assert.equal(new Set(s.items).size,s.items.length);
+    visit(s.x,s.y,['jet','drill'],({g,e})=>{
+      e.relics.add('map');
+      const p=e.purse;
+      for(const [i,item] of stock.entries()){
+        p.reset();p.coins=40;g.hearts=1;
+        const stocked=s.items.includes(item.id);
+        assert.equal(p.buy(g,i),stocked,item.name+' at '+s.x);
+        assert.equal(p.coins,stocked ? 40-item.cost : 40);
+      }
+    });
+  }
+});
+
+for(const [i,w] of wares.entries()){
+  const stall=stalls.find(s=>s.items.includes(w.id));
+  test(w.name+' charges once and runs its course',()=>visit(stall.x,stall.y,['jet'],({e,g})=>{
+    const p=e.purse;
+    p.coins=40;g.hearts=1;
     assert.ok(p.buy(g,i));
     assert.equal(p.coins,40-w.cost);
     assert.ok(!p.buy(g,i));
@@ -223,5 +260,75 @@ test('Mora trades once, charges gold and persists the purse and upgrades',()=>vi
       assert.equal(p.active,undefined);
       if(w.id==='storm')assert.equal(p.lock,5);
     }
+  }));
+}
+
+const offer=id=>stock.findIndex(item=>item.id===id);
+test('Mora stays off ladders and portal sockets and her shelves have solid footing',()=>{
+  assert.equal(new Set(caches.map(c=>c[0])).size,caches.length);
+  for(const seed of [1,1479,88442]){
+    const {level}=openWorld(seed);
+    for(const s of stalls){
+      assert.ok(stallStanding({cave:level.layout},s),'bad stall at '+s.x);
+      assert.ok(!level.ladders.some(l=>Math.abs(s.x-l.x)<2 && s.y>=l.bottom && s.y<=l.top));
+      assert.ok(!portals.some(({from})=>Math.hypot(s.x-from.x,s.y-from.y)<4));
+    }
   }
+});
+
+test('Silk Hollow offers a permanent purchase for the two mine caches',()=>visit(144,147,[],({g,e,step})=>{
+  const p=e.purse;
+  p.coins=6;
+  assert.ok(!p.buy(g,offer('lens')));
+  e.relics.add('map');
+  assert.ok(p.buy(g,offer('lens')));
+  assert.equal(p.coins,0);
+  assert.ok(!p.buy(g,offer('pocket')));
+  const guardian=arenas.find(a=>a.id==='webSpider');
+  e.victory(g,guardian);
+  e.victory(g,guardian);
+  assert.equal(p.coins,3);
+  const save=structuredClone(snapshot(g,1479,3,'hands'));
+  const restored=resumeWorld(1479,save).game;
+  try{
+    assert.equal(restored.expedition.purse.coins,3);
+    assert.ok(restored.expedition.purse.upgrades.has('lens'));
+    delete save.purse.upgrades;
+    p.restore(save.purse);
+    assert.equal(p.upgrades.size,0);
+    assert.equal(p.coins,3);
+  }finally{restored.dispose();}
+  step(1);
+}));
+
+test('permanent equipment survives death, stacks with a brew and cannot be bought twice',()=>visit(325,173,[],({g,e})=>{
+  const p=e.purse;
+  p.coins=41;
+  assert.ok(!p.buy(g,offer('quench')) && !p.buy(g,offer('bellows')));
+  assert.ok(p.buy(g,offer('frog')));
+  assert.ok(p.buy(g,offer('pocket')));
+  assert.ok(!p.buy(g,offer('pocket')));
+  assert.equal(p.active,'frog');
+  assert.equal(p.coins,24);
+  p.drop(g);
+  assert.equal(p.coins,18);
+  assert.equal(p.lost.coins,6);
+  assert.ok(!p.active && p.upgrades.has('pocket'));
+  assert.ok(!p.buy(g,offer('pocket')));
+}));
+
+test('Bellows stack with the coil and Quench Stone halves the drill lockout',()=>visit(307.5,109,['jet','drill'],({g,e,step})=>{
+  const p=e.purse;
+  p.coins=38;
+  e.relics.add('coil');
+  assert.ok(p.buy(g,offer('bellows')) && p.buy(g,offer('quench')));
+  assert.equal(p.coins,0);
+  g.fuel=0;
+  step(10);
+  assert.ok(Math.abs(g.fuel-.6)<.001);
+  g.drillHeat=1;
+  step(1,0,{drill:true});
+  assert.ok(g.drillCoolingDown);
+  step(74);assert.ok(g.drillCoolingDown);
+  step(1);assert.ok(!g.drillCoolingDown);
 }));

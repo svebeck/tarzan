@@ -1,8 +1,13 @@
 import {Material as M,ridge} from './generator.ts';
 import {patrolBetween} from './enemy-catalog.ts';
 import {depth} from './world-depth.ts';
+import type {Machine} from './mechanisms.ts';
 
 export const toolCache={x:146.5,y:86.8};
+export const toolGate={
+  id:'toolGate',control:'pull',stations:[{x:139.5,y:86+depth}],
+  target:{x:149,y:86+depth},width:1,travel:4
+} satisfies Machine;
 export const mineFire={x:237,y:79};
 export const mineHeart={id:'heart8',x:247,y:88.8,label:'Heart container'} as const;
 // Patrols and treasures are raised with the upper world. Roosts and
@@ -11,7 +16,7 @@ export const mineSpider=patrolBetween('spider',176.6,183.2,86);
 export const mineRoosts=[
   {kind:'bat',x:238.5,roof:depth+92},
   {kind:'spider',x:189.5,roof:depth+84},
-  {kind:'bat',x:135.5,roof:depth+84}
+  {kind:'bat',x:141.5,roof:depth+84}
 ] as const;
 export const mineGold=[
   ['hopper',195.5,depth+86,3],
@@ -22,6 +27,24 @@ type Carvers={
   fillWater:(left:number,right:number,bed:number,top:number)=>void;
   shaft:(x:number,bottom:number,top:number)=>void;
 };
+
+export function carveToolRoom(box:Carvers['box']){
+  // The left alcove ends at a wall. Leave space to step back with the grip.
+  box(134,86,3,2,M.Dirt);
+  box(134,88,3,3,M.Stone);
+  box(134,88,3,1,M.Wood);
+  box(137,86,3,3,M.Air);
+  box(137,90,3,1,M.Stone);
+  box(137,89,3,1,M.Wood);
+  box(140,86,3,5,M.Stone);
+  box(140,86,1,2,M.Bedrock);
+  // Shovel down to the haul road without opening a second path to the prize.
+  box(135,83,2,3,M.Dirt);
+  box(141,83,1,1,M.Air); // Leave five clear tiles under the relocated roost.
+  box(143,86,7,4,M.Air);
+  box(143,90,7,1,M.Wood);
+  box(toolGate.target.x,86,toolGate.width,toolGate.travel,M.Bedrock);
+}
 
 // The haul road crosses the starter shaft one floor below the tool room.
 // Leave the lower caverns intact, including their ladder mouths and ore.

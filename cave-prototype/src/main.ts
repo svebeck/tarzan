@@ -66,7 +66,7 @@ import {shockArcs} from './eel-art.ts';
 import { spiderWebArt } from './spider-art.ts';
 import { brassKeyPixels, castleArt, keyDoorArt } from './castle-art.ts';
 import { pixels } from './pixel-sheet.ts';
-import { TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
+import { BEAR_ROAR_AT, TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
 import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
 import { thunderDue } from './canopy.ts';
@@ -332,7 +332,7 @@ async function start() {
   let replayReturn:(()=>void)|undefined;
   let replayMaps:ReturnType<typeof debugMaps>|undefined;
   const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
-  const shop=moraUI(stage,()=>game,()=>{clearInput();swing=undefined;audio.setPaused(true);},
+  const shop=moraUI(stage,()=>game,()=>mapHero(dialogue.character),()=>{clearInput();swing=undefined;audio.setPaused(true);},
     ()=>{clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();});
   const chart=explorerMap(stage,()=>{
     clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();
@@ -1077,6 +1077,7 @@ async function start() {
     const hit=game.machinery.nearby(game);
     if(!hit)return;
     const use=usingPad?'RT':touch?'Tap Use':aimMode==='mouse'?'Left-click':'E';
+    if(hit.m.id==='toolGate')return hit.m.latched ? 'Door open · '+use+' to push back in' : use+' · Pull lever out';
     return use+' · '+(hit.m.control==='lever'?'Throw lever':hit.m.control==='button'?'Push button':'Pull piston');
   }
   function updateToolAction() {
@@ -2725,6 +2726,17 @@ async function start() {
       for(const monster of game.monsters) {
         if(monster.king || monster.kind==='wizard' || monster.kind==='yeti') continue;
         const attack=monster.attackTime;
+        if(monster.boss==='bear' && attack!==null){
+          const launch=monster.rules.windup;
+          if(attack>=BEAR_ROAR_AT && attack-STEP<BEAR_ROAR_AT){
+            const dx=monster.x-game.player.translation().x;
+            audio.playEnemy({sound:'bearRoar',strength:3.3,rate:1,pan:Math.max(-.65,Math.min(.65,dx/15)),submerged:false});
+          }
+          if(attack>=launch && attack-STEP<launch)playWorldEffect('landHard',monster.center,1);
+          if(attack>=launch+monster.rush && attack-STEP<launch+monster.rush)
+            playWorldEffect('shovelDirt',monster.center,.9);
+          continue;
+        }
         if(monster.gargoyle){
           if(monster.gargoyle.phase==='wake' && !monster.gargoyle.unfold)
             playWorldEffect('landHard',monster.center,.68);
@@ -3081,10 +3093,9 @@ async function start() {
     let closestDistance=Infinity, next='';
     for(let i=0;i<game.pickups.length;i++) {
       const pickup=game.pickups[i], owned=game.owned.has(pickup.kind), marker=markers.get(pickup.kind)!;
-      const rack=pickup.kind==='pickaxe' ? game.machinery.devices.find(m=>m.id==='rack') : undefined;
-      marker.visible=!owned && (!rack || rack.used);
+      marker.visible=!owned;
       if(marker.visible) {
-        const x=pickup.x+(rack?rack.travel*(1-rack.progress):0);
+        const x=pickup.x;
         // Clear the raised snow lip at the bottom of the bob without moving the trigger.
         const tile=Math.floor(x)+Math.floor(pickup.y)*game.cave.width;
         const onSnow=game.cave.solid[tile-game.cave.width]===Material.Snow && !game.cave.solid[tile+game.cave.width];
@@ -3467,7 +3478,8 @@ async function start() {
         {x:camera.position.x,y:camera.position.y-CAMERA_LIFT,halfWidth,halfHeight});
     }
     const heroLine=updateDialogue(dt,p);
-    const pitch=carrying || dead ? 0 : swing?.angle ?? (isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : 0);
+    const pulling=game.machinery.pulling;
+    const pitch=carrying || dead || pulling ? 0 : swing?.angle ?? (isAiming ? Math.atan2(direction.y,Math.abs(direction.x)) : 0);
     looking=!game.spinning && !game.rolling && !game.zipline && !game.jungle?.held && !game.climbing &&
       !game.stunned && !game.knockdown && !portalTravel && !watchingIntro && tiltedAim(pitch,looking);
     const landing=time-landedAt;
@@ -3497,7 +3509,7 @@ async function start() {
     const hurtFlash=portalTravel ? 0 : T.MathUtils.smoothstep(game.hurtTicks-acc/STEP,HURT_TICKS-10,HURT_TICKS-2);
     const riding=dead ? undefined : game.zipline;
     updatePulley(riding,renderX);
-    const facing=riding ? 1 : carrying || dead || game.knockdown ? game.facing : swing?.facing ??
+    const facing=riding || pulling ? 1 : carrying || dead || game.knockdown ? game.facing : swing?.facing ??
       (stroke!==null && axis && !toolHeld ? Math.sign(axis) : isAiming && Math.abs(direction.x)>.06 ? Math.sign(direction.x) : game.facing);
     const poseEase=1-Math.exp(-dt*19);
     // Keep feet and collision fixed. Local X mirrors when the miner turns.
@@ -3534,7 +3546,7 @@ async function start() {
     let targetHipAdjustment=0;
     let feet:{x:number;y:number;angle:number;hip:number}[]|undefined;
     if(walking) {
-      walkCycle.update(renderX,slideDirection ? 0 : strideSpeed,dt,crouchBlend,game.groundSlope,WALK_ARM_RATE[tool]);
+      walkCycle.update(renderX,pulling ? 2 : slideDirection ? 0 : strideSpeed,dt,crouchBlend,game.groundSlope,WALK_ARM_RATE[tool]);
       feet=[0,1].map(i=>{
         const index=facing>0 ? i : 1-i;
         const step=walkCycle.foot(index);
@@ -3590,6 +3602,7 @@ async function start() {
       !portalTravel && !ropeLean;
     const travel=freeStride && !stridePreview?.original ? walkCycle.travelPose(facing,tool!=='hands',crouchBlend) : undefined;
     function currentAction():Action|undefined {
+      if(pulling)return 'lift';
       if(idle || freeStride || climbing || game.rolling || portalTravel || watchingIntro) return;
       if(dead || game.knockdown) return 'down';
       if(riding) return 'hang';

@@ -69,7 +69,7 @@ test('a crowd shares one cooldown and pausing the clock produces no new calls',(
 test('enemy sounds are short, audible and have headroom before mixing',()=>{
   for(const sound of ['grunt','hiss','scuttle','mail','steel','moan','bones','claws','rattle','buzz','drag',
     'squelch','snort','growl','current','squeak','chatter','flutter','rumble','chime','boots','bubbles',
-    'breath','swish','rustle']){
+    'breath','swish','rustle','bearRoar']){
     const data=enemySample(sound);
     const peak=data.reduce((max,v)=>Math.max(max,Math.abs(v)),0);
     assert.ok(peak>.15 && peak<.9,sound);

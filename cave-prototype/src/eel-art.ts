@@ -12,14 +12,49 @@ export function eelModel(){
     '...kkyyyysk','...kssvbcck','..kvkkcckk','.kk..kkk'
   ],-19,4,0);
   const scales=[
-    ['..kkk','.kcbvkk','ksvvsvvk','kyyyyaak','ksvsyyyk','kbbcccbk','.kkkkkk'],
-    ['...kk','..kckk','.kbbvbkk','kvvsvvvk','kyyavyyk','ksyyysvk','kbvbbcck','.kcckkk','..kk'],
-    ['..kkk','.kccbk','kbbvbvkk','kvvsvvsk','kayyyysk','kssvvyyk','kbbcccbk','.kkkkkk']
+    [
+    '..kyk',
+    '.kayakkk',
+    'kbbvsvvk',
+    'kccwccbk',
+    'ksvvscck',
+    'kbvssvbk',
+    '.kkkkkk'
+  ],
+    [
+    '...kk',
+    '..kykk',
+    '.kayyak',
+    'kvvsvbbk',
+    'kbbvscck',
+    'kcccwcsk',
+    'kbvsbvvk',
+    '.kvvkkk',
+    '..kk'
+  ],
+    [
+    '..kkk',
+    '.kyyak',
+    'kayyyakk',
+    'kbvsvvsk',
+    'kcccbsvk',
+    'kssvccck',
+    'kbbvsvbk',
+    '.kkkkkk'
+  ]
   ].map((rows,i)=>piece(rows,-11+i*6,4,.01*(i+1)));
   piece([
-    '..kkk','.kcbckkkk','kbbvbbccck','kvvvvkkvvkk',
-    'ksvvkywksvbk','kyyakyyksssk','ssyyvkkvkkk',
-    'kvsvskkwkwk','kbbccwkkkk','kccbbcccbk','.kkkkkkkk'
+    '..kkk',
+    '.kyyakk',
+    'kbybbbbbkk',
+    'kbbbvkkvvkk',
+    'kvvskywksvbk',
+    'kccvkyyksvsk',
+    'ksccskkvkkk',
+    'ksvcckkwkwk',
+    'kbbbcwkkkk',
+    'kccbbcccbk',
+    '.kkkkkkkk'
   ],6,6,.05);
   const sparks=[piece(['..cw','.cw','cwcc','..cw','.wc'],10,11,.06),
     piece(['.wc','cwcc','..cw','.wc'], -7,-5,.06)];

@@ -254,7 +254,7 @@ export function underworldArt(root:T.Group,light:T.Texture){
   place(cart,240,79,2.3);
   support(195,80,5,2,.45);
   place(cart,134.5,79,2);
-  support(145.5,86,5,3,.48);
+  support(146,86,6,4,.38);
   place(cart,192,15,2.4);
   place(cart,241,20,2,1.55);
   millWheel(root,471,15,4,.65);

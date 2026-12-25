@@ -28,9 +28,17 @@ export function maggotModel(hot=false){
     'khmmbbsk','kmbppssk','.kspssk','.kkakk','..kk'
   ],x,8,.01*(i+1)));
   const jaws=piece([
-    '...kkkk','..kaoookk','.koohhaark','kaarkkkark',
-    'kprkywkrsk','kspkkkrssk.k','kbspsskkkkwk',
-    '.ksskwwkwwk','..kkksrrkk','...kakkk','...kk'
+    '...kkkk',
+    '..kowhhkk',
+    '.kowhoooak',
+    'koarkkkark',
+    'kprkywkrsk',
+    'kspkkkrssk.k',
+    'kbspsskkkkwk',
+    '.ksskwwkwwk',
+    '..kkksrrkk',
+    '...kakkk',
+    '...kk'
   ],4,5,.05);
   const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,time:number,_acc:number){

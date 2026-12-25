@@ -5,7 +5,8 @@ import {Material as M} from './generator.ts';
 import {glowcaps} from './deep-materials.ts';
 import {portals,socketFor} from './relic-portals.ts';
 import {treasurePixels} from './exploration-art.ts';
-import {chambers,stalls} from './forgotten-depths.ts';
+import {caches,chambers,stalls} from './forgotten-depths.ts';
+import {stallStanding,upgradesForSale} from './mora.ts';
 import {settlements} from './lost-settlements.ts';
 import {backpack,enhancements} from './depths-art.ts';
 import {depth} from './world-depth.ts';
@@ -159,7 +160,11 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       for(const y of track.stops)
         landmark(track.x+(y===track.stops.at(-1)?track.dx:0),y,'↕','#ffbc70',track.kind==='chain'?'Lift':'Moving platform');
     }
-    for(const {x,y} of stalls)landmark(x,y,'✦','#ea90ff','Mora · Shop');
+    for(const stall of stalls)if(stallStanding(game,stall))landmark(stall.x,stall.y,'✦','#ea90ff','Mora · Shop');
+    if(e.purse.upgrades.has('lens')){
+      for(const [id,x,y,amount] of caches)if(!e.purse.taken.has(id))
+        landmark(x,y,'G','#ffca53',amount+' gold');
+    }
     for(const {entry:[x,y],name} of chambers)landmark(x,y,'Ω','#91ffcc',name);
     for(const {entry:[x,y],name} of settlements)landmark(x,y,'Ω','#91ffcc',name);
     for(const a of arenas)if(!e.won.has(a.id) && (a.id!=='demon' || e.won.has('king')))mark(a.x,a.y+1,'♛','#ff846b');
@@ -267,6 +272,11 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       gear.replaceChildren();
       const {width,height}=g.cave,e=g.expedition!;
       e.survey(g,g.player.translation());
+      for(const item of upgradesForSale)if(e.purse.upgrades.has(item.id)){
+        const row=document.createElement('span');
+        row.textContent=item.name+' · '+item.help;
+        gear.append(row);
+      }
       for(const find of finds){
         if(!e.relics.has(find.id))continue;
         const gate=socketFor(find.id);
@@ -297,7 +307,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
         return tab;
       }));
       showPage(journalState.initial);
-      dialog.querySelector('.chart-key span')!.textContent=e.findsCount+'/'+finds.length+' relics';
+      dialog.querySelector('.chart-key span')!.textContent=(e.purse.upgrades.has('lens')?'G Gold　 ':'')+e.findsCount+'/'+finds.length+' relics';
       land.width=width;land.height=height;
       for(let i=0;i<e.chart.length;i++){
         const cell=e.chart[i];if(!cell)continue;

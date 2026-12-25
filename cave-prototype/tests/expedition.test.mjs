@@ -337,7 +337,7 @@ test('bear and river serpent commit to a telegraphed rush and strike',()=>{
       for(let i=0;i<22;i++) game.step(0);
       assert.ok(Math.abs(b.x-x)<.25);
       assert.equal(game.hearts,3);
-      for(let i=0;i<60;i++) game.step(0);
+      for(let i=0;i<Math.ceil(b.rules.windup*60)+14;i++) game.step(0);
       assert.ok(b.x<x-5);
       assert.equal(game.hearts,2);
     } finally {game.dispose();}
@@ -447,7 +447,7 @@ test('a frontal attack cannot stop a mauling charge, and the player gets back up
   const game=play(forests.at(-1)),bear=game.worldBoss;
   try {
     place(game,bear.x-6,bear.y+.81);
-    for(let i=0;i<100 && !game.knockdown;i++) {
+    for(let i=0;i<120 && !game.knockdown;i++) {
       game.step(0);
       assert.equal(bear.facing,-1);
       assert.ok(bear.hit(1,i%2 ? 'drill' : 'grapple'));
@@ -471,7 +471,7 @@ test('jumping the bear exposes the rear for a pickaxe counter before it can turn
   const game=play(forests.at(-1)),bear=game.worldBoss;
   try {
     place(game,bear.x-8,bear.y+.81);
-    for(let i=0;i<45;i++) game.step(0);
+    for(let i=0;i<Math.ceil(bear.rules.windup*60);i++) game.step(0);
     game.jump();
     for(let i=0;i<130;i++) {
       const dx=bear.x-game.player.translation().x;

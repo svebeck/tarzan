@@ -5,18 +5,56 @@
 #stage #purse,#stage #mora-talk{position:absolute;z-index:6;padding:6px 10px;width:max-content;height:auto}
 #stage #purse{left:2%;top:calc(clamp(92px,17%,138px) + 40px);color:#ffc557;pointer-events:none}
 #stage #mora-talk{left:50%;bottom:26%;transform:translateX(-50%);pointer-events:auto;color:#8efad8;cursor:pointer}
-#stage #mora{width:min(92vw,510px);max-height:92dvh;overflow:auto;padding:clamp(10px,2.5vw,20px)}
+#stage #mora{width:min(96vw,676px,156dvh);max-width:96vw;max-height:96dvh;overflow:auto;padding:0;box-sizing:border-box;background:#1b1024}
 #mora::backdrop{background:#10071baf}
-#mora .mora-heading,#mora section button{display:flex;justify-content:space-between;align-items:center;gap:6px}
-#mora strong{font-size:1.15em;color:#d4a0ff}
-#mora b{color:#ffd74c}
-#mora p{color:#caa8c3}
-#mora section{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
-#stage #mora button{background:#301b35;color:#fff4d4;cursor:pointer;border:2px solid #865777;border-radius:0;font:inherit;width:auto;height:auto;padding:10px 7px;pointer-events:auto}
-#stage #mora button[aria-pressed=true],#stage #mora button:hover{border-color:#ffbf59;background:#593037}
-#mora output{display:block;min-height:2.6em;margin:14px 0 6px;line-height:1.3}
-#stage #mora .buy{width:100%;background:#76e3b2;color:#151126;border-color:#bbffe3}
-#stage #mora .buy:disabled{background:#27182d;color:#c3a7af;border-color:#644264}
+#mora .mora-heading,#mora .shop-actions{display:flex;align-items:center;gap:12px;padding:8px 14px}
+#mora .mora-heading div{margin-right:auto}
+#mora .mora-heading canvas{width:50px;height:66px}
+#mora strong{font-size:1.15em;color:#e2adff}
+#mora b{color:#ffd74c;white-space:nowrap}
+#mora p{color:#d6b7cd;font-size:.86em;margin:4px 0 0}
+#stage #mora button{background:#301b35;color:#fff4d4;cursor:pointer;border:2px solid #865777;border-radius:0;font:inherit;width:auto;height:auto;padding:9px 12px;pointer-events:auto}
+#stage #mora :is(.mora-heading,.shop-actions) button:hover{border-color:#ffbf59;background:#593037}
+#mora canvas{image-rendering:pixelated;display:block;position:static;pointer-events:none}
+#mora section{position:relative;container-type:inline-size;aspect-ratio:336/140;overflow:hidden}
+#mora .shop-interior{width:100%;height:100%}
+#stage #mora section button{position:absolute;top:0;width:33.3333%;height:100%;padding:0;border:0;background:transparent;text-align:center;font-size:2.2cqw;line-height:1;outline:none}
+#mora section button>*{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+#mora section button span{top:9%;text-shadow:1px 2px #15091b}
+#mora section button small{top:16%;font-size:.87em;letter-spacing:0;color:#d8b8dc}
+#mora section button:focus-visible b{color:#fff3be;text-shadow:0 0 6px #ffae00}
+#mora section button canvas{bottom:57%;height:auto;filter:drop-shadow(0 1px 3px #100719)}
+#mora section button b{top:48.2%;transform:translate(-50%,-50%)}
+#mora section .owned b{color:#92e9c2}
+#mora section .owned canvas{opacity:.55}
+#mora section button:is([aria-pressed=true],:hover) span{color:#ffcf64}
+#mora section button[aria-pressed=true] canvas{filter:drop-shadow(0 0 5px #ffe46b) drop-shadow(0 0 12px #fb7800)}
+#mora .shop-walker{position:absolute;bottom:5%;width:14.2857%;aspect-ratio:1;transform:translateX(-50%);pointer-events:none}
+#mora .atlas-sprite canvas{width:100%;height:400%}
+#mora output{display:block;text-align:center;min-height:2.6em;margin:10px 12px 0;line-height:1.3}
+#mora .shop-actions{justify-content:space-between;color:#d7b6d2;padding-bottom:14px}
+#stage #mora kbd{font:bold 1em monospace;color:#291327;background:#ffca66;padding:1px 5px;border-bottom:2px solid #a55024}
+#stage #mora .buy{background:#76e3b2;color:#151126;border-color:#bbffe3}
+#stage #mora .buy:hover:enabled{background:#aaffd6}
+#stage #mora .buy:disabled{background:#27182d;color:#c3a7af;border-color:#644264;cursor:default}
+@media(max-width:570px),(max-height:500px){
+  #mora .mora-heading,#mora .shop-actions{padding:6px;gap:6px}
+  #mora .mora-heading canvas{width:25px;height:33px}
+  #mora output{margin:5px 6px 0}
+  #mora section button span{letter-spacing:-.04em}
+  #mora section button b{font-size:.94em}
+}
+@media(max-width:540px){
+  #mora section{aspect-ratio:336/175}
+  #mora .shop-walker{width:17.857%}
+  #stage #mora section button{font-size:2.85cqw}
+  #mora section button span{top:8%;background:#261323;padding:2px 3px}
+  #mora section button b{font-size:.9em}
+  #mora section button canvas{scale:1.2;transform-origin:0 100%}
+}
+@media(max-width:370px),(max-height:360px){
+  #mora p{display:none}
+}
 #stage #tool-select button.improved,#stage #fuel.improved{border-color:#ffc85b}
 #stage #tool-select button.improved canvas:not(.better-tool),#stage #fuel.improved>canvas:not(.better-tool){display:none}
 #stage #oxygen .better-tool,#stage #fuel .better-tool{order:-1;width:26px;height:auto;image-rendering:pixelated}
@@ -26,13 +64,11 @@
 #equipment canvas{width:20px;image-rendering:pixelated}
 #explorer-map.show-equipment :is(.royal-journal,.chart-key){display:none}
 @media(max-width:570px){
-  #mora section{grid-template-columns:1fr}
   #stage #mora button{padding:7px}
   #stage #explorer-map #equipment:not([hidden]){grid-template-columns:1fr}
   #stage #explorer-map footer{flex-wrap:wrap}
 }
 @media(max-height:500px){
   #stage #mora button{padding:5px}
-  #mora p,#mora output{margin:5px 0}
   #stage #purse{top:128px}
 }

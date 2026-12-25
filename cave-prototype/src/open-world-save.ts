@@ -1,5 +1,6 @@
 import {tombRunes,type RuneId} from './tomb.ts';
 import {depth,upperHeight} from './world-depth.ts';
+import {toolGate} from './shovel-mine.ts';
 import {portals} from './relic-portals.ts';
 import {seals,type SealId} from './royal-seals.ts';
 import {Material} from './generator.ts';
@@ -29,7 +30,7 @@ export function snapshot(game:Game,seed:number,elapsed:number,tool:Tool):WorldSa
   const {solid,water,swamp,lava}=game.cave;
   const gear=[...game.owned];
   if(game.stolenPickup)gear.push(game.stolenPickup.kind);
-  return {version:worldVersion,machines:game.machinery.devices.filter(d=>d.used).map(d=>d.id),bootsOff:game.bootsOff && gear.includes('gravityBoots'),unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,
+  return {version:worldVersion,machines:game.machinery.savedDevices,bootsOff:game.bootsOff && gear.includes('gravityBoots'),unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,
     tool:tool==='hands' || gear.includes(tool) ? tool : 'hands',solid,water,swamp,lava,chart:e.chart,pins:e.pins,
     clearedElites:game.monsters.flatMap(m=>m.eliteId && !m.hearts ? [m.eliteId] : []),
     ...e.progress(),oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
@@ -51,13 +52,21 @@ export function resumeWorld(seed:number,save?:WorldSave) {
       const chart=new Uint8Array(worldWidth*worldHeight);
       const shift=save.version<12 ? depth : 0;
       const offset=shift*worldWidth;
+      if(save.version<28){
+        // The shutter replaces the stone exit. Honour both the old cart
+        // switch and a passage the player had already mined from the shaft.
+        const i=toolGate.target.x+toolGate.target.y*worldWidth-offset;
+        if(save.gear.includes('pickaxe') || save.machines?.includes('rack') || (base.solid[i] && !solid[i]))
+          save={...save,machines:[...(save.machines ?? []),toolGate.id]};
+      }
       chart.set(save.chart,offset);
       for(let i=0;i<solid.length;i++){
         const j=i+offset;
         const edited=solid[i]!==base.solid[i];
         // Never restore the old boundary across a new shaft, nor cut a
         // hole through a new structural wall from a pre-expansion save.
-        if(edited && next.solid[j]!==Material.Bedrock && i>=2*worldWidth)next.solid[j]=solid[i];
+        const newOre=next.solid[j]===Material.Tungsten && base.solid[i]!==Material.Tungsten;
+        if(edited && next.solid[j]!==Material.Bedrock && !newOre && i>=2*worldWidth)next.solid[j]=solid[i];
         if(!next.solid[j] && (edited || water[i]!==base.water[i] || lava[i]!==base.lava[i] || swamp[i]!==base.swamp![i])){
           next.water[j]=water[i];next.lava[j]=lava[i];next.swamp![j]=swamp[i];
         }
@@ -72,8 +81,9 @@ export function resumeWorld(seed:number,save?:WorldSave) {
   }
   const game=new Game(seed,level);
   for(const d of game.machinery.devices){
-    if(save?.machines?.includes(d.id) || d.id==='rack' && game.owned.has('pickaxe') ||
+    if(save?.machines?.includes(d.id) ||
        d.id==='bars' && !game.cave.solid[d.target.x+d.target.y*game.cave.width])game.machinery.finish(game,d);
+    else if(save && d.id==='toolGate')game.cave.closeGate(d.target.x,d.target.y,d.travel);
   }
   if(save){
     const e=game.expedition!;

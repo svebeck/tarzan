@@ -21,13 +21,19 @@ function crabRig(piece:Piece) {
     legs.push(leg);
   }
   piece([
-    '....kk.........kkkkkkkkkk........kk','....kRkk...kkkkooyyyyyyookkk...kkRk',
-    '....kRookkkooyyhhhyyyyyyyyoookkoork','..kkkRoooyyyooyyooooooooyyyooyoooRkk',
-    '..kRRooyyoRoRoooooRooRoooooyyyooRRrk','...kRooooRRooRRRoRooRooooRooooooRRk',
-    '.kkkRoRooRRRRRRRRRRRRRRRRRRRRRRRRrkk','..kRRRRRRRrrRRRRRRRRRRRrrRRRRRRRrrk',
-    '...krRRRrrrRRRRRRRRRrrrrrrrrRRRrrk','....krrrrrrrrrrddddddddddrrrrrrrk',
-    '.....kkrrrdddcoppyyyyyyppocddrkk','.......kkddccoppccccccpppccddkk',
-    '.........kkddccccpppppccddkk','...........kkkkkkkkkkkkkkk'
+    '........kkkkkkkkkkkk',
+    '....kkkkoyyyyyyyyyyokkkk',
+    '..kkoyyhhyyyyyoyyyhhyyyokk',
+    '.koyyhyyyoooooooooooyyyhyokk',
+    'koyyyoooRRRRReeeeRRRRooooyyokk',
+    'koyooRReeRRRrrrrrrRRRRRReooooyokk',
+    'koRReRRrrrrrrrrrrrrrrrrrRRRReRRRook',
+    'kRRrrrRReeRrrkkkkkkrrrReeRRrrrrRRRk',
+    '.krrrrrrRRrrkwhhwhhkrrrRRrrrrrrrrk',
+    '..kkrrrrrrrdkkkkkkkdddrrrrrrrrrkk',
+    '....kkkddrooyyyhhyyyoorddddkkk',
+    '.......kkkpooooooooopppkkkk',
+    '..........kkkkkkkkkkkk'
   ],-18,18,0);
   piece(['..ww..ww..','whhhwwhhhw','hyyyyyyyyh'], -5,19,.025);
   for(const side of [-1,1]) {
@@ -38,9 +44,18 @@ function crabRig(piece:Piece) {
   const claws=[-1,1].map(side=>{
     const arm=piece(['..kkkkkkkk','kkoyooRoork','kRRRRrRRrrk','krrddkrrrdk','.kkkkkkkkk'],side*9,13,.045,0,2);
     const claw=piece([
-      '...kkkkkk','..koyyyook','.koyhoooRRk','koyoRooRRrk','koooRRRrrrkkk',
-      'kRoRRrrRRooooookkk','kRRRrrRyooyyyohhyk','.krrrRRRRooooyykk','..kkrrRRRRRrkkk','....kkkkkkkk'
-    ],side*12,12,.06,4,5);
+    '........kkkkkkkkk',
+    '......kkoyyyyyyok',
+    '....kkoyyhhhyook',
+    '...koyyyoookkkk',
+    '..koyooRrrk',
+    '.koyooRrrk',
+    'kyoRoRrrrk',
+    'koyRRRrrrk',
+    'kRRRrrddk',
+    'krrrddkk',
+    '.kkkkk'
+  ],side*12,12,.06,4,5);
     claw.scale.x=side;
     const jaw=piece([
       '...kkkkkkkk','..koyyyhhyykk','.koyyooooooyykk','koyoRRRrrRoooyyk',
@@ -177,18 +192,67 @@ function captainShots(piece:Piece,group:T.Group,sprite:CaptainSprites) {
 function pirateRig(piece:Piece,gunner:boolean,captain:CaptainSprites|null,group:T.Group) {
   // Striped shirt, sash and brass buckle.
   const shirt=captain ? captain('coat',0,9,0) : piece([
-    '..kkkkkkkkkkk','.kllhhhlllhhlk','krrRRRRpRRRRrrk','klllhhhphhhhhhk',
-    'krrRRRpRRRRRRrk','kllhhphhhhhlllk','.krRpRRRRRRRrk','.klphhhhhhhhlk',
-    '.kdddddyyyydkk','.kcccccykkycck','.kdddddooyoddk','.ktttvvvvvttvk','kattvkkkkvttttk','kkkkk....kkkkkk'
+    '..kkkkkkkkkkkk',
+    '.kreRRdwhwhRRrk',
+    'kRRRrdhllhldRrk',
+    'krrrdylwhhhyrrk',
+    'krRdoyhhllhyrrk',
+    'krrkdllhwlhdrk',
+    '.krkchhhlhlcrk',
+    '.kdkyddddddyrk',
+    '.kccccyyooccck',
+    '.kdcccykydccck',
+    '.krrrkyyokRRrk',
+    'kRrrdkdddkrRRrk',
+    'krrdkknnnkkrrrk',
+    'kkkk..kkk..kkk'
   ],0,9,0,8,12);
-  const scarf=captain ? null : piece(['.....kkkkkk','..kkkRRRrrk','kkRoRrrrkk','krrrkkk','.kkk'],-6,25,-.01,10,1);
-  const head=captain ? captain('head',0,22,.03) : piece([
-    '.......kkkkkkkk','......kyooooooyk','kk...kysnnnnnnsyk...kk',
-    'kykkkynnnnhhhhnnykkkyk','koyysnnnnhkhkhhnnsyyok','.konnsnnnnhhhhnnnnsok',
-    '..kynnnnnnhhhhnnnnyk','...kooyyyyyyyyyyyok','....krRRRooRRRRrrk',
-    '....kdddcppppppcck','....kdppdkppkddkk','....kdpcdkkkpkwhk',
-    '....kyddckkkppkppk','....kykddddcppcck','.....kkdcdddhhhdk',
-    '......kddccddddk','.......kdddcddk','........kkddkk','..........kk'
+  const scarf=captain ? null : piece([
+    '.....kkkkkk',
+    '..kkkRRRrrk',
+    'kkRoRrrrkk',
+    'krrrkkk',
+    '.kkk'
+  ],-6,25,-.01,10,1);
+  const head=captain ? captain('head',0,22,.03) : piece(gunner ? [
+    '.........kkkkkk',
+    '......kkkReeRRRkk',
+    '.....kRReeRRRRrrrk',
+    '....krReRRoRRoorRrk',
+    '...krRRRRoRRRRRRrrrk',
+    '...krrrRRRRRRRRRRRRk',
+    '..krrrroooooyyyyyoook',
+    '..krrkkcccccppppccck',
+    '.krrkddcpkkkhpppkkk',
+    '.krkddccphwnkpphkkk',
+    '.kkkdcccpcclpppphppk',
+    '....kyddckkkkccckkk',
+    '....kykdddhwkhwhhk',
+    '.....kkddddckkkkk',
+    '......kdddcccppck',
+    '.......kdcdccccdk',
+    '........kkdddddk',
+    '..........kkkkk'
+  ] : [
+    '........kkkkkk',
+    '.......kyyoyoyk',
+    '......koufffffok',
+    'kkk..kyfunwhnffok..kk',
+    'kyokkofunkwhknnuokkyok',
+    'kfoyouuuhhkhhnnfyyofk',
+    '.kufggffffuuufffffunuk',
+    '..kkkyyyyyyyyyyyyookk',
+    '....krRRReRRRRRrrk',
+    '....kdrrdccppppcdk',
+    '....kddcpkkhpppkkk',
+    '.....kccphwnkpphkk',
+    '.....kddcpccppphppk',
+    '......kdckkkkccckk',
+    '......kddknwhhhhk',
+    '.......kddcnkkknk',
+    '........kddcnnndk',
+    '.........kdddddk',
+    '..........kkkkk'
   ],0,22,.03,11,15);
   if(gunner) {
     for(const side of [-1,1]) piece([

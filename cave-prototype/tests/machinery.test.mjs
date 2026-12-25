@@ -6,6 +6,7 @@ import {storyChapter,atStoryPortal,completeStoryMap,readStorySave,newStorySave} 
 import {storyFires} from '../src/story-fires.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {resumeWorld,snapshot} from '../src/open-world-save.ts';
+import {openWorld} from '../src/open-world.ts';
 await R.init();
 
 function drive(t,id,gear=debugMaps().find(m=>m.id===id)?.gear){
@@ -230,12 +231,76 @@ test('Losing either throne stage brings back both guards and keeps the wizard de
   }
 });
 
+test('the wall lever moves with the miner, reverses and saves the actual shutter state',t=>{
+  const seed=1479,{game:g}=resumeWorld(seed);
+  t.after(()=>g.dispose());
+  const door=g.machinery.devices.find(m=>m.id==='toolGate');
+  const tool=g.pickups.find(item=>item.kind==='pickaxe'),start={...tool};
+  function checkGate(game,open){
+    for(let i=0;i<door.travel;i++)
+      assert.equal(!game.cave.solid[door.target.x+(door.target.y+i)*game.cave.width],open);
+  }
+  checkGate(g,false);
+  g.player.setTranslation({x:138.5,y:182.81},true);
+  for(let i=0;i<12;i++)g.step(1);
+  for(const open of [true,false,true]){
+    assert.ok(g.machinery.use(g));
+    for(let i=0;i<12;i++)g.step(0);
+    const from=g.player.translation().x;
+    for(let i=0;i<24;i++)g.step(0);
+    const delta=g.player.translation().x-from;
+    assert.ok(open ? delta<-.7 : delta>.7);
+    assert.equal(door.extension,Number(open));
+    checkGate(g,!open);
+    while(g.machinery.busy)g.step(0);
+    checkGate(g,open);
+    assert.deepEqual(tool,start);
+    assert.ok(!g.owned.has('pickaxe'));
+    const save=structuredClone(snapshot(g,seed,0,'hands'));
+    const {game:r}=resumeWorld(seed,save);
+    try{
+      checkGate(r,open);
+      assert.equal(r.machinery.devices.find(m=>m.id==='toolGate').extension,Number(open));
+    }finally{r.dispose();}
+  }
+});
+
+test('ladder jumps enter the tool room only with the door raised, across several rungs',()=>{
+  for(const height of [181.8,182.5,184])for(const open of [false,true]){
+    const {game:g}=resumeWorld(1479);
+    try{
+      const door=g.machinery.devices.find(m=>m.id==='toolGate');
+      if(open)g.machinery.finish(g,door);
+      g.player.setTranslation({x:151,y:179.1},true);
+      for(let f=0;f<120 && g.player.translation().y<height;f++)g.step(0,{vertical:1});
+      assert.ok(g.climbing);
+      g.jump();
+      for(let i=0;i<75;i++)g.step(-1);
+      assert.equal(g.owned.has('pickaxe'),open,'jump from '+height);
+    }finally{g.dispose();}
+  }
+});
+
+test('the wall lever inherits a pulled cart in an older save',t=>{
+  const seed=1479,old=new Game(seed,openWorld(seed,27).level);
+  t.after(()=>old.dispose());
+  const save=structuredClone(snapshot(old,seed,0,'hands'));
+  save.version=27;
+  save.machines=['rack'];
+  const {game:g}=resumeWorld(seed,save);
+  t.after(()=>g.dispose());
+  assert.ok(!g.owned.has('pickaxe'));
+  assert.ok(g.machinery.devices.find(m=>m.id==='toolGate').latched);
+  assert.equal(g.cave.solid[149+182*g.cave.width],0);
+  assert.ok(g.cave.solid[141+182*g.cave.width]);
+});
+
 test('Expedition hardware persists before taking the pickaxe and after a basic hook shot',t=>{
   const seed=1479,{game:g}=resumeWorld(seed);
   t.after(()=>g.dispose());
   g.owned.add('shovel');
-  g.cave.openGate(138,182,2);
   g.player.setTranslation({x:138.5,y:182.8},true);
+  for(let i=0;i<12;i++)g.step(1);
   assert.ok(g.machinery.use(g));
   while(g.machinery.busy)g.step(0);
   g.owned.add('grapple');
@@ -244,7 +309,7 @@ test('Expedition hardware persists before taking the pickaxe and after a basic h
   g.useGrapple({x:-1,y:0});
   for(let i=0;i<220;i++)g.step(0);
   const save=structuredClone(snapshot(g,seed,0,'shovel'));
-  assert.deepEqual(save.machines,['rack','timber']);
+  assert.deepEqual(save.machines,['toolGate','timber']);
   const {game:r}=resumeWorld(seed,save);
   t.after(()=>r.dispose());
   assert.equal(r.machinery.devices.find(m=>m.id==='timber').deck.y,92);
@@ -256,5 +321,5 @@ test('Expedition hardware persists before taking the pickaxe and after a basic h
   const {game:migrated}=resumeWorld(seed,old);
   t.after(()=>migrated.dispose());
   assert.ok(migrated.owned.has('pickaxe'));
-  assert.ok(migrated.machinery.devices.find(m=>m.id==='rack').latched);
+  assert.ok(migrated.machinery.devices.find(m=>m.id==='toolGate').latched);
 });

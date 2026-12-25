@@ -1,18 +1,28 @@
 import type {Game} from './game.ts';
 import {caches,stalls} from './forgotten-depths.ts';
 
+export const sealGold=3;
 export const wares=[
   {id:'frog',name:'Frog Juice',cost:5,seconds:60,help:'Jump higher, steer less in the air.'},
-  {id:'mad',name:'Miner’s Madness',cost:8,seconds:45,help:'Dig twice as fast. Brace for recoil.'},
-  {id:'storm',name:'Bottled Thunder',cost:10,seconds:12,help:'Unlimited thrust, then 5s without flight.'},
-  {id:'ghost',name:'Ghost Brew',cost:12,seconds:30,help:'Slip past enemies. Attacking breaks the spell.'},
+  {id:'mad',name:'Miner’s Madness',cost:6,seconds:45,help:'Dig twice as fast. Brace for recoil.'},
+  {id:'storm',name:'Bottled Thunder',cost:7,seconds:12,help:'Unlimited thrust, then 5s without flight.'},
+  {id:'ghost',name:'Ghost Brew',cost:8,seconds:30,help:'Slip past enemies. Attacking breaks the spell.'},
   {id:'soup',name:'Suspicious Soup',cost:4,seconds:20,help:'Restore three hearts. Expect hiccups.'},
-  {id:'gold',name:'Golden Tonic',cost:15,seconds:0,help:'Two bonus hearts until lost or killed.'}
+  {id:'gold',name:'Golden Tonic',cost:10,seconds:0,help:'Two bonus hearts until lost or killed.'}
 ] as const;
+export const upgradesForSale=[
+  {id:'lens',name:'Gold Lens',cost:6,help:'Mark unclaimed gold on explored parts of your map.'},
+  {id:'pocket',name:'Hidden Pocket',cost:12,help:'Drop only a quarter of your gold on death.'},
+  {id:'quench',name:'Quench Stone',cost:16,help:'Recover from drill overheating twice as fast.'},
+  {id:'bellows',name:'Brass Bellows',cost:22,help:'Refuel the jet pack 50% faster on the ground.'}
+] as const;
+export const stock=[...wares,...upgradesForSale];
+export type StockId=typeof stock[number]['id'];
+type Upgrade=typeof upgradesForSale[number]['id'];
 type Brew=typeof wares[number]['id'];
 type Footing={x:number;y:number};
 type Backpack=Footing & {coins:number};
-export type Purse={taken:string[];coins:number;lost?:Backpack;active?:Brew;remaining:number;lock:number;bonus:number};
+export type Purse={taken:string[];upgrades?:Upgrade[];coins:number;lost?:Backpack;active?:Brew;remaining:number;lock:number;bonus:number};
 
 // Coordinates are tile centres at floor height. Check the actual terrain,
 // including unloaded chunks, since digging or a flood can spoil old footing.
@@ -23,8 +33,12 @@ function dry(g:Game,x:number,y:number){
   return !!solid[i-width] && !solid[i] && !solid[i+width] &&
     water[i]<.1 && water[i+width]<.1 && !lava[i] && !lava[i+width];
 }
+export function stallStanding(g:Game,stall:Footing){
+  return dry(g,Math.floor(stall.x)+.5,stall.y);
+}
 export class Purveyor {
   taken=new Set<string>();
+  upgrades=new Set<Upgrade>();
   coins=0;
   lost?:Backpack;
   private readonly trail:Footing[]=[];
@@ -42,7 +56,7 @@ export class Purveyor {
   }
   drop(g:Game){
     this.reset();
-    const coins=Math.floor(this.coins/2);
+    const coins=Math.floor(this.coins/(this.upgrades.has('pocket') ? 4 : 2));
     this.coins-=coins;
     const spot=this.trail.find(p=>dry(g,p.x,p.y)) ?? this.refuge(g);
     // A second death forfeits the old pack even when the new one is empty.
@@ -57,25 +71,36 @@ export class Purveyor {
   near(g:Game){
     if(!g.grounded || g.dead || g.stunned || g.rolling || g.expedition?.active)return;
     const p=g.player.translation();
-    return stalls.find(s=>Math.hypot(s.x-p.x,s.y+.8-p.y)<2.1);
+    return stalls.find(s=>Math.hypot(s.x-p.x,s.y+.8-p.y)<1.8 && stallStanding(g,s));
   }
-  restriction(g:Game,item:typeof wares[number]){
-    if(this.active)return 'Finish your current brew first.';
-    if(this.coins<item.cost)return 'You need more gold.';
+  restriction(g:Game,item:typeof stock[number]){
+    if('seconds' in item){
+      if(this.active)return 'Finish your current brew first.';
+    }else{
+      if(this.upgrades.has(item.id))return 'Already owned';
+      if(item.id==='lens' && !g.expedition?.relics.has('map'))return 'Find the map first.';
+      if(item.id==='quench' && !g.owned.has('drill'))return 'Find the drill first.';
+      if(item.id==='bellows' && !g.owned.has('jet'))return 'Find the jet pack first.';
+    }
     if(item.id==='storm' && (!g.owned.has('jet') || this.lock))return 'Bring a working jet pack.';
     if(item.id==='soup' && g.hearts>=g.maxHearts)return 'You are already healthy.';
+    if(this.coins<item.cost)return 'Need '+(item.cost-this.coins)+' more gold';
     return '';
   }
   buy(g:Game,index:number){
-    const item=wares[index];
-    if(!item || !this.near(g) || this.restriction(g,item))return false;
+    const item=stock[index];
+    if(!item || !this.near(g)?.items.includes(item.id) || this.restriction(g,item))return false;
     this.coins-=item.cost;
+    g.expedition!.revision++;
+    if(!('seconds' in item)){
+      this.upgrades.add(item.id);
+      return true;
+    }
     this.active=item.id;
     this.remaining=item.seconds;
     if(item.id==='gold')this.bonus=2;
     if(item.id==='soup')g.hearts=Math.min(g.maxHearts,g.hearts+3);
     if(item.id==='storm')g.fuel=g.maxFuel;
-    g.expedition!.revision++;
     return true;
   }
   breakVeil(){if(this.active==='ghost'){this.active=undefined;this.remaining=0;}}
@@ -119,10 +144,11 @@ export class Purveyor {
   }
   save():Purse{
     const {coins,lost,active,remaining,lock,bonus}=this;
-    return {taken:[...this.taken],coins,lost,active,remaining,lock,bonus};
+    return {taken:[...this.taken],upgrades:[...this.upgrades],coins,lost,active,remaining,lock,bonus};
   }
   restore(data:Purse){
     this.taken=new Set(data.taken);
+    this.upgrades=new Set(data.upgrades);
     this.lost=data.lost;
     this.coins=data.coins;this.active=data.active;this.remaining=data.remaining;
     this.lock=data.lock;this.bonus=data.bonus;

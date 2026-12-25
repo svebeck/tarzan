@@ -26,7 +26,7 @@ test('the forest zipline post follows both sides of the dune down to the excavat
   assert.equal(footing(),196);
 });
 
-test('after clearing the mine, starter plugs and Furnace entrance, all ladders and castle galleries connect to the surface',()=>{
+test('after clearing the mine, starter plugs, Echo shaft and Furnace entrance, all ladders and castle galleries connect to the surface',()=>{
   for(const seed of [0,1479,27456,0xffffffff]) {
     const {level,surface}=openWorld(seed);
     const {width,solid,water,lava}=level.layout;
@@ -65,6 +65,11 @@ test('after clearing the mine, starter plugs and Furnace entrance, all ladders a
     // The west kiln ladder sits between the first two drill seams. Open
     // only the entrance, keeping the other seams and lower barrier intact.
     for(let x=117;x<119;x++)for(let y=26;y<28;y++){
+      assert.equal(solid[x+y*width],Material.Tungsten);
+      solid[x+y*width]=Material.Air;
+    }
+    // The lower Echo ladder is enclosed until a drill opens the shaft.
+    for(let x=112;x<=113;x++)for(let y=149;y<=150;y++){
       assert.equal(solid[x+y*width],Material.Tungsten);
       solid[x+y*width]=Material.Air;
     }
@@ -117,7 +122,8 @@ test('shovelling every soft cell still leaves only the mine route out of camp',(
       if(j>=195*width)assert.ok(x>=135 && x<156);
       seen.add(j);
     }
-    assert.ok(seen.has(cell(pickups.find(p=>p.kind==='pickaxe'))));
+    assert.ok(seen.has(cell({x:139,y:182})));
+    assert.ok(!seen.has(cell(pickups.find(p=>p.kind==='pickaxe'))),'stone and door seal the tool room');
   }
 });
 
@@ -247,10 +253,24 @@ function fromMine(visit){
     digAcross(137.9);
     assert.ok(game.machinery.use(game),'pull the exposed handle');
     while(game.machinery.busy)step(0);
-    digAcross(146.5);
+    digAcross(136.4);
+    advance(15);
+    for(let i=0;i<150 && game.player.translation().y>176;i++){
+      if(i%18===0){
+        const t=game.digTarget(0,-1,'shovel',true);
+        if(t)game.dig(t.x,t.y,'shovel',{x:0,y:-1},true);
+      }
+      step(0);
+    }
+    assert.ok(game.player.translation().y<176,'drop to haul road');
+    digAcross(151);
+    for(let i=0;i<120 && game.player.translation().y<182.5;i++)step(0,{vertical:1});
+    assert.ok(game.climbing);
+    game.jump();
+    advance(73,-1);
     assert.ok(game.owned.has('pickaxe'));
     assert.ok(ticks*STEP>=120 && ticks*STEP<=180,`mine took ${ticks*STEP}s`);
-    digAcross(151,'pickaxe');
+    while(game.player.translation().x<150.95)step(1);
     visit(game,step,advance,place);
   } finally { game.dispose(); }
 }
@@ -258,7 +278,7 @@ function fromMine(visit){
 function exitMine(game,advance){
   const climb=n=>advance(n,0,{vertical:1});
   advance(14);
-  climb(114);
+  climb(144);
   for(let i=0;i<4;i++){
     const t=game.digTarget(0,1,'pickaxe',true);
     assert.ok(game.dig(t.x,t.y,'pickaxe',{x:0,y:1},true));
@@ -384,7 +404,8 @@ test('climb the canopy from the mine, dodge the bear, earn Spin Jump and ride to
     for(let f=0;f<3600 && bear.hearts;f++){
       const dx=bear.x-pos().x,d=Math.abs(dx),front=dx*bear.facing<0;
       // Jump earlier when the bear turns around at close range.
-      if(front && bear.attackTime>(d<4?.45:.68) && bear.attackTime<1.6 && d<8 && game.grounded && f-lastJump>55){
+      const launch=bear.rules.windup;
+      if(front && bear.attackTime>launch-(d<4?.27:.04) && bear.attackTime<launch+bear.rush && d<8 && game.grounded && f-lastJump>55){
         game.jump();
         lastJump=f;
         dodges++;

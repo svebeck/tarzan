@@ -24,32 +24,67 @@ export function leaperModel(kind:'caveHopper'|'vaultFiend'){
     '..kkk','.klhmk','klmmmk','kmbbsk','.kbbk','..ksk','...kbkkk','....kpppk','.....kkkk'
   ],side*(heavy ? 5:3),heavy ? 9:8,side*.02,4));
   piece(heavy ? [
-    '...kk..............kk','...khk............khk',
-    '...kphkkkkkkkkkkkkhpk','..kkbmllmmbbbmmlmmbkk',
-    '.kmbbbbmbmlllmbmbbbbmk','klmlmbbskbbbbbksbbmlmlk',
-    'kmbbbskkkrbbbrkkksbbbmk','kbsskkkbsorkrosbkkkssbk',
-    '.kkk.kmbbroyorbbmk.kkk','.....ksbbbryrbbbsk',
-    '......kmbroyorbbk','......kbsorbrosbk','......kssbbsbbssk',
-    '.......kmbbmbbsk','.......ksbbbbbsk','........kkkkkkk'
+    '..kk...............kk',
+    '..khk.............khk',
+    '..kphkkk.......kkkhpk',
+    '.kkbmllmkkkkkkkmlmbkk',
+    'kmlmmbbmbmlllmbmbbbbmk',
+    'klhmlmbbskbbbksbbmlmlk',
+    'kmlbbskkkrbbbrkkksbbmk',
+    'kbsskkkbsorkrosbkkkssbk',
+    '.kkk.kmbbroyorbbmk.kkk',
+    '.....ksbbbryrbbbsk',
+    '......kmbroyorbbk',
+    '......kbsorbrosbk',
+    '......kssbbsbbssk',
+    '.......kmbbmbbsk',
+    '.......ksbbbbbsk',
+    '........kkkkkkk'
   ] : [
-    '....kkkkkk','..kklhhllmkk','.klhlllmmlmbk','khlmmmmlmbbmk',
-    'klmbmmlmbbbsbk','kmbbmlmbbsssk','kbssmbbsskkk',
-    '.kbbsskkpppk','..kkkkkkkkk'
+    '....kkkkkk',
+    '..kklwhllmkk',
+    '.klwlhllmlmbk',
+    'klhlmlmmllbmk',
+    'klmmllbmmmbbbk',
+    'kmmllbbmbbbsk',
+    'kbmmsssbsskkk',
+    '.kbbsskkpppk',
+    '..kkkkkkkkk'
   ],heavy ? -11:-10,heavy ? 21:13,0);
   const head=piece(heavy ? [
-    'kk..................kk','kwk................kwk','khwk.......kk.....kwhk',
-    'kphwkk...kkrkk..kkwhpk','.kphhwkkkblolkkkwhhpk',
-    '..kkphbmlmryrmlmbhpkk','...kksbbmmrorbbbskk',
-    '....klmbbbrbrbbbmlk','...kmbkkkbbbbbkkkbmk',
-    '...kskoywkkbkkwyoksk','....kbkoyykkkyyokbk',
-    '....kmbbrrbkbrbbmmk','.....kbskksbsksbbk',
-    '.....kskwkkkkkwksk','......kbwhrrrhwsk',
-    '.......kskhyhkssk','........kkbbbkk','..........kkk'
+    '.kkkk............kkkk',
+    'kwphk......kk....khpwk',
+    'kwhbkk...kkorkk..kbhwk',
+    'kphsbk..kmlolmlkkbshpk',
+    '.kphsbkkmlyyylmbbshpk',
+    '..kbppbmmlololmbppbk',
+    '...kksblmmrormmlskk',
+    '..kmmmmbbbrrrbbbmmmk',
+    '.kblhlmlmbbbbmmlhlmbk',
+    '.kbbkoywwkkbkkwwyokbk',
+    '..ksbkoyyykkkyyyokbk',
+    '...kmbkkkrbbbrkkkbk',
+    '...kbmkpkksbskkpmmbk',
+    '....kbkwkkkkkkkwkbk',
+    '....kskwhrrrrohwksk',
+    '.....kskhwpppwhksk',
+    '......kkkbbbbkkk',
+    '.........kkkk'
   ] : [
-    '...........kk','..........kyk','....kk...kkk','...kyk..kk',
-    '....kk.kk','...kkllmkk','..klhmlmmkk','.klmbkkkyok',
-    '.kmbkoywyok','kmbskoyyokk','kbssbkkkkk','ksbbspk..kwk',
-    '.kkkpwwkkhk','....kkkkkk'
+    '...........kk',
+    '.........kkhk',
+    '...kk...kkk',
+    '...khk.kk',
+    '....kk.kk',
+    '...kkllmmkk',
+    '..klwlllmmbk',
+    '.klmmkkkhlmk',
+    '.kmkhlhwhhkk',
+    'kmbklhwhhlkk',
+    'kbskkhlhlksk',
+    'ksmbskkkk.kw',
+    '.kkkppwkkwhk',
+    '....kkkkkk'
   ],heavy ? 2:5,heavy ? 18:10,.04,heavy ? 11:6,heavy ? 11:10);
   const arms=[-1,1].map(side=>piece(heavy ? [
     '..kkk','..khpkk','.kkbhpbkk','kmlmmmbbk','klmbbbssk','kbbssbsk',

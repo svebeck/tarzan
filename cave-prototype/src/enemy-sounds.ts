@@ -4,7 +4,8 @@ export const enemySampleRate=24000;
 const tau=Math.PI*2;
 
 // Short, dry mono samples. The game positions and filters each one at playback.
-export function enemySample(sound:EnemySound){
+export type EnemySample=EnemySound|'bearRoar';
+export function enemySample(sound:EnemySample){
   const rate=enemySampleRate,wave=new Float32Array(rate*1.6);
   let seed=1273,end=0;
   const noise=()=>{
@@ -60,6 +61,21 @@ export function enemySample(sound:EnemySound){
     air(at,.024,3600,2400,gain*2);
   }
   switch(sound){
+    case 'bearRoar': {
+      // Breath breaking into a throaty bellow, then a low, ragged exhale.
+      const rasp=resonator(940,720),growl=resonator(360,270);
+      air(0,.14,560,380,.45);
+      voice(.035,.72,130,.5,525,1100,.95);
+      voice(.06,.77,84,.34,305,740,.88);
+      let phase=0;
+      layer(.04,.78,.08,(t,u)=>{
+        phase+=tau*(76+47*Math.sin(Math.PI*u**.55)-26*u+3*Math.sin(53*t))/rate;
+        const grit=noise(),pulse=1+.38*Math.sin(tau*t*(34-13*u));
+        const chest=.16*Math.sin(phase)+.08*Math.sin(phase*2)+.12*Math.sin(phase*.5);
+        return (chest+growl(grit)*.78+rasp(grit)*.36)*pulse*Math.sin(Math.PI*u)**.65;
+      });
+      break;
+    }
     case 'grunt':
       voice(0,.44,109,.42,465,1010,.86);
       air(.16,.39,665,610,.24);

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {deathFinish,topple} from './death-art.ts';
+import {alignActorSprites} from './pixel-sheet.ts';
 import {pixelRig} from './forest-enemies.ts';
 import {demonTiming as timing,pit,throneX, type Abyss} from './abyss.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
@@ -23,65 +24,311 @@ function throne(){
   return group;
 }
 
+// The volcanic skull and cracked breastplate share a central seam.
+const skullPixels=twin([
+  '.kk...............................',
+  'kfk...............................',
+  'kggk..............................',
+  'kfjfk.............................',
+  'ksgmgk............................',
+  'ksfjjfk...........................',
+  'knufmgfk..........................',
+  'knsufgguk.........................',
+  'knnsufgfuk........................',
+  'knnnufmguk........................',
+  'ksnnsufgguk.......................',
+  'kfsnnsufgguk......................',
+  'kgfsnnufmgfuk.....................',
+  'kufgsnnufggfuk.................kk.',
+  '.knfgusnnufgguuk........kk.....krk',
+  '.knnufuunnufmgguk......kffk...krok',
+  '.knnnggfunnufgmgguk....kuguk.krooy',
+  '.kssnnggfunnufmgfgkk..knggfkkrooyy',
+  '.kugsnnufgfunnufgggfkkkngggukrooyw',
+  '.kffusnnufgfunnnuufmgguuffuknRoyyw',
+  '.kffuunnuufgfunnnnnufmgfuunknRoyyw',
+  '..kffuunnnuuffuunnnnnuuffuuknuRoyo',
+  '...kufggunnnnnuufgunnnsuunuknfRoyR',
+  '....kufffguunnnnnuuffunnnuuknfRooR',
+  '......kkuuffffuuuuuuuuuuunuknfRooR',
+  '.........kknnnuuuuuuuuufffuknuRooR',
+  '..........kknnnnnnnuuuffggfkknRooR',
+  '............kknffuuffggffuuukknRoR',
+  '.............kufggfffuuukkknnnkkRR',
+  '.............kggfuunnkRRorkknnnkkR',
+  '............kgguunnnnkoyyyoRkknnkk',
+  '............kguunnnuuukRRoyyoRkkkn',
+  '...........kguunuffggfuukkrrRrkknn',
+  '...........kfnnufggfffuffguukkkknn',
+  '..........kfnnufffuuknnnuffffuuknn',
+  '.........kfnnuffnkkRRrknnnufffuukn',
+  '.........kknuffknRoooyyoRkknnuuukk',
+  '..........kkuknrooywwwyyyoRkkknnku',
+  '...........kkufknRoooyyyyyoRkkknuf',
+  '...........kgggukkkRRrroooorkkknfg',
+  '..........kggfuunuuukkkkrrrkkknuff',
+  '..........kuunnnufggfuukkkknnnufgn',
+  '.........kknnnkuuffggffuuukknnugkn',
+  '..........kk..knnnkufffgggukknkfuk',
+  '...............knnnnkkknuuffukkghk',
+  '...............knnuuklhhkknnkkhwhk',
+  '..............knnuukkwhhkkllkkwhhk',
+  '...............knnnkkwhhkklhkkwhhk',
+  '...............knnukkwhlkrlhkrwhlk',
+  '................knnuukhlkrrlkrkhlk',
+  '................knnukhlkrrRkrRklkr',
+  '................knnukhlkRRrooRkkrR',
+  '................knnuklkRRroooRkror',
+  '................knnukkrRrooyyooooR',
+  '................knnukkrRoooyyyoyoR',
+  '.................knnnkkRoooyyyyyyo',
+  '.................knnnuukRoooyyyyyo',
+  '.................knnngfkkrRoooooyy',
+  '..................kknnugfukkrRoooo',
+  '....................kknnufggukkkrr',
+  '......................kknnnuffgggg',
+  '........................kknnnuffff',
+  '..........................kkknnnuu',
+  '............................kkknnn',
+  '...............................kkk'
+]);
+const lowerJaw=twin([
+  '.hk..............',
+  'whk..............',
+  'whk..............',
+  'whlk......hk.....',
+  'klhlk....khk...hk',
+  'klhhk..hkwhk..khk',
+  'kgllhk.hlhlkhkwhk',
+  'kfglhkklhlllhlhlk',
+  'kunkkkkllllllkkkn',
+  'kknnuukkkkkkknggg',
+  '.knnnuffuuuffggff',
+  '.kknnnnuffffuuuuf',
+  '...knnnuunnunnnuf',
+  '....kknnnununnuff',
+  '......kknnnnnnuuf',
+  '........kkknnnuuf',
+  '..........kknnnuf',
+  '...........kkknnu',
+  '.............kknn',
+  '...............kk'
+]);
+const carapace=twin([
+  '.............kk.........kkkkkkkk',
+  '.............kffkk....kkrrRRRRoo',
+  '............kgfffkkkkkrRoooyyyyy',
+  '............kggggffffkrRoyywwwww',
+  '............kgggggffuukroyywwwww',
+  '...........kggfffuuuknkRoyywwwww',
+  '..........kggffuunnknnkRoyyyyyyo',
+  '..........kffuunnnknnnkRoooyyyoR',
+  '..........kfuunnnnkuuukkRRoooork',
+  '..........kufnnnuknufgfukRoooork',
+  '..........kunuuuknnnfggfukRRorrk',
+  '..........kuufukrknnnufggfukRrkk',
+  '.........kuufukooknnnnuffggfukkR',
+  '........knnkkRooknnnnnuffffuukro',
+  '........knnkRoyoknnnnnnnnnnukroy',
+  '.......knnkRoyykunnnkkkkkknkRoyy',
+  '.......knnkRoyyRkufffuffggkRoyww',
+  '........knukRooyrkuuuufggfkRoyww',
+  '........knuukRooknnnnnuufkRoooyy',
+  '.........kkuukRRknnnnnnnukrooooy',
+  '..........kkunkrknuuuffffkRooooR',
+  '...........kkunnknnuffffkRooRRkk',
+  '...........kkunnnnnnnukRooRkkknn',
+  '...........kknnnnnnnukRoRknnufgg',
+  '............knnnuuunkroRknnufffu',
+  '.............kknnnnnukRrknnnnuuu',
+  '..............kknnnnnukknnnnnnnn',
+  '..............knuufffuuuukkknnnn',
+  '............kuffggfffuuukkkkkkkk',
+  '..........kffgfuuuuufggggfuukkkk',
+  '........kggfuunnnnuffffuuukrokrR',
+  '.......kffuunnnnnnnnuuuukkrokRoo',
+  '.......kfuunnnkrRknnnnnknRokRoyy',
+  '.......kunnnnkRoyRknnnnknRokRoyy',
+  '.......knnunkRoyykknnnkknrokrRoy',
+  '.......knuunkRooknnnnkknnRoknRoo',
+  '.......kuufkRoRknnnuukknnrRknnrr',
+  '.......kuufkrRknnnuukkknnnkknnnn',
+  '........kufknrknnnuukkkknnkknnnn',
+  '.........kunrknnnnuukkkknnkknnnn',
+  '..........kuunnnnnuukkkknnkknnnn',
+  '...........knnnnnnuukkkknnkknnn.',
+  '...........knnnnnnnukkkknnkkk...',
+  '...........knnnnuffuukkkkkk.....',
+  '...........knnuffggffukkkk......',
+  '...........knufffffuuunukk......',
+  '...........knnuuuuunnnnukk......',
+  '...........knnnnnnnnnnukk.......',
+  '...........knnnuffuunnnk........',
+  '...........knnuffffuunnk........',
+  '...........knnuffuuunnnk........',
+  '...........knnnuuunnnnkk........',
+  '...........knnnnnnnnukk.........',
+  '...........kknnnnnnuuuk.........',
+  '..........kkffuunnnnuuuk........',
+  '.........kffgggffuufffuukk......',
+  '.........kggggffffgggfuuuk......',
+  '.........kfffkkufffuukkfuuk.....',
+  '........kkkhlkkffukkhlkkfuukk...',
+  '........khwhlkkhlkkwhlkkhlkuuk..',
+  '........kwhllkwhhlkhllkwhlkkuuk.',
+  '........khlllkwhllklllkhlkkknnk.',
+  '........kkkkkkkkkkkkkkkkkkkkkkk.'
+]);
+const talons=[
+    '.........kk',
+    '.........kgk',
+    '........kggk',
+    '........kfgfk',
+    '........kufgk',
+    '.......knufgfk',
+    '.....kkknnufgk',
+    '....kfgknnufgfk....kk',
+    '...kfggfknnufgfkk.kgk',
+    '..kfggffunnufggffkgfk',
+    '.kfggfuunnnnuffgggfuk',
+    '.kffuunnnkrknnufffuuk',
+    'kffuunnnkroRkkknnuuk',
+    'kfuunnnkRoyooRkknnnk',
+    'kuunnnkRoyyyoorRknnk',
+    'kuunnkrRooooRoroRknk',
+    'knnnkrRorrRkkkkorknk',
+    'knnukRrknrknnnkrknuk',
+    'knnukrknnnnnuffkkuuk',
+    'knnnknnnuuuffffuufuk',
+    'knnnnnnnnufffuuuufuk',
+    '.knnnnnnnuuuunnnufk',
+    '.knnnnnnnnnnnnnnuk',
+    '.knnnnuuuunnnnnuuk',
+    '..knuffffuunnnnuk',
+    '..kuffggggffuunuk',
+    '..kuuffuufggffuuk',
+    '..knuuunnuuffuunk',
+    '..knnnnnnnnnuunnk',
+    '.knnnnknnknnnnnnk',
+    '.knnnkRkkRknnnnnuk',
+    '.knnkrRrRorknnnnuk',
+    'knnkrRooRorRknnnuk',
+    'knnkrrokkrRrknnnuuk',
+    'knnkrRknnkrknnuufuk',
+    'knnnknnuunnnnuufffk',
+    'knnnnufffuuffggfffk',
+    'knnuuffggffggfffuuk',
+    'kfuuffufffufffuffuk',
+    'kggffuknffuknufffuk',
+    'kfggfukkgfukkkuffuk',
+    'kuffuklkkuuklhkkfuk',
+    'kuukkhlkkhkklwhkkuk',
+    'knkwhhlkwhlklwhlkkk',
+    'kkwhllkkwhlkkwhlk',
+    '.khlkk.khlk.khlk',
+    '.klk...klk..klk',
+    '.kk....kk...kk'
+];
+const membrane=[
+  '.......................................................kk...',
+  '......................................................klk...',
+  '.....................................................klhk...',
+  '....................................................klhlk...',
+  '...................................................kglhlk...',
+  '..................................................kfglllk...',
+  '.................................................kffglllk...',
+  '................................................kffgggllk...',
+  '...............................................kfffgffglk...',
+  '.............................................kggffuuffgfk...',
+  '..........................................kggggffffuuuffk...',
+  '........................................kggggffffuuuuunuk...',
+  '.....................................kgggggffffuuunnnnnuk...',
+  '...................................kgggfffffffuuunnnnnunk...',
+  '..................................kgggfffffuuunnnnnnnuuuuk..',
+  '................................kgggfffffuuunnnnnnkrrknuuk..',
+  '...............................kggfffffuuunnnnnnkrRRrknuuk..',
+  '..............................kggfffffuuunnnnnnkrRRRrknuuk..',
+  '.............................kgggffffuuunnnnnkkrRRRRrknuuk..',
+  '............................kggffffuuunnnnnkrrkrRRRRrknuuk..',
+  '...........................kggffffuuunnnnnkrRrknrrRRRrknuuk.',
+  '..........................kggffffuuunnnnkrrRRrknrrRRRrknuuk.',
+  '.........................kggffffuuunnnnkrRRRrrknrrrRRrknuuk.',
+  '........................kggffffuuunnnkrRorRrrknrrrrRRrknuuk.',
+  '.......................kggffffuuunnnkrRrokRrrknrdrrrRrknuuk.',
+  '......................kggffffuuunnnkrRrrkrRrrknrddrrRrknuuk.',
+  '.....................kggffffuuunnnkrRrrkkRrrrknrdddrRrknuuk.',
+  '....................kggffffuuunnnkrRrrkkrrRrrknrdddrRrknuuk.',
+  '....................kggffffuuunnnkrRrrknkrrRrrknrdddrRrknuuk',
+  '...................kggffffuuunnnkrRrrknkrrRRrrknrdddrRrknuuk',
+  '..................kggffffuuunnnkrRrrknkrrrRRrrknndddrrrknuuk',
+  '.................kggffffuuunnnkrRrrknkrrdrRrrrknndddrrrknuuk',
+  '................kggffffuuunnnkrRrrknkrrrdrRrrrknndddrrrknuuk',
+  '...............kggffffuuunnnkrRrrknkrrrddrrRrrknnndddrrknuuk',
+  '..............kggffffuuunnnkrRrrknkrrrdndrrRrrknnndddrrknuuk',
+  '.............kggffffuuunnnkrRrrknkrrrddndrrRrrknnndddrrknuuk',
+  '............kggffffuuunnnkrRrrknkrrrdndndrrRrrknnnnddrrknuuk',
+  '...........kggffffuuunnnkrRrrknkrrrddnnddrrRrrknnnnnddrknuuk',
+  '..........kggffffuuunnnkrRrrknkrrrddnnnddrrrrrknnnnnnddknuuk',
+  '.........kggffffuuunnnkrRrrknkrrrddnnnnddrrrrrknnkkknnnknuuk',
+  '........kggffffuuunnnkrRrrknkrrrddnnnnndddrrrrkk...kknnknuuk',
+  '.......kggffffuuunnnkrRrrknkrrrddnnnnnndddrrrrk.....kknknuuk',
+  '......kggffffuuunnnkrRrrknkrrrddnnkkkkknnddrrrk......kkknuuk',
+  '.....kggffffuuunnnkrRrrknkrrrddnnkk....kknnddrk.......kknuuk',
+  '....kggffffuuunnnkrRrrknkrrrddnnk.......kknndrk........knuuk',
+  '...kggffffuuunnnkrRrrknkrrrddnnk.........kknndk.........knuk',
+  '...kggffffuuunnnkrRrrknkrrrddnnk...........kknnk.........knk',
+  '...kggffffuuunnnkrRrrknkrrrddnnk.............kknk.........kk',
+  '...kggffffuuunnnkrRrrknkrrrddnnk...............kk..........k',
+  '...kggffffuuunnnkrRrrknkrrrddnnk............................',
+  '...kggffffuuunnnkrRrrknkrrrddnnk............................',
+  '...kggffffuuunnnkrRrrknknnnddnnk............................',
+  '....kuuuuunnnnnnkrrrkkknnnnnnnnk............................',
+  '....knnnnnnnnnnknnnk..kknnnnnnnk............................',
+  '....kkkkkkkkkkkkkkk.....kkkkkkkk............................'
+];
+
 function hunger(){
   const {group,body,piece,materials}=pixelRig();
   const wings:T.Mesh[]=[],claws:T.Mesh[]=[];
   for(const sign of [-1,1]){
-    const wing=piece([
-      '....................kkk','..................kklgk','...............kkkllmk',
-      '.............kkmmguukk','...........kkgguunnnnkk','.........kkmguunnkkrdnk',
-      '.......kkggunnkkkrkrddnk','......kmgunkkrrrkrkrrddnk','....kkgunukrrrddkrrkrddnk',
-      '...kmunuukrrdddkrrdkrdddnk','..kguunukrrdddnkrrdkrdddnk','.kuuunnkrrdddnkrrddknrdddnk',
-      'kunnnnkrrddnnkrrdddnknrddnk','knnnnkrrddnnkrrdddnnknrdnnk',
-      'knnnkrrddnnkrrdddnnkkknnnnk','knnkrddnnnkrdddnnkk...knnnk',
-      'knkrddnnnkrddnnnk......knnk','kkddnnnnkddnnnnk........knk',
-      'knnnnkkkndnnnnk..........kk','knnkk..knnnnnk............k',
-      'knk....knnnkk','kk.....knkk','k......kk'
-    ],sign*9,30,0,1,7);
+    piece([
+      '........kkkkkkkkkk',
+    '.....kkkufguuuunnnkk',
+    '...kkffggffuuunnnnnkk',
+    '..kffgggfffuuunnnnnukk',
+    '.kffggffffuuunnnnufffuk',
+    '.kfggfffuuunnnuuffffuuk',
+    'kffggffuuunnnuffggffunk',
+    'kfffffuuunnnuuffffuuunk',
+    'kffuuuuunnnuuuuuffuunnk',
+    'kuuuuunnnnnnnuuuuuunnk',
+    'knnnnnnnnnnnnnnnnnnkk',
+    'knnnnnnnnnnnnnnnnnkk',
+    'knnnnnnnnnnnnnnnkk'
+    ],sign*14,71,.025).scale.x=sign;
+    const wing=piece(membrane,sign*16,71,0,2,17);
     wing.scale.x=sign;
     wings.push(wing);
-    const claw=piece([
-      '.....khk','.....klmk','..kkkkgsk.kk','.kmggmuckkgk','kgunnnuummuk',
-      'kunrrkununk','knroornnnnk','knnrrnuunnuk','.knnnkuugusk','.kkknnnuknuk',
-      '..kuknnkunnk','..knnunkunnk','..knnuunnnkk','..knnunnnkk',
-      '.kuunnnnnk','.kmgunnnnk','kmlmgumgnk','khlklmklmk','klkklkklk','kk.klk.kk','...kk'
-    ],sign*13,29,.07,4,3);
+    const claw=piece(talons,sign*31,68,.07,9,7);
     claw.scale.x=sign;
     claws.push(claw);
   }
-  piece(twin([
-    '....kkk....kkk','..kkmmgkkkkrrR','.kmguuuunrrRoo','kguunknnnRoooy',
-    'kunknrkkknRoyw','knkngguuknnRow','.knkknnugknRoo','.kuunkknnmknRo',
-    '..knnnggknmknR','...knnnngknnky','....knkknngkno','....knugnknnkR',
-    '...kguunnnkrkn','...kunnnnnkoRk','..knnkrkunkyrk','..knnRokunnkyR',
-    '..kunRrunnkkrR','..knunnnnknnkr','...knnnuknukkn','..kkunnnuunk.k',
-    '..kmgknnknkk..','..kgnkunuk....','..knnknnnk....','..knnnnunk....',
-    '.kkunnuunk....','klkkmmgmnkk...','klkklgklmkuk..','kkkkkkkkkkkk..'
-  ]),0,28,.04,14);
-  const skull=piece(twin([
-    '..kk.............','.klk.............','khlk.............','klmk.............',
-    'klmk......k....kk','kmggk....kgk..kmo','kgumgk..kllmkkgyo','kguumgk.kmugmunRo',
-    '.kgunmgkngknnukRy','.knnnngmunuugukRy','..kunnnnuummgnkRo','...kkknggguunngnr',
-    '....kgnkknnnggmnk','...kmgknRrkknnkun','..kmgkknRoyykknun','..kkknnunkRoyykkn',
-    '....knkgunnkrRknn','...kmknkgmnnknkgk','...kk.kknggknkglk',
-    '......kunkkllkhlk','......knku.klklkk','......knnk.kknknR',
-    '.......knkk.nknRo','.......knnk..knrr','........kunkkkknn','.........knngggmu',
-    '..........kkkuunn','.............knnk','..............knk','...............kk'
-  ]),0,46,.10,17);
-  const jaw=piece(twin(['k....k..k','kl..kl.kl','klkkllkll','knggnnggn','.knnnuunn','..kkknnun','.....kknn','.......kk']),0,26,.11,9);
+  piece(carapace,0,carapace.length,.04,32);
+  const skull=piece(skullPixels,0,108,.10,34);
+  const jaw=piece(lowerJaw,0,61,.11,17);
+  alignActorSprites(body);
   return {group,claws,pose(t:number,wind:number,talk:boolean,hit:number,move:number,side:number){
     const breathe=Math.sin(t*4);
     const crouch=move===0 ? wind : 0;
     const raise=move===2 ? wind : 0;
-    skull.position.y=(46+Math.round(breathe-wind*3+raise*5-crouch*2))/22;
-    jaw.position.y=skull.position.y-(20+Math.round(talk?2+2*Math.sin(t*20):wind*2))/22;
-    body.rotation.z=.015*breathe;
+    skull.position.y=(108+Math.round(2*breathe-wind*7+raise*12-crouch*5))/22;
+    jaw.position.y=skull.position.y-(50+Math.round(talk?4+4*Math.sin(t*20):wind*5))/22;
     wings.forEach((wing,i)=>{
       const sign=i?1:-1;
       wing.rotation.z=sign*(.09+.13*Math.sin(t*3)+.36*wind-.76*crouch);
       const cast=move===1 && side===sign ? wind : 0;
-      claws[i].position.y=(29+Math.round(raise*7-crouch*5))/22;
-      claws[i].rotation.z=sign*(.29-.08*breathe+(move===1 ? 1.15*cast : .97*wind+.74*raise-.83*crouch));
+      claws[i].position.y=(68+Math.round(raise*17-crouch*12))/22;
+      claws[i].rotation.z=sign*(.29+(move===1 ? 1.15*cast : .97*wind+.74*raise-.83*crouch));
     });
     for(const m of materials)m.color.setRGB(1+hit*5+wind*.9,1+hit*2,1+hit*2);
   }};
@@ -89,6 +336,7 @@ function hunger(){
 
 export function abyssArt(texture:T.Texture){
   const root=new T.Group(),seat=throne(),actor=hunger();
+  actor.group.name='abyss-demon';
   root.add(seat,actor.group);
   const death=deathFinish(actor.group);
   const base=new T.Mesh(new T.PlaneGeometry(156,24),new T.MeshBasicMaterial({color:0x100b1b}));
@@ -146,13 +394,13 @@ export function abyssArt(texture:T.Texture){
     if(!fallen)death.reset();
     glow.visible=!!live || a.busy && t>1.55 || a.volley>0;
     if(actor.group.visible){
-      const size=2.36*(a.busy?ghost.scale:1);
+      const size=a.busy?ghost.scale:1;
       actor.group.scale.set(size,size,1);
       actor.group.position.set(a.busy?ghost.x:a.demon!.x,a.busy?ghost.y:a.demon!.y,.76);
       actor.pose(time,wind,talking,a.busy?0:a.demon!.hitFlash,live ? a.round%3 : -1,a.demon!.facing);
       if(fallen){topple(actor.group,fallen,2.1,1.12);death.enemy(fallen);}
       glow.position.copy(actor.group.position);glow.position.y+=2;glow.position.z=.7;
-      glow.scale.setScalar(size*(3.45+wind));
+      glow.scale.setScalar(size*2.36*(3.45+wind));
     }else if(a.busy){
       glow.position.set(ghost.x,ghost.y+1,1.3);glow.scale.setScalar(3);
     }else if(a.volley && boss){
@@ -172,7 +420,7 @@ export function abyssArt(texture:T.Texture){
         const heat=smooth(1-(cue-a.clock)/.48);
         charge.visible=heat>0;
         const hand=actor.claws[boss.facing>0 ? 1 : 0];
-        hand.localToWorld(charge.position.set(1/22,-13/22,0));
+        hand.localToWorld(charge.position.set(2/22,-31/22,0));
         fx.body.worldToLocal(charge.position);
         charge.position.z=1.62;
         charge.scale.set(1+heat*1.35,1+heat*1.6+.15*Math.sin(time*38),1);

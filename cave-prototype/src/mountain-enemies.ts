@@ -10,14 +10,32 @@ const ease=MathUtils.smoothstep;
 export function iceGnome() {
   const {group,body,piece,materials}=pixelRig(palette);
   const coat=piece([
-    '....kkk','...kWWhk','...khhkNk','....kkXTXk','.....kXlTXk',
-    '.....kXllTXk','.....kXlllaTk','....kTXllllTTk','....kTaaallaTTk',
-    '...kkhhhhhhhhhkk','..kNWWWWWWWWWWhk','..kthhNNNNNNNNhk',
-    '..kthNkyykkkyyk','..kthhNkkspppssk','...kihWWksnnppsk',
-    '...kiihWWkssskWk','..kXTTihWWWWWhk','..kXlTTihWWhhk',
-    '.kTXllaTiWhhkTk','.kttTTaTihhkTTk','..kNNNggkhkNNk',
-    '..kXTTYYTTTaTk','.kXllaaTTTTTTNk','.kNNNNNNNNNNNNk',
-    '..kbbbk..kbbbbk','.kkkkkk..kkkkkk'
+    '....kkkkkk',
+    '..kkaalllaakk',
+    '.kllllaTTTaaak',
+    'kllkkTaaaaTTaak',
+    'klk.kXlaaaTTTTk',
+    '.k..kTlllaaaTTk',
+    '....kalllaaTTTkk',
+    '...kaalllaTaaTTTk',
+    '..kTTTTTTTTTTTTTk',
+    '..khWWWhWWWWWWWhk',
+    '.khWhhhhhhhhhhhhk',
+    '.kthiNkksssskksk',
+    '.kthiNhykkppkhyk',
+    '.kthihNkpsnnppsk',
+    '..kihWWkpspppskWk',
+    '..kiiWhWWkskkWhk',
+    '..kTiWhWWWWWhWhk',
+    '..kaliWhWWWhhhk',
+    '..kalaThhWhhiTk',
+    '..kTTTTihhWhTTk',
+    '..kNNNggkhhNNNk',
+    '..kTaagggkTaaTk',
+    '.kallaaTTTTTaTNk',
+    '.kNNNNNNNNNNNNNk',
+    '..kbbbk..kbbbbk',
+    '.kkkkkk..kkkkkk'
   ],-8,26,0);
   const arm=piece(['..kkk','.klXNk','khhaTk','kWhaTk','.kTTk','.kRRk','.kerek','..kkk'],-4,10,.06,2,1);
   const ball=piece(['..hhh.','.hWWWh','hWWWWl','hWWWll','.hllX.','..XX..'],0,0,.01,3,3);
@@ -63,12 +81,25 @@ export function snowRam() {
     '.kkkk','khhik','khhik','kiik','kNik','.kNk','.kNk','.kNNk','.kmmk','kkkkk'
   ],x,10,i<2 ? .015 : -.01,2,0));
   const horns=piece([
-    '.....kkkkkkk......kkk','...kkwwwwwyykk..kkgyyk','..kwwyggggyygykkgBggyk',
-    '.kwyggBBbbbggygkbBgkk','.kygBbkNNNkbgygkNkk','kygBbkggggkbByykhWk',
-    'kygBkgyyygBkbgykhWWk','kygBkgykBgBkbggkhhWk','kggBkgBkbbkkBgkiihhk',
-    '.kggBkbkkkbbgBkiNNNNk','.kBggBbbbbBgBkiNkyyrk','..kBgggggggBkiNNNkkNk',
-    '...kkBBBBBkhiNNNNNNNNk','.....kkkkkihiNNNNNNNNNk','........khhiiNNNkkmmmk',
-    '........khhhiNNkNkkkNk','.........khhiNNNkkkkk','..........kiikNk','...........kk.k'
+    '.....kkkkkkk.....kkk',
+    '...kkpwwppggkk..kpgBk',
+    '..kpwpgBgpgggBkkpBgck',
+    '.kwpgBBbBBBggpBkBgkk',
+    '.kpgBbkkkkkBBgpkhkk',
+    'kpgBbkcppgBkbBgkhWk',
+    'kpgbkcgwpgBkbBgkhWWk',
+    'kgBbkpgkbBbkbBgkhWhhk',
+    'kgBbkpgkbbkkBgkhihhhk',
+    '.kgBkbBkkkkbgBkiNNNNk',
+    '.kBgBBbbbbBggkhNkyyrk',
+    '..kBgcgggggBkhihNkkNk',
+    '...kkBBBBBkhhhiNNNNNNk',
+    '.....kkkkkhiihiNNNNNNNk',
+    '........khhiihNNkkmmmk',
+    '........khhhiiNkNkkkNk',
+    '.........khhiNNNkkkkk',
+    '.........khhiiNk',
+    '..........kk.k'
   ],6,16,.05,6,12);
   const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,_time:number,_acc:number) {

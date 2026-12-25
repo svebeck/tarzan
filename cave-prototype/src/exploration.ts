@@ -1,7 +1,7 @@
 import { expeditionHealth } from './enemy-catalog.ts';
 import {Abyss,lastFire,pit,crackFloor} from './abyss.ts';
 import {Tomb,tombRunes,atTomb} from './tomb.ts';
-import {Purveyor} from './mora.ts';
+import {Purveyor,sealGold} from './mora.ts';
 import {chambers} from './forgotten-depths.ts';
 import {glassHeart,settlementAt} from './lost-settlements.ts';
 import {passageCamps} from './deep-passages.ts';
@@ -144,7 +144,8 @@ export class Expedition {
     const seal=seals.find(s=>s.id===arena.id);
     if(seal && !restoring){
       this.prize={id:seal.id,time:0};
-      this.notice=seal.name+' seal · '+this.sealCount+'/'+seals.length+' for the Royal Vault';
+      this.purse.coins+=sealGold;
+      this.notice=seal.name+' seal · '+this.sealCount+'/'+seals.length+' for the Royal Vault · +'+sealGold+' gold';
     }
     if(arena.id==='king'){
       if(restoring){
@@ -614,14 +615,22 @@ export class Expedition {
       if(p.x>=153 && p.x<181 && p.y>=90 && p.y<94)
         return p.x<156 ? 'Climb down to the sand cutting.' : 'Follow the roots west to the next ladder.';
       if(p.x>=153 && p.x<177 && p.y>=85 && p.y<90)return 'Dig east toward the spring.';
+      const shutter=game.machinery.devices.find(m=>m.id==='toolGate');
       if(p.x>=106 && p.x<260 && p.y>78 && p.y<85){
+        if(shutter?.latched && p.x<153)return 'Climb the main ladder and jump left into the tool room.';
         if(p.x<114)return 'Climb the ladder to the tool room.';
         if(p.x<150)return 'Look for the ladder at the west end.';
         if(p.x>215)return 'Follow the lower track west past the timber piers.';
         return 'Cross the old shaft and keep digging west.';
       }
-      if(p.x>=106 && p.x<150 && p.y>=85 && p.y<91)return game.machinery.blocked(game,'pickaxe') ?
-        'Dig out the piston in the timbered passage.' : 'Take the pickaxe from the rack.';
+      if(p.x>=106 && p.x<152 && p.y>=85 && p.y<91){
+        const open=shutter?.latched;
+        const opening=game.machinery.toolDoorOpening;
+        if(opening!==undefined)return opening ? 'The tool room door is lifting.' : 'The tool room door is closing.';
+        if(p.x>=149)return open ? 'Jump left from the ladder.' : 'Find the wall lever at the end of the upper passage.';
+        if(p.x>=143)return 'Take the pickaxe.';
+        return open ? 'Dig down through the dirt and climb the east ladder.' : 'Pull the lever on the stone wall.';
+      }
       if(p.x>=177 && p.x<260 && p.y>=85 && p.y<94){
         if(p.x<198)return 'Dig beneath the loose sand.';
         if(p.x<217)return 'Dig through the clay under the spring.';

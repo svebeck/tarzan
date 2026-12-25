@@ -103,8 +103,8 @@ const caveTrollRules={...monsters.troll,hearts:2,speed:1.28,height:.89,contact:.
   attackHeight:.83,halfWidth:.40,halfHeight:.57,strikeY:.61,centerY:.61};
 
 const bosses={
-  bear:{...monsters.wolf,hearts:10,speed:2.1,height:1.75,contact:1.12,trigger:12,reach:2.12,attackHeight:1.42,
-    windup:.72,duration:3.18,halfWidth:1.25,halfHeight:.88,strikeY:.93,centerY:.95},
+  bear:{...monsters.wolf,hearts:10,speed:2.1,height:1.75,contact:1.12,trigger:12,reach:1.72,attackHeight:1.42,
+    windup:1.15,duration:3.95,halfWidth:1.25,halfHeight:.88,strikeY:.93,centerY:.95},
   serpent:{...monsters.snake,hearts:9,speed:3.3,height:1.75,contact:.84,trigger:7,reach:1.54,attackHeight:1.38,
     windup:.53,duration:2.85,halfWidth:.85,halfHeight:.9,strikeY:.92,centerY:.95},
   pharaoh:{...monsters.mummy,hearts:10,speed:1.45,height:2.6,contact:.85,trigger:2.6,reach:2.1,attackHeight:2,

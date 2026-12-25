@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {spritePart,recolor} from './pixel-sheet.ts';
 import {caches,stalls} from './forgotten-depths.ts';
+import {stallStanding} from './mora.ts';
 import type {Game} from './game.ts';
 import type {Track} from './deep-transit.ts';
 
@@ -29,7 +30,7 @@ export const backpack=[
  '..kbbccccccbbk..',
  '...kkkkkkkkkk...'
 ];
-const mora=[
+export const mora=[
  '..............kkkkkk.....',
  '............kkQQUuuvk....',
  '...........kUuuvkkvk.....',
@@ -145,8 +146,9 @@ export function depthArt(parent:T.Group){
       car.position.set(c.x+(c.shaking ? .055*Math.sin(time*80) : 0),c.y,0);
       for(const wheel of wheels)wheel.rotation.z=c.y*2;
     }
-    vendors.forEach(({g,pot,steam})=>{
-      g.visible=Math.abs(x-g.position.x)<32 && Math.abs(y-g.position.y)<22;
+    vendors.forEach(({g:stall,pot,steam},i)=>{
+      stall.visible=Math.abs(x-stall.position.x)<32 && Math.abs(y-stall.position.y)<22 && stallStanding(g,stalls[i]);
+      if(!stall.visible)return;
       steam.position.y=.78+(time*.5% .6);
       steam.position.x=.93+.1*Math.sin(time*5);
       pot.material.color.setScalar(.9+.1*Math.sin(time*6));

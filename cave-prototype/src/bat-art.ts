@@ -22,12 +22,12 @@ export function batModel(icy=false,infernal=false) {
     return {wing,side};
   });
   const face=piece([
-    ...(infernal ? ['khk......khk','kwhk....khwk','kbwhk..khwbk','ksbbkkkkbbsk'] :
-      ['k..........k','kbk......kbk','kmVk....kVmk','ksVbkkkkbVsk']),
-    '.ksbmmmmbsk','.kbbssssbbk','.kskssssksk',
-    '.ksoykkyosk','.kkyyssyykk','..kssrrssk','..kkwhhwkk',
-    '...kwrrwk','...ksddsk','...kssssk','...kksskk','..kk.kk.kk'
-  ],-6,16,.035);
+    ...(infernal ? ['khk........khk','kwhk......khwk','kbwhk....khwbk','ksbbhkkkkhbbsk'] :
+      ['kk..........kk','kmbk......kbmk','klVbk....kbVlk','kmPVbkkkkbVPmk']),
+    '.kbVbmllmbVbk','.ksbmbbbbmbsk','..kskbbssksk',
+    '..ksoykkyosk','..kkyyssyykk','.krPrrssrrPrk','.ksrkwhhwkrsk',
+    '.kdrkwrrwkrdk','..kddksskddk','...kssbbssk','...kksssskk','..kk.kkkk.kk'
+  ],-7,16,.035);
   const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,time:number,_acc:number) {
     group.visible=!!enemy?.visible;
@@ -46,7 +46,6 @@ export function batModel(icy=false,infernal=false) {
     for(const {wing,side} of wings) {
       wing.rotation.z=side*(beat*.85-1.42*folded-.88*fall);
       wing.scale.x=side*(1-.64*folded-.48*fall);
-      wing.scale.y=1-.18*Math.max(0,beat);
       wing.position.z=folded>.65 ? .06 : -.01;
     }
     for(const material of materials) material.color.setScalar(1+enemy.hitFlash*5);

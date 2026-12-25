@@ -47,6 +47,32 @@ test('bats unfold, bite once on a dive and return to the roof',t=>{
   assert.equal(enemy.x,16.5);
 });
 
+test('the warning locks the bat onto the original position, even during windup',t=>{
+  const {game,enemy,move,tick}=chamber(t,'bat');
+  move(13.5);
+  tick(1);
+  assert.equal(enemy.ceiling.launched,true);
+  assert.equal(enemy.ceiling.phase,'wake');
+  const aim=game.player.translation();
+  move(19.5);
+  for(let i=0;i<100 && enemy.ceiling.phase!=='return';i++){
+    tick(1);
+    assert.equal(enemy.ceiling.launched,false);
+    assert.equal(enemy.facing,-1);
+  }
+  assert.equal(enemy.ceiling.phase,'return');
+  assert.equal(enemy.x,aim.x);
+  assert.ok(Math.abs(enemy.center.y-aim.y)<.15);
+  assert.equal(game.hearts,3);
+
+  // The next warning should take a fresh snapshot on the opposite side.
+  for(let i=0;i<240 && !enemy.ceiling.launched;i++)tick(1);
+  assert.equal(enemy.ceiling.launched,true);
+  assert.equal(enemy.facing,1);
+  tick(85);
+  assert.equal(game.lastDamage,'bite');
+});
+
 test('sidestepping a committed dive avoids the bite',t=>{
   const {game,move,tick}=chamber(t,'bat');
   move(13.5);

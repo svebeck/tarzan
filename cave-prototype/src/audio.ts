@@ -1,7 +1,7 @@
 import { effectSounds, type ActiveEffect, type EffectSound } from './effect-sounds.ts';
 import {Soundtrack} from './music.ts';
-import {EnemyAmbience,type EnemySound} from './enemy-ambience.ts';
-import {enemySample,enemySampleRate} from './enemy-sounds.ts';
+import {EnemyAmbience,type EnemyCue} from './enemy-ambience.ts';
+import {enemySample,enemySampleRate,type EnemySample} from './enemy-sounds.ts';
 import type {Game} from './game.ts';
 import type {Theme} from './score.ts';
 
@@ -53,7 +53,7 @@ export class GameAudio {
   private effectsVersion=0;
   private effects=new Set<PlayingSound>();
   private ambience=new EnemyAmbience();
-  private enemySounds=new Map<EnemySound,AudioBuffer>();
+  private enemySounds=new Map<EnemySample,AudioBuffer>();
   private activeEffects=new Map<ActiveEffect,ActiveSound>();
   // Menu controls stay audible while the gameplay audio context is suspended.
   private readonly menuSounds={
@@ -259,7 +259,13 @@ export class GameAudio {
     const ctx=this.context;
     if(!ctx || this.paused || this.muted || game.dead || this.scene==='raid')return;
     const cue=this.ambience.update(game.simulationTime,player,game.monsters,game.cave,game.activeBoss);
-    if(!cue)return;
+    if(cue)this.playEnemy(cue);
+  }
+
+  // Attack warnings bypass the quiet interval between ambient calls.
+  playEnemy(cue:Omit<EnemyCue,'sound'> & {sound:EnemySample}){
+    const ctx=this.context;
+    if(!ctx || this.paused || this.muted)return;
     let buffer=this.enemySounds.get(cue.sound);
     if(!buffer){
       const sample=enemySample(cue.sound);

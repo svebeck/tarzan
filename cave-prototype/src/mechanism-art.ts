@@ -3,6 +3,7 @@ import type {Game} from './game.ts';
 import {panel} from './woodland-art.ts';
 import {hearth,tongues} from './exploration-art.ts';
 import {spriteMap,spritePart} from './pixel-sheet.ts';
+import {leverStroke} from './mechanisms.ts';
 
 const ink='#201326',iron='#584052',light='#b09385',oak='#7b3826',rim='#ce7040',gold='#ffb137',glint='#fff1ab';
 export function mechanismArt(scene:T.Scene,g:Game){
@@ -29,6 +30,48 @@ export function mechanismArt(scene:T.Scene,g:Game){
   }
   for(const d of g.machinery.devices){
     const {id,control,stations,target:{x,y},width:w,travel}=d;
+    if(id==='toolGate'){
+      const s=stations[0];
+      // The brass handle slides horizontally through a fixed iron collar.
+      const {r:socket}=plate(s.x+.53,s.y+.09,16,30,.76);
+      socket(3,0,13,30,ink);socket(5,2,9,26,iron);socket(5,2,2,26,light);
+      for(const v of [3,24]){socket(8,v,4,3,oak);socket(8,v+1,3,2,gold);}
+      socket(0,8,11,14,ink);socket(2,10,7,10,rim);socket(2,17,7,3,gold);
+      const shaft=plate(s.x,s.y+.63,25,6,.71);
+      shaft.r(0,0,25,6,ink);shaft.r(0,1,25,4,iron);shaft.r(0,3,25,2,light);
+      const grip=plate(s.x,s.y+.30,9,21,.78);
+      grip.r(1,0,7,21,ink);grip.r(2,2,5,17,rim);grip.r(3,3,2,14,gold);
+      for(const v of [0,15]){
+        grip.r(0,v,9,6,ink);grip.r(1,v+1,7,4,gold);grip.r(2,v+3,4,2,glint);
+      }
+      const h=travel*22;
+      const shutter=plate(x+.5,y,24,h,1.05);
+      const r=shutter.r;
+      r(0,0,24,h,ink);
+      for(let v=0;v<h;v+=11){
+        r(1,v+1,22,10,oak);r(1,v+8,22,2,rim);r(5,v+4,11,1,'#482337');
+      }
+      for(const v of [0,h/2-4,h-8]){
+        r(0,v,24,8,ink);r(1,v+1,22,6,iron);r(1,v+6,22,1,light);
+        for(const u of [4,17]){r(u,v+2,3,3,gold);r(u,v+4,2,1,glint);}
+      }
+      const {r:lintel}=plate(x+.5,y+travel-.16,36,12,1.11);
+      lintel(0,0,36,12,ink);lintel(2,2,32,8,iron);lintel(2,8,32,2,light);
+      for(const u of [5,15,25]){lintel(u,3,6,5,oak);lintel(u,5,6,3,gold);}
+      const base=shutter.mesh.position.y,map=shutter.mesh.material.map!;
+      updates.push(()=>{
+        const stroke=Math.round(22*leverStroke*d.extension)/22;
+        grip.mesh.position.x=s.x-stroke;
+        shaft.mesh.position.x=s.x+.15-stroke/2;
+        shaft.mesh.scale.x=(.3+stroke)*22/25;
+        // Feed the slats into the lintel without stretching their texture.
+        const lift=Math.round(h*d.progress)/h;
+        shutter.mesh.visible=lift<1;
+        shutter.mesh.position.y=base+travel*lift/2;
+        shutter.mesh.scale.y=map.repeat.y=1-lift;
+      });
+      continue;
+    }
     for(const s of stations){
       if(control==='plate')continue;
       // A hanging target can be seen from the takeoff ledge.
@@ -58,7 +101,6 @@ export function mechanismArt(scene:T.Scene,g:Game){
         p(6,30,24,6,gold);p(7,34,22,2,glint);
       }
       updates.push(()=>{
-        mesh.visible=handle.mesh.visible=id!=='rack'||d.used||g.machinery.available(g,d);
         if(control==='lever')handle.mesh.rotation.z=.84*d.progress;
         if(control==='piston')handle.mesh.position.y=mesh.position.y-.36*d.progress;
         if(control==='button')handle.mesh.visible=!d.used;
@@ -126,17 +168,13 @@ export function mechanismArt(scene:T.Scene,g:Game){
       const base=mesh.position.y;
       updates.push(()=>{mesh.position.y=base+travel*d.progress;});
     }else{
-      const n=w*22,{mesh,r}=plate(x+(id==='chute'?w/2:travel),y,n,id==='chute'?20:39,.96);
+      const n=w*22,{mesh,r}=plate(x+w/2,y,n,20,.96);
       r(0,0,n,17,ink);r(1,2,n-2,13,iron);r(1,13,n-2,3,rim);
       for(let i=5;i<n;i+=11){r(i,3,6,10,oak);r(i+1,8,4,4,gold);}
-      if(id==='rack'){
-        for(const i of [1,n-10]){r(i,14,9,24,ink);r(i+2,14,5,22,rim);r(i+2,31,5,3,gold);}
-        chain((x+stations[0].x)/2,y+.5,x-stations[0].x,true);
-      }
       const start=mesh.position.x;
       updates.push(()=>{
-        mesh.position.x=start+d.progress*(id==='chute'?w/2:-travel);
-        if(id==='chute')mesh.scale.x=1-d.progress;
+        mesh.position.x=start+d.progress*w/2;
+        mesh.scale.x=1-d.progress;
       });
     }
   }

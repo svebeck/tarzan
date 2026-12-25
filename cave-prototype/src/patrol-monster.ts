@@ -15,6 +15,7 @@ export { PATROL_SPIDER_SCALE, SPIDER_BITE_WINDUP, SPIDER_BITE_DURATION, TROLL_BA
   TROLL_BASH_DURATION, CAVE_TROLL_SCALE, SPIDER_BOSS_SCALE, BOSS_WEB_WINDUP, BOSS_WEB_DURATION,
   type WorldBoss, type PatrolArea } from './enemy-catalog.ts';
 
+export const BEAR_ROAR_AT=.22;
 const STAGGER_SECONDS=.32;
 // Recover, plant the feet, then brace against a repeated frontal swing.
 const GUARD_SECONDS=.42;
@@ -61,7 +62,7 @@ export class PatrolMonster {
   private comboOpener=false;
   get attackDuration(){
     if(this.comboOpener){
-      if(this.boss==='bear')return this.rules.windup+this.rush+.58;
+      if(this.boss==='bear')return this.rules.windup+this.rush+.8;
       // Hook counters already accelerate the cast. Stacking both bonuses
       // would make the second web arrive during damage immunity.
       if(this.kind==='webSpider' && !this.countering)return 1.15;
@@ -100,12 +101,17 @@ export class PatrolMonster {
   get spawnPoint() {return this.area;}
   get eliteId() {return this.area.eliteId;}
   get arenaLeft() {return this.area.left;}
+  private get rushSpeed() {
+    if(this.boss==='bear')return this.attackPhase===1 ? 10 : 14;
+    return this.charging ? 15 : 11;
+  }
   get rush() {
     if(this.charging)return .69;
     // Keep a dodged lunge within running distance of the exposed head.
     // Movement, pose, contact and the weak spot all use the same clock.
     if(this.boss==='serpent')return this.expedition ? .46 : .64;
-    if(this.boss==='bear')return this.expedition ? .86 : 1.04;
+    // Both phases must reach the barricade, even on the slower opening run.
+    if(this.boss==='bear')return (this.expedition ? 12 : 14.5)/this.rushSpeed;
     return this.kind==='ram' ? .72 : this.kind==='bear' ? .32 : 0;
   }
   private standard:MonsterRules;
@@ -124,8 +130,6 @@ export class PatrolMonster {
     const pace=veteran ? (hearts>=9 ? 1.2 : 1.1) : 1;
     const {speed,windup,duration}=this.standard;
     this.standard={...this.standard,hearts,speed:speed*pace,duration:windup+(duration-windup)/pace};
-    // Turn for the next charge before one flurry can finish the whole fight.
-    if(this.boss==='bear')this.standard.duration=2.85;
     // Leave room to jump the low sweep even when the army blocks retreat.
     if(this.boss==='pharaoh')this.standard.attackHeight=1.35;
     // The wider Expedition nest also has to cover the 22-tile cable.
@@ -583,7 +587,7 @@ export class PatrolMonster {
       if(!this.leap.airborne)this.vx=0;
     } else if(this.rush && this.attackElapsed!==null) {
       const t=this.attackElapsed-this.rules.windup;
-      this.vx=t>=0 && t<this.rush ? this.facing*(this.charging?15:this.boss==='bear'?14:11) : 0;
+      this.vx=t>=0 && t<this.rush ? this.facing*this.rushSpeed : 0;
       const next=this.x+this.vx*dt;
       if(next<this.area.left || next>this.area.right || !supported(next)) this.vx=0;
       if(this.boss==='bear' && this.vx && cave) {

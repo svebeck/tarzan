@@ -15,6 +15,29 @@ function arena(t){
   return world;
 }
 
+test('bear gives a full warning, then keeps its committed speed through the half-health transition',t=>{
+  const world=arena(t);
+  for(const expedition of [false,true]){
+    const bear=new PatrolMonster('wolf',{...area,boss:'bear'});
+    if(expedition)bear.setExpeditionHealth(46);
+    for(const direction of [1,-1]){
+      bear.beginAttack(direction);
+      const start=bear.x;
+      assert.ok(bear.rules.windup>=1);
+      while(bear.attackTime+dt<bear.rules.windup-1e-8){
+        bear.step(world,dt);
+        assert.equal(bear.x,start);
+        assert.equal(bear.strike(),false);
+      }
+      bear.hearts=bear.rules.hearts/2;
+      bear.step(world,dt);
+      assert.equal(bear.vx,direction===1 ? 10 : -14);
+      while(bear.attackTime!==null)bear.step(world,dt);
+      assert.ok(Math.abs((bear.x-start)*direction-(expedition ? 12 : 14.5))<.25);
+    }
+  }
+});
+
 test('bear and spider chain two moves with a full windup on each and a rest after the pair',t=>{
   const world=arena(t);
   for(const m of [new PatrolMonster('wolf',{...area,boss:'bear'}),new PatrolMonster('webSpider',area)]){

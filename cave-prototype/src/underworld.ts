@@ -42,6 +42,32 @@ type Carvers={
 };
 export const silkCamp={x:145,y:51};
 
+// The Echo Crystal sits inside the root, between two drill faces. Keep a
+// walking route under its shelf even on seeds with a high gallery floor.
+export function carveEchoLoft(box:Carvers['box'],floor:Uint8Array){
+  for(let x=103;x<=122;x++){
+    const bottom=Math.min(floor[x],35+Math.max(108-x,0,x-117));
+    box(x,bottom,1,Math.max(floor[x]+3,42)-bottom,M.Air);
+  }
+  // Taper the pocket into the ladder throat. Overlap the corners so
+  // excavating every neighbouring stone never exposes a diagonal gap.
+  box(109,38,8,6,M.Bedrock);
+  box(108,40,1,3,M.Bedrock);
+  box(110,43,6,3,M.Bedrock);
+  box(111,46,4,9,M.Bedrock);
+  box(110,49,1,4,M.Bedrock);
+  box(115,45,1,4,M.Bedrock);
+  box(110,39,5,4,M.Air);
+  box(111,43,4,1,M.Air);
+  box(112,44,2,9,M.Air);
+  box(112,53,2,2,M.Tungsten);
+  // Approach from the lower gallery as well, with room to stand and drill.
+  box(115,39,1,3,M.Tungsten);
+  box(116,39,1,3,M.Air);
+  box(117,38,3,1,M.Stone);
+  box(117,39,3,4,M.Air);
+}
+
 // The mine meets the middle gallery on the west side of the Queen's nest.
 // Both ends remain climbable, even before a player has won the ball.
 export function carveSilkHollow({box,shaft,floors}:Carvers){

@@ -41,14 +41,30 @@ export function gargoyleModel(){
     '..kmbmlblmk','..kskwbkwbwk','...kkkkskkk','......kk'
   ],-1,16,.04,3,1);
   const head=piece([
-    '...kk...........kk','...kwk.........kwk','...klmk.......klmk','...kmmkkkkkkkklbk',
-    'k..kbmlwwllllmmkk','klkkbmlmmlmmmmmbk','kmmmlmbbmmkbbbmlmk','.kbmmblmlbbmlmmllk',
-    '..ksbbbmllllbmmmkk','...kkbssbbmlkkksbk','....kmbkkkskkkmlmkk','....kmbmmbbbmlmlmmk',
-    '....kbbsblbmmbkbkbk','.....kskbbkkkkkkkk','.....kbskwkskskwk','......kbsksksbsk',
-    '.......kbmmmlmk','........ksbbbk','.........kkk'
+    'k..............kk',
+    'klk.......kk..klk',
+    'kmlkk...kkwkkklmk',
+    '.kbmlkkkmlmlmlbbk',
+    '.kbbmlmmmmmbmmbmk',
+    '..ksbbmblmlbmbbk',
+    'kkmmbbmbmllmlbmlkk',
+    'klmmblwwlmlbmlwwlk',
+    '.kmbmmmlwllllllmk',
+    '..ksmbbkkbbbmbkkbk',
+    '..kbmssllkkmlkllkk',
+    '.kmbbkkkkbmmbbkkk',
+    '.kbbmlmmblkkllkbk',
+    'ksbmlmkwkkkkkkwk',
+    '.ksbmmkwklllkwwk',
+    '..ksbbkkksbskkk',
+    '..ksbbmmlwwllmk',
+    '...kkssbmmmbbk',
+    '.....kkkkkkkk'
   ],3,23,.06,9,10);
   const eyes=piece([
-    'oo.....o','.yyyo.oyy','..ror..or'
+    'llk....kl',
+    'wwwk..kww',
+    '.wy....yw'
   ],1,24,.08);
   const finish=deathFinish(group);
   return {group,update(m:PatrolMonster|null){

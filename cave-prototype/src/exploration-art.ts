@@ -2,6 +2,7 @@ import * as T from 'three';
 import {depthArt,enhancements} from './depths-art.ts';
 import {glow} from './art.ts';
 import {spriteMap,spritePart} from './pixel-sheet.ts';
+import {alignActorSprites} from './pixel-sheet.ts';
 import {snapActor} from './render-scale.ts';
 import {portalEffect} from './portal-effect.ts';
 import {liftingGateArt} from './cave-trial-art.ts';
@@ -319,19 +320,28 @@ function royalSockets(){
 
 export function usurper(){
   const {king,crown}=kingRig();
-  const mace=king.piece(['....kyk....','..kkkykkk..','.kgyyyyogk.','kguyRRRyugk','.kgyyyyojk.','..kkkykkk..','....kyk....','....kck....','....kck....','....kck....','....kck....','....kck....','....kck....','....kck....','....kck....','....kck....','...kpppk...','...kccck...','....kyk....'], -12,13,.1,5,17);
+  const mace=king.piece([
+    '.........kk','...k....kyyk....k','...kyk..kyok..kyk','...kyykkoyookkyyk',
+    '....kyyyyoyyyook','...kyyyokkkkoyook','..kooyokPReekoyock',
+    'kkkyyokPRReRrkoyokkk','kyyyyoReRRRRrrooyyyk','.kkoyokrRRrrrkoyokk',
+    '...kcooykrrrkyyck','...kcooyykkkyock','..koyykooyyyokook',
+    '..kykk.kyyyyk.kok','..kk...kcoock..kk','.......kyyyyk','.......kcoock',
+    ...Array(7).fill('........kock'),'......kkpppkk','.....kphhhppck','.....kccppppck',
+    '.....kphhhhppk','......kccccck','.......koyok','........kyk','.........k'
+  ],-20,22,.1,10,27);
   const boots=[-1,1].map(side=>king.piece([
-    '.kkkkykk.','kRrrryrrk','kyyoyyook','kcccccddk',
-    'kkyyyyykk','kbbggbbbk','kmggbbssk','kkkkkkkkk'
-  ],side*8,7,.06,4));
+    '..kkkkkkkkkk','..kRrrryyrrk','..kyyyoyyoyk','..kcccccccdk',
+    '.kkyyyyyyyykk','kbbgggbbbbbbk','kmgggbbbssssk','kkkkkkkkkkkkk'
+  ],side*13,8,.06,6));
   const {group}=king,death=deathFinish(group);
+  alignActorSprites(group);
   return {group,update(m:PatrolMonster,time:number,seated=false,age=-1,volley=0){
     group.visible=m.visible;if(!m.visible)return;
     const t=m.attackTime ?? -1,hit=m.rules.windup;
     const strike=T.MathUtils.smoothstep(t,hit-.2,hit)-T.MathUtils.smoothstep(t,hit+.17,hit+.7);
     const wind=T.MathUtils.smoothstep(t,0,hit-.2)-T.MathUtils.smoothstep(t,hit-.2,hit);
     const collapse=age<0?0:T.MathUtils.smoothstep(age,1.47,2.1);
-    group.scale.set(-m.facing*1.72,seated?1.52:1.72,1);
+    group.scale.set(-m.facing,1,1);
     group.position.set(m.x,m.y,1.12);
     group.rotation.z=collapse*1.49;
     group.position.y+=collapse*.85;
@@ -339,10 +349,11 @@ export function usurper(){
     king.body.position.y=seated ? .15 : .075*Math.abs(Math.sin(m.stride));
     const brace=m.guardPose,charge=T.MathUtils.smoothstep(volley,0,.64);
     const heavy=m.attackPhase===2 ? wind : 0;
-    mace.position.y=(13+5*heavy)/22;
-    king.body.rotation.z=.21*strike-.1*wind+.1*brace-.12*charge;
-    crown.rotation.z=Math.sin(time*4)*.06+m.hitFlash*.37-(age>=0 ? .23 : 0);
-    crown.position.y=(age>=0 ? 18 : 20)/22;
+    mace.position.y=(22+Math.round(9*heavy))/22;
+    king.body.position.x=Math.round(-4*strike+3*wind-2*brace+2*charge)/22;
+    king.body.position.y+=Math.round(-3*strike-2*brace-3*charge)/22;
+    crown.rotation.z=age>=0 ? -.23 : 0;
+    crown.position.y=(age>=0 ? 31 : 34+Math.round(Math.sin(time*4)+m.hitFlash*3))/22;
     mace.rotation.z=seated?-.36:.46-.93*wind+1.62*strike+collapse-.92*brace+.72*charge;
     mace.material.color.setRGB(1+charge*3+heavy*3,1-.54*wind+.5*brace,1-.76*wind+brace-.68*charge);
     if(age<0){

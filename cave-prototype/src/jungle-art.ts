@@ -23,11 +23,23 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
       'kpdcdcccdkdpk','kppkddddkkppk','.kkkddddkkkk','....kkkk'
     ],-7,14,0);
     const head=piece([
-      '......k..kk','.....kckkockkk','....kcpopoccddk','..kkoccccocccdk',
-      '.kcccdkkkkddccdk','kcpddphpppphppck','kpdpdkddphppkdpk','kcppcpwkkppkkwpk',
-      '.kccdpwwekkewwpk','..kkcdpppppppppkk','...kddpppdkdkpppk','..kcdcppkkkkkkkpk',
-      '...kcdpkwhrrhwwpk','....kcdprRRRrrpk','.....kkpppppppk','.......kkkkkkk'
-    ],1,16,.035,8,9);
+    '.....kk..kkk',
+    '....kcokkoyk',
+    '...kcccoooockk',
+    '..kcooooppppock',
+    'kkcoocccdppccck',
+    'kppdkphpkkppkkpk',
+    'kpcdkphpwkkpwkkk',
+    'kpcdkpppkkppkkck',
+    '.kddcpppphppphppk',
+    '..kkcphppkkppppk',
+    '...kcpkkkkkkkkkk',
+    '...kcpkhhhhhhhk',
+    '....kcckrrrrrkk',
+    '.....kcppppppk',
+    '......kkccckk',
+    '........kkk'
+  ],1,16,.035,8,9);
     const arm=piece([
       '.kkkk','koccck','kccddk','kccddk','kccdk','kcpdk','kpppk','khppk','.kkk'
     ],-4,12,.06,2,2);
@@ -59,14 +71,36 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
       'kkLFkkFBGGkGGGBBBFBGk','kGFFLLFkkkkLLFLLBBGk','.kkGBBBFFLLFBBGGGGk','...kkkkkkkkkkkkkkk'
     ],0,0,0,14,7);
     const neck=piece([
-      '..kkkkkk','.kLLLFFBk','kLFFBGoock','kFGBGkyyok','kBGFGkoyok','kGFFBkoyok',
-      '.kLLFBGyok','..kYLLByok','...kLFFBGk','....kFFBGk','...kFFBGk','..kLFBGk','.kLFBGk','kLFBGk'
-    ],0,3,.02,3,14);
+    '..kkkkkkkk',
+    '.kFFLLFLFFkk',
+    'kLooLFFLLFFok',
+    'kFooGBBFFBGok',
+    'kFooGkBGGBGok',
+    'kBoGGkoyyokBk',
+    'kBGGBkoyyokGk',
+    '.kGBGkpyookk',
+    '..kGBkoyyok',
+    '...kGkoyok',
+    '...kGkpyok',
+    '...kGkoyok',
+    '..kBGkpyok',
+    '..kGGkkkk'
+  ],0,3,.02,3,14);
     const head=piece([
-      '....kkkkkk','..kkYLLLFFkk','.kLLFFLFFFBGkk','kLFBGGkkkkFFFBk','kFBGFFGkoyeGGBGk',
-      '.kGBFBGGkkkLLGkk','..kGBBFFFFLLLFFk','...kkGGkkkkkkkk','.....kdrRkhk.whk','.....kdrRkk..kk',
-      '......krrkkk','.......kyyyok','........kkkk'
-    ],3,12,.04,5,7);
+    '....kkkkkkk',
+    '..kkLYYLLFFkk',
+    '.kFLLLFLFFLFkk',
+    'kLFLLFFBBBFFFBk',
+    'kLFFGBGkkkFLFBk',
+    'kFFBGGkroykFFBBk',
+    'kBBGGBkkkykBGBGk',
+    '.kGFFFBGkkBBBBBk',
+    '.kBFFGGGGGkkkkk',
+    '..kGBkwhkkwhk',
+    '...kGkhrRRkhk',
+    '....kpoookkk',
+    '.....kkkk'
+  ],3,12,.04,5,7);
     neck.add(head);
     const tongue=piece(['........R','rRRRRRRR','........R'],9,-2,-.01);
     head.add(tongue);
@@ -94,10 +128,10 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
       '...............kkkkkkkkkkkkkk',
       '............kkkiiwwwwwiiiiiiikkkk',
       '.........kkkiiiiiiiiiiaaaaaaaiiiikkk',
-      '.......kkiiaaaaaaaaaaaaaaaaaaaaaiiiikkk',
-      '.....kkiaaaaaaaaaaaaatataataaaaaaaaaiiikk',
-      '...kkiiaaaaaaaaattaaatvataataaaaaakkkaaiik',
-      '.kkiiaaaaaaaatttttttatvatvatvaaaatkoykkaaiikk',
+      '.......kkiiaaaaaaiaaiaaaaaaaattaaaaiiikkk',
+      '.....kkiaaaaaaaiaaiaatataataaaatttaiiikk',
+      '...kkiiaaaaaiaattaaatvataataaaattkkkaaiik',
+      '.kkiiaaaaaaaatttttttatvatvatvaaaatkeykkaaiikk',
       'kaaaaaaaaattatttttttttvatvatvattatakRkkaaaaiik',
       'ktttttttttttttttttttttvatvatvtttaaaakaaaaaaaaak',
       'kvttttttttttttttttttttttatvattaaiiiiiiiwwwwwiik',
@@ -133,10 +167,20 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
   } else if(kind==='piranha') {
     const fin=piece(['kk','kRkk','korkkk','kRorrrk','krRrkk','kRrk','krk','kk'],-6,6,-.01,6,4);
     piece([
-      '....kkk..k','....kRrkkRkk','...kkrrrrrrkkk','..kijjhhhjiiitk','.kiijtaiitkkktak',
-      'kiataiiatkoywktkk','ktaattttaGkkkakk','kttvvtattttkkkkk','.krrRRorrrkwkwk','..krRooyork.k.k',
-      '...kkRRrrrkkkk','....krkkkk','....kk'
-    ],-9,14,0);
+    '.......kkk',
+    '......kRRrkk',
+    '..kkkkLLLLFFkk',
+    '.kFLLFFFFBFFFBk',
+    'kFFFBBBGGkkkFFBk',
+    'kFFBBGBBkywokBBGk',
+    'kBBGBGBBkoykkGBGk',
+    'kBGBryBBBkkkkkkkk',
+    '.kGRoryrkwhwhwhk',
+    '.krReeRRkwkwkwk',
+    '..krRRorrrrrrk',
+    '....kkrrRRrrk',
+    '......kkkkkk'
+  ],-9,14,0);
     const jaw=piece(['.kk.k.kk','krwhwhhk','kRooork','.kkkkk'],1,5,.02);
     animate=(walk,time,wind,bite,recover)=>{
       fin.scale.x=.8+.24*Math.cos(time*18);
@@ -167,11 +211,19 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
       '........kkkkkkkkkkkkkkkkkkkkkk'
     ],-19,18,0);
     const head=piece([
-      '..kkk....kkkk','..kLFkkkkYLLFk','kkLFFLLFFFBGBkkk','kFLFFBGGkkkkkFFGk........kkk',
-      'kLBBFGGBkoyykBFFBkkkkkkkkLFFk','kFGBGBBBGkrkGFFLFFYLLYLLFBkGk',
-      'kBGBGFFBFFLFFLFFFFLFLFFLFFFBk','kGGGBBBBFFBBBBBBBGBGGBGBGBBk',
-      '.kkGGGkkkkkkkkkkkkkkkkkkkkk','...krrkwhkkhkwhkwhkkhhkwwk','...kdrk.k..k..k..k..kk.kh','....kk..................k'
-    ],12,13,.04,3,6);
+    '....kkkk...kkk.kk',
+    '......kLLkkFLLkLLFk',
+    '.kk.kLFFLLLFBGFFFBk',
+    'kLFkLFFBGkkkBGGBBBk',
+    'kFLLFFBGkoyykBGFFFBk....kkk',
+    'kFFFBBBGGkkkGBBFFFLFkkkkFLFk',
+    'kBBBBGFFBBBBBFFFFFBFFFLFFFBGk',
+    'kGGBBGBBGBGGGBGGBBGBBBBBBBBGk',
+    '.kGGGGGGGGGkkkkkkkkkkkkkkkkk',
+    '..kkkkkkkkkwhkwwkwhkwhkkwwk',
+    '...........khk.k.khk.kh.kh',
+    '............k.....k...k..k'
+  ],12,13,.04,3,6);
     const jaw=piece([
       '.....kk..k..k...k...k...k','....kwhkkhkkhkkkhkkkhkkwhk','..kkRrrrrrrrrrrrrrRRRrrrk',
       '.kGFLYLLYLLYLLYLLYLLYLLk','kBGGBFFLFFLFFLFFLFFLFFk','.kkkkkkkkkkkkkkkkkkkkk'

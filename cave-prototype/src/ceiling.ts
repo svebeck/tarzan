@@ -102,6 +102,11 @@ export class CeilingAmbush {
       const ray=new RAPIER.Ray(origin,{x:player.x-x,y:player.y-origin.y});
       if(world.castRay(ray,1,true,fixed)) return true;
       enemy.facing=Math.sign(player.x-x) || enemy.facing;
+      if(bat) {
+        // The warning sound commits the entire dive, including its timing.
+        this.target={x:player.x,y:this.patrol ? player.y-.22 : Math.min(roof-1,player.y-.22)};
+        this.duration=Math.max(.48,Math.hypot(player.x-x,roof-player.y)/11);
+      }
       this.phase='wake';
       this.clock=0;
       this.launched=true;
@@ -111,13 +116,6 @@ export class CeilingAmbush {
       if(this.clock<.34) return true;
       this.phase=bat ? 'dive' : 'lower';
       this.spent=false;
-      if(bat) {
-        // Commit once. Running past the bat or ducking out of its path works.
-        const aim=player ?? enemy.center;
-        this.target={x:aim.x,y:this.patrol ? aim.y-.22 : Math.min(roof-1,aim.y-.22)};
-        this.duration=Math.max(.48,Math.hypot(aim.x-x,roof-aim.y)/11);
-        enemy.facing=Math.sign(aim.x-x) || enemy.facing;
-      }
     }
     if(!bat) {
       const drop=dt*(this.phase==='fall' ? 2+22*this.clock : Math.min(9,2+(this.clock-.34)*18));

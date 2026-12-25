@@ -234,15 +234,24 @@ test('the twelve alpine routes carry equipment through saves and on to the yeti'
 
 for(const id of snows)test(routes.get(id).name+' supplies its own route without carryover',()=>cross(id,[]));
 test('Needle Pass lets a flyer dodge a dive and finish through the keyed door',()=>cross(120,['jet','spin','shovel'],0,0,'fly'));
-test('Needle Pass bats can intercept a high jetpack crossing',()=>{
+for(const hover of [true,false])test(hover
+  ? 'Needle Pass ice bat bites a flyer hovering at the warning position'
+  : 'Needle Pass ice bat misses a flyer who keeps moving after the warning',()=>{
   const g=new Game(undefined,storyChapter(120,['jet','spin','shovel']).level);
   try{
     assert.equal(g.monsters.filter(m=>m.kind==='bat').length,3);
+    const bat=g.monsters[0];
+    let warnedAt;
     for(let i=0;i<320 && !g.lastDamage;i++){
-      const {x}=g.player.translation();
-      g.step(1,{jet:x>=14 && x<24});
+      const {x,y}=g.player.translation();
+      if(hover && warnedAt){
+        g.step(Math.sign(warnedAt.x-x),{jet:y+g.player.linvel().y*.16<warnedAt.y});
+      }else g.step(1,{jet:x>=14 && x<24});
+      if(bat.ceiling.launched)warnedAt=g.player.translation();
     }
-    assert.equal(g.lastDamage,'bite');
+    assert.ok(warnedAt);
+    assert.equal(g.lastDamage,hover ? 'bite' : null);
+    if(!hover)assert.ok(g.player.translation().x>bat.x && bat.ceiling.phase==='rest');
   }finally{g.dispose();}
 });
 test('a jetpack detour to drain the east pool first leaves a swim back from the west',()=>{

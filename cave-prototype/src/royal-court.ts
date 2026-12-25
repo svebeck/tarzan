@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { pixelRig } from './forest-enemies.ts';
+import {castleEnemy} from './castle-enemies.ts';
+import {alignActorSprites} from './pixel-sheet.ts';
 import { panel } from './woodland-art.ts';
 import {courtLiftY,LIFT} from './upper-castle.ts';
 
@@ -8,22 +10,99 @@ function mirror(rows:string[]) {
   return rows.map(row=>row+[...row].reverse().join(''));
 }
 
+// boss-reference.png, centre. Same sprite on the lift and in combat.
 export function kingRig() {
   const king=pixelRig();
   king.piece(mirror([
-    '.....kkkkkkkkkk','...kkhhhhlhhhhh','..khhhkhhhhhkhh','.khklhhhlkhhhll',
-    '.klhhlhkhlhlloy','kRkllhhhllloyRR','kRRrklllooyRRRR','kRrkkkooyRRRRRr',
-    'krkkryoyRRRRRrr','kkppkyyRRRRrrrr','kpppkyyRRrrrrrr','kcpckoyrrrrkkkk',
-    '.kkkroykkkkkyyy','..krroykkkkkyVy','..krroyrrrddyyy','..krroyrrrddddd',
-    '.krrroyrrdddddd','.krddoydddddddk','kddddyoyyyyyyyk','kddkkkddddkkkkk',
-    'kkk..kccccck...','....kkyyccck...','...kkkkkkkkk...'
-  ]),0,23,0,15);
+    '.........kkkkkkkkkk.......',
+    '.......kkwwwhhhhhhlkk.....',
+    '.....kkhhhlhhhkkhhhhwkk...',
+    '....khhklhhhlkhhhhkhhlhkk.',
+    '...khhhhhllkhhhhhhhkhlhhkk',
+    '..khhlhhklllhhhkkhhhhllhhh',
+    '..klhllkkkkrrkkhlhhlllklll',
+    '.kllkkkRReeRRrrkkkllkoyyok',
+    '.kkkRReRRRRRrrrrkyokkyyoyo',
+    '.krReRRRrrrkkhhkyylyoooccy',
+    'krRRRRrrrkkhwhhkyoooyyyook',
+    'kRRRrrrdkhwlhhlkccckkkkssu',
+    'kRRrrrdkhhhlhkksuuufffffff',
+    'krRrrdkhwhlhkssufffffgffff',
+    'krRrrkhhlllkssufffffgffufy',
+    'krrrrkhhhhkssuuffffffffuuy',
+    'kdrdklhhlhkssuuffffffuuuuy',
+    'kddrkhkhhkssuuufffuuuuuuko',
+    'kdrkhhllhkssuuuuuuuuuskkoy',
+    'krRkhwhhkkkkkkkkkkkkyyoyRR',
+    'krRklhlhkdcccooccckyyokRPe',
+    'krklhhkkdcccyyoccooyokreRR',
+    'krkhhlhkdcccoocccokyoorrrr',
+    'krkhhlhkkkkkkkkkkkkkyyoyrr',
+    'kdkhhhkrrrRReeRrrksukkkyyo',
+    'kklhlhkrRRRReRRrrksuufffky',
+    'kkhklkrRRRReRRrrdksuufffky',
+    'khhlhkrRRRRRrrrdksuufffuko',
+    'khhlkrRRRRRrrrdkcysuuffuko',
+    'klhhkrRRRrrrdkcyoyoyyyyoko',
+    'khhlkrrrdkkkkoockkcoooocck',
+    'klhkkkkyyyyyykkknnkkkkkkkk',
+    'khlhkddocccckffuuunnkk....',
+    '.kllhkddkkkcooyouunnk.....',
+    '..kkkkkkkyyyooouuunnk.....',
+    '.......kyyyyoouuuuunk.....',
+    '......kyywoooccnnnnnk.....',
+    '......kcooooccckkkknk.....',
+    '......kkkkkkkkk...kkk.....'
+  ]),0,39,0,26);
   const crown=king.piece(mirror([
-    '........ky','ky...kykko','kyo.kkyyoy','.kyyoyoyyy','.koyyyyoVr',
-    '.koyoyyyVr','.kcyyyyyyy','..kkdccccc','..kcpkkkpp','..kcppkykk',
-    '.kppppccpp','.kcppkkkcp','..kcknnnkk','..knnkhhhh','...knnkkkk',
-    '....knnsnn','.....knnsn','.......knn','.........k'
-  ]),-2,20,.02,10,14);
+    '................k',
+    '...............ky',
+    '..............kyw',
+    '......k.......kyy',
+    '......kyk....kyyo',
+    '...k..kyyk...kook',
+    '...kykkooykkkoykP',
+    '...koykyRkyyyyoRe',
+    '....kookRkoccokrr',
+    '....kyyoyoyyyyokk',
+    '.....kcooyyoyyyyy',
+    '.....koyyyooccccc',
+    '....knkkkccpppppp',
+    '...kssknpppccppph',
+    '.kkffuunkppphhpph',
+    'kfuusnnckkkphhhpp',
+    '.kkssnpcphwkkkphp',
+    '..kkncppphhwnkkph',
+    '.kssncpplpkkkpcph',
+    'kufuncppppppccphh',
+    '.kkdccpphphhppccc',
+    '..knnccppkkuffukk',
+    '.knnffkkkufgusnkk',
+    'kfffuufggfuunkwhh',
+    '...kkfgfuunndkkkk',
+    '...klgfsnnksnppcc',
+    '...kggunknsuusnkk',
+    '....kfnknsuffnsuu',
+    '.....knknuffunsuf',
+    '.......knufunsnuf',
+    '........knunsnnsu',
+    '.........knnnknns',
+    '..........kkk.kkk'
+  ]),-2,34,.02,17,25);
+  king.piece([
+    '....kkk....kkk',
+    '...kphpk..kphk',
+    '..kphpckkkphck',
+    '..kppkyykppck',
+    '.kppkorykppck',
+    'kcppkoyocopkk',
+    'kpppckkcoyypk',
+    'kcpppppporock',
+    '.kccpcccpkkk',
+    '..kyocccokk',
+    '..kcyyyook',
+    '...kkkkkk'
+  ],11,34,.06);
   return {king,crown};
 }
 
@@ -48,32 +127,21 @@ export function royalCourt() {
   const {king,crown}=kingRig();
   passengers.add(king.group);
   king.group.position.set(16.6,.1,.15);
-  king.group.scale.setScalar(1.62);
   const knights=[14.45,18.75].map((x,i)=>{
-    const {group:guard,piece}=pixelRig();
+    const {group:guard,weapon:sword}=castleEnemy('knight');
     passengers.add(guard);
     guard.position.set(x,.12,.1);
-    guard.scale.set(i ? -1.54 : 1.54,1.54,1);
-    piece(mirror([
-      '..k......','..kgk....','..kufkkki','...kufggf','...kgfnun','....kknnn',
-      '....kRerk','....kkuuk','....kfknk','....kunkn','..kggkukk','.kffunkkk',
-      'kgfnuuyrr','kunnnnyrr','kkknnfuyy','.kfkkufun','.kukkunun','.knkkunun',
-      '.kkkrkyyy','.knkrknnn','.knkrkuun','.knnrkunf','.knnrknun','.knnrkunu',
-      'knnrrkuun','knnrrknnk','knrrrknfk','knrrkkunk','krrkkkuuk','krkkkggnk',
-      'kk.kfuunk','..kkkkkkk'
-    ]),0,32,0,9);
-    const sword=piece(mirror([
-      '.....ky','.....ko','.....kd','.....kd','.....kd','k....ky','koyyyyo',
-      '.kkkkyV','....kyo','....kjf',...Array(15).fill('....kif'),'.....ki','.....kg','.....kk'
-    ]),-5,19,.025,7,7);
+    guard.scale.x=i ? -1 : 1;
+    sword.position.set(9/22,19/22,.08);
     return sword;
   });
+  alignActorSprites(passengers);
   return {group,update(t:number|null) {
     const y=courtLiftY(t);
     group.position.set(0,y,1);
     passengers.visible=t!==null && t<5.55;
     if(t===null)return y;
-    crown.rotation.z=t<1.8 ? .05 : -.1+.075*Math.sin(13*t);
+    crown.position.y=(34+(t<1.8 ? 0 : Math.round(Math.sin(13*t))))/22;
     for(const sword of knights) sword.rotation.z=-.2-.21*Math.sin(Math.PI*T.MathUtils.smoothstep(t,2.4,3.4));
     return y;
   }};
