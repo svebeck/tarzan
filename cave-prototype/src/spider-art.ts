@@ -56,7 +56,7 @@ export function spiderModel(size:'intro'|'small'|'ice'|'queen'='intro') {
     mesh.rotation.z=Math.atan2(dx,-dy);
   }
 
-  function pose(threatTime:number,motion:number,gait=threatTime*18,collapse=0,attackTime:number|null=null,brace=0) {
+  function pose(threatTime:number,motion:number,gait=threatTime*18,collapse=0,attackTime:number|null=null,brace=0,paired=false) {
     const windupEnd=boss ? BOSS_WEB_WINDUP : SPIDER_BITE_WINDUP;
     const snapStart=windupEnd-.065;
     const snap=attackTime===null ? 0 : T.MathUtils.smoothstep(attackTime,snapStart,windupEnd);
@@ -68,7 +68,7 @@ export function spiderModel(size:'intro'|'small'|'ice'|'queen'='intro') {
     spiderHead.rotation.z=Math.sin(threatTime*13)*.10*motion-.12*windup+.11*lunge;
     if(web){
       web.visible=windup>.04;
-      web.scale.setScalar(.3+.94*windup);
+      web.scale.setScalar(.3+(paired ? 1.35 : .94)*windup);
       web.rotation.z=threatTime*7;
     }
     const breathing=Math.sin(threatTime*4.3)*(1-collapse);
@@ -90,7 +90,7 @@ export function spiderModel(size:'intro'|'small'|'ice'|'queen'='intro') {
       elbow.x-=front*.38*lunge;
       elbow.y+=front*(.36*windup-.21*lunge);
       toe.x-=front*(.16*windup+.46*lunge);
-      toe.y+=front*.64*windup;
+      toe.y+=front*(paired ? 1.16 : .64)*windup;
       if(i<2) {
         elbow.x=T.MathUtils.lerp(elbow.x,-1.18-i*.16,brace);
         elbow.y+=brace*(i===0 ? .40 : -.59);
@@ -151,7 +151,8 @@ export function patrolSpiderModel(boss=false,icy=false) {
       material.color.lerpColors(white,hit,flash).multiplyScalar(light+flash*6);
     const attack=spider.attackTime;
     const motion=ceiling ? (ceiling.phase==='rest' ? 0 : .54) : spider.canAttack ? 1 : spider.stagger ? .15*(1-collapse) : 0;
-    model.pose(time,motion,spider.stride,collapse,attack===null ? null : attack+acc*spider.attackRate,spider.guardPose);
+    model.pose(time,motion,spider.stride,collapse,attack===null ? null : attack+acc*spider.attackRate,
+      spider.guardPose,spider.attackDuration<spider.rules.duration);
     finish.enemy(spider);
   }};
 }

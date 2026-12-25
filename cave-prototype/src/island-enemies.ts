@@ -5,7 +5,7 @@ import { swordSweep } from './sword-sweep.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { deathFinish, fallPose, topple } from './death-art.ts';
 import { MUZZLE_X, MUZZLE_Y } from './cannon.ts';
-import { BLAST_RADIUS, FUSE, PISTOL_HEIGHT, PISTOL_REACH, CAPTAIN_SIZE } from './captain.ts';
+import { FUSE, PISTOL_HEIGHT, PISTOL_REACH, CAPTAIN_SIZE } from './captain.ts';
 
 type Piece=ReturnType<typeof pixelRig>['piece'];
 const smooth=T.MathUtils.smoothstep;
@@ -73,17 +73,24 @@ function macaw(piece:Piece,group:T.Group,sprite:CaptainSprites,coat:T.Mesh) {
   group.add(bird);
   const wing=piece(['........kkk','.....kkkRRk','..kkkLLFyRk','kkiaaFLFyk','kitaaattk','kkatttkk','..kkkk'],0,0,.01,10,2);
   bird.add(wing);
-  const warning=piece(['kyyyk','kywyk','kyyyk','kyyk','kyyk','.kk.','kyyk','kyyk'],2,17,.02,2);
-  bird.add(warning);
+  const spread=piece([
+    'kk....kk........','kik..kik..kk....','katk.kaikkik....','.kiakktakatk.kk.',
+    '.ktaiaiaaakkkik.','..kattatatkaak..','..kitttttaaak.kk','...kaattataakkik',
+    '....kyaaataaakk.','....kyyooyyak...','.....koRRooyk...','......krRrRrk...',
+    '.......krrrRk...','........kkk.....'
+  ],1,1,.03,12,12);
+  spread.name='macaw-raised-wing';
+  bird.add(spread);
   return (enemy:PatrolMonster,time:number)=>{
     const arms=enemy.arsenal!,f=arms.flight;
     bird.visible=!!enemy.hearts;
-    wing.visible=!!f;
-    warning.visible=arms.callingBird;
+    spread.visible=arms.callingBird;
+    wing.visible=!!f && !spread.visible;
     if(f) {
       bird.position.set(f.position.x,f.position.y,1.21);
       bird.scale.set(f.facing*MACAW_SIZE,MACAW_SIZE,1);
-      bird.rotation.z=f.facing*(arms.callingBird?.34:f.returnFrom?.18:-.33);
+      bird.rotation.z=f.facing*(arms.callingBird ? .35-.76*smooth(f.age,.34,.65) : f.returnFrom?.18:-.33);
+      spread.rotation.z=-.3+.38*smooth(f.age,.12,.55);
       wing.rotation.z=.08+Math.sin(time*28)*1.12;
     } else {
       // Keep the feet on the epaulette as the captain strides and lunges.
@@ -103,13 +110,16 @@ function captainWeapons(piece:Piece,sprite:CaptainSprites) {
   const flash=piece(['....o.....o','....yo..oy','oyyoyhoyy....o','yywhwwhyyyyyo',
     'hwwwwwwwhyyoooo','yywhwwhyyy','ooyoyhyyoyoo','....oy.o','....o'],0,0,.09,1,4);
   const held=sprite('bomb',0,0,.19);
-  const aim=piece(['..kkk.'.repeat(16),'..RoR.'.repeat(16),'..kkk.'.repeat(16)],0,0,.08,0,1.5);
+  const flint=piece(['....o..','.o.oy..','..oywo.','.yywwyo','oywhyo.','..yo.o.','..o....'],0,0,.1,3,3);
+  flint.name='pistol-prime';
+  pistol.add(flint);
+  flint.position.set(5/22,4/22,.01);
   const muzzle=PISTOL_HEIGHT/CAPTAIN_SIZE;
   return (enemy:PatrolMonster,sleeve:T.Mesh,time:number)=>{
     const arms=enemy.arsenal!,gun=arms.action==='pistol',t=arms.progress;
     pistol.visible=gun;
     held.visible=arms.action==='grenade' && t<1;
-    aim.visible=gun && t>.28 && t<1;
+    flint.visible=gun && t>.36 && t<1;
     flash.visible=gun && t>=1 && t<1.17;
     if(!arms.aiming)return;
     const recoil=smooth(t,1,1.05)*(1-smooth(t,1.05,1.38));
@@ -124,9 +134,8 @@ function captainWeapons(piece:Piece,sprite:CaptainSprites) {
     held.rotation.z=-arc*.55;
     flash.position.set(PISTOL_REACH/CAPTAIN_SIZE,muzzle,.09);
     flash.scale.setScalar(1.45-smooth(t,1,1.17));
-    aim.position.set(PISTOL_REACH/CAPTAIN_SIZE,muzzle,.08);
-    aim.scale.x=2.7;
-    aim.material.color.setScalar(1+2*t+Math.sin(time*38)*.7);
+    flint.scale.setScalar(.45+.75*smooth(t,.36,1)+.1*Math.sin(time*48));
+    pistol.material.color.setScalar(1+.85*smooth(t,.44,1)*(1-recoil));
     const dx=x/22-sleeve.position.x,dy=y/22-sleeve.position.y;
     sleeve.rotation.z=Math.atan2(dy,dx);
     sleeve.scale.x=Math.hypot(dx,dy)*2.55;
@@ -136,14 +145,15 @@ function captainWeapons(piece:Piece,sprite:CaptainSprites) {
 function captainShots(piece:Piece,group:T.Group,sprite:CaptainSprites) {
   const bullet=piece(['....ooyyyyyk','oyyyyyhhhhhwh','....ooyyyyyk'],0,0,1.32,12,1);
   const grenade=sprite('bomb',0,0,1.32);
-  const warning=piece(['y..'.repeat(16)+'y','RR.'.repeat(16)+'R','kk.'.repeat(16)+'k'],0,0,1.3,24.5);
-  warning.scale.x=BLAST_RADIUS*22/24.5;
-  group.add(bullet,grenade,warning);
+  const fuse=piece(['..o..','..yo.','oywho','.oyo.','...o.'],5,5,.02,2,2);
+  fuse.name='grenade-fuse';
+  const sparks=Array.from({length:7},(_,i)=>piece(i%2?['yo','o.']:['wy'],0,0,.01));
+  grenade.add(fuse,...sparks);
+  group.add(bullet,grenade);
   return (enemy:PatrolMonster|null,acc:number)=>{
     const shot=enemy?.arsenal?.shot;
     bullet.visible=shot?.kind==='pistol';
     grenade.visible=shot?.kind==='grenade';
-    warning.visible=!!shot?.landed;
     if(!shot)return;
     const {position,velocity,age}=shot;
     const mesh=bullet.visible ? bullet : grenade;
@@ -153,8 +163,13 @@ function captainShots(piece:Piece,group:T.Group,sprite:CaptainSprites) {
       grenade.rotation.z=shot.landed ? 0 : -Math.sign(velocity.x)*age*8;
       const blink=Math.cos(age*20+age*age*10)>.35 || FUSE-age<.09;
       grenade.material.color.setScalar(blink ? 3.8 : 1);
-      warning.material.color.setScalar(blink ? 4 : 1.6);
-      warning.position.set(position.x,position.y-.13,1.3);
+      const heat=smooth(age,FUSE-.7,FUSE);
+      fuse.scale.setScalar(.8+heat*1.25);
+      sparks.forEach((s,i)=>{
+        const f=(age*3.1+i*.38)%1;
+        s.visible=!!shot.landed || i<2;
+        s.position.set((5+(i-3)*f*(3+heat*3))/22,(5+f*(12+i%3*4+10*heat)-f*f*15)/22,.01);
+      });
     }
   };
 }

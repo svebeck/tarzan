@@ -370,8 +370,9 @@ export function storyArt(texture:T.Texture) {
   }
   cage.add(glow(texture,0xbb39ff,4.4,3.8,0,1.1,.14,.42));
   const castLight=glow(texture,0xe587ff,3.5,3.5,0,0,2,.7);
-  const warning=Array.from({length:10},()=>new T.Mesh(box,violet));
-  magic.add(castLight,...warning);
+  // Magic gathers into the staff jewel as the wizard levels it for a shot.
+  const motes=Array.from({length:12},(_,i)=>new T.Mesh(box,i%3 ? violet : core));
+  magic.add(castLight,...motes);
   const shots=Array.from({length:3},()=>{
     const group=new T.Group();
     group.add(glow(texture,0xc025ff,2,2,0,0,0,.97));
@@ -384,6 +385,7 @@ export function storyArt(texture:T.Texture) {
     magic.add(group);
     return group;
   });
+  let castPitch=0;
   function showDuel(duel:WizardDuel,time:number,flare:number){
     const {boss,aim,charge,bolts,rescue,blink}=duel;
     actors.visible=magic.visible=true;
@@ -398,12 +400,14 @@ export function storyArt(texture:T.Texture) {
     const sinceShot=(boss.attackTime ?? -1)-boss.rules.windup;
     const cast=sinceShot>=0 ? 1-T.MathUtils.smoothstep(sinceShot,.03,.30) : charge;
     const recoil=sinceShot>=0 ? Math.sin(Math.PI*T.MathUtils.smoothstep(sinceShot,0,.4)) : 0;
-    wizardUpper.rotation.z=-.13*cast+.23*boss.hitFlash+.17*recoil;
+    const brace=boss.guardPose;
+    wizardUpper.rotation.z=-.13*cast+.23*boss.hitFlash+.17*recoil+.12*brace;
     wizardCape.rotation.z=-.08-.09*Math.sin(time*4)-cast*.24-.23*recoil;
-    wizardHead.rotation.z=.13*cast-.16*recoil;
-    staff.rotation.z=-.15-1.22*cast+.29*recoil;
+    wizardHead.rotation.z=.13*cast-.16*recoil-.24*brace;
+    if(aim)castPitch=Math.atan2(aim.y,Math.abs(aim.x));
+    staff.rotation.z=-.15+(-1.29+castPitch)*cast+.29*recoil+.47*brace;
     staffGlow.visible=boss.hearts>0;
-    staffGlow.material.opacity=.46+cast*.54;
+    staffGlow.material.opacity=.46+cast*.54+.35*brace;
     wizardWarp.update(boss.hearts ? blink*.89 : 0,boss.x,boss.y+1.15,1);
     if(!boss.hearts) {
       wizardCape.rotation.z=-1.24*boss.collapse;
@@ -411,16 +415,21 @@ export function storyArt(texture:T.Texture) {
       staff.rotation.z=0;
       wizardDeath.enemy(boss);
     }
-    const from=boss.center;
+    staffStone.getWorldPosition(crystalPoint);
+    const from=blink || boss.hitFlash ? boss.center : crystalPoint;
     castLight.position.set(from.x,from.y,1.94);
-    castLight.material.opacity=Math.max(charge*.8,boss.hitFlash,blink);
-    warning.forEach((dot,i)=>{
-      dot.visible=!!aim;
-      if(!aim) return;
-      const distance=.68+i*.37;
-      dot.position.set(from.x+aim.x*distance,from.y+aim.y*distance,1.86);
-      dot.scale.setScalar(.038+charge*.046);
-      dot.rotation.z=Math.PI*.25;
+    castLight.material.opacity=Math.max(cast*.95,brace*.65,boss.hitFlash,blink);
+    // The wide volley gathers three sparks at the staff before release.
+    const spread=boss.attackPhase===2 ? T.MathUtils.smoothstep(charge,.2,.9) : 0;
+    motes.forEach((spark,i)=>{
+      spark.visible=charge>0;
+      if(!spark.visible)return;
+      const f=(i*.382+charge*1.6)%1,angle=i*2.4+f*1.25;
+      const radius=.12+(1-f)*(.52+.36*(i%3));
+      const offset=spread*(i%3-1)*.43;
+      spark.position.set(crystalPoint.x+Math.cos(angle)*radius-boss.facing*Math.sin(castPitch)*offset,
+        crystalPoint.y+Math.sin(angle)*radius+Math.cos(castPitch)*offset,1.96);
+      spark.scale.setScalar(((f>.44 ? 2 : 1)+spread)/22);
     });
     shots.forEach((shot,i)=>{
       const bolt=bolts[i];

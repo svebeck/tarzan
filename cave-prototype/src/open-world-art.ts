@@ -2,6 +2,7 @@ import * as T from 'three';
 import {depth} from './world-depth.ts';
 import {glow} from './art.ts';
 import {underworldArt} from './underworld-art.ts';
+import {deepPanorama} from './deep-panorama.ts';
 import {citadelArt} from './citadel-art.ts';
 import {keep,regions,worldWidth,citadel} from './open-world.ts';
 import {trailProp,type Brazier} from './trail-art.ts';
@@ -30,7 +31,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
   heights.minFilter=heights.magFilter=T.LinearFilter;
   const uniforms={
     west:{value:rock},east:{value:rock},cave:{value:rock},castle:{value:rock},
-    heights:{value:heights},view:{value:new T.Vector4()},border:{value:0},
+    depths:{value:deepPanorama()},heights:{value:heights},view:{value:new T.Vector4()},border:{value:0},
     castleBounds:{value:new T.Vector4(keep.left,-depth+8,keep.right,keep.top)}
   };
   const backdrop=new T.Mesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
@@ -42,7 +43,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      uniform sampler2D west,east,cave,castle,heights;
+      uniform sampler2D west,east,cave,castle,heights,depths;
       uniform vec4 view,castleBounds;
       uniform float border;
       varying vec2 coord;
@@ -86,6 +87,26 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
           float fiery=smoothstep(145.,168.,p.x)*(1.-smoothstep(315.,357.,p.x));
           vec3 deep=mix(tint,rock,fiery*(1.-smoothstep(-52.,16.,p.y)));
           deep=mix(deep,rock,(1.-smoothstep(hotFloor-7.,hotFloor+9.,p.y))*smoothstep(-16.,4.,p.y));
+          // Blend at world coordinates. A player reversing at a boundary
+          // sees the same transition, even when crossing it on a lift.
+          float under=1.-smoothstep(3.,25.,p.y);
+          float bank=p.x+2.2*sin(p.y*.24)+.7*sin(p.y*.68);
+          float westVault=1.-smoothstep(155.,185.,bank);
+          float eastVault=smoothstep(373.,410.,bank);
+          if(under*(westVault+eastVault)>0.){
+            vec2 uv=vec2(coord.x,clamp(coord.y,.002,.998)/3.);
+            vec3 ruins=texture2D(depths,uv+vec2(0.,1./3.)).rgb;
+            vec3 distant=ruins;
+            if(bank<185.){
+              float root=smoothstep(91.,115.,bank)*smoothstep(-76.,-45.,p.y);
+              distant=mix(ruins,texture2D(depths,uv).rgb,root);
+              under*=1.-smoothstep(110.,128.,bank)*(1.-smoothstep(-76.,-51.,p.y));
+            }else{
+              vec3 moss=ruins*vec3(.69,1.27,.73);
+              distant=mix(moss,texture2D(depths,uv+vec2(0.,2./3.)).rgb,smoothstep(481.,515.,bank));
+            }
+            deep=mix(deep,distant,under*(westVault+eastVault));
+          }
           if(hall>0.) {
             // End the parallax gallery in the rock below the gatehouse.
             vec3 dungeon=texture2D(castle,vec2(.02+.49*coord.x,coord.y)).rgb*.64;

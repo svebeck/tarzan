@@ -3,6 +3,7 @@ import {Abyss,lastFire,pit,crackFloor} from './abyss.ts';
 import {Tomb,tombRunes,atTomb} from './tomb.ts';
 import {Purveyor} from './mora.ts';
 import {chambers} from './forgotten-depths.ts';
+import {glassHeart,settlementAt} from './lost-settlements.ts';
 import {passageCamps} from './deep-passages.ts';
 import {depth,raised,deepCamps} from './world-depth.ts';
 import type { Game } from './game.ts';
@@ -45,7 +46,7 @@ export const treasures=[...([
   {id:'coil',x:244,y:85.5,label:'Copper coil · Faster jet pack refuelling'},
   {id:'heart4',x:31,y:34.8,label:'Heart container'},
   {id:'heart5',x:597,y:94.8,label:'Heart container'},
-  ...chambers,
+  ...chambers,glassHeart,
   {id:'crown',x:260,y:3.8,label:'The crown is yours · Keep exploring!'}
 ] as const;
 export type Relic=typeof treasures[number]['id'];
@@ -363,10 +364,16 @@ export class Expedition {
     }
     if(this.active?.kind==='webSpider')return 'Dodge the webs. Strike when she drops her guard.';
     if(this.active?.kind==='wizard')return 'Dodge his bolts. He carries the royal vault key.';
-    if(this.active?.king)return this.abyss.seated ? 'Leap over the knights as they charge.' : 'Jump the shockwave. Strike as he lifts his mace.';
+    if(this.active?.boss==='pharaoh')return 'Jump his sweep. Cut down the rising dead.';
+    if(this.active?.king)return this.abyss.seated ? 'Leap over the knights as they charge.' : 'Back away from the mace. Jump the shockwave.';
     if(this.won.has('king') && p.x>=253 && p.x<348 && p.y<11){
       if(this.won.has('demon'))return this.relics.has('crown') ? 'The crown is yours. The world is open.' : 'Claim the crown in the ashes.';
-      return this.active?.demon ? 'Dodge the slam. Move off glowing cracks.' : 'Follow the demon west across the lava.';
+      if(!this.active?.demon)return 'Follow the demon west across the lava.';
+      switch(this.abyss.round%3){
+        case 0:return 'Dodge the slam. Jump the shockwave.';
+        case 1:return 'Slip behind him when his hand glows.';
+        default:return 'Move off glowing cracks.';
+      }
     }
     if(insideVault(p) && this.won.has('king'))
       return this.won.has('demon') ? 'The demon has fallen.' : 'Descend through the shattered floor.';
@@ -385,6 +392,14 @@ export class Expedition {
       }
     }
     if(p.y<depth+3){
+      const place=settlementAt(p.x,p.y);
+      if(place?.name==='Bellkeeper’s Vault')return this.purse.taken.has('tolls') ?
+        'Swim under the arch to the east.' : 'The bell keeper hid the tolls above the waterline.';
+      if(place?.name==='Hanging Hamlet' && !this.purse.taken.has('weaver'))return 'One house fell almost to the river.';
+      if(place?.name==='The Glassworks'){
+        if(p.x>=499)return 'Roll beneath the fallen chimney.';
+        return this.relics.has('heart9') ? 'Follow the glass steps east.' : 'The old furnace still glows.';
+      }
       const car=game.cars.find(c=>c.track.kind==='chain' && Math.abs(c.x-p.x)<1.9 && Math.abs(c.y-p.y+.8)<.6);
       if(car)return 'Chain lift · Ride up or down. Step off at a landing.';
       if(p.x>=20 && p.x<77 && p.y>=68){
@@ -456,13 +471,14 @@ export class Expedition {
     }
     if(this.active?.boss==='captain'){
       const guns=this.active.arsenal!;
+      if(this.active.guarding)return 'Wait for his guard to drop.';
       if(guns.flight)return 'Duck under the macaw.';
       if(guns.action==='grenade' || guns.shot?.kind==='grenade')return 'Move clear of the grenade!';
       if(guns.action==='pistol' || guns.shot?.kind==='pistol')return 'Duck his shot!';
       return 'Close in between shots.';
     }
     if(this.active?.boss==='bear')return 'Jump his charge. Strike from behind.';
-    if(this.active?.boss==='serpent')return 'Strike after the serpent lunges.';
+    if(this.active?.boss==='serpent')return 'Dodge the lunge. Strike the glowing head.';
     if(this.active?.kind==='yeti'){
       if(game.yeti?.grabbing || game.yeti?.thrown)return '';
       if(p.y<132)return 'Climb the ladder on the east wall.';

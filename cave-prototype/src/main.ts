@@ -72,7 +72,7 @@ import { portalBlink, portalWarp } from './portal-effect.ts';
 import { thunderDue } from './canopy.ts';
 import { GameAudio } from './audio.ts';
 import { gameplayTheme } from './score.ts';
-import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, guardMarker, pixelJetpack, abilityPixels, type Character } from './emberdeep.ts';
+import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, pixelJetpack, abilityPixels, type Character } from './emberdeep.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
 import { cableY, woods, ziplineHang } from './woodlands.ts';
@@ -276,26 +276,40 @@ async function start() {
   };
   const hintsKey='basalt-hollow-level-hints';
   const hintsChoice=document.querySelector<HTMLInputElement>('#game-hints')!;
+  const hintsLabel=document.querySelector<HTMLElement>('#game-hints-label')!;
   const hintsButton=document.querySelector<HTMLButtonElement>('#toggle-hints')!;
   try { hintsChoice.checked=localStorage.getItem(hintsKey)!=='off'; } catch { /* Storage is optional. */ }
+  // Story objectives are opt-in per level. Keep the saved preference for
+  // contextual clues and the Expedition panel independent of this toggle.
+  let storyHintOpen=false;
+  const storyHints=()=>chapter!==null && !standalone;
   function updateHints() {
-    const show=hintsChoice.checked;
-    const action=show ? 'Hide level hints' : 'Show level hints';
     hintsButton.hidden=game===storyGame && storySave?.chapter===LAST_CHAPTER;
-    objective.hidden=!show && !hintsButton.hidden;
+    const show=hintsButton.hidden || (storyHints() ? storyHintOpen : hintsChoice.checked);
+    const action=show ? 'Hide level hints' : 'Show level hints';
+    objective.hidden=!show;
     hintsButton.setAttribute('aria-expanded',String(show));
     hintsButton.setAttribute('aria-label',action);
     hintsButton.dataset.tip=action+(usingPad ? ' (Y)' : ' (H)');
   }
-  function setHints(show:boolean) {
-    hintsChoice.checked=show;
+  function saveHints() {
     updateHints();
     audio.playMenu('select');
-    try { localStorage.setItem(hintsKey,show ? 'on' : 'off'); } catch { /* Storage is optional. */ }
+    try { localStorage.setItem(hintsKey,hintsChoice.checked ? 'on' : 'off'); } catch { /* Storage is optional. */ }
   }
-  hintsChoice.onchange=()=>setHints(hintsChoice.checked);
+  function toggleHints() {
+    if(storyHints()){
+      storyHintOpen=!storyHintOpen;
+      updateHints();
+      audio.playMenu('select');
+    }else{
+      hintsChoice.checked=!hintsChoice.checked;
+      saveHints();
+    }
+  }
+  hintsChoice.onchange=saveHints;
   hintsButton.onclick=()=>{
-    setHints(!hintsChoice.checked);
+    toggleHints();
     canvas.focus({preventScroll:true});
   };
   function playWorldEffect(sound:Exclude<EffectSound,ActiveEffect>,source=game.player.translation(),strength=1) {
@@ -418,7 +432,6 @@ async function start() {
   let keyDoorView:ReturnType<typeof keyDoorArt>|undefined;
   const halls=new Map<number,ReturnType<typeof castleArt>>();
   const jungleViews=new Map<number,ReturnType<typeof jungleArt>>();
-  const guards:ReturnType<typeof guardMarker>[]=[];
   const shots=projectileArt();
   scene.add(shots.group);
   const fallingIce=icicleArt();
@@ -833,10 +846,11 @@ async function start() {
     const left=chapter?.level.leftBoundary ?? .5;
     center=T.MathUtils.clamp(center,Math.min(halfWidth+left,game.cave.width/2),game.cave.width-terrainInset);
     if(!chapter?.outdoors) focusY=T.MathUtils.clamp(focusY,halfHeight+.75,game.cave.height-halfHeight-.75);
-    const view=tomb.frame(game,center,focusY,halfWidth);
     const finale=game.expedition?.abyss;
     const inDepths=finale && center>247 && center<354 && game.player.translation().y<12;
     const floorView=inDepths ? T.MathUtils.lerp(6.6,focusY,T.MathUtils.smoothstep(game.player.translation().y,8,12)) : focusY;
+    // Keep the demon's feet and the erupting floor clear of the mission HUD.
+    const view=tomb.frame(game,center,floorView,halfWidth);
     if(finale?.busy){
       const t=finale.age,pose=finale.apparition;
       const weight=T.MathUtils.smoothstep(t,0,.42)*(1-T.MathUtils.smoothstep(t,7.2,8.7));
@@ -1123,6 +1137,7 @@ async function start() {
     cycleTool(direction);
   },{passive:false});
   function activateGame(next:Game,nextChapter:StoryChapter|null) {
+    storyHintOpen=false;
     pad.consume();
     digHints.clear();
     portalTravel=null;playerWarp.reset();arrivalBlink.mesh.visible=false;hitStop=0;
@@ -1138,12 +1153,6 @@ async function start() {
     game=next;chapter=nextChapter;cooledTiles.length=0;oilAudible=false;
     game.cave.onCooled=i=>cooledTiles.push(i);
     progressTrack.style.display=game.surface ? 'none' : '';
-    for(const guard of guards) guard.group.visible=false;
-    while(guards.length<game.monsters.length) {
-      const guard=guardMarker();
-      guards.push(guard);
-      scene.add(guard.group);
-    }
     if(jungleView) jungleView.group.visible=false;
     if(hallView) hallView.group.visible=false;
     machines?.dispose();
@@ -1393,6 +1402,7 @@ async function start() {
     if(game!==cottagePreview.game) activateGame(cottagePreview.game,cottagePreview.chapter);
   }
   function updateMenu() {
+    hintsLabel.textContent=!standalone && (debug || selectedMode==='story') ? 'Context hints' : 'Level hints';
     atlasButton.hidden=standalone || selectedMode!=='story' || !!replayReturn;
     atlasButton.textContent=inStoryZone() ? 'Zone map' : 'World map';
     document.querySelector<HTMLElement>('#game-mode')!.hidden=!!replayReturn;
@@ -1865,6 +1875,7 @@ async function start() {
           swing.blocked=hit.monster.blockFlash>0;
           if(swing.blocked) {
             playWorldEffect('hookPlink',hit);
+            flashImpact(hit.x,hit.y,.62);
             swingSparks(hit.x,hit.y,swing.facing,0,Material.Bedrock);
             impactFlash.material.color.setHex(0x86eaff);
           } else {
@@ -2038,7 +2049,7 @@ async function start() {
       return;
     }
     if(!resultsPanel.hidden && pad.aim) resultsScroll.scrollTop-=pad.aim.y*Math.min(40,now-last)*.42;
-    if(press&Pad.hints && !hintsButton.hidden) setHints(!hintsChoice.checked);
+    if(press&Pad.hints && !hintsButton.hidden) toggleHints();
     if(press&Pad.targets) showAimTiles=!showAimTiles;
     if(press&Pad.boots)game.toggleBoots();
     if(active) idleAnimation.cancel();
@@ -2086,7 +2097,7 @@ async function start() {
       return;
     }
     if(e.code==='KeyH' && !e.ctrlKey && !e.altKey && !e.metaKey && !hintsButton.hidden) {
-      if(!e.repeat) setHints(!hintsChoice.checked);
+      if(!e.repeat) toggleHints();
       return;
     }
     if(!keys.includes(e.code) || (e.target instanceof HTMLButtonElement && e.code==='Space')) return;
@@ -2186,7 +2197,8 @@ async function start() {
       bossHealth.dataset.boss=boss.bossId;
       bossName.textContent=label;
       bossMeter.max=max;
-      bossHealth.style.setProperty('--segments',String(bossMeter.max));
+      // Large Expedition pools use ten readable divisions, with exact HP alongside.
+      bossHealth.style.setProperty('--segments',String(game.expedition ? 10 : max));
     }
     if(bossMeter.value!==hp || bossCount.textContent!==`${hp}/${bossMeter.max}`) {
       bossMeter.value=hp;
@@ -2205,7 +2217,7 @@ async function start() {
         duel.throne==='key' ? (game.keyDoor?.unlocked?'Pass the fire. The king’s guards wait to the left.':game.hasKey?'Climb the east ladder. Enter the throne room.':'Take the wizard’s key.') :
         duel.throne==='guards' ? 'Defeat both black knights.' :
         duel.throne==='king' ? 'Jump over the king’s shockwave.' : !duel.boss.hearts ? 'Go to your family to lead them home.' :
-        duel.engaged ? 'Dodge the spells. Strike when the shield drops.' : null);
+        duel.engaged ? 'Dodge the spells. Strike as he lowers his staff.' : null);
       const lesson=chapter.movementLesson;
       const p=game.player.translation(),x=p.x;
       const ascent=game.yeti && (ready ? 'The summit is clear. Enter the portal.' :
@@ -3406,15 +3418,14 @@ async function start() {
     const dead=game.dead;
     const holdingSnowball=tool==='hands' && game.holdingSnowball && !dead && !game.rolling;
     heldSnowball.visible=holdingSnowball;
-    activeMonsterViews.forEach(({monster,view},i)=>{
+    activeMonsterViews.forEach(({monster,view})=>{
       if(game.surface && (Math.abs(monster.x-renderX)>halfWidth+6 || Math.abs(monster.y-renderY)>halfHeight+6)) {
-        view.group.visible=guards[i].group.visible=false;
+        view.group.visible=false;
         return;
       }
       if(game.surface) view.group.visible=true;
       view.update(monster,time,alpha*STEP);
       if(view.group.visible)snapActor(view.group);
-      guards[i].update(monster);
     });
     life.update(game.rewards.drops);
     extras.update(game,renderX,renderY,time);
@@ -3424,10 +3435,9 @@ async function start() {
     const finale=game.expedition?.abyss;
     abyss.update(finale,game.expedition?.active,time,renderX,renderY);
     if(ruler && (!game.expedition?.won.has('king') || finale?.busy)){
-      king.update(ruler,time,finale?.seated,finale?.busy?finale.age:-1);
+      king.update(ruler,time,finale?.seated,finale?.busy?finale.age:-1,finale?.volley);
       snapActor(king.group);
     }else king.group.visible=false;
-    if(game.duel) guards[activeMonsterViews.length].update(game.duel.boss);
     if(game.castle) hallView?.update(game.castle,time);
     shots.update(game.projectiles);
     machines?.update(time);

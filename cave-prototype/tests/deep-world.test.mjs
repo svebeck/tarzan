@@ -25,8 +25,14 @@ function visit(x,y,gear,run){
   }
   function walk(target,input={},fight=false){
     const dir=Math.sign(target-pos().x);
+    const aim={x:dir,y:0};
+    let nextSwing=6;
     for(let i=0;i<520 && (target-pos().x)*dir>.05;i++){
-      if(fight && i%21===6)g.strikeMonster({x:dir,y:0},'pickaxe',true);
+      // Let the veteran guards lower their blades between swings.
+      if(fight && i>=nextSwing && !g.monsterTarget(aim,'pickaxe',true)?.monster.guarding){
+        g.strikeMonster(aim,'pickaxe',true);
+        nextSwing=i+21;
+      }
       step(1,dir,input);
     }
     assert.ok(Math.abs(pos().x-target)<.2,'missed '+target+' at '+JSON.stringify(pos()));
@@ -610,4 +616,58 @@ test('v11 carries terrain edits, exploration, pins and the crypt camp into the r
     assert.ok(Math.abs(game.player.translation().y-109.9)<.1);
     assert.equal(game.expedition.chart[tile],0);
   }finally{game.dispose();}
+});
+
+test('dive through the bellkeeper’s arch, collect the tolls and swim back out',()=>{
+  visit(45,21,['gravityBoots'],(g,e,p,step,walk)=>{
+    step(150);walk(36);
+    g.toggleBoots();step(90,0,{vertical:1});walk(29,{vertical:1});
+    assert.ok(e.purse.taken.has('tolls') && e.purse.coins===12);
+    walk(36);g.toggleBoots();step(90);walk(45);
+    g.toggleBoots();step(180,0,{vertical:1});
+    assert.ok(p().y>20 && g.oxygen>0 && !g.dead);
+  });
+});
+
+test('roll into the Glassworks, climb without fuel and return with the extra heart',()=>{
+  visit(515,12,['roll'],(g,e,p,step,walk)=>{
+    g.requestStance('roll');walk(501);g.requestStance('stand');step(50);
+    walk(495);step(40);
+    for(const ledge of [490,485,479]){
+      g.jump();walk(ledge);step(40);
+    }
+    assert.ok(e.relics.has('heart9') && g.maxHearts===4);
+    walk(496);step(45);g.jump();walk(502);step(45);
+    g.requestStance('roll');walk(515);
+    assert.ok(p().y>12);
+    const {game}=resumeWorld(seed,structuredClone(snapshot(g,seed,10,'hands')));
+    try{assert.equal(game.maxHearts,4);}finally{game.dispose();}
+  });
+});
+
+test('a pre-settlement save gains the new passages and keeps excavated rock',()=>{
+  const old=new Game(seed,openWorld(seed,26).level);
+  const dug=486+8*worldWidth,flue=508+12*worldWidth;
+  let save;
+  try{
+    save=structuredClone(snapshot(old,seed,10,'hands'));
+    save.version=26;
+    assert.ok(save.solid[dug] && save.solid[flue]);
+    save.solid[dug]=M.Air;
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    assert.equal(game.cave.solid[dug],M.Air);
+    assert.equal(game.cave.solid[flue],M.Air);
+    assert.ok(game.cave.water[45+8*worldWidth]>0);
+  }finally{game.dispose();}
+});
+
+test('drop from the upper hamlet to the weaver’s cache and exit into the stream',()=>{
+  visit(129,73,['grapple'],(g,e,p,step,walk)=>{
+    walk(134);step(32);step(27,-1);
+    assert.ok(e.purse.taken.has('weaver') && e.purse.coins===6);
+    step(170,1);
+    assert.ok(p().y<47 && p().x>140 && !g.dead);
+  });
 });

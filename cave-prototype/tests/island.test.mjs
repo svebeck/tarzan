@@ -62,6 +62,20 @@ test('the captain telegraphs a pistol shot and a delayed grenade at range',t=>{
   assert.equal(arms.explosion,null);
 });
 
+test('only pistol shots aimed in phase two call the macaw down from its perch',t=>{
+  for(const early of [false,true]){
+    const game=onDeck(t),boss=game.worldBoss,arms=boss.arsenal;
+    if(early)boss.hearts=5;
+    for(let i=0;i<40;i++)game.step(0);
+    assert.equal(arms.action,'pistol');
+    boss.hearts=5;
+    for(let i=0;i<50 && !arms.shot;i++)game.step(0);
+    assert.equal(arms.shot?.kind,'pistol');
+    game.step(0);
+    assert.equal(arms.callingBird,early);
+  }
+});
+
 test('duck under the pistol and move clear of the grenade after its aim locks',t=>{
   const game=onDeck(t),arms=game.worldBoss.arsenal;
   for(let i=0;i<190 && arms.action!=='grenade';i++)game.step(0,{vertical:-1});

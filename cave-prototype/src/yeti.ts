@@ -18,6 +18,7 @@ export class YetiFight {
   private caught:Point|null=null;
   private timer=0;
   private cooldown=.48;
+  fastball=false;
   recovery=0;
   thrown=false;
   get grabbing() { return !!this.caught; }
@@ -37,6 +38,7 @@ export class YetiFight {
     this.target=this.caught=this.shot=this.event=this.impact=null;
     this.timer=0;
     this.cooldown=.48;
+    this.fastball=false;
     this.recovery=0;
     this.thrown=false;
   }
@@ -94,16 +96,18 @@ export class YetiFight {
       this.timer+=dt;
       if(this.timer<boss.rules.windup) return;
       const position=this.release;
-      const flight=Math.max(.88,Math.min(1.15,Math.abs(this.target.x-position.x)/12));
+      const arc=Math.max(.88,Math.min(1.15,Math.abs(this.target.x-position.x)/12));
+      const flight=this.fastball ? arc*.68 : arc;
       const velocity={x:(this.target.x-position.x)/flight,
         y:(this.target.y-position.y)/flight+GRAVITY*flight/2};
       this.shot={position,velocity,age:0};
       this.event='fire';
       this.recovery=1;
       this.target=null;
-      this.cooldown=boss.hearts<=boss.rules.hearts/2 ? 1.15 : 1.65;
+      this.cooldown=boss.bossPhase===2 ? 1.15 : 1.65;
     } else if(!this.shot && !this.cooldown && this.inArena(p)) {
       // Commit to the current pillar during the windup, so a jump can dodge the throw.
+      this.fastball=boss.bossPhase===2 && !this.fastball;
       this.target=p;
       this.timer=0;
       this.event='windup';

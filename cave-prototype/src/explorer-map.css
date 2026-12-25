@@ -13,17 +13,28 @@
 #explorer-map header,#explorer-map footer{position:static;padding:0;background:none;pointer-events:auto;display:flex;align-items:center;gap:8px}
 #explorer-map header{justify-content:space-between;padding-bottom:8px;color:#ffbb56}
 #explorer-map>canvas{display:block;grid-row:2;min-width:0;position:static;width:100%;height:100%;touch-action:none;cursor:grab;min-height:0}
-#explorer-map .royal-journal{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 12px;border-top:2px solid #925443;padding:8px 0;color:#ffbe61}
-.royal-journal div{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+#explorer-map .royal-journal{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:6px;border-top:2px solid #925443;padding:8px 0;color:#ffbe61}
+.royal-journal div{display:flex;gap:4px}
+.royal-journal .badges:empty{display:none}
+.royal-journal button{flex:1}
 #explorer-map .royal-journal button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:5px 0;background:#160e20;border-color:#554050;color:#ccaf9a}
-#explorer-map .royal-journal canvas{position:static;display:block;width:18px;height:18px;image-rendering:pixelated;filter:grayscale(1) brightness(.46);pointer-events:none}
+#explorer-map .royal-journal .pages button{background:transparent;border-color:transparent;border-bottom-color:#57354b;color:#d9af95}
+#explorer-map .royal-journal .pages [aria-pressed=true]{color:#ffdc81;background:#402333;border-bottom-color:#ffb84d}
+#explorer-map .royal-journal canvas{position:static;display:block;width:18px;height:18px;object-fit:contain;image-rendering:pixelated;filter:grayscale(1) brightness(.68);pointer-events:none}
 #explorer-map .royal-journal .earned{border-color:#bb744a;color:#ffe7c0}
 #explorer-map .earned canvas{filter:none}
 #explorer-map .royal-journal .fitted{box-shadow:inset 0 -3px var(--seal-ink)}
+#explorer-map .badges [aria-label]{border-color:#ffb84d;color:#ffdc81}
+#explorer-map .chart-key span{white-space:nowrap}
 #explorer-map .royal-journal [aria-pressed=true]{border-color:#ffce68;background:#493023}
+#explorer-map .royal-journal button:hover{color:#fff3bf;border-color:#ce9261}
 .royal-journal output{grid-column:1/-1;text-align:center;color:#ffdfb1;font-size:clamp(12px,1.5vw,15px)}
 @media(max-width:850px){#explorer-map .royal-journal button{font-size:12px;flex-direction:column;gap:2px}}
-@media(max-width:520px){#explorer-map .royal-journal button{font-size:10px}.royal-journal div{gap:1px}}
+@media(max-width:520px){
+  #explorer-map .royal-journal button{font-size:11px}
+  .royal-journal div{gap:2px}
+  .royal-journal .badges:has(:nth-child(7)){display:grid;grid-template-columns:repeat(4,1fr)}
+}
 @media(max-height:500px){#explorer-map .royal-journal{padding:3px 0;gap:3px}#explorer-map .royal-journal button{flex-direction:row;padding:2px 0}#explorer-map .chart-key{padding:3px 0}}
 #explorer-map .chart-key{text-align:center;padding:8px 0}
 #explorer-map .chart-key canvas{position:static;width:22px;height:22px;vertical-align:middle;image-rendering:pixelated}
@@ -54,10 +65,13 @@
 }
 @media(max-height:500px){
   #explorer-map #material-legend:not([hidden]){padding:6px 0;row-gap:3px}
+  #explorer-map .chart-key{display:none}
+  #explorer-map .royal-journal .pages button{padding:3px}
+  #explorer-map .royal-journal .badges:has(:nth-child(7)) button{font-size:11px;gap:2px}
 }
 @media(max-width:680px){
   #explorer-map small,#explorer-map header strong{display:none}
   #explorer-map footer{justify-content:center}
-  #explorer-map .royal-journal{grid-template-columns:1fr;gap:4px;text-align:center}
+  #explorer-map .royal-journal{gap:4px;text-align:center}
   #explorer-map .chart-key{font-size:11px;word-spacing:-1px}
 }

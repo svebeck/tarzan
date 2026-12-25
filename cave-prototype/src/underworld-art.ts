@@ -5,6 +5,7 @@ import {panel} from './woodland-art.ts';
 import {spritePart} from './pixel-sheet.ts';
 import {falls,roots,spires,stairs,vents} from './deep-world.ts';
 import {depth} from './world-depth.ts';
+import {settlementArt} from './settlement-art.ts';
 
 // Build each span at terrain resolution. Braces and rivets keep their
 // thickness in the taller shafts, where stretching one sprite lost detail.
@@ -278,6 +279,7 @@ export function underworldArt(root:T.Group,light:T.Texture){
 
   // The deep rooms use absolute heights. The older paintings share a
   // translated parent so their original offsets remain pixel aligned.
+  const settle=settlementArt(root,light);
   for(const [x,y] of [[17,51],[31,41],[42,46],[55,38],[69,36],[78,55],[431,40],[449,44],[466,37]]){
     submerged(arch,x,y-depth,7,9);
   }
@@ -398,6 +400,7 @@ export function underworldArt(root:T.Group,light:T.Texture){
       for(const {map,down} of streams)map.offset.y=(Math.floor(time*12)*(down?7:-3)%72)/72;
     },
     terrainChanged(solid:Uint8Array,width:number){
+      settle(solid,width);
       for(const {mesh,x,y} of growths)mesh.visible=!!solid[x+(y-1)*width] && !solid[x+y*width];
       for(const {mesh,x,y,top} of vines)mesh.visible=!!(solid[x+(y-1)*width] && solid[x+top*width]);
     }

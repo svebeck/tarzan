@@ -8,7 +8,6 @@ import { snapPixel as snap } from './render-scale.ts';
 import { glow, noise, type miner } from './art.ts';
 import { COTTAGE_X, SURFACE_Y, emberSceneFor, type EmberScene, type StoryChapter } from './story.ts';
 import type { FluidPatch } from './fluid-surface.ts';
-import type { PatrolMonster } from './patrol-monster.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { trails, type Environment } from './environments.ts';
 import {alpineArt} from './alpine-art.ts';
@@ -502,32 +501,6 @@ export function pixelJetpack(texture:T.Texture) {
     const size=1.38+kick*.9+.10*Math.sin(time*41);
     flare.scale.set(size,size*1.25,1);
     flare.material.opacity=.82+.4*kick;
-  }};
-}
-
-// Show the window to hold fire, then the damage that got through the guard.
-export function guardMarker() {
-  const group=new T.Group();
-  const shield=sprite([
-    '....kkk....','..kkWWWkk..','kkWWlllWWkk','kWlllaaalWk',
-    'kWlaaaTTlWk','kWlaaTTTlWk','kWlaaTTTlWk','.kWlaTTlWk.',
-    '.kWllTlWWk.','..kWlllWk..','...kWWWk...','....kkk....'
-  ],0,0,0);
-  const halfHeart=sprite([
-    '..kkk...kkk..','.kWWrk.kmmmk.','kWrrrrkmmmmmk','kWrrrrkmmdddk',
-    'krrrrrkdddddk','.krrrrkddddk.','..krrrkdddk..','...krrkddk...',
-    '....krkdk....','.....kkk.....','......k......'
-  ],0,0,0);
-  group.add(shield,halfHeart);
-  group.visible=false;
-  return {group,update(enemy:PatrolMonster) {
-    group.visible=enemy.guarding || enemy.blockFlash>0;
-    if(!group.visible) return;
-    halfHeart.visible=enemy.blockFlash>0;
-    shield.visible=!halfHeart.visible;
-    const height=enemy.kind==='wizard' ? 3.55 : enemy.kind==='webSpider' ? 3.2 : enemy.kind==='troll' ? (enemy.caveTroll ? 1.86 : 2.45) : 1.32;
-    group.position.set(enemy.x,enemy.y+Math.max(height,enemy.rules.height+.6)+(halfHeart.visible ? .42*(1-enemy.blockFlash) : 0),2.1);
-    group.scale.setScalar(halfHeart.visible ? 1.25 : .6+.4*enemy.guardPose);
   }};
 }
 

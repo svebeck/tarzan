@@ -165,7 +165,7 @@ export const bossNames:Record<BossId,string>={
 // Fixed by the encounter and spawn, never by what the player has found.
 // The deeper galleries share enemies with the surface and get hardier variants.
 const guardianHealth:Record<BossId,number>={
-  webSpider:12,bear:12,captain:16,pharaoh:21,serpent:24,yeti:28,wizard:30,king:38,demon:54
+  webSpider:42,bear:46,captain:50,pharaoh:54,serpent:64,yeti:80,wizard:96,king:120,demon:174
 };
 export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;infernal?:boolean;icy:boolean;caveTroll:boolean;summoned:boolean},heightAboveDeepCaves:number):number{
   if(m.bossId)return guardianHealth[m.bossId];

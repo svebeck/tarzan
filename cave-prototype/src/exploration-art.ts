@@ -325,7 +325,7 @@ export function usurper(){
     'kkyyyyykk','kbbggbbbk','kmggbbssk','kkkkkkkkk'
   ],side*8,7,.06,4));
   const {group}=king,death=deathFinish(group);
-  return {group,update(m:PatrolMonster,time:number,seated=false,age=-1){
+  return {group,update(m:PatrolMonster,time:number,seated=false,age=-1,volley=0){
     group.visible=m.visible;if(!m.visible)return;
     const t=m.attackTime ?? -1,hit=m.rules.windup;
     const strike=T.MathUtils.smoothstep(t,hit-.2,hit)-T.MathUtils.smoothstep(t,hit+.17,hit+.7);
@@ -337,11 +337,14 @@ export function usurper(){
     group.position.y+=collapse*.85;
     for(const boot of boots)boot.visible=seated;
     king.body.position.y=seated ? .15 : .075*Math.abs(Math.sin(m.stride));
-    king.body.rotation.z=.21*strike-.1*wind;
+    const brace=m.guardPose,charge=T.MathUtils.smoothstep(volley,0,.64);
+    const heavy=m.attackPhase===2 ? wind : 0;
+    mace.position.y=(13+5*heavy)/22;
+    king.body.rotation.z=.21*strike-.1*wind+.1*brace-.12*charge;
     crown.rotation.z=Math.sin(time*4)*.06+m.hitFlash*.37-(age>=0 ? .23 : 0);
     crown.position.y=(age>=0 ? 18 : 20)/22;
-    mace.rotation.z=seated?-.36:.46-.93*wind+1.62*strike+collapse;
-    mace.material.color.setRGB(1,1-.54*wind,1-.76*wind);
+    mace.rotation.z=seated?-.36:.46-.93*wind+1.62*strike+collapse-.92*brace+.72*charge;
+    mace.material.color.setRGB(1+charge*3+heavy*3,1-.54*wind+.5*brace,1-.76*wind+brace-.68*charge);
     if(age<0){
       if(!m.hearts)topple(group,m,1.15,.59);
       death.enemy(m);

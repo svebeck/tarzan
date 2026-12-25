@@ -37,6 +37,7 @@ export class CaptainArsenal {
     return true;
   }
   private next:Weapon='pistol';
+  private callOnShot=false;
   private cooldown=.4;
   private target=0;
   action:Weapon|null=null;
@@ -53,6 +54,7 @@ export class CaptainArsenal {
   clear() {
     this.action=this.shot=this.fired=this.impact=this.explosion=null;
     this.flight=null;this.diving=false;this.birdCooldown=0;
+    this.callOnShot=false;
     this.parry=false;this.hooks=this.sinceHook=0;
     this.elapsed=0;this.next='pistol';this.cooldown=.4;
   }
@@ -106,13 +108,15 @@ export class CaptainArsenal {
     }
   }
 
-  // A low pass after a grenade or thrust. Commit to the target on takeoff,
+  // Commit to the target on takeoff,
   // then track the moving shoulder only on the harmless flight back.
   private fly(world:RAPIER.World,boss:PatrolMonster,p:Point,shape:RAPIER.Shape,dt:number) {
     this.diving=false;
     this.birdCooldown=Math.max(0,this.birdCooldown-dt);
-    const thrust=boss.sabre?.move==='stab' && (boss.attackTime??0)>boss.rules.windup;
-    if(!this.flight && !this.birdCooldown && (this.explosion || thrust) &&
+    const cut=(boss.sabre?.move==='stab' || boss.attackPhase===2) && (boss.attackTime??0)>boss.rules.windup;
+    // In phase two the bird covers both sabre moves, blocks and pistol fire.
+    const cover=(this.callOnShot && this.shot?.kind==='pistol') || (boss.bossPhase===2 && boss.blockFlash>0);
+    if(!this.flight && !this.birdCooldown && (this.explosion || cut || cover) &&
        Math.abs(p.x-boss.x)<17 && p.y>boss.y-.1) {
       const from=macawPerch(boss);
       this.flight={from,position:{...from},target:{x:p.x,y:boss.y+1.32},
@@ -176,6 +180,7 @@ export class CaptainArsenal {
         boss.facing=Math.sign(dx);
         this.target=p.x;
         this.action=this.next;
+        this.callOnShot=boss.bossPhase===2;
         this.elapsed=0;
       }
     }

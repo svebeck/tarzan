@@ -329,16 +329,40 @@ play('Expedition health follows encounter difficulty and survives sabre stance c
   assert.ok(hp('wolf')<hp('swordsman') && hp('swordsman')<hp('axeman') && hp('axeman')<hp('knight'));
   assert.ok(g.monsters.some(m=>m.kind==='knight' && !m.king && m.y===13 && m.hearts>hp('knight')));
   const bosses=Object.fromEntries([...e.bosses].map(([m,a])=>[a.id,m]));
-  const order=['bear','captain','pharaoh','serpent','yeti','wizard','king','demon'];
-  assert.equal(bosses.webSpider.hearts,bosses.bear.hearts);
+  const order=['webSpider','bear','captain','pharaoh','serpent','yeti','wizard','king','demon'];
   for(let i=1;i<order.length;i++)assert.ok(bosses[order[i]].hearts>bosses[order[i-1]].hearts);
   const captain=bosses.captain;
   captain.beginAttack(1,true);
   assert.equal(captain.sabre.move,'stab');
-  assert.equal(captain.rules.hearts,16);
+  assert.equal(captain.rules.hearts,50);
   captain.resetBoss();
-  assert.equal(captain.hearts,16);
+  assert.equal(captain.hearts,50);
   assert.ok(g.monsters.filter(m=>m.summoned).every(m=>m.hearts===0));
+});
+
+play('the demon commits to the telegraphed side for every shot of a volley',(g,e)=>{
+  const a=e.abyss,m=a.demon;
+  for(const angry of [false,true]){
+    m.hearts=m.rules.hearts*(angry?.5:1);
+    a.round=1;
+    const shots=new Set();
+    for(let i=0;i<120;i++){
+      const side=i<22?1:-1;
+      a.fight(m,{x:m.x+side*5,y:3.8},3,1/60);
+      if(i===21){
+        assert.ok(a.aim.x>m.x && !a.bolts.length);
+        // Taking damage once aimed cannot add another burst mid-volley.
+        m.hearts=m.rules.hearts*.4;
+      }
+      for(const bolt of a.bolts){
+        assert.ok(bolt.vx>0);
+        shots.add(bolt);
+      }
+    }
+    assert.equal(shots.size,angry?9:6);
+    a.clear();
+    assert.ok(!a.aim && !a.bolts.length);
+  }
 });
 
 play('all nine arenas have local fights, reset on retreat and pay out once',(g,e,step,place)=>{
@@ -599,9 +623,9 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   const wizard=g.duel.boss;
   assert.equal(g.activeBoss,wizard);
   let blinked=false;
-  for(let i=0;i<960 && wizard.hearts;i++){
+  for(let i=0;i<7200 && wizard.hearts && !g.dead;i++){
     const dx=wizard.x-pos().x,dir=Math.sign(dx);
-    if(i%21===5)g.strikeMonster({x:dir,y:0},'pickaxe',true);
+    if(!wizard.guarding && i%21===6)g.strikeMonster({x:dir,y:0},'pickaxe',true);
     if(g.duel.charge>.78 && g.grounded)g.jump();
     step(1,Math.abs(dx)>1.65?dir:0);
     if(g.duel.blink>0)blinked=true;
@@ -640,19 +664,24 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   const court=[...e.abyss.guards,king];
   const charges=new Set();
   let bitWarm=false;
-  let impacts=0;
-  for(let i=0;i<2200 && king.hearts;i++){
+  let impacts=0,flyPast=0;
+  for(let i=0;i<7200 && king.hearts && !g.dead;i++){
     const distance=m=>Math.abs(m.x-pos().x);
     const nearest=court.filter(m=>m.hearts && (!m.king || !e.abyss.seated)).sort((a,b)=>distance(a)-distance(b))[0];
     const dir=Math.sign(nearest.x-pos().x),t=king.attackTime;
     const gap=Math.abs(king.slam.origin-pos().x)-king.slam.radius;
-    const overhead=t!==null && t>.38 && t<.61 && distance(king)<6;
+    const overhead=t!==null && t>.46 && t<.61 && distance(king)<6;
     const rush=nearest.charging && distance(nearest)<5.4 && nearest.attackTime>.55 && nearest.facing===-dir;
     if(g.grounded && (rush || overhead || king.slam.radius>0 && gap>0 && gap<3))g.jump();
     // Use Stonebreaker against the king and while the stock drill cools.
     const usePick=nearest.king || g.drillCoolingDown;
-    if(usePick && i%21===5)g.strikeMonster({x:dir,y:0},'pickaxe',true);
-    step(1,distance(nearest)>1.45?dir:0,{drill:!usePick,drillAim:{x:dir,y:0}});
+    if(usePick && !nearest.guarding && i%21===5)g.strikeMonster({x:dir,y:0},'pickaxe',true);
+    // At the doorway, vault over the king instead of retreating out of the arena.
+    if(nearest.king && t!==null && t<.1 && pos().x<326 && dir>0)flyPast=45;
+    const retreat=nearest.king && t!==null && t<.79 && distance(king)<4.4 && pos().x>320;
+    const axis=flyPast>0?1:retreat?-dir:distance(nearest)>1.45?dir:0;
+    step(1,axis,{jet:flyPast>20,drill:!usePick,drillAim:{x:dir,y:0}});
+    if(flyPast>0)flyPast--;
     for(const guard of e.abyss.guards)if(guard.charging && Math.abs(guard.vx)>10)charges.add(guard);
     if(e.abyss.seated){
       assert.equal(king.x,throneX);
@@ -695,16 +724,23 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   walk(281);
   const demon=g.activeBoss;
   assert.ok(demon.demon);
+  const finalStart=g.simulationTime;
   const patterns=new Set();
-  for(let i=0;i<2200 && demon.hearts && !g.dead;i++){
-    const dx=demon.x-pos().x,dir=Math.sign(dx)||1,mode=e.abyss.round%3;
-    if(e.abyss.wave>=0 || e.abyss.bolts.length || e.abyss.marks.length)patterns.add(mode);
-    const avoid=mode===2 && e.abyss.clock<1.78 && e.abyss.marks.some(x=>Math.abs(x-pos().x)<1.36);
-    if(mode===0 && e.abyss.clock>1.18 && e.abyss.clock<1.5 && g.grounded)g.jump();
+  for(let i=0;i<7200 && demon.hearts && !g.dead;i++){
+    const a=e.abyss,dx=demon.x-pos().x,dir=Math.sign(dx)||1,mode=a.round%3;
+    if(a.wave>=0 || a.bolts.length || a.marks.length)patterns.add(mode);
+    const avoid=mode===2 && a.clock<1.78 && a.marks.some(x=>Math.abs(x-pos().x)<1.36);
+    if(mode===0 && a.clock>1.46 && a.clock<1.62 && g.grounded)g.jump();
     if(i%20===1)g.strikeMonster({x:dir,y:0},'pickaxe',true);
-    step(1,avoid ? (pos().x>270?-1:1) : Math.abs(dx)>1.35?dir:0);
+    // Bait the volley on one side, then cross behind the demon.
+    const axis=mode===1 && a.clock<.33 ? (pos().x>demon.x ? 1 : -1) :
+      mode===0 && a.clock>.67 && a.clock<1.57 ? (a.target>268?-1:1) :
+      mode===1 && a.aim && a.clock<2 && (a.aim.x-demon.x)*dx<0 ? dir :
+      avoid ? (pos().x>270?-1:1) : Math.abs(dx)>1.35?dir:0;
+    step(1,axis);
   }
   assert.deepEqual([...patterns],[0,1,2]);
+  assert.ok(g.simulationTime-finalStart>=50 && g.simulationTime-finalStart<=120);
   assert.ok(e.won.has('demon'));
   walk(260);step(15);
   assert.ok(e.relics.has('crown') && !g.dead && !g.respawns);
@@ -877,6 +913,7 @@ play('an older save credits defeated guardians and preserves a previously opened
 
 play('an early vault visit has a return climb through the bell shaft without flight',(g,e,step,place)=>{
   g.owned.add('drill');g.owned.add('pickaxe');
+  g.duel.boss.hearts=0;
   e.victory(g,arenas.find(a=>a.id==='wizard'));
   place(302,135.8);
   place(313.5,13.8);step(45,1,{drill:true,drillAim:{x:1,y:0}});step(120,1);
@@ -903,7 +940,7 @@ play('an early vault visit has a return climb through the bell shaft without fli
 
 play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids and permanent upgrades',(g,e,step,place)=>{
   for(const t of treasures.filter(t=>t.id.startsWith('heart') || ['map','glider','echo'].includes(t.id)))place(t.x,t.y);
-  assert.equal(g.maxHearts,11);
+  assert.equal(g.maxHearts,12);
   place(198,215);g.activeBoss.hearts=0;step();
   assert.ok(!g.owned.has('spin'));
   place(222,194.8);
@@ -911,7 +948,7 @@ play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids a
   const save=structuredClone(snapshot(g,1479,38,'hands'));
   const r=resumeWorld(1479,save).game;
   try{
-    assert.equal(r.hearts,11);
+    assert.equal(r.hearts,12);
     assert.equal(r.player.translation().x,222);
     assert.deepEqual(r.expedition.chart,e.chart);
     assert.deepEqual(r.expedition.pins,e.pins);
@@ -1314,7 +1351,7 @@ play('swing from the tomb exit, defeat the River Coil, dive for the roost and gl
   step(42,1);
   const serpent=g.monsters.find(m=>m.boss==='serpent');
   let dodges=0;
-  for(let i=0;i<2500 && serpent.hearts;i++){
+  for(let i=0;i<4500 && serpent.hearts;i++){
     const dx=serpent.x-pos().x,d=Math.abs(dx),t=serpent.attackTime;
     let axis=d>1.5 ? Math.sign(dx) : 0;
     if(!e.active || serpent.dive)axis=1;
@@ -1542,7 +1579,7 @@ for(const grapple of [false,true])play('beat the summit Yeti with '+(grapple?'th
   hike(g,step,622);step(8);
   assert.ok(!g.pickups.some(p=>p.kind==='jet'));
   let target=622.2;
-  for(let i=0;i<1500 && g.yeti.boss.hearts;i++){
+  for(let i=0;i<7200 && g.yeti.boss.hearts;i++){
     if(g.yeti.event==='windup'){target=target<624?625.5:622.2;g.jump();}
     const dx=target-g.player.translation().x;
     if(grapple){

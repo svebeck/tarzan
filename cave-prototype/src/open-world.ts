@@ -10,6 +10,7 @@ import {carveUnderworld,carveSilkHollow,galleryName,silkCamp} from './underworld
 import {carveDepths} from './forgotten-depths.ts';
 import {connectDepths} from './deep-passages.ts';
 import {carveGearRoutes} from './gear-routes.ts';
+import {carveSettlements,settlementAt} from './lost-settlements.ts';
 import {classicPortals} from './relic-portals.ts';
 import {carveShovelMine,shapeStarterMine,mineFire,toolCache,mineSpider,mineRoosts} from './shovel-mine.ts';
 import {carveRoyalPassage,insideVault,vault} from './royal-vault.ts';
@@ -51,7 +52,7 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
   if(insideVault({x,y}))return 'Royal vault';
   if(x>=389 && x<393 && y>=burialChamber.y && y<179)return 'Tomb lift';
   if(x>=361 && x<384 && y>=burialChamber.y && y<66)return 'Tomb of the Sun';
-  if(y<depth+3)return deepName(x,y);
+  if(y<depth+3)return settlementAt(x,y)?.name ?? deepName(x,y);
   const ground=surface[Math.max(0,Math.min(surface.length-1,Math.floor(x)))]-depth;
   y-=depth;
   if(x>=285 && x<310 && y>=39 && y<49)return 'Wizard’s gallery';
@@ -93,8 +94,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26;
-export const worldVersion=26;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27;
+export const worldVersion=27;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -620,6 +621,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(version>=25)carveGearRoutes(level);
     if(version>=18)level.roosts=[...galleryRoosts(level,version>=23),...mineRoosts,...(level.roosts ?? [])];
     if(version>=23)populateCaverns(level,floors);
+    if(version>=27)carveSettlements(level);
     // Preserve the flooded city's surfacing ledge and the floating log crossing.
     if(version>=19)recessPools(level.layout,(left,right,top)=>
       (top===drownedCity.top && left<drownedCity.right && right>drownedCity.left) ||

@@ -149,7 +149,7 @@ export function slamArt(){
       mesh.visible=radius>=0 && front>=slam.left && front<slam.right;
       if(mesh.visible){
         mesh.position.set(front,slam.floor+.04,1.28);
-        mesh.scale.set(side*1.35,1.2+.22*Math.sin(13*radius),1);
+        mesh.scale.set(side*1.35,(slam.heavy?1.75:1.2)+.22*Math.sin(13*radius),1);
       }
     }
   }};

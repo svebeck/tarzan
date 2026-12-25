@@ -91,7 +91,7 @@ export class WizardDuel {
     }
     if(this.aim && boss.strike()) {
       const angle=Math.atan2(this.aim.y,this.aim.x);
-      for(const offset of boss.hearts<=boss.rules.hearts/2 ? [0,.28,-.28] : [0]) {
+      for(const offset of boss.attackPhase===2 ? [0,.28,-.28] : [0]) {
         const direction={x:Math.cos(angle+offset),y:Math.sin(angle+offset)};
         this.bolts.push({position:from,direction,remaining:13});
       }

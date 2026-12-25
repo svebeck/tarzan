@@ -3,18 +3,19 @@ import {Pad} from './controller.ts';
 import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './exploration.ts';
 import {Material as M} from './generator.ts';
 import {glowcaps} from './deep-materials.ts';
-import {portals,safeLanding,socketFor} from './relic-portals.ts';
+import {portals,socketFor} from './relic-portals.ts';
 import {treasurePixels} from './exploration-art.ts';
 import {chambers,stalls} from './forgotten-depths.ts';
+import {settlements} from './lost-settlements.ts';
 import {backpack,enhancements} from './depths-art.ts';
 import {depth} from './world-depth.ts';
 import {finds} from './underworld.ts';
 import {locationAt} from './open-world.ts';
 import {upgrades} from './upgrades.ts';
 import {pixels} from './pixel-sheet.ts';
-import {palette as inks} from './pixel-palette.ts';
-import {center,floor,runePixels,tombRunes} from './tomb.ts';
+import {center,floor} from './tomb.ts';
 import {seals} from './royal-seals.ts';
+import {archState,fieldJournal,knownArch,surveyed,type Page} from './field-journal.ts';
 import './explorer-map.css';
 
 const glowcap=245;
@@ -42,7 +43,9 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   dialog.setAttribute('aria-label','Field journal');
   dialog.innerHTML=`<header><strong>FIELD JOURNAL</strong><span></span><button data-act="close">Close</button></header>
     <canvas aria-label="Explored terrain"></canvas>
-    <section class="royal-journal"><strong></strong><div></div><output></output></section>
+    <section class="royal-journal" aria-label="Expedition progress">
+      <div class="pages"></div><div class="badges"></div><output></output>
+    </section>
     <div class="chart-key"><b></b> You　 ▲ Camp　 ◆ Find　 ♛ Boss　 ◎ Portal　 × Pin　 <span></span></div>
     <section id="equipment" aria-label="Equipment and portal artifacts" hidden></section>
     <section id="material-legend" aria-label="Material legend" hidden></section>
@@ -77,24 +80,48 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     dialog.classList.toggle('show-materials',show);
   }
   const route=journal.querySelector('output')!;
-  let selected=-1;
-  const badges=seals.map((seal,i)=>{
-    const badge=document.createElement('button');
-    const emblem=pixels(seal.rows);
-    badge.style.setProperty('--seal-ink',inks[seal.ink]);
-    badge.append(emblem,seal.region);
-    badge.onclick=()=>inspect(i);
-    journal.querySelector('div')!.append(badge);
-    return badge;
-  });
-  function inspect(i:number){
-    if(!legend.hidden){showLegend(false);draw();}
+  const pageBar=journal.querySelector<HTMLElement>('.pages')!;
+  const badges=journal.querySelector<HTMLElement>('.badges')!;
+  let pages:Page[]=[],page=0,selected=-1,end=0;
+  function showPage(index:number){
+    showGear(false);showLegend(false);
+    page=index;selected=-1;end=0;
+    const {entries,summary}=pages[page];
+    for(const [i,b] of Array.from(pageBar.children).entries())b.setAttribute('aria-pressed',String(i===page));
+    badges.replaceChildren(...entries.map((entry,i)=>{
+      const badge=document.createElement('button'),{icon}=entry;
+      badge.style.setProperty('--seal-ink',entry.color);
+      badge.append(icon ? pixels('route' in icon?icon.rows:treasurePixels(icon)) : '?',entry.label);
+      badge.classList.toggle('earned',entry.earned);
+      badge.classList.toggle('fitted',entry.fitted);
+      if(entry.unclaimed)badge.setAttribute('aria-label',entry.label+' · Collect '+entry.unclaimed);
+      badge.setAttribute('aria-pressed','false');
+      badge.title=entry.leads[0].text;
+      badge.onclick=()=>inspect(i);
+      return badge;
+    }));
+    route.textContent=summary;
+    if(dialog.open)home();
+  }
+  function inspect(i:number,side?:number){
+    const entry=pages[page].entries[i];
+    if(!entry)return;
+    showLegend(false);showGear(false);
+    end=side ?? (selected===i ? (end+1)%entry.leads.length : 0);
     selected=i;
-    const e=game.expedition!,s=seals[i];
-    for(const [j,badge] of badges.entries())badge.setAttribute('aria-pressed',String(i===j));
-    const fitted=e.socketed.has(s.id);
-    route.textContent=e.won.has(s.id) ? s.name+' seal · '+(fitted ? 'Installed in the Royal Vault' :
-      game.keyDoor?.unlocked ? 'Collected' : 'Bring it to the Royal Vault below the castle.') : s.route;
+    for(const [j,b] of Array.from(badges.children).entries())b.setAttribute('aria-pressed',String(i===j));
+    const {text,focus}=entry.leads[end];
+    route.textContent=text;
+    const point=focus ?? game.player.translation();
+    cx=point.x;cy=point.y;
+    draw();
+  }
+  function browse(dir:number){
+    const {entries}=pages[page];
+    if(!entries.length)return;
+    if(entries[selected]?.leads[end+dir]){inspect(selected,end+dir);return;}
+    const i=selected<0 ? (dir>0?0:entries.length-1) : (selected+dir+entries.length)%entries.length;
+    inspect(i,dir>0?0:entries[i].leads.length-1);
   }
   let game:Game,hero:HTMLCanvasElement,cx=0,cy=0,zoom=4,drag:number|undefined,lastX=0,lastY=0;
   function home(){
@@ -134,6 +161,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     }
     for(const {x,y} of stalls)landmark(x,y,'✦','#ea90ff','Mora · Shop');
     for(const {entry:[x,y],name} of chambers)landmark(x,y,'Ω','#91ffcc',name);
+    for(const {entry:[x,y],name} of settlements)landmark(x,y,'Ω','#91ffcc',name);
     for(const a of arenas)if(!e.won.has(a.id) && (a.id!=='demon' || e.won.has('king')))mark(a.x,a.y+1,'♛','#ff846b');
     landmark(center,floor,'▤',e.tomb.opened?'#8af9be':'#ffce68',
       'Old King’s Tomb · '+(e.tomb.opened?'Open':e.tomb.fitted.size+'/3 runes fitted'));
@@ -157,16 +185,12 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       const {from,to,color,relic}=gate;
       // A surveyed arch can be found again, but seeing it through a
       // doorway never counts as a visit for two-way travel.
-      if(!e.discovered.has(from.id) && !e.chart[from.x+(from.y+1)*w])continue;
+      if(!knownArch(game,gate))continue;
       const active=e.linked(gate);
       const ready=!from.returnOnly && e.relics.has(relic.id) && !e.installed.has(relic.id);
       if(Math.hypot(cx-from.x,cy-from.y-1)<2){
-        const state=ready ? 'Install '+relic.label :
-          !e.installed.has(relic.id) ? (from.returnOnly ? 'Power from the other side' : 'Needs '+relic.label) :
-          !e.discovered.has(from.id) ? 'Visit this arch' : !active ? 'Find other end' :
-          safeLanding(game,to) ? 'Linked' : 'Blocked';
-        const hidden=e.unknownReturn(gate);
-        notes.unshift(from.name+' ↔ '+(hidden?'???':to.name)+' · '+state);
+        const {hidden,label}=archState(game,gate);
+        notes.unshift(from.name+' ↔ '+(hidden?'???':to.name)+' · '+label);
         if(active && !hidden){
           ctx.save();ctx.globalAlpha=.6;ctx.strokeStyle=color;ctx.lineWidth=2;
           ctx.beginPath();ctx.moveTo(x0+(from.x-cx)*zoom,y0+(cy-from.y-1)*zoom);
@@ -242,6 +266,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       showGear(false);
       gear.replaceChildren();
       const {width,height}=g.cave,e=g.expedition!;
+      e.survey(g,g.player.translation());
       for(const find of finds){
         if(!e.relics.has(find.id))continue;
         const gate=socketFor(find.id);
@@ -254,38 +279,24 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
         row.append(pixels(treasurePixels(find)),find.label+(e.installed.has(find.id)?' · Installed · ':' → ')+route);
         gear.append(row);
       }
-      for(const rune of tombRunes){
-        const row=document.createElement('span');
-        const acquired=e.relics.has(rune.id);
-        const icon=pixels(runePixels(rune));
-        if(!acquired)icon.style.opacity='.45';
-        row.append(icon);
-        row.style.color=acquired?rune.color:'';
-        row.append(rune.name+' rune · '+(e.tomb.fitted.has(rune.id)?'Fitted':acquired?'Collected':rune.region));
-        gear.append(row);
-      }
       for(const c of chambers){
         if(c.id==='heart6' || c.id==='heart7')continue;
         const row=document.createElement('span'),owned=g.expedition!.relics.has(c.id);
         if(owned)row.append(pixels(enhancements[c.id]));
-        row.append(owned ? c.label : '◇  Undiscovered');gear.append(row);
+        const [x,y]=c.entry;
+        row.append(owned ? c.label : surveyed(g,x,y) ? c.name+' · '+c.label.split(' · ')[0] : '◇  Undiscovered');
+        gear.append(row);
       }
       gearToggle.textContent=pad?'Gear (L3)':'Gear (G)';
-      e.survey(g,g.player.translation());
-      selected=-1;
-      journal.querySelector('strong')!.textContent='Seals '+e.sealCount+'/'+seals.length;
-      for(const [i,badge] of badges.entries()){
-        const s=seals[i],owned=e.won.has(s.id);
-        badge.classList.toggle('earned',owned);
-        badge.classList.toggle('fitted',e.socketed.has(s.id));
-        badge.setAttribute('aria-pressed','false');
-        badge.title=s.name+' seal · '+(e.socketed.has(s.id)?'Installed':owned?'Collected':'Missing');
-      }
-      route.textContent=g.keyDoor?.unlocked ? 'Royal Vault open' :
-        !e.tomb.opened && (e.chart[center+floor*width] || tombRunes.some(r=>e.relics.has(r.id))) ?
-          'Old King’s Tomb · '+tombRunes.filter(r=>e.relics.has(r.id)).length+'/3 runes · See Gear for clues.' : e.fitting ? 'Fitting the seals into the vault door.' :
-        e.sealCount===seals.length ? (g.hasKey ? 'Return to the vault beneath the castle.' : 'Find the vault key in the wizard’s gallery.') :
-        (pad?'LT / RT':'Select a region or press 1–6')+' for a guardian clue.';
+      const journalState=fieldJournal(g);
+      pages=journalState.pages;
+      pageBar.replaceChildren(...pages.map(({title},i)=>{
+        const tab=document.createElement('button');
+        tab.textContent=title;
+        tab.onclick=()=>showPage(i);
+        return tab;
+      }));
+      showPage(journalState.initial);
       dialog.querySelector('.chart-key span')!.textContent=e.findsCount+'/'+finds.length+' relics';
       land.width=width;land.height=height;
       for(let i=0;i<e.chart.length;i++){
@@ -296,7 +307,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
         ink.fillStyle=palette[glowcap];ink.fillRect(x,height-1-y,1,1);
       }
       toggle.textContent=pad?'Materials (X)':'Materials (L)';
-      dialog.querySelector('small')!.textContent=pad?'Stick pan · LB/RB zoom · A pin · Y center · B close':'Drag or arrows · Scroll to zoom · P pin';
+      dialog.querySelector('small')!.textContent=pad?'R3 page · LT/RT clues · LB/RB zoom · A pin · Y center':'Tab page · 1–8 clues · P pin · Scroll to zoom';
       dialog.showModal();home();
     },
     key(ev:KeyboardEvent){
@@ -305,7 +316,8 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
         gear.scrollTop+=ev.code==='ArrowDown' ? 36 : -36;
         return;
       }
-      if(/^Digit[1-6]$/.test(ev.code)){inspect(Number(ev.code.slice(-1))-1);return;}
+      if(ev.code==='Tab'){if(!ev.repeat)showPage((page+(ev.shiftKey?-1:1)+pages.length)%pages.length);return;}
+      if(/^Digit[1-8]$/.test(ev.code)){if(!ev.repeat)inspect(Number(ev.code.slice(-1))-1);return;}
       const names:Record<string,string>={Escape:'close',KeyM:'close',KeyP:'pin',KeyL:'legend',KeyG:'gear',Home:'home',Equal:'in',Minus:'out'};
       if(names[ev.code]){if(!ev.repeat)action(names[ev.code]);return;}
       cx+=24/zoom*(Number(ev.code==='ArrowRight')-Number(ev.code==='ArrowLeft'));
@@ -315,8 +327,9 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       if(press&(Pad.map|Pad.menu|Pad.crouch))action('close');
       else if(press&Pad.roll)action('legend');
       else if(press&Pad.boots)action('gear');
-      else if(press&Pad.use)inspect((selected+1)%seals.length);
-      else if(press&Pad.jet)inspect((selected<0?seals.length-1:selected+seals.length-1)%seals.length);
+      else if(press&Pad.targets)showPage((page+1)%pages.length);
+      else if(press&Pad.use)browse(1);
+      else if(press&Pad.jet)browse(-1);
       else if(press&Pad.jump)action('pin');
       else if(press&Pad.hints)home();
       else if(press&Pad.previous)action('out');

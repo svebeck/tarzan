@@ -5,6 +5,11 @@ import {smooth} from './tomb.ts';
 
 export const lastFire={x:288,y:4};
 export const pit={left:253,right:283,floor:3};
+// The windups and impact frames drive both the poses and damage.
+export const demonTiming={
+  leap:.65,land:1.53,aim:.32,volley:[.86,1.65],fury:[.8,1.35,1.9],
+  erupt:1.18,extinguish:1.78
+} as const;
 export const breach={left:331,right:337};
 export const throneX=343;
 
@@ -69,19 +74,26 @@ export class Abyss {
   busy=false;
   clock=0;
   round=0;
+  enraged=false;
+  get volleyTimes(){return this.enraged ? demonTiming.fury : demonTiming.volley;}
   launch=0;
   target=0;
   wave=-1;
   blast=0;
   volley=0;
+  // The fireballs form on the side the demon has committed to attacking.
+  // All shots in that burst follow this aim, even if the hero runs past.
+  aim?:{x:number;y:number};
   get seated(){return this.guards.some(m=>m.hearts>0);}
   constructor(game:Game){
     this.guards=game.monsters.filter(m=>m.blackKnight);
     this.demon=game.monsters.find(m=>m.demon);
   }
   clear(){
+    this.enraged=false;
     this.clock=this.round=this.blast=this.volley=0;
     this.wave=-1;
+    this.aim=undefined;
     this.bolts.length=this.marks.length=0;
   }
   transform(king:PatrolMonster){
@@ -123,6 +135,7 @@ export class Abyss {
   fight(m:PatrolMonster,p:{x:number;y:number},foot:number,dt:number){
     if(!m.hearts || m.king && this.seated)return 0;
     let hit=0;
+    if(m.demon && !this.clock)this.enraged=m.bossPhase===2;
     this.clock+=dt;
     this.blast=Math.max(0,this.blast-dt);
     if(m.king){
@@ -134,19 +147,18 @@ export class Abyss {
         }
       }else this.volley=0;
     }else{
-      const angry=m.hearts<=m.rules.hearts/2;
       const t=this.clock;
-      if(t<.65){
+      if(t<demonTiming.leap && !this.aim){
         m.facing=Math.sign(p.x-m.x)||m.facing;
         this.launch=m.x;
         this.target=Math.max(255,Math.min(281,p.x));
       }
       switch(this.round%3){
         case 0:{
-          const f=smooth((t-.65)/.88);
+          const f=smooth((t-demonTiming.leap)/(demonTiming.land-demonTiming.leap));
           m.y=pit.floor+2.55*Math.sin(f*Math.PI);
           m.x=this.launch+(this.target-this.launch)*f;
-          if(t>=1.53 && t-dt<1.53){this.wave=0;this.blast=.24;}
+          if(t>=demonTiming.land && t-dt<demonTiming.land){this.wave=0;this.blast=.24;}
           if(this.wave>=0){
             this.wave+=dt*10;
             const distance=Math.abs(p.x-m.x);
@@ -156,24 +168,25 @@ export class Abyss {
           break;
         }
         case 1:
-          for(const cue of angry?[.8,1.35,1.9]:[.86,1.65]){
-            if(t>=cue && t-dt<cue)this.volleyAt(m,p,.28,7.4);
+          if(!this.aim && t>=demonTiming.aim)this.aim={x:p.x,y:p.y};
+          for(const cue of this.volleyTimes){
+            if(this.aim && t>=cue && t-dt<cue)this.volleyAt(m,this.aim,.28,7.4);
           }
           break;
         case 2:
           if(!this.marks.length){
-            for(const dx of angry?[-8,-4,0,4,8]:[-5,0,5]){
+            for(const dx of this.enraged?[-8,-4,0,4,8]:[-5,0,5]){
               const x=p.x+dx;
               if(x>253 && x<283)this.marks.push(x);
             }
           }
-          if(t>1.18 && t<1.78){
+          if(t>demonTiming.erupt && t<demonTiming.extinguish){
             for(const x of this.marks)if(Math.abs(p.x-x)<.86)hit=Math.sign(p.x-x)||1;
           }
           break;
       }
-      if(t>(angry?2.68:3.18)+(this.round%3===0?1:0)){
-        this.clock=0;this.round++;this.wave=-1;this.marks.length=0;
+      if(t>(this.enraged?2.68:3.18)+(this.round%3===0?1:0)){
+        this.clock=0;this.round++;this.wave=-1;this.marks.length=0;this.aim=undefined;
       }
     }
     for(let i=this.bolts.length-1;i>=0;i--){

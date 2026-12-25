@@ -34,7 +34,7 @@ test('Expedition patrols have their own health and do not duplicate guardian rew
     assert.deepEqual(variants('cactus'),[4]);
     assert.deepEqual(variants('bear'),[8]);
     assert.equal(patrols.find(m=>m.kind==='spider' && m.icy).hearts,6);
-    assert.equal(g.monsters.find(m=>m.boss==='bear').hearts,12);
+    assert.equal(g.monsters.find(m=>m.boss==='bear').hearts,46);
     e.victory(g,e.bosses.get(g.monsters.find(m=>m.boss==='bear')));
     const {game:restored}=resumeWorld(1479,structuredClone(snapshot(g,1479,0,'hands')));
     try{
@@ -42,6 +42,56 @@ test('Expedition patrols have their own health and do not duplicate guardian rew
       assert.equal(restored.monsters.find(m=>m.kind==='bear').hearts,8);
     }finally{restored.dispose();}
   }finally{g.dispose();}
+});
+
+test('only wounded veterans and the captain catch the quick second swing',()=>{
+  const {game:g}=resumeWorld(1479);
+  try{
+    const captain=g.monsters.find(m=>m.boss==='captain');
+    const recruit=g.monsters.find(m=>m.kind==='swordsman' && m.y>96);
+    const veterans=['swordsman','axeman'].map(kind=>g.monsters.find(m=>m.kind===kind && m.y<96));
+    for(const m of [recruit,...veterans,captain]){
+      for(const wounded of [false,true]){
+        m.resetBoss();
+        if(wounded)m.hearts=m.rules.hearts/2+1;
+        assert.ok(m.hit(1,'pickaxe'));
+        for(let i=0;i<21;i++)m.step(g.physics,1/60,g.cave);
+        const parry=wounded && m!==recruit;
+        assert.equal(m.guarding,parry,m.kind);
+        const before=m.hearts;
+        assert.ok(m.hit(1,'pickaxe'));
+        assert.equal(before-m.hearts,parry?.5:1.5);
+        assert.equal(m.countering,parry);
+      }
+    }
+    assert.equal(captain.sabre.move,'stab');
+    captain.resetBoss();
+    assert.ok(!captain.guarding && !captain.countering);
+  }finally{g.dispose();}
+});
+
+test('Stonebreaker halves the clean hits needed against a crypt axeman',()=>{
+  for(const upgraded of [false,true]){
+    const {game:g}=resumeWorld(1479);
+    try{
+      const guard=g.monsters.find(m=>m.kind==='axeman' && m.y===43);
+      g.owned.add('pickaxe');
+      if(upgraded)g.expedition.relics.add('hammer');
+      g.player.setTranslation({x:guard.x+1.5,y:guard.y+.8},true);
+      const aim={x:-1,y:0};
+      let hits=0;
+      for(let f=0,next=0;f<360 && guard.hearts;f++){
+        if(f>=next && !guard.guarding && g.strikeMonster(aim,'pickaxe',true)){
+          next=f+21;
+          hits++;
+        }
+        g.step(g.player.translation().x-guard.x>1.4?-1:0);
+      }
+      assert.equal(guard.hearts,0);
+      assert.equal(hits,upgraded?4:8);
+      assert.equal(g.hearts,g.maxHearts);
+    }finally{g.dispose();}
+  }
 });
 
 test('the crossing has distinct defenders and lava crawlers have rock under them',()=>{

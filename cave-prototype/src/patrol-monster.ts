@@ -54,6 +54,20 @@ export class PatrolMonster {
   justFading=false;
   carriedPickup:Pickup|undefined;
   private attackElapsed:number|null=null;
+  // Sample the phase when winding up. A hit during anticipation must never
+  // shorten the current warning or change the attack the player is dodging.
+  get bossPhase(){return this.bossId && this.hearts*2<=this.rules.hearts ? 2 : 1;}
+  attackPhase=1;
+  private comboOpener=false;
+  get attackDuration(){
+    if(this.comboOpener){
+      if(this.boss==='bear')return this.rules.windup+this.rush+.58;
+      // Hook counters already accelerate the cast. Stacking both bonuses
+      // would make the second web arrive during damage immunity.
+      if(this.kind==='webSpider' && !this.countering)return 1.15;
+    }
+    return this.rules.duration;
+  }
   private attackSpent=false;
   private biteTravel=0;
   readonly leap?:{target:number;airborne:boolean;impact:number};
@@ -86,8 +100,14 @@ export class PatrolMonster {
   get spawnPoint() {return this.area;}
   get eliteId() {return this.area.eliteId;}
   get arenaLeft() {return this.area.left;}
-  get rush() {return this.charging ? .69 : this.boss==='bear' ? 1.04 : this.boss==='serpent' ? .64 :
-    this.kind==='ram' ? .72 : this.kind==='bear' ? .32 : 0;}
+  get rush() {
+    if(this.charging)return .69;
+    // Keep a dodged lunge within running distance of the exposed head.
+    // Movement, pose, contact and the weak spot all use the same clock.
+    if(this.boss==='serpent')return this.expedition ? .46 : .64;
+    if(this.boss==='bear')return this.expedition ? .86 : 1.04;
+    return this.kind==='ram' ? .72 : this.kind==='bear' ? .32 : 0;
+  }
   private standard:MonsterRules;
   private thrust?:MonsterRules;
   private expedition=false;
@@ -98,12 +118,16 @@ export class PatrolMonster {
   setExpeditionHealth(hearts:number){
     this.expedition=true;
     // Veteran melee patrols close distance faster and leave less time
-    // between attacks. Keep their windups and boss attack timings intact.
+    // between attacks. Preserve the warning before each strike.
     const veteran=!this.bossId && !this.blackKnight && hearts>=6 &&
       ['swordsman','axeman','knight','troll','vampire','wolf','mummy','snake'].includes(this.kind);
     const pace=veteran ? (hearts>=9 ? 1.2 : 1.1) : 1;
     const {speed,windup,duration}=this.standard;
     this.standard={...this.standard,hearts,speed:speed*pace,duration:windup+(duration-windup)/pace};
+    // Turn for the next charge before one flurry can finish the whole fight.
+    if(this.boss==='bear')this.standard.duration=2.85;
+    // Leave room to jump the low sweep even when the army blocks retreat.
+    if(this.boss==='pharaoh')this.standard.attackHeight=1.35;
     // The wider Expedition nest also has to cover the 22-tile cable.
     if(this.kind==='webSpider')this.standard.trigger=24;
     if(this.thrust)this.thrust={...this.thrust,hearts};
@@ -219,7 +243,8 @@ export class PatrolMonster {
     // Only unfinished fights reset.
     if(!this.hearts) return;
     this.hearts=this.rules.hearts;
-    this.charging=false;
+    this.charging=this.comboOpener=this.nextStab=false;
+    this.attackPhase=1;
     this.drillHits=this.dive=0;
     this.slam?.clear();
     this.x=this.area.x;
@@ -347,7 +372,7 @@ export class PatrolMonster {
     }
     if(this.boss==='pharaoh' && weapon==='drill') {
       if(this.counter && this.attackElapsed!==null) return false;
-      if(++this.drillHits===3) {
+      if(++this.drillHits>=(this.bossPhase===2 ? 2 : 3)) {
         this.drillHits=0;
         this.attackElapsed=null;
         this.guardTimer=0;
@@ -405,7 +430,13 @@ export class PatrolMonster {
     this.startStagger(stun ? .6 : STAGGER_SECONDS);
     if(this.hearts && melee && !this.contactOnly && !this.leap) {
       this.facing=-direction;
-      this.guardTimer=this.stagger+(this.king || heavyGuard ? 0 : GUARD_DELAY)+GUARD_SECONDS;
+      // Brace as stagger ends to interrupt repeated frontal swings.
+      // The captain and veteran blades learn to do this after taking damage.
+      const veteranBlade=(this.kind==='swordsman' || this.kind==='axeman') && this.rules.hearts>=9;
+      const parry=this.expedition && (this.kind==='webSpider' || this.kind==='wizard' ||
+        this.boss==='pharaoh' || this.boss==='captain' && this.hearts<=this.rules.hearts*.75 ||
+        veteranBlade && this.hearts<=this.rules.hearts/2);
+      this.guardTimer=this.stagger+(this.king || heavyGuard || parry ? 0 : GUARD_DELAY)+GUARD_SECONDS;
     }
     const weight=this.boss || this.king ? .2 : heavyGuard ? .4 : this.kind==='webSpider' || this.kind==='wizard' || this.kind==='gunner' ? .34 :
       this.kind==='troll' || this.kind==='crab' || this.kind==='shark' ? .68 : 1;
@@ -416,6 +447,11 @@ export class PatrolMonster {
 
   beginAttack(towardPlayer:number,counter=false,distance=Infinity) {
     if(!this.canAttack) return;
+    this.attackPhase=this.bossPhase;
+    // Alternate a quick follow-up with a full recovery. Both attacks get
+    // their own windup, and a web must leave the field before the next cast.
+    this.comboOpener=this.attackPhase===2 && !this.comboOpener &&
+      (this.boss==='bear' || this.kind==='webSpider' || this.boss==='serpent');
     // Commit at windup so the animation and hit test always use the same move.
     if(this.kind==='pirate') {
       this.sabreMove=counter || this.nextStab ? stab : overhead;
@@ -455,8 +491,12 @@ export class PatrolMonster {
         if(!this.dive)this.beginAttack(Math.sign(player.x-this.x)||this.facing);
         return;
       }
-      if(this.canAttack && player.x>=this.area.left-5 && Math.abs(player.x-this.x)>this.rules.trigger) {
-        this.x=Math.min(this.area.right-1,Math.max(this.area.left+1,player.x));
+      const flank=this.comboOpener && this.bossPhase===2;
+      if(this.canAttack && player.x>=this.area.left-5 && (flank || Math.abs(player.x-this.x)>this.rules.trigger)) {
+        // Breach on the opposite side of the swimmer. The bubbles mark
+        // a fixed spot for the entire dive, even if the player changes sides.
+        const x=flank ? player.x+(Math.sign(player.x-this.x)||this.facing)*3.2 : player.x;
+        this.x=Math.min(this.area.right-1,Math.max(this.area.left+1,x));
         this.y=this.area.y;
         this.vx=this.vy=0;
         this.dive=.85;
@@ -512,7 +552,7 @@ export class PatrolMonster {
       this.attackElapsed+=dt*this.attackRate;
       // Avoid delaying a throw by a tick when 90 steps add up to 1.4999999999999996.
       if(Math.abs(this.attackElapsed-this.rules.windup)<1e-10)this.attackElapsed=this.rules.windup;
-      if(this.attackElapsed>=this.rules.duration && !this.leap?.airborne){this.attackElapsed=null;this.charging=false;}
+      if(this.attackElapsed>=this.attackDuration && !this.leap?.airborne){this.attackElapsed=null;this.charging=false;}
     }
     if(player && this.hearts && (this.blackKnight || this.king && this.expedition)){
       const dx=player.x-this.x;
@@ -555,7 +595,8 @@ export class PatrolMonster {
       // The web boss only needs a small step to launch its shot.
       const duration=this.sabre?.drive ?? (this.kind==='spider' ? .14 : this.kind==='shark' ? .26 : .19);
       const phase=1+(this.attackElapsed-this.rules.windup-.035)/duration;
-      const travel=this.kind==='imp' ? .92 : this.kind==='scorpion' ? .64 : this.kind==='vampire' ? 1.32 : this.kind==='knight' ? .82 : this.kind==='axeman' ? .65 :
+      const travel=this.boss==='pharaoh' && this.attackPhase===2 ? 1.62 :
+        this.kind==='imp' ? .92 : this.kind==='scorpion' ? .64 : this.kind==='vampire' ? 1.32 : this.kind==='knight' ? .82 : this.kind==='axeman' ? .65 :
         this.kind==='webSpider' ? .16 : this.kind==='wolf' ? 1.58 : this.kind==='mummy' ? .82 : this.kind==='piranha' ? .68 :
         this.kind==='shark' ? this.biteTravel : this.sabre ? this.sabre.travel : this.countering ? (this.kind==='spider' ? 1.06 : .68) : .37;
       this.vx=phase>0 && phase<1 ? this.facing*travel*this.attackRate*Math.sin(phase*Math.PI)*Math.PI/(2*duration) : 0;

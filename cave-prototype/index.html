@@ -56,12 +56,12 @@
       <div class="mission-label">
         <i></i><span id="objective-label" aria-live="polite">OBJECTIVE</span>
         <time id="map-timer" role="timer" aria-label="Map time" aria-live="off">0:00.0</time>
-        <button id="toggle-hints" type="button" data-tip="" aria-controls="objective" aria-expanded="true" aria-keyshortcuts="H" aria-label="Hide level hints">
+        <button id="toggle-hints" type="button" data-tip="" aria-controls="objective" aria-expanded="false" aria-keyshortcuts="H" aria-label="Show level hints">
           <kbd class="pad-only">Y</kbd>
           <svg aria-hidden="true" viewBox="0 0 14 8"><path fill="currentColor" d="M0 0h4v2h2v2h2V2h2V0h4v2h-2v2h-2v2H8v2H6V6H4V4H2V2H0z"/></svg>
         </button>
       </div>
-      <p id="objective" aria-live="polite">Explore the cave and cut a tunnel</p>
+      <p id="objective" aria-live="polite" hidden></p>
       <label id="boss-health" hidden>
         <span class="boss-name"></span>
         <span class="boss-track"><progress></progress></span>
@@ -155,7 +155,7 @@
         </div>
       </details>
       <div class="game-options">
-        <label><input type="checkbox" id="game-hints" checked> Level hints</label>
+        <label><input type="checkbox" id="game-hints" checked> <span id="game-hints-label">Context hints</span></label>
         <label><input type="checkbox" id="game-sound" checked> Game audio</label>
         <label><input type="checkbox" id="game-music" checked> Music</label>
       </div>

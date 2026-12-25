@@ -80,10 +80,11 @@ function mummy({piece,body,materials}:Rig,pharaoh:boolean) {
     -4,29,-.02,14,1);
   return (enemy:PatrolMonster,time:number,wind:number,hit:number)=>{
     const brace=enemy.guardPose;
+    const reach=pharaoh && enemy.attackPhase===2 ? wind : 0;
     const phase=enemy.stride*.48;
     const step=enemy.canAttack ? Math.sin(phase) : 0;
     const bob=Math.sin(time*3.1)*.025;
-    body.rotation.z=-.065+bob+.19*wind-.29*hit+.065*enemy.collapse;
+    body.rotation.z=-.065+bob+.19*wind-.29*hit+.065*enemy.collapse+.14*reach;
     head.rotation.z=(pharaoh ? .03 : -.14)+step*.08+.18*wind-.13*brace;
     head.position.y=((pharaoh ? 25 : 24)+.42*Math.sin(time*3.1)+wind-hit)/22;
     strip.rotation.z=.18*Math.sin(time*6)+.28*hit;
@@ -95,7 +96,9 @@ function mummy({piece,body,materials}:Rig,pharaoh:boolean) {
       arms[i].rotation.z=1.28+side*(.21+step*.1)+bob+1.01*wind+.51*hit+.82*brace-.86*enemy.collapse;
       if(pharaoh){
         // Draw both hands overhead, then reach with the near hand first.
-        arms[i].rotation.z+=side*(.41+.24*wind)-.34*hit;
+        arms[i].rotation.z+=side*(.41+.24*wind)-.34*hit+.54*reach;
+        arms[i].material.color.r+=reach*2;
+        arms[i].material.color.g+=reach*.75;
         arms[i].position.y=(21+1.8*wind+side*Math.sin(time*3.1))/22;
       }
       arms[i].position.x=(side*4+5*hit)/22;

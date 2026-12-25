@@ -19,7 +19,7 @@ export function expeditionTheme(surface:Uint8Array,x:number,y:number):Theme{
     case 'Throne room':case 'Castle dungeons':case 'Royal vault':case 'Royal Catacombs':
     case 'Royal haulway':case 'Wizard’s gallery':case 'Bell shaft':return 'castle';
     case 'Drowned City':case 'Sunken Aqueduct':case 'Drowned Chapel':case 'Coral Grotto':
-    case 'Jade Aqueduct':case 'Sunken vault':return 'flooded';
+    case 'Jade Aqueduct':case 'Sunken vault':case 'Bellkeeper’s Vault':return 'flooded';
     case 'Molten Abyss':case 'Ember Vein':case 'Cinder Reef':case 'Royal foundry':return 'molten';
     case 'Glacier Run':case 'Mirror lake':case 'Silver pass':return 'snow';
     case 'Tomb lift':case 'Tomb of the Sun':case 'Sand vault':case 'Sun causeway':return 'desert';

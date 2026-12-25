@@ -178,7 +178,7 @@ function fromMine(visit){
     const ambushes=mineRoosts.map(r=>game.monsters.find(m=>m.ceiling?.home.x===r.x && m.ceiling.home.roof===r.roof));
     const seen=new Set(),fought=new Set();
     function step(axis,input) {
-      assert.ok(++ticks<20000,`route timed out at ${JSON.stringify(game.player.translation())}`);
+      assert.ok(++ticks<25000,`route timed out at ${JSON.stringify(game.player.translation())}`);
       game.step(axis,input);
       for(const m of ambushes)if(m.ceiling?.phase==='dive' || m.ceiling?.phase==='lower')seen.add(m);
       if(game.cave.nearbySand>0)sandFell=true;
@@ -307,12 +307,16 @@ test('cross both sinking logs, board the Black Gale, beat the captain and hook u
     assert.ok(!game.activeBoss,'the captain waits until the player boards');
     assert.ok(!game.owned.has('grapple'));
     const captain=game.monsters.find(m=>m.boss==='captain');
-    for(let f=0;f<580 && captain.hearts;f++){
+    const boarding=game.simulationTime;
+    let sawGuard=false;
+    for(let f=0;f<3600 && captain.hearts;f++){
       const dx=captain.x-pos().x;
-      if(f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
+      if(captain.guarding)sawGuard=true;
+      else if(f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
       step(Math.abs(dx)>1.6 ? Math.sign(dx) : 0);
     }
-    assert.ok(game.expedition.won.has('captain'));
+    assert.ok(sawGuard && game.expedition.won.has('captain'));
+    assert.ok(game.simulationTime-boarding>=30);
     while(Math.abs(pos().x-17)>.05)step(Math.sign(17-pos().x));
     advance(10);
     assert.ok(game.owned.has('grapple'));
@@ -320,7 +324,7 @@ test('cross both sinking logs, board the Black Gale, beat the captain and hook u
     advance(120,0,{grappleReel:1});
     assert.ok(game.grapple.attached && pos().y>198);
     game.jump();
-    advance(47,1);
+    for(let f=0;f<80 && pos().x<21.85;f++)step(1);
     assert.equal(place(),'Crow’s nest');
     advance(7,0,{vertical:1});
     assert.ok(game.zipline);
@@ -376,18 +380,22 @@ test('climb the canopy from the mine, dodge the bear, earn Spin Jump and ride to
     const bear=game.activeBoss;
     assert.equal(bear?.boss,'bear');
     assert.ok(!game.owned.has('spin'));
-    let lastJump=-300;
-    for(let f=0;f<495 && bear.hearts;f++){
+    let lastJump=-300,dodges=0;
+    for(let f=0;f<3600 && bear.hearts;f++){
       const dx=bear.x-pos().x,d=Math.abs(dx),front=dx*bear.facing<0;
-      if(front && bear.attackTime>.68 && bear.attackTime<1.6 && d<8 && game.grounded && f-lastJump>55){
+      // Jump earlier when the bear turns around at close range.
+      if(front && bear.attackTime>(d<4?.45:.68) && bear.attackTime<1.6 && d<8 && game.grounded && f-lastJump>55){
         game.jump();
         lastJump=f;
+        dodges++;
       }
       if(!front && f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
       step(front && d>7.5 || !front && d>1.7 || f-lastJump<16 ? Math.sign(dx) : 0);
     }
-    assert.ok(e.won.has('bear'));
+    assert.ok(dodges>=2 && e.won.has('bear'));
+    for(let f=0;f<120 && pos().x>196.1;f++)step(-1);
     cross(196);
+    advance(15);
     assert.ok(game.owned.has('spin'));
     cross(224,[204.85,215.95]);
     assert.ok(e.relics.has('heart1'));
@@ -438,10 +446,10 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     advance(203,0,{vertical:-1});
     const queen=game.activeBoss;
     assert.equal(queen?.kind,'webSpider');
-    for(let f=0;f<500 && queen.hearts;f++){
+    for(let f=0;f<3600 && queen.hearts;f++){
       const dx=queen.x-game.player.translation().x;
       // Either tool can finish the fight if the Queen steals the other.
-      if(f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},game.owned.has('pickaxe')?'pickaxe':'shovel',true);
+      if(!queen.guarding && f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},game.owned.has('pickaxe')?'pickaxe':'shovel',true);
       step(Math.abs(dx)>1.9 ? Math.sign(dx) : 0);
     }
     assert.ok(e.won.has('webSpider'));
@@ -552,16 +560,21 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     const king=game.activeBoss;
     assert.equal(king?.boss,'pharaoh');
     assert.ok(!game.owned.has('drill'));
-    let summoned=false;
-    for(let i=0;i<650 && king.hearts;i++){
+    const summoned=new Set();
+    for(let i=0;i<4200 && king.hearts;i++){
       const army=game.monsters.filter(m=>m.summoned && m.hearts);
-      if(army.length)summoned=true;
-      const nearest=[king,...army].sort((a,b)=>Math.abs(a.x-pos().x)-Math.abs(b.x-pos().x))[0];
+      for(const m of army)summoned.add(m);
+      if(king.hearts>king.rules.hearts*.75)assert.ok(summoned.size<=1);
+      const foes=[king,...army].sort((a,b)=>Math.abs(a.x-pos().x)-Math.abs(b.x-pos().x));
+      const nearest=foes[0];
       const dx=nearest.x-pos().x;
-      if(i%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
+      const aim={x:Math.sign(dx),y:0};
+      if(i%21===6 && !game.monsterTarget(aim,'pickaxe',true)?.monster.guarding)game.strikeMonster(aim,'pickaxe',true);
+      if(game.grounded && foes.some(m=>m.attackTime>.32 && m.attackTime<.56 && Math.abs(m.x-pos().x)<3))game.jump();
       step(Math.abs(dx)>1.65 ? Math.sign(dx) : 0);
     }
-    assert.ok(summoned && e.won.has('pharaoh'));
+    assert.equal(summoned.size,game.monsters.filter(m=>m.summoned).length);
+    assert.ok(summoned.size>1 && e.won.has('pharaoh'));
     walkTo(375);
     advance(10);
     assert.ok(game.owned.has('drill'));

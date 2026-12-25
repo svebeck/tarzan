@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {deathFinish,topple} from './death-art.ts';
 import {pixelRig} from './forest-enemies.ts';
-import {throneX, type Abyss} from './abyss.ts';
+import {demonTiming as timing,pit,throneX, type Abyss} from './abyss.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 import {smooth} from './tomb.ts';
 
@@ -69,15 +69,19 @@ function hunger(){
     '..........kkkuunn','.............knnk','..............knk','...............kk'
   ]),0,46,.10,17);
   const jaw=piece(twin(['k....k..k','kl..kl.kl','klkkllkll','knggnnggn','.knnnuunn','..kkknnun','.....kknn','.......kk']),0,26,.11,9);
-  return {group,pose(t:number,wind:number,talk:boolean,hit:number){
+  return {group,claws,pose(t:number,wind:number,talk:boolean,hit:number,move:number,side:number){
     const breathe=Math.sin(t*4);
-    skull.position.y=(46+Math.round(breathe-wind*3))/22;
+    const crouch=move===0 ? wind : 0;
+    const raise=move===2 ? wind : 0;
+    skull.position.y=(46+Math.round(breathe-wind*3+raise*5-crouch*2))/22;
     jaw.position.y=skull.position.y-(20+Math.round(talk?2+2*Math.sin(t*20):wind*2))/22;
     body.rotation.z=.015*breathe;
     wings.forEach((wing,i)=>{
       const sign=i?1:-1;
-      wing.rotation.z=sign*(.09+.13*Math.sin(t*3)+.36*wind);
-      claws[i].rotation.z=sign*(.29-.08*breathe+.97*wind);
+      wing.rotation.z=sign*(.09+.13*Math.sin(t*3)+.36*wind-.76*crouch);
+      const cast=move===1 && side===sign ? wind : 0;
+      claws[i].position.y=(29+Math.round(raise*7-crouch*5))/22;
+      claws[i].rotation.z=sign*(.29-.08*breathe+(move===1 ? 1.15*cast : .97*wind+.74*raise-.83*crouch));
     });
     for(const m of materials)m.color.setRGB(1+hit*5+wind*.9,1+hit*2,1+hit*2);
   }};
@@ -98,7 +102,35 @@ export function abyssArt(texture:T.Texture){
   const bolt=['..rRr..','.rRoRr.','rRoyyoR','Roywwyo','rRoyyoR','.rRoRr.','..rRr..'];
   const shots=Array.from({length:10},()=>fx.piece(bolt,0,0,1.58,3.5,3.5));
   const flame=['....y....','...oyo...','.r.oyo..r','.Rryyo.or','rRoyooyRr','rRoywyyoR','.rywwwyR.','..owwwo..','..ywwyo..','..owwyo..'];
+  const charge=fx.piece([
+    '.......o.....','......oo.....','....o.oy.....','..o.ooyo...o.','..rooyyo..or.',
+    '..Royyyo.oyr.','.rRyywyoyyR..','oRyywwyyyyo..','.RoywwwhyyRo.',
+    '.RoywwwwhyRo.','..roywwhyoR..','...rRoyooR...','.....rrr.....'
+  ],0,0,1.62,6,11);
+  charge.name='demon-kindling';
   const fires=Array.from({length:5},()=>fx.piece(flame,0,0,1.4,4.5,10));
+  // Broken basalt lifts off the floor before a vent erupts. For the leap,
+  // loose stones only start rattling once the demon commits to landing.
+  const crust=[
+    '..............kk.............',
+    '....kk.......kmuk.....kk.....',
+    '...kmguk..kkkgugkR..kmmuk....',
+    '.kkguunkRkguskunkorkguunkkk..',
+    'kguskkRookknkoRkoyokkgnkkugk.',
+    'kkknnkkoyyoRkyoyyRkRrkkunngkk',
+    '...kkkrRkRoywyyRrkkr..kkk....',
+    '.......r..koyRkk.............',
+    '...........Rrk...............'
+  ];
+  const vents=fires.map((_,i)=>{
+    const rock=fx.piece(crust,0,0,1.42,14,6);
+    rock.name='lifting-basalt';
+    const embers=Array.from({length:6},(_,j)=>fx.piece(j%2 ? ['oy','R.'] : ['kmk','guk','kkn'],0,0,1.44));
+    const light=glow.clone();
+    light.material=glow.material.clone();
+    root.add(light);
+    return {rock,embers,light,flip:i%2?1:-1};
+  });
   const shards=Array.from({length:18},()=>fx.piece(['.kgmmk','kggguk','kuusnk','.knnk.'],0,0,1.5,3,2));
   function update(a:Abyss|undefined,boss:PatrolMonster|undefined,time:number,x:number,y:number){
     root.visible=!!a && (a.busy || x>228 && x<375 && y<38);
@@ -106,8 +138,8 @@ export function abyssArt(texture:T.Texture){
     const t=a.age,ghost=a.apparition,live=boss?.demon && boss.hearts;
     const waiting=a.demon?.hearts && y<10 && x<295 && !live;
     const talking=a.busy && t>2.65 && t<4.9;
-    const wind=a.busy ? ghost.jump*(1-ghost.fall) : a.round%3===0 ? smooth(a.clock/.65)*(1-smooth((a.clock-1.25)/.28)) :
-      a.round%3===1 ? smooth(a.clock/.6)*(1-smooth((a.clock-1.9)/.45)) : smooth(a.clock/1.1)*(1-smooth((a.clock-1.3)/.48));
+    const wind=a.busy ? ghost.jump*(1-ghost.fall) : a.round%3===0 ? smooth(a.clock/timing.leap)*(1-smooth((a.clock-timing.land+.28)/.28)) :
+      a.round%3===1 ? smooth(a.clock/.6)*(1-smooth((a.clock-1.9)/.45)) : smooth(a.clock/.99)*(1-smooth((a.clock-timing.erupt+.18)/.18));
     const fallen=a.demon && !a.demon.hearts && a.demon.visible ? a.demon : undefined;
     actor.group.visible=a.busy ? ghost.scale>0 : !!live || !!fallen || !!waiting;
     actor.group.rotation.z=0;
@@ -117,7 +149,7 @@ export function abyssArt(texture:T.Texture){
       const size=2.36*(a.busy?ghost.scale:1);
       actor.group.scale.set(size,size,1);
       actor.group.position.set(a.busy?ghost.x:a.demon!.x,a.busy?ghost.y:a.demon!.y,.76);
-      actor.pose(time,wind,talking,a.busy?0:a.demon!.hitFlash);
+      actor.pose(time,wind,talking,a.busy?0:a.demon!.hitFlash,live ? a.round%3 : -1,a.demon!.facing);
       if(fallen){topple(actor.group,fallen,2.1,1.12);death.enemy(fallen);}
       glow.position.copy(actor.group.position);glow.position.y+=2;glow.position.z=.7;
       glow.scale.setScalar(size*(3.45+wind));
@@ -133,6 +165,20 @@ export function abyssArt(texture:T.Texture){
       s.position.set(331.1+i%6+.5+Math.sin(i*9)*f,12.7-i%3*.42+f*(2+i%4-8*f),1.55);
       s.scale.setScalar((3+i%3)*Math.max(0,1-f*.68));s.rotation.z=i+f*(i%2?5:-4);
     });
+    charge.visible=false;
+    if(live && boss && a.aim){
+      for(const cue of a.volleyTimes){
+        if(cue<=a.clock)continue;
+        const heat=smooth(1-(cue-a.clock)/.48);
+        charge.visible=heat>0;
+        const hand=actor.claws[boss.facing>0 ? 1 : 0];
+        hand.localToWorld(charge.position.set(1/22,-13/22,0));
+        fx.body.worldToLocal(charge.position);
+        charge.position.z=1.62;
+        charge.scale.set(1+heat*1.35,1+heat*1.6+.15*Math.sin(time*38),1);
+        break;
+      }
+    }
     shots.forEach((s,i)=>{
       if(a.busy && ghost.fold>0){
         s.visible=true;
@@ -143,21 +189,39 @@ export function abyssArt(texture:T.Texture){
         return;
       }
       const b=a.bolts[i];s.visible=!!b;
-      if(b){s.position.set(b.x,b.y,1.6);s.scale.setScalar(2.4);s.rotation.z=time*7;}
+      if(b){s.position.set(b.x,b.y,1.6);s.scale.setScalar(2.4);}
+    });
+    vents.forEach(({rock,embers,light,flip},i)=>{
+      const leap=a.round%3===0;
+      const x=leap ? (i===0 && a.clock>=timing.leap ? a.target : undefined) : a.marks[i];
+      const heat=leap ? (a.clock-timing.leap)/(timing.land-timing.leap) : a.clock/timing.erupt;
+      const lifting=!!live && x!==undefined && heat<1;
+      rock.visible=light.visible=lifting;
+      for(const fleck of embers)fleck.visible=lifting;
+      if(!lifting)return;
+      rock.position.set(x,pit.floor+.035*Math.sin(time*47)*heat,1.42);
+      rock.scale.set(flip*(leap?2.25:1.35),1,1);
+      rock.material.color.setScalar(leap ? 1 : 1+heat*1.7);
+      light.position.set(x,pit.floor+.06,1.38);
+      light.scale.set(leap?4.8:3,1.3+heat,1);
+      light.material.opacity=.25+heat*.62;
+      embers.forEach((s,j)=>{
+        const f=(j*.39+heat*1.8)%1;
+        s.position.set(x+flip*(j-2.5)*(leap?.52:.28)*(.6+f*.42),pit.floor+.12+f*(1-f)*(.56+heat*2.7),1.44);
+      });
     });
     fires.forEach((s,i)=>{
       s.visible=!!live;
       if(!s.visible || !boss)return;
-      const warning=a.round%3===0 && a.clock<1.53;
-      if((warning && i===0) || (a.marks[i]!==undefined && a.clock<1.78)){
-        s.position.x=warning?a.target:a.marks[i];
-        s.scale.set(warning?7:4,warning || a.clock<1.18 ? .55+.2*Math.sin(time*34) : 14+Math.sin(time*32),1);
+      if(a.marks[i]!==undefined && a.clock>timing.erupt && a.clock<timing.extinguish){
+        s.position.x=a.marks[i];
+        s.scale.set(4,14+Math.sin(time*32),1);
       }else if(i<2 && a.wave>=0){
         s.position.x=boss.x+(i?1:-1)*a.wave;
-        s.visible=s.position.x>253 && s.position.x<283;
+        s.visible=s.position.x>pit.left && s.position.x<pit.right;
         s.scale.set(2.8,2+.25*Math.sin(time*28),1);
       }else s.visible=false;
-      s.position.y=3;
+      s.position.y=pit.floor;
     });
   }
   return {root,update};

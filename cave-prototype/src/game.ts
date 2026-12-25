@@ -2012,7 +2012,10 @@ export class Game {
     if(this.army.length && this.worldBoss?.boss==='pharaoh') {
       if(!this.worldBoss.hearts) {
         for(const soldier of this.army) soldier.hearts=0;
-      } else if((!this.fires.length || this.combatStarted) && start.x>=(this.worldBoss.attackFromX ?? -Infinity) && this.summoned<this.army.length && (this.waveTime-=STEP)<=0) {
+      } else if((!this.fires.length || this.combatStarted) && start.x>=(this.worldBoss.attackFromX ?? -Infinity) && this.summoned<this.army.length &&
+          // In the longer tomb fight, wake one sarcophagus per quarter.
+          (!this.expedition || this.worldBoss.hearts/this.worldBoss.rules.hearts<=1-this.summoned/this.army.length) &&
+          (this.waveTime-=STEP)<=0) {
         this.army[this.summoned++].setSummoned(true);
         this.waveTime=this.summoned%2 ? .55 : 3.2;
       }

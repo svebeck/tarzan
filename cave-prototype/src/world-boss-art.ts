@@ -42,7 +42,7 @@ export function worldBossArt(kind:WorldBoss) {
     const drive=smooth(t,enemy.rules.windup-.06,enemy.rules.windup+.07)*
       (1-smooth(t,enemy.rules.windup+enemy.rush-.13,enemy.rules.windup+enemy.rush));
     const recovery=smooth(t,enemy.rules.windup+enemy.rush,enemy.rules.windup+enemy.rush+.19)*
-      (1-smooth(t,enemy.rules.duration-.46,enemy.rules.duration));
+      (1-smooth(t,enemy.attackDuration-.46,enemy.attackDuration));
     const stride=enemy.stride*.24;
     const breath=Math.sin(time*3.4);
     const flash=1+enemy.hitFlash*5;
@@ -54,7 +54,8 @@ export function worldBossArt(kind:WorldBoss) {
     if(hump && scar && claws){
       // Dig in, drive from the hindquarters, then skid with the chin low.
       const bounce=(.25+.84*drive)*Math.abs(Math.sin(stride));
-      const shoulder=bounce+.28*breath-1.6*wind-1.7*recovery;
+      const braced=enemy.attackDuration<enemy.rules.duration ? wind : 0;
+      const shoulder=bounce+.28*breath-1.6*wind-1.7*recovery-braced;
       hump.position.y=(12+shoulder)/22;
       hump.rotation.z=-.12*wind-.09*drive-.12*recovery;
       scar.position.set(-13/22,(15+shoulder-10*hump.rotation.z)/22,.07);
@@ -62,8 +63,8 @@ export function worldBossArt(kind:WorldBoss) {
       scar.material.color.setScalar(flash+recovery*(2+.8*Math.sin(time*16)));
       head.position.set((8-2*wind+2*drive)/22,(12+shoulder-2.2*drive-1.6*recovery)/22,.05);
       head.rotation.z=.27*wind-.14*drive-.24*recovery+.035*breath;
-      claws.visible=drive>.5;
-      claws.position.y=(5+bounce)/22;
+      claws.visible=drive>.5 || braced>.35;
+      claws.position.y=(5+bounce+4*braced)/22;
       legs.forEach((leg,i)=>{
         const rear=i<2,near=i===0||i===3;
         const phase=stride+(near?0:Math.PI)+(rear ? 1.65-1.25*drive : 0);

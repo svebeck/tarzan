@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {before,after} from 'node:test';
-import {Vector3} from 'three';
+import {Texture,Vector3} from 'three';
 import RAPIER from '@dimforge/rapier2d-compat';
 import {PatrolMonster} from '../src/patrol-monster.ts';
 import {jungleEnemy} from '../src/jungle-art.ts';
@@ -9,6 +9,9 @@ import {patrolSpiderModel} from '../src/spider-art.ts';
 import {worldBossArt} from '../src/world-boss-art.ts';
 import {YetiFight} from '../src/yeti.ts';
 import {yetiArt} from '../src/yeti-art.ts';
+import {islandEnemy} from '../src/island-enemies.ts';
+import {Abyss,demonTiming} from '../src/abyss.ts';
+import {abyssArt} from '../src/abyss-art.ts';
 
 await RAPIER.init();
 before(()=>{
@@ -50,6 +53,52 @@ test('the spider queen gathers silk before firing and releases it on the strike'
   const silk=attack('webSpider',patrolSpiderModel(true),'winding-silk',1);
   assert.equal(silk(-.1).visible,true);
   assert.equal(silk(0).visible,false);
+});
+
+test('the captain primes his pistol and the macaw folds its raised wing as it dives',()=>{
+  const rig=islandEnemy('pirate',true);
+  const captain=new PatrolMonster('pirate',{x:0,y:0,left:-5,right:5,boss:'captain'});
+  const gun=rig.group.getObjectByName('pistol-prime');
+  const wing=rig.group.getObjectByName('macaw-raised-wing');
+  for(const facing of [-1,1]){
+    captain.facing=facing;
+    const arms=captain.arsenal;
+    arms.action='pistol';
+    arms.elapsed=.55;
+    arms.flight={position:{x:0,y:4},facing,age:.5};
+    rig.update(captain,0,0);
+    assert.ok(gun.visible && wing.visible);
+    assert.ok(gun.getWorldPosition(new Vector3()).x*facing>0);
+    arms.elapsed=.7;
+    arms.flight.age=.8;
+    rig.update(captain,0,0);
+    assert.ok(!gun.visible && !wing.visible);
+  }
+});
+
+test('the demon kindles the committed claw and lifts rock only at future eruptions',()=>{
+  const boss=new PatrolMonster('knight',{x:265,y:3,left:255,right:281,demon:true});
+  const a=new Abyss({monsters:[boss]});
+  const rig=abyssArt(new Texture());
+  const charge=rig.root.getObjectByName('demon-kindling');
+  const stones=rig.root.getObjectsByProperty('name','lifting-basalt');
+  const pose=clock=>{a.clock=clock;rig.update(a,boss,clock,270,3.8);};
+  a.round=1;
+  for(const side of [-1,1]){
+    boss.facing=side;
+    a.aim={x:boss.x+side*5,y:3.8};
+    pose(.71);
+    assert.ok(charge.visible && (charge.position.x-boss.x)*side>1);
+    pose(2);
+    assert.ok(!charge.visible);
+  }
+  a.clear();
+  a.round=2;
+  a.marks.push(261,266,271);
+  pose(demonTiming.erupt-.1);
+  assert.deepEqual(stones.filter(s=>s.visible).map(s=>s.position.x),a.marks);
+  pose(demonTiming.erupt+.1);
+  assert.ok(stones.every(s=>!s.visible));
 });
 
 test('the bear and serpent lower their heads and drive forward in both directions',()=>{

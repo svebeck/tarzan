@@ -293,12 +293,23 @@ export function islandArt(root:T.Group,s:IslandTrial) {
         const gun=draw(x,25,8,7,-.52),r=gun.rect;
         for(let j=0;j<11;j++)spar(r,0,j*8,128);
         disc(r,64,50,24,ink);disc(r,64,50,20,steel);disc(r,64,50,14,ink);
-        const flash=draw(x,27,2,2,-.2);disc(flash.rect,16,16,13,red);disc(flash.rect,16,16,10,gold);disc(flash.rect,16,16,7,light);
+        const flash=draw(x,27,2,2,-.2);
+        const powder=[
+          '.....r......r..','..r..ro....ro..','..or.oy...ro...',
+          '...oyooy.oyo..r','r..ryyoyyyo.ro.','.royywyywyyor..',
+          '...oywwwwwyo...','royywwwwwwyyyor','..oywwwwwyo....',
+          '.royyywyyyyoor.','ro..oyyyroy..ro','...rooyr..or...',
+          '..ro.ry...ro...','..r..o.....r...','.....r.........'
+        ];
+        powder.forEach((row,v)=>[...row].forEach((ch,u)=>{
+          if(ch!=='.')flash.rect(1+2*u,29-2*v,2,2,ch==='r'?red:ch==='o'?gold:ch==='y'?light:'#fff');
+        }));
         const ball=draw(x,27.35,1,1,.95);disc(ball.rect,8,8,7,ink);disc(ball.rect,8,8,5,steel);ball.rect(4,10,4,2,light);
         ticks.push(()=>{
           const phase=volley(s.time,i),u=x-14*(phase-1);
           flash.mesh.visible=phase>.25 && phase<1.13;
-          flash.mesh.scale.setScalar(.45+phase*.6);
+          const fire=phase>=1;
+          flash.mesh.scale.setScalar(fire ? 1.7-(phase-1)*8 : .18+phase*.43+.08*Math.sin(phase*47));
           ball.mesh.visible=phase>=1 && phase<=1.92 && !shields.some((v,j)=>j<s.stage && v+2>u && v+2<x);
           ball.mesh.position.x=u;
         });

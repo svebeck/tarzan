@@ -82,6 +82,9 @@ export function yetiArt() {
     if(!fight || !group.visible) return;
     const {boss,windup,lift,recovery,shot}=fight;
     const breath=Math.sin(time*3.1),raise=smooth(windup,0,.8) || smooth(lift,0,1) || smooth(recovery,.48,1);
+    // For a line drive he draws back to his shoulder, bracing the other
+    // hand against the snowball before extending to the same release point.
+    const brace=fight.fastball ? smooth(windup,0,.4)*(1-smooth(windup,.68,1)) : 0;
     const snap=Math.sin(Math.PI*recovery);
     body.position.set(boss.x,boss.y,1.05);
     body.rotation.z=.075*snap-.045*raise-.08*boss.hitFlash;
@@ -91,8 +94,8 @@ export function yetiArt() {
     head.rotation.z=-.1*raise+.11*snap;
     for(const {arm,hand,side} of arms) {
       const leading=side===-1;
-      const x=leading ? -17-5*snap-4*Math.sin(raise*Math.PI) : 16+raise*2;
-      const y=leading ? 10+26*raise+6*snap : 10+5*raise+2*snap;
+      const x=leading ? -17-5*snap-4*Math.sin(raise*Math.PI)+7*brace : 16+raise*2-19*brace;
+      const y=leading ? 10+26*raise+6*snap-12*brace : 10+5*raise+2*snap+9*brace;
       hand.position.set(x/22,(y+.7*breath)/22,.21);
       const dx=hand.position.x-arm.position.x,dy=hand.position.y-arm.position.y;
       arm.rotation.z=Math.atan2(dx,-dy);
