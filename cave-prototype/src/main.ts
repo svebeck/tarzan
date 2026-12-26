@@ -44,11 +44,13 @@ import { PickupEffects } from './pickup-effects.ts';
 import { bossEndingArt } from './boss-ending-art.ts';
 import { burstAt,revealSeconds } from './boss-ending.ts';
 import { pickupPose } from './pickup-pose.ts';
-import { mantleFor } from './hero-armour.ts';
+import { armourFor,baseArmour } from './hero-armour.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
 import {oilFireView} from './desert-art.ts';
 import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
-import { isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
+import {rangedArt} from './ranged-art.ts';
+import {pickupPixels} from './pickup-pixels.ts';
+import { usesAmmo,isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
 import { WalkCycle } from './walk-cycle.ts';
 import { actionPose, airAction, pointingArm, tiltedAim, type Action } from './action-poses.ts';
 import { STRIKE_TICK, SWING_TICKS, toolSwing } from './tool-swing.ts';
@@ -76,7 +78,7 @@ import { portalBlink, portalWarp } from './portal-effect.ts';
 import { thunderDue } from './canopy.ts';
 import { GameAudio } from './audio.ts';
 import { gameplayTheme } from './score.ts';
-import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, pixelJetpack, abilityPixels, type Character } from './emberdeep.ts';
+import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, pixelJetpack, type Character } from './emberdeep.ts';
 import type { ActiveEffect, EffectSound } from './effect-sounds.ts';
 import { environments } from './environments.ts';
 import { cableY, woods, ziplineHang } from './woodlands.ts';
@@ -176,7 +178,7 @@ const resultsSplits=document.querySelector<HTMLDListElement>('#story-splits')!;
 const resultsScroll=document.querySelector<HTMLElement>('#story-splits-scroll')!;
 const HANDS_STRIKE_TICK=5;
 
-const WALK_ARM_RATE:Record<Tool,number>={hands:1,pickaxe:.90,shovel:.93,grapple:1,drill:.86};
+const WALK_ARM_RATE:Record<Tool,number>={hands:1,bow:1,bombs:.93,pickaxe:.90,shovel:.93,grapple:1,drill:.86};
 const WHEEL_STEP=36;
 const DOWN_DOUBLE_TAP_MS=300;
 const AIM_MODE_STORAGE='basalt-hollow-aim-mode';
@@ -339,7 +341,7 @@ async function start() {
   let replayReturn:(()=>void)|undefined;
   let replayMaps:ReturnType<typeof debugMaps>|undefined;
   const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
-  const shop=moraUI(stage,()=>game,()=>mapHero(dialogue.character,game.expedition),()=>{clearInput();swing=undefined;audio.setPaused(true);},
+  const shop=moraUI(stage,()=>game,()=>mapHero(dialogue.character,armourFor(game)),()=>{clearInput();swing=undefined;audio.setPaused(true);},
     ()=>{clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();});
   const chart=explorerMap(stage,()=>{
     clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();
@@ -362,7 +364,7 @@ async function start() {
   scene.add(abyss.root,extras.group,king.group,shock.group,discharge.group);
   chart.button.onclick=()=>{
     if(!controlsLocked() && game.expedition?.relics.has('map') && !game.dead){
-      clearInput();chart.show(game,usingPad,journalHero(dialogue.character,game.expedition));updateAudioPause();
+      clearInput();chart.show(game,usingPad,journalHero(dialogue.character,armourFor(game)));updateAudioPause();
     }
   };
   const equippedTools=new WeakMap<Game,Tool>();
@@ -399,6 +401,7 @@ async function start() {
   const avatar=miner(true);
   const updatePulley=zipPulley(scene);
   const pixelHero=emberdeepMiner(avatar);
+  let worn=baseArmour;
   const playerDeath=deathFinish(avatar.group);
   const stridePreview=import.meta.env.DEV && debug && previewParams.has('stride')
     ? new (await import('./stride-preview.ts')).StridePreview() : undefined;
@@ -439,7 +442,7 @@ async function start() {
   let keyDoorView:ReturnType<typeof keyDoorArt>|undefined;
   const halls=new Map<number,ReturnType<typeof castleArt>>();
   const jungleViews=new Map<number,ReturnType<typeof jungleArt>>();
-  const shots=projectileArt();
+  const shots=projectileArt(texture);
   scene.add(shots.group);
   const fallingIce=icicleArt();
   const spiderWebs=spiderWebArt();
@@ -456,7 +459,8 @@ async function start() {
   const portalScreen=new T.Vector3();
   const pickupEffects=new PickupEffects();
   const life=lifeDropArt(texture);
-  scene.add(life.group);
+  const ranged=rangedArt(texture);
+  scene.add(life.group,ranged.group);
   const introductions=new BossIntroductions();
   const endingArt=bossEndingArt(texture);
   scene.add(endingArt.group);
@@ -508,7 +512,7 @@ async function start() {
   let hookImpactTime=-Infinity;
   scene.add(...markers.values(),storyVisuals.root,spiderWebs.root,fallingIce.root,
     stunStars,rollBall,pickupEffects.group,lavaBurn.group,rope,hook,hookFlash,arrivalBlink.mesh);
-  avatar.grip.add(bit,launcher,shovel,heldSnowball);
+  avatar.grip.add(bit,launcher,shovel,heldSnowball,ranged.bow,ranged.bomb);
   bit.position.x=.25;
   const gearPanel=document.querySelector<HTMLElement>('#gear')!;
   const fuel=document.querySelector<HTMLElement>('#fuel')!;
@@ -540,6 +544,7 @@ async function start() {
   const grappleButton=document.querySelector<HTMLButtonElement>('[data-tool="grapple"]')!;
   const abilities=['spin','roll','ballBoost','gravityBoots'] as const;
   const pickupSlots:Record<Upgrade|'key',HTMLElement>={
+    bow:document.querySelector('[data-tool="bow"]')!,bombs:document.querySelector('[data-tool="bombs"]')!,
     shovel:shovelButton,pickaxe:pickaxeButton,grapple:grappleButton,drill:drillButton,jet:fuel,
     spin:document.getElementById('spin-hud')!,roll:document.getElementById('roll-hud')!,
     ballBoost:document.getElementById('boost-hud')!,gravityBoots:document.getElementById('boots-hud')!,key:keyHud
@@ -725,6 +730,16 @@ async function start() {
     }
   }
 
+  function explosionEffect(explosion:{x:number;y:number}){
+    const {x,y}=explosion;
+    playWorldEffect('grenade',explosion);
+    flashImpact(x,y,1.8);
+    for(let i=0;i<graphics.count(32) && bursts.length<fragments.instanceMatrix.count;i++) {
+      const a=Math.random()*Math.PI,s=3+Math.random()*7;
+      bursts.push({x,y,z:1.4,vx:Math.cos(a)*s,vy:Math.sin(a)*s,gravity:14,angle:a-Math.PI/2,
+        life:.24+Math.random()*.22,size:2,stretch:2.4,spin:0,glow:1.4,color:sparkColors[i%2]});
+    }
+  }
   function flashImpact(x:number,y:number,strength:number) {
     impactFlash.position.set(x,y,1.46);
     impactFlash.material.color.setHex(0xffc777).lerp(sparkWhite,strength*.60);
@@ -1091,6 +1106,11 @@ async function start() {
     for(const button of toolButtons) {
       const kind=button.dataset.tool as Tool;
       button.disabled=kind!=='hands' && !game.owned.has(kind);
+      if(usesAmmo(kind)){
+        button.hidden=button.disabled;
+        button.dataset.ammo=String(game.ammo[kind]);
+        button.setAttribute('aria-label',upgrades[kind].name+' · '+game.ammo[kind]+' remaining');
+      }
       button.setAttribute('aria-pressed',String(kind===tool));
     }
     for(const button of touchGear) button.hidden=!game.owned.has(button.dataset.gear as Upgrade);
@@ -1106,6 +1126,7 @@ async function start() {
     updateToolAction();
   }
   function updateHookTip() {
+    for(const kind of ['bow','bombs'] as const)pickupSlots[kind].dataset.tip=upgrades[kind].name+' · '+pickupHint(kind,hintInput());
     grappleButton.dataset.tip=grappleButton.disabled ? 'Find the grappling hook pickup to unlock' :
       'Grappling hook (4) · '+pickupHint('grapple',hintInput())+' · Up Down Reel';
   }
@@ -1120,6 +1141,7 @@ async function start() {
     const action=game.machinery.nearby(game) ? 'Use' : game.keyTarget() ? 'Unlock' :
       tool==='hands' ? game.crates.carried ? 'Drop' : game.holdingSnowball ? 'Throw' : 'Use hands' :
       tool==='drill' ? game.drillCoolingDown ? 'Cooling…' : 'Drill' :
+      tool==='bow' ? 'Shoot' : tool==='bombs' ? 'Throw' :
       tool==='grapple' ? game.grapple.deployed ? 'Release' : 'Hook' : 'Dig';
     if(touchTool.textContent!==action) touchTool.textContent=action;
   }
@@ -1239,6 +1261,12 @@ async function start() {
     game.onCarBell=car=>playWorldEffect('hookHit',car,.55);
     game.rewards.inView=p=>Math.abs(p.x-camera.position.x)<halfWidth+2 &&
       Math.abs(p.y-camera.position.y+CAMERA_LIFT)<halfHeight+2;
+    game.rewards.onAmmo=(p,kind)=>{
+      const origin=new T.Vector3(p.x,p.y,1.42).project(camera);
+      updateToolHud();
+      pickupEffects.flyToSlot(kind,pickupSlots[kind],(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2);
+      playWorldEffect('plateClick',p,.8);
+    };
     game.rewards.onHeal=(p,slot)=>{
       const origin=new T.Vector3(p.x,p.y,1.42).project(camera);
       pickupEffects.flyToSlot('life',heartIcons[slot],(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2,life.icon);
@@ -1307,6 +1335,7 @@ async function start() {
   function captureStoryGear(continuingMap=true) {
     if(!storySave || game!==storyGame) return;
     storySave.camp=game.campSave;
+    storySave.ammo={...(game.dead || continuingMap && !!game.camp ? game.checkpointProgress.ammo : game.ammo)};
     storySave.gear=game.dead || continuingMap && !!game.camp ? [...game.checkpointProgress.gear] : [...game.owned];
     if(continuingMap && !game.camp && !game.dead && game.stolenPickup) storySave.gear.push(game.stolenPickup.kind);
     storySave.equippedTool=tool==='hands' || storySave.gear.includes(tool) ? tool : 'hands';
@@ -1375,6 +1404,7 @@ async function start() {
       storyMap.level.spawn={x:KEEP.west-2,y:KEEP.floor+.81};
       storyMap.level.patrols=[];
     }
+    storyMap.level.startingAmmo=save.ammo;
     storyGame=new Game(undefined,storyMap.level);
     if(save.camp)storyGame.resumeCamp(save.camp);
     storyGame.weather=new Weather(storyMap,save);
@@ -1806,7 +1836,7 @@ async function start() {
     return tool==='hands' || tool==='shovel' ? tool : 'pickaxe';
   }
   function toolTarget({direction,keyboard}:Aim):ToolTarget|null {
-    if(game.dead || game.stunned || game.crates.carried || tool==='grapple' || tool==='hands' && game.holdingSnowball) return null;
+    if(game.dead || game.stunned || game.crates.carried || usesAmmo(tool) || tool==='grapple' || tool==='hands' && game.holdingSnowball) return null;
     if(tool==='pickaxe' || tool==='shovel') {
       const target=game.monsterTarget(direction,tool,keyboard);
       if(target) return target;
@@ -1829,7 +1859,7 @@ async function start() {
     return x!==0 && y!==0;
   }
   function startSwing(aim:Aim) {
-    if(game.stunned || tool==='drill' || tool==='grapple' || swing || game.rolling || game.crates.carried || game.digCooldown>0) return false;
+    if(game.stunned || usesAmmo(tool) || tool==='drill' || tool==='grapple' || swing || game.rolling || game.crates.carried || game.digCooldown>0) return false;
     const t=toolTarget(aim);
     const objectTarget=t?.crate || t?.monster || t?.thorn;
     const corner=aimsAtPickaxeCorner(aim) && !objectTarget;
@@ -1988,6 +2018,16 @@ async function start() {
       updateToolAction();
       return;
     }
+    if(usesAmmo(tool)){
+      if(game.fireWeapon(tool,readToolAim().direction)){
+        playWorldEffect(tool==='bow' ? 'hookFire' : 'shovelSwing');
+        updateToolHud();
+      }else if(!game.ammo[tool]){
+        showStatus(tool==='bow' ? 'Out of arrows' : 'Out of bombs');
+        messageUntil=time+1.25;
+      }
+      return;
+    }
     if(tool==='drill'){drillTap=true;return;}
     if(tool==='grapple') {
       const deployed=game.grapple.deployed;
@@ -2134,6 +2174,10 @@ async function start() {
       return;
     }
     if(controlsLocked() || e.target===resultsScroll) return;
+    if(e.code==='KeyI' && !e.ctrlKey && !e.altKey && !e.metaKey){
+      if(!e.repeat)graphics.togglePickupFrames();
+      return;
+    }
     if(e.code==='KeyB' && !e.ctrlKey && !e.altKey && !e.metaKey && game.expedition){
       if(!e.repeat)game.toggleBoots();
       return;
@@ -2568,7 +2612,7 @@ async function start() {
       const aim=readToolAim(game.player.translation(),axis,vertical);
       const facing=chapter && introTime!==null ? (storySave?.chapter===THRONE.id ? -1 : 1) : Math.abs(aim.direction.x)>.06 ? Math.sign(aim.direction.x) : game.facing;
       const usingTool=alive && !game.stunned && !keyPressHandled && itemUseHeld();
-      if(alive && !handPressHandled && tool!=='drill' && tool!=='grapple' && !game.crates.carried) {
+      if(alive && !handPressHandled && !usesAmmo(tool) && tool!=='drill' && tool!=='grapple' && !game.crates.carried) {
         const swingAim=usingTool ? aim : queuedAim;
         if(swingAim) {
           if(usingTool) retargetSwing(swingAim);
@@ -2716,11 +2760,12 @@ async function start() {
           }else dialogue.say('plate');
         }
       }
+      for(const blast of game.blasts)if(blast.age===0)explosionEffect(blast);
       for(const {x,y} of game.projectiles.impacts) {
         burst(x,y,'wood');
         playWorldEffect('landSoft',{x,y},.68);
       }
-      if(alive)for(const shot of game.projectiles.shots)playWorldEffect('hookFire',shot,.86);
+      if(alive)for(const shot of game.projectiles.shots)playWorldEffect(shot.fire ? 'burnIgnite' : 'hookFire',shot,.86);
       if(game.castle && alive) for(const cue of game.castle.events) {
         if(cue.type==='key') keyPickup=cue;
         else playWorldEffect(({open:'hookHit',drop:'landHard',snap:'hookHit',
@@ -2833,6 +2878,12 @@ async function start() {
       }
       for(const monster of game.monsters) {
         if(monster.king || monster.kind==='wizard' || monster.kind==='yeti') continue;
+        const breach=monster.breach;
+        if(breach?.splash){
+          if(Math.abs(monster.x-camera.position.x)<halfWidth && Math.abs(breach.surface-focusY)<halfHeight)
+            splash(monster.x,breach.surface,1,breach.splash==='in',monster.facing*2.7,breach.splash==='in'?-6:5);
+          breach.splash=null;
+        }
         const attack=monster.attackTime;
         if(monster.boss==='bear' && attack!==null){
           const launch=monster.rules.windup;
@@ -2910,16 +2961,7 @@ async function start() {
                 color:explosion ? overheatedSmokeColor : normalSmokeColor});
             }
           }
-          if(explosion) {
-            const {x,y}=explosion;
-            playWorldEffect('grenade',explosion);
-            flashImpact(x,y,1.8);
-            for(let i=0;i<graphics.count(32) && bursts.length<fragments.instanceMatrix.count;i++) {
-              const a=Math.random()*Math.PI,s=3+Math.random()*7;
-              bursts.push({x,y,z:1.4,vx:Math.cos(a)*s,vy:Math.sin(a)*s,gravity:14,angle:a-Math.PI/2,
-                life:.24+Math.random()*.22,size:2,stretch:2.4,spin:0,glow:1.4,color:sparkColors[i%2]});
-            }
-          }
+          if(explosion)explosionEffect(explosion);
         }
         if(monster.sabre) {
           const cue=monster.sabre.windup-monster.sabre.drive+.035;
@@ -2935,7 +2977,7 @@ async function start() {
             playWorldEffect('enemyThump',monster.center,1.15);
           continue;
         }
-        if(monster.kind==='archer') continue;
+        if(monster.kind==='archer' || monster.kind==='cinderMaw') continue;
         if(monster.kind==='cactus' || monster.kind==='mummy' || monster.kind==='scorpion' || monster.kind==='vampire' ||
           monster.kind==='knight' || monster.kind==='swordsman' || monster.kind==='axeman') {
           const cue=monster.rules.windup-.13;
@@ -3148,6 +3190,8 @@ async function start() {
         cactus:'A cactus got you with its spines.',mummy:game.worldBoss ? 'The pharaoh’s army caught you.' : 'A mummy caught you in the dunes.',
         spikes:'You landed on the spikes.',maiden:'The iron maiden snapped shut.',
         lavaFly:'A lava fly scorched you.',
+        sunfin:'A Sunfin caught you. Watch for bubbles before it leaps.',
+        fireball:'A Cinder Maw caught you in its flames.',
         shock:'An electric eel shocked you.',
         pendulum:'Hold Down to duck under the axes.',arrow:'An arrow caught you.',
         knight:'A black knight struck you down.',skeleton:'A skeleton struck you down.',vampire:'A vampire drained your last heart.',
@@ -3223,7 +3267,7 @@ async function start() {
         // Clear the raised snow lip at the bottom of the bob without moving the trigger.
         const tile=Math.floor(x)+Math.floor(pickup.y)*game.cave.width;
         const onSnow=game.cave.solid[tile-game.cave.width]===Material.Snow && !game.cave.solid[tile+game.cave.width];
-        positionPickup(marker,x,pickup.y+(onSnow ? .34 : 0),time,i);
+        positionPickup(marker,x,pickup.y+(onSnow ? .34 : 0),time,i,graphics.settings.pickupFrames);
       }
       const dx=pickup.x-p.x, dy=pickup.y-p.y, distance=Math.hypot(dx,dy);
       if(!game.surface && !game.trial?.hoistPreview && !owned && distance<closestDistance) {
@@ -3548,7 +3592,7 @@ async function start() {
     const inputAim=readToolAim(p,axis,vertical);
     const ropePoints=game.grapple.points,ropeEnd=ropePoints.at(-1);
     const direction=lockedDrill ?? (ropeEnd ? {x:ropeEnd.x-p.x,y:ropeEnd.y-p.y} : inputAim.direction);
-    const isAiming=(inputAim.keyboard ? vertical!==0 : usingPad || pointerKnown) || tool==='drill' || tool==='grapple';
+    const isAiming=(inputAim.keyboard ? vertical!==0 : usingPad || pointerKnown) || usesAmmo(tool) || tool==='drill' || tool==='grapple';
     const carrying=!!game.crates.carried;
     const dead=game.dead;
     const holdingSnowball=tool==='hands' && game.holdingSnowball && !dead && !game.rolling;
@@ -3567,7 +3611,8 @@ async function start() {
     });
     endingArt.update(game.bossEnding,game.rewardReveal,entrance);
     life.update(game.rewards.drops);
-    extras.update(game,renderX,renderY,time);
+    ranged.update(game);
+    extras.update(game,renderX,renderY,time,graphics.settings.pickupFrames);
     const ruler=game.king;
     shock.update(game.dead ? undefined : ruler);
     discharge.update(renderX,renderY,game.lastDamage==='shock' ? game.hurtTicks : 0);
@@ -3829,7 +3874,7 @@ async function start() {
           size:1.55,stretch:2.7+Math.random()*1.7,glow:1.9,life:.13});
       }
     } else trailDistance=0;
-    jetpack.pack.visible=!dead && game.owned.has('jet') && !game.rolling && !game.spinning;
+    jetpack.pack.visible=!dead && game.owned.has('jet') && !game.swimming && !game.rolling && !game.spinning;
     if(snaggedPack.visible) {
       const snag=T.MathUtils.smoothstep(game.simulationTime,.3,1.15);
       snaggedPack.position.set(16.1-1.6*snag,26.6+3*snag,.65);
@@ -3867,7 +3912,6 @@ async function start() {
       bit.scale.setScalar(drillRunning ? .9 : .70);
       heatedDrill.setHeat(game.drillHeat,overheat);
     }
-    avatar.setGravityBoots(game.weighted);
     for(let i=0;i<2;i++) {
       const side=i ? 1 : -1;
       if(feet) {
@@ -3973,7 +4017,10 @@ async function start() {
     } else if(family?.answering && armsFree && !game.rolling){
       avatar.poseArms(undefined,{weight:family.answering,frontArm:1.32,frontElbow:.28,backArm:.35,backElbow:.22});
     } else avatar.poseArms(pixelIdle,originalIdle);
-    launcher.visible=!idle && tool==='grapple' && !dead && !game.rolling && !swinging && !riding && !(posed && stowed);
+    const showWeapon=!idle && !dead && !game.rolling && !swinging && !riding && !(posed && stowed);
+    ranged.bow.visible=showWeapon && tool==='bow';
+    ranged.bomb.visible=showWeapon && tool==='bombs' && game.ammo.bombs>0 && !game.reloading;
+    launcher.visible=showWeapon && tool==='grapple';
     rope.visible=hook.visible=launcher.visible && ropePoints.length>0;
     if(rope.visible) {
       launcher.localToWorld(ropeGrip.set(.4,0,0));
@@ -4148,8 +4195,8 @@ async function start() {
     const viewY=camera.position.y-CAMERA_LIFT;
     scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible,
       game.hasKey || game.keyHidden,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle,graphics.density);
-    const thermo=!!game.expedition?.relics.has('thermo'),mantle=mantleFor(game.expedition);
-    pixelHero.wear(thermo,mantle);
+    worn=armourFor(game,worn);
+    pixelHero.wear(worn);
     pixelHero.update(time,dt,strideSpeed,game.grounded ? 0 : v.y,game.inWater,
       lamp.visible && (!chapter?.outdoors || chapter.mountain!==undefined ||
         !!chapter.forest && renderY<chapter.forest.surface[Math.floor(renderX)]),spinTuck,
@@ -4177,10 +4224,10 @@ async function start() {
     const showPickup=!dead && respawns===game.respawns && !portalTravel;
     if(showPickup && (prize || reward || smallFind))audio.pickup(!!(prize || reward));
     if((prize || reward) && showPickup){
-      const art=prize ? (isEquipment(prize) ? prize : abilityPixels[prize]) : treasurePixels(reward!);
+      const art=prize ? (isEquipment(prize) && !usesAmmo(prize) ? prize : pickupPixels[prize]) : treasurePixels(reward!);
       const heart=reward?.id.startsWith('heart');
       const color=prize ? upgrades[prize].color : reward && 'rows' in reward ? reward.color : heart ? '#ff4954' : '#ffd85a';
-      const pose=showcase.show(dialogue.character,art,color,renderX,baseY,thermo,mantle!=='none');
+      const pose=showcase.show(dialogue.character,art,color,renderX,baseY,worn);
       pose(0);
       avatar.group.visible=rollBall.visible=reticle.visible=tileGizmos.visible=false;
       status.style.visibility=speechBubble.style.visibility='hidden';

@@ -8,7 +8,7 @@ import {recessPools} from './cave.ts';
 import {patrol} from './enemy-catalog.ts';
 import type { AuthoredLevel } from './game.ts';
 import { stampUnityMap, type UnityScene } from './story-unity-maps.ts';
-import { isEquipment, upgrades, type Equipment, type Pickup, type Tool, type Upgrade } from './upgrades.ts';
+import { readAmmo,isEquipment, upgrades, type Equipment, type Pickup, type Tool, type Upgrade } from './upgrades.ts';
 import { mountainLevel, MOUNTAIN_NAMES } from './mountain-levels.ts';
 import { environmentLevel, trailGear, trails, type Environment } from './environments.ts';
 import { woods, woodlandLevel, type ForestPlan } from './woodlands.ts';
@@ -23,6 +23,7 @@ export function readGameMode(mode:string|null):GameMode {
 }
 export type StorySave = {
   camp?:FireSave;
+  ammo?:import('./upgrades.ts').Ammo;
   chapter:number;introSeen:boolean;gear:Upgrade[];equippedTool:Tool|null;
   weatherSeed?:number;
   familySeen?:boolean;
@@ -201,6 +202,7 @@ export function readStorySave(value:string|null):StorySave|null {
       ...(Number.isFinite(saved.weatherSeed) && saved.weatherSeed>=0 && saved.weatherSeed<1 ? {weatherSeed:saved.weatherSeed} : {}),
       ...(frostfangSeen ? {frostfangIntroSeen:true as const} : {}),
       ...(!resumesAtNewAct && (!frostfang || frostfangSeen) && saved.familySeen===true ? {familySeen:true} : {}),
+      ...(saved.ammo && !sealed ? {ammo:readAmmo(gear,saved.ammo)} : {}),
       gear:sealed ? [] : gear,equippedTool:sealed ? 'hands' : equippedTool,
       elapsedMs:resumesAtNewAct ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
@@ -612,7 +614,8 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
   return {
     name:storyChapterName(index),objective,portal,
     level:{layout,spawn,pickups:[],crates:[],startingGear,spider,
-      patrols:scene===5 ? [patrol('eel',21,21.5,4.6)] : undefined,
+      patrols:scene===5 ? [patrol('eel',21,21.5,4.6)] :
+        scene===3 ? [patrol('crystalSlime',43,28,2.25)] : undefined,
       ladders:scene===3 ? [{x:54.5,bottom:30,top:36},{x:66.5,bottom:30,top:36}] : undefined,
       roosts:scene===3 ? [{kind:'bat',x:39.5,roof:36},{kind:'spider',x:74.5,roof:36}] :
         scene===5 ? [{kind:'bat',x:30.5,roof:35}] : [{kind:'bat',x:33.5,roof:34}]}
@@ -715,7 +718,8 @@ function twinSluices(startingGear:readonly Upgrade[]):StoryChapter {
       after:'Follow the portal to Lantern Drift.'},
     preferredTool:'shovel',portal:{x:93.5,y:28.88},
     level:{layout,spawn:{x:8.1,y:34.81},startingGear,crates:[],pickups:pickups.filter(pickup=>!startingGear.includes(pickup.kind)),
-      roosts:[{kind:'spider',x:36.5,roof:39},{kind:'bat',x:46.5,roof:42}]}
+      patrols:[patrol('cinderMaw',34.5,34)],
+      roosts:[{kind:'spider',x:40.5,roof:40},{kind:'bat',x:46.5,roof:42}]}
   };
 }
 
@@ -769,9 +773,21 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
   };
 }
 
+// Restore a chance to find both weapons after each scripted inventory loss.
+const weaponCaches:Partial<Record<number,Pickup>>={
+  [LONG_SEAM_CHAPTER]:{kind:'bow',x:22.5,y:30.82},
+  [TWIN_SLUICES_CHAPTER]:{kind:'bombs',x:38.5,y:34.82},
+  100:{kind:'bow',x:22.5,y:39.82}, // Lantern Drift
+  19:{kind:'bow',x:13.5,y:35.82}, // Gale Ridge
+  20:{kind:'bombs',x:16.5,y:41.82}, // The Frozen Divide
+  220:{kind:'bow',x:21.5,y:24.82}, // The Servants’ Stairs
+  222:{kind:'bombs',x:24.5,y:29.82} // Guardroom Below
+};
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
   const chapter=buildStoryChapter(index,startingGear,introPending);
   chapter.level.fires=storyFires[index];
+  const weapon=weaponCaches[index];
+  if(weapon && !startingGear.includes(weapon.kind))chapter.level.pickups.push({...weapon});
   const {level,portal}=chapter;
   if(level.key && portal && !level.keyDoor && level.flood?.kind!=='lava' && level.alpine?.id!==127)
     buildKeyExit(chapter,index);

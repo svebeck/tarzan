@@ -109,6 +109,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     ladder(17,26,32);deck(17,23,32);
     ladder(22,32,38);deck(22,26,38);
     deck(26,35,38,true);deck(35,41,38);
+    patrol('thornBeetle',27,34,38);
     ladder(39,38,44);deck(39,46,44);
     deck(46,55,44,true);deck(55,61,44);
     ladder(59,44,50);deck(59,65,50);
@@ -178,7 +179,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     ladder(56,33,54);deck(56,61,54);
     zip(59,54,78,46);deck(76,82,46);
     deck(82,90,46,true);deck(90,99,46);
-    patrol('spider',84,88,46);
+    patrol('thornBeetle',84,88,46);
     forest.lights.push([14,37],[18,48],[33,40],[57,54],[80,46],[92,46]);
     forest.afterKey='Cut through the roots. Climb past the bandit and ride above the treetops.';
     portal={x:95.5,y:46.88};

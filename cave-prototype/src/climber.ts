@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {furCollar} from './hero-armour.ts';
+import {airTank,furCollar,gravityHeel,type HeroArmour} from './hero-armour.ts';
 
 // Rear silhouettes use the miner's regular palette at 22 pixels per tile.
 const backs={
@@ -99,7 +99,7 @@ export function rungLift(phase:number) {
   return Math.round(pixelsPerTile*(T.MathUtils.smoothstep(t,0,.5)-t));
 }
 
-function climbSheet(id:keyof typeof backs,pixels:(rows:string[])=>HTMLCanvasElement,heat:boolean,fur:boolean) {
+function climbSheet(id:keyof typeof backs,pixels:(rows:string[])=>HTMLCanvasElement,{heat,mantle,boots,tank}:HeroArmour) {
   const outfit=backs[id];
   const canvas=document.createElement('canvas');
   canvas.width=size*pixelsPerTile;
@@ -144,11 +144,12 @@ function climbSheet(id:keyof typeof backs,pixels:(rows:string[])=>HTMLCanvasElem
       joint(3*side+sway,-5,knee,foot+5,pants,shade);
       joint(knee,foot+5,4*side,foot+2,pants,shade);
       const h=heat?'g':outfit.heel;
-      stamp(['.kkkk.',`k${h}${h}${h}${h}k`,'kbbbbk','kmmvmk','kkkkkk'],side*4-3,foot+3);
+      if(boots)stamp(gravityHeel,side*4-3,foot+4);
+      else stamp(['.kkkk.',`k${h}${h}${h}${h}k`,'kbbbbk','kmmvmk','kkkkkk'],side*4-3,foot+3);
     }
     stamp(outfit.pack,sway-7,5);
     if(heat)stamp(['kggggggggggggk','kBRRRRRRRRRRBk','kRrkgggggkrrRk','kRrkalllakrrRk','kRrkTTTTTkrrRk','kbRkkkkkkkRRbk','kbbbbbbbbbbbbk','kggggggggggggk'],sway-7,2);
-    if(fur)stamp(furCollar,sway-11,6);
+    if(mantle!=='none')stamp(furCollar,sway-11,6);
     stamp(outfit.head,sway-10,18);
     if(id==='wayfarer') {
       for(let j=0;j<10;j++) {
@@ -156,8 +157,9 @@ function climbSheet(id:keyof typeof backs,pixels:(rows:string[])=>HTMLCanvasElem
         stamp(['kRrrk'],x,4-j);
       }
     }
+    if(tank)stamp(airTank,sway-4,7);
     ctx.drawImage(pixels(rows.map(row=>row.join(''))),phase*size,0);
-    stamp(jet,sway-5,3);
+    if(!tank)stamp(jet,sway-5,3);
     ctx.drawImage(pixels(rows.map(row=>row.join(''))),phase*size,size);
   }
   return canvas;
@@ -169,11 +171,11 @@ export function climbingMiner(pixels:(rows:string[])=>HTMLCanvasElement) {
   const mesh=new T.Mesh(new T.PlaneGeometry(size/pixelsPerTile,size/pixelsPerTile),material);
   mesh.position.z=.14;
   mesh.visible=false;
-  function equip(id:keyof typeof backs,heat=false,fur=false) {
-    const key=id+Number(heat)+Number(fur);
+  function equip(id:keyof typeof backs,gear:HeroArmour) {
+    const key=id+Number(gear.heat)+Number(gear.mantle!=='none')+Number(gear.boots)+Number(gear.tank);
     let map=maps.get(key);
     if(!map) {
-      map=new T.CanvasTexture(climbSheet(id,pixels,heat,fur));
+      map=new T.CanvasTexture(climbSheet(id,pixels,gear));
       map.colorSpace=T.SRGBColorSpace;
       map.minFilter=map.magFilter=T.NearestFilter;
       map.generateMipmaps=false;

@@ -1,6 +1,6 @@
 import type {Character} from './emberdeep.ts';
 import {recolor,spriteMap} from './pixel-sheet.ts';
-import {heatColors} from './hero-armour.ts';
+import {gravityBoot,heatColors} from './hero-armour.ts';
 import type {WalkCycle} from './walk-cycle.ts';
 
 export type TravelPose=ReturnType<WalkCycle['travelPose']>;
@@ -195,6 +195,15 @@ const boots=[
   null, // Reuse the outfit's flat boot.
   ['..........','..kBbbk...','..kbbbk...', '..kBBcckk.','.kbbbBBbk.','.kBBByygk.','.kcyykkk..','.kkkk.....','..........','..........'],
   ['..........','..kkk.....','..kBbk.kk.','..kBcckBk.','..kBBcByk.','..kbBByk..','..kbByk...','..kByk....','..kyk.....','..kk......']
+];
+
+// Keep the latch and bright toe on the same ankle at heel strike and toe-off.
+export const gravitySteps=[
+  ['...kkkk...','..kXhhZk..','.kXgyZk...','kXZZik....','kXZZik....','kXhhZk....','.kXhWZk...','..kXhWk...','...kZik...','....kk....'],
+  ['..........','..kkkkk...','.kXhhZk...','.kXgyZk...','.kZZiikk..','.kXhhWXik.','.kXZZhWik.','..kkkZZik.','.....kkk..','..........'],
+  ['..........','..........',...gravityBoot.map(row=>'.'+row+'.'),'..........','..........'],
+  ['..........','.kXhhZk...','.kXgyZk...','.kZZiikkk.','.kXZZhWWik','.kXhhZZZik','.kZZZkkkk.','.kkkk.....','..........','..........'],
+  ['..........','..kkk.....','.kXhZkkk..','.kXgykWik.','..kZZhWik.','..kZXhZk..','...kXZik..','...kZZk...','...kik....','...kk.....']
 ];
 
 const bootColors:Record<Outfit,Record<string,string>>={

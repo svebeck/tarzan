@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {spritePart} from './pixel-sheet.ts';
+import {spriteMap,spritePart} from './pixel-sheet.ts';
+import {pickupPixels} from './pickup-pixels.ts';
 import {ART_PIXELS,snapActor} from './render-scale.ts';
 import { CHILLED_COLOR, glow, HIT_FLASH_COLOR, MUD_STAIN_COLOR } from './art.ts';
 import { upgrades, type Upgrade } from './upgrades.ts';
@@ -140,12 +141,11 @@ function ballTexture() {
   return map;
 }
 
-function ballShell(size=.89) {
+function ballShell() {
   const group=new T.Group();
-  // Share the sheet, but keep the pickup independent of the player's frame.
   const map=(ballAtlas??=ballTexture()).clone();
   const material=new T.MeshBasicMaterial({map,alphaTest:.5,side:T.DoubleSide});
-  const shell=new T.Mesh(new T.PlaneGeometry(size,size),material);
+  const shell=new T.Mesh(new T.PlaneGeometry(.89,.89),material);
   group.add(shell);
   return {group,material,map};
 }
@@ -166,113 +166,90 @@ export function rollingMinerModel(texture:T.Texture) {
   }};
 }
 
-// A rising gold shell with a blue exhaust plume, shared with the HUD.
-export const ballBoostPixels=[
-  '.....kkkk.....','...kkwyygkk...','..kwygccccgk..','.kwgckkWWkgck.',
-  '.kyckkWWWkcck.','.kgckWWWWWWkk.','.kcckkkWWkkck.','..kBckkWWkBk..',
-  '..kaBggyygBak.','.klakkggkkaLk.','.kakklWWlk.ak.',
-  '.kk.kLllLk..k.','....ktlltk....','.....kaak.....','......kk......'
-] as const;
+// A brass bezel around a dark inset reads on both snow and unlit rock.
+// Keep the floating frame separate from the item held by the hero.
+const bezel=[
+  '.........kkkkkkkk.........',
+  '.......kkwwwwyyygkk.......',
+  '.....kkwwyyyyggggggkk.....',
+  '....kwwygkkkkkkkkcgggk....',
+  '...kwygkkvvvvvvvvkkcggk...',
+  '..kwygkvvvvvvvvvvvvkcggk..',
+  '..kwgkvvvddddddddvvvkcgk..',
+  '.kwykvvddddddddddddvvkcgk.',
+  '.kygkvddddddddddddddvkcgk.',
+  'kwykvddddddddddddddddvkcgk',
+  'kwgkvddddddddddddddddvkcgk',
+  'kygkvddddddddddddddddvkcgk',
+  'kygkvddddddddddddddddvkcck',
+  'kygkvddddddddddddddddvkcck',
+  'kygkvddddddddddddddddvkcck',
+  'kggkvddddddddddddddddvkcgk',
+  'kgckvddddddddddddddddvkcgk',
+  '.kgckvddddddddddddddvkcyk.',
+  '.kgckvvddddddddddddvvkcyk.',
+  '..kgckvvvddddddddvvvkcgk..',
+  '..kccckvvvvvvvvvvvvkcggk..',
+  '...kccckkvvvvvvvvkkcggk...',
+  '....kcccbkkkkkkkkbcgck....',
+  '.....kkccbbbbbbbbcckk.....',
+  '.......kkcccccccckk.......',
+  '.........kkkkkkkk.........'
+];
 
-// Each collectible has the silhouette of the equipment it unlocks.
-export function gearModel(kind: Upgrade) {
-  if(kind==='roll') return ballShell().group;
-  if(kind==='ballBoost') {
-    const group=new T.Group();
-    group.add(spritePart([ballBoostPixels,14,15,7,7.5]));
-    return group;
-  }
-  if(kind==='drill') return drillModel().group;
-  if(kind==='shovel') {
-    const group=shovelModel();
-    group.rotation.z=.84;
-    group.position.set(-.11,-.14,0);
-    return group;
-  }
-  if(kind==='grapple') {
-    const color=upgrades.grapple.color;
-    const hook=grappleHook(new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.3,metalness:.3}));
-    hook.scale.setScalar(2.0);
-    hook.position.set(.1,.04,.05);
-    hook.rotation.z=.92;
-    return hook;
-  }
-  const group = new T.Group();
-  const color = upgrades[kind].color;
-  const enamel = new T.MeshStandardMaterial({ color, emissive:color, emissiveIntensity:.3, metalness:.3 });
-  const dark = new T.MeshStandardMaterial({ color:0x293d43, roughness:.5 });
-  const edge = new T.MeshBasicMaterial({ color });
-  function part(geometry:T.BufferGeometry, material:T.Material, x=0, y=0, z=0) {
-    const mesh=new T.Mesh(geometry,material);
-    mesh.position.set(x,y,z);
-    group.add(mesh);
-    return mesh;
-  }
-  if(kind==='pickaxe') {
-    const handle=new T.MeshStandardMaterial({color:0x9b6950,roughness:.8});
-    part(new T.BoxGeometry(.67,.075,.075),handle,-.035);
-    part(new T.BoxGeometry(.10,.29,.095),enamel,.25);
-    part(new T.BoxGeometry(.084,.17,.08),edge,.21,.19).rotation.z=.45;
-    part(new T.BoxGeometry(.07,.17,.075),enamel,.20,-.19).rotation.z=-.49;
-    group.rotation.z=.82;
-  } else if(kind==='spin') {
-    for(let i=0;i<3;i++) {
-      const a=i*Math.PI*2/3;
-      part(new T.TorusGeometry(.31,.065,5,14,1.52),enamel).rotation.z=a;
-      part(new T.ConeGeometry(.15,.26,4),edge,.31*Math.cos(a+1.52),.31*Math.sin(a+1.52),.02).rotation.z=a+1.52;
-    }
-    part(new T.OctahedronGeometry(.13),edge);
-  } else if(kind==='jet') {
-    part(new T.BoxGeometry(.38,.4,.19),dark);
-    for(const x of [-.21,.21]) {
-      part(new T.CapsuleGeometry(.145,.36,3,8),enamel,x,.02);
-      part(new T.CylinderGeometry(.11,.16,.14,8),dark,x,-.32);
-    }
-  } else if(kind==='gravityBoots') {
-    for(const [x,z] of [[-.19,-.12],[.19,.12]]) {
-      part(new T.BoxGeometry(.22,.37,.22),enamel,x-.04,.04,z);
-      part(new T.BoxGeometry(.32,.13,.24),dark,x+.01,-.16,z);
-      part(new T.BoxGeometry(.26,.055,.25),edge,x-.04,.1,z);
-    }
-  }
-  return group;
+function centered(rows:readonly string[]) {
+  const w=Math.max(...rows.map(row=>row.length)),h=rows.length;
+  return spritePart([rows,w,h,Math.floor(w/2),Math.floor(h/2)]);
 }
 
-// Mirror one quadrant to keep the one-pixel rim continuous at both sizes.
-function pickupRim(quarter:string[]) {
-  const top=quarter.map(row=>row+[...row].reverse().join(''));
-  return [...top,...top.slice().reverse()];
+export function gearModel(kind:Upgrade) {
+  return new T.Group().add(centered(pickupPixels[kind]));
 }
-const rim=pickupRim([
-  '..........WWWW','........WW....','......WW......','.....W........',
-  '....W.........','...W..........','..W...........','..W...........',
-  '.W............','.W............','W.............','W.............',
-  'W.............','W.............'
-]);
-const boostRim=pickupRim([
-  '......WWW','....WW...','...W.....','..W......','.W.......',
-  '.W.......','W........','W........','W........'
-]);
 
-export function pickupMarker(kind:Upgrade, texture:T.Texture) {
-  const group=new T.Group();
-  const rows=kind==='ballBoost' ? boostRim : rim, size=rows.length;
-  const ring=spritePart([rows,size,size,size/2,size/2]);
-  ring.material.color.set(upgrades[kind].color);
-  // Display the full atlas frame. Odd-sized images center on a pixel.
-  const item=kind==='roll' ? ballShell(BALL_SIZE/ART_PIXELS).group : gearModel(kind);
-  if(kind==='roll')item.position.set(.5/ART_PIXELS,.5/ART_PIXELS,0);
-  if(kind==='ballBoost')item.position.y=.5/ART_PIXELS;
-  if(kind==='drill')item.position.x=-2/ART_PIXELS;
-  group.add(ring,item,glow(texture,new T.Color(upgrades[kind].color).getHex(),
-    2.4,2.4,0,0,-.12,.46));
-  return group;
+// Hand-drawn growth keeps the single-pixel rays sharp through the whole glint.
+const spark=['.......','.......','...g...','..gwg..','...g...','.......','.......'];
+let glintFrames:T.Texture[]|undefined;
+function pickupGlint(){
+  const glint=centered(spark);
+  const frames=glintFrames??=[
+    glint.material.map!,
+    spriteMap(['.......','...g...','...w...','.gwWwg.','...w...','...g...','.......']),
+    spriteMap(['...g...','...w...','..yWy..','gwWWWwg','..yWy..','...w...','...g...'])
+  ];
+  glint.visible=false;
+  return {glint,frames};
+}
+
+export function framedPickup(rows:readonly string[],texture:T.Texture,color:T.ColorRepresentation) {
+  const frame=centered(bezel),item=centered(rows);
+  frame.position.z=-.03;
+  const halo=glow(texture,new T.Color(color).getHex(),2.8,2.8,0,0,-.12,.68);
+  const {glint,frames}=pickupGlint();
+  frame.visible=false;
+  return Object.assign(new T.Group().add(frame,item,halo,glint),{frame,halo,glint,frames});
+}
+
+export function pickupMarker(kind:Upgrade,texture:T.Texture) {
+  return framedPickup(pickupPixels[kind],texture,upgrades[kind].color);
 }
 
 // Keep the icon and rim rigid together. A yaw oscillation resamples the
 // artwork even when the sprite frame and the camera are both stationary.
-export function positionPickup(marker:T.Group,x:number,y:number,time:number,index:number) {
-  marker.position.set(x,y+.09*Math.sin(time*2.7+index),1);
+export function positionPickup(marker:ReturnType<typeof framedPickup>,x:number,y:number,time:number,index:number,showFrame:boolean,z=1) {
+  const {frame,halo,glint,frames}=marker;
+  const bob=Math.sin(time*2.7+index);
+  frame.visible=showFrame;
+  halo.material.opacity=showFrame ? .68 : .9+.08*bob;
+  const span=showFrame ? 2.8 : 3.1;
+  halo.scale.set(span,span,1);
+  // Stagger nearby finds and alternate sides, leaving the silhouette clear.
+  const cycle=time+index*.73,age=cycle%2;
+  glint.visible=!showFrame && age<.5;
+  if(glint.visible){
+    glint.material.map=frames[2-Math.abs(2-Math.floor(age*10))];
+    glint.position.set((cycle%4<2 ? 10 : -10)/ART_PIXELS,(5+Math.floor(age*10))/ART_PIXELS,.02);
+  }
+  marker.position.set(x,y+.09*bob,z);
   snapActor(marker);
 }
 

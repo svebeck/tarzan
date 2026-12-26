@@ -56,7 +56,7 @@ export function impModel(){
     const recover=1-MathUtils.smoothstep(t,hit+.08,hit+.42);
     const spring=Math.sin(Math.PI*slash);
     const fall=fallPose(enemy.collapse);
-    const gait=enemy.canAttack?Math.sin(enemy.stride*.68):0;
+    const gait=enemy.canAttack || enemy.retreating ? Math.sin(enemy.stride*.68) : 0;
     group.position.set(enemy.x,enemy.y,1.08);
     group.scale.x=enemy.facing;
     body.rotation.z=.14*(wind-slash)-.24*spring+.65*enemy.stagger-1.42*fall;

@@ -5,16 +5,19 @@ type HintPart=string | {key:string; arrow?:string} | {mouse:'left'|'right'};
 
 const pickupControls:Record<Exclude<HintInput,'keyboard'>,Partial<Record<Upgrade,string>>>={
   mouse:{
+    bow:'Left-click to shoot',bombs:'Left-click to throw',
     pickaxe:'Left-click Dig',shovel:'Left-click Dig soft ground',
     drill:'Hold the left mouse button to bore',grapple:'Left-click Fire / release'
   },
   pad:{
+    bow:'RT Shoot',bombs:'RT Throw',
     roll:'Press X to roll, even in the air. Press X again to stand.',
     spin:'Move and press A to spin jump.',
     pickaxe:'RT Dig',shovel:'RT Dig soft ground',
     drill:'Hold RT to bore',grapple:'RT Fire / release'
   },
   touch:{
+    bow:'Tap Shoot',bombs:'Tap Throw',
     roll:'Double-tap Down to roll, even in the air. Tap Up to stand.',
     spin:'Move as you tap Jump to spin.',
     pickaxe:'Tap Dig',shovel:'Tap Dig on soft ground',
@@ -36,7 +39,7 @@ const controls=new RegExp([
   /\b(?:[Ll]eft|[Rr]ight) stick\b/,
   /\b(?:Ctrl|Alt|Space|Esc|[EF]|LT|RT|LB|RB|Up|Down|Left|Right)\b/,
   /(?<=[Pp]ress |[Hh]old |[Tt]ap |or |release )(?:Jump|Fly|Drop|Hook|Dig|Drill|Unlock|[ABXY])\b/,
-  /(?<=\()(?:[1-5HY]|Fly)(?=\))|(?<=Ctrl\+)R\b|[↑↓←→]/
+  /(?<=\()(?:[1-7HY]|Fly)(?=\))|(?<=Ctrl\+)R\b|[↑↓←→]/
 ].map(pattern=>pattern.source).join('|'),'g');
 
 export function hintParts(message:string,input:HintInput):HintPart[] {

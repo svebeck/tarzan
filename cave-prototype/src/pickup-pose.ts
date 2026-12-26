@@ -1,9 +1,9 @@
 import * as T from 'three';
 import {glow} from './art.ts';
 import type {Character} from './emberdeep.ts';
-import type {Equipment} from './upgrades.ts';
+import type {Equipment,AmmoType} from './upgrades.ts';
 import {recolor,spritePart} from './pixel-sheet.ts';
-import {furCollar,heatColors} from './hero-armour.ts';
+import {airTank,baseArmour,furCollar,heatColors,type HeroArmour} from './hero-armour.ts';
 import {CAMERA_DISTANCE,CAMERA_LIFT,snapPixel} from './render-scale.ts';
 
 type Rows=readonly string[];
@@ -72,7 +72,7 @@ const liftedTools={
 };
 
 // Grip pivots measured from the top left of each tool sprite.
-const grips:Record<Equipment,[number,number]>={
+const grips:Record<Exclude<Equipment,AmmoType>,[number,number]>={
   shovel:[24,5],pickaxe:[9,9],drill:[4,6],grapple:[9,8]
 };
 
@@ -115,6 +115,17 @@ const suit=[
   '..kktttkkkktttkk..','.kccBBBk..kBBBcck.','kBBBbbbk..kbbbBBBk',
   'kggccBBk..kBBccggk','kkkkkkkk..kkkkkkkk'
 ];
+const platedBoots=[
+  '..kXhhZk..kZhhXk..','..kXgyZk..kZygXk..',
+  '.kkZZZik..kiZZZkk.','.kXWhhXk..kXhhWXk.',
+  'kXZZZZik..kiZZZZXk','kkkkkkkk..kkkkkkkk'
+];
+const goggles=[
+  '..kkkkkk..kkkkkk..','.kywwyyykkyyywwyk.',
+  'kyWlllaayygalllWyk','kglllaaagggaaallgk',
+  'kgaaaTTgkkgTTaaagk','.kgggggk..kgggggk.','..kkkkk....kkkkk..'
+];
+const breather=['..kkkk..','.kMhhMk.','kMkaakMk','kmkTTkmk','.kmggmk.','..kkkk..'];
 const hip=[
   '.....kkkkk','...kkgyyyk','..kgyggcck','.kggcccBBk','kccBBbbbk.',
   'kBBbbkkk..','kssppsk...','kwppssk...','.kpskkk...',
@@ -156,9 +167,19 @@ function liftingHero(id:Character,heat:boolean){
   const shoulder=sprite(recolor(upper,dye),11.5,10,.02);
   const arm=sprite(recolor(forearm,dye),14,19,.03);
   const collar=sprite(furCollar,0,10,.04);
+  const tank=sprite(airTank,-11,7,-.01),boots=sprite(platedBoots,0,0,.01);
+  const eye=id==='hearthkeeper' ? 11 : 9;
+  const mask=sprite(goggles,0,eye-3,.01),mouth=sprite(breather,0,eye-8,.015);
+  head.add(mask,mouth);
   const fist=sprite(grip,14,0,.09),hand=sprite(palm,14,0,.09);
-  root.add(sprite(recolor(suit,dye)),free,shoulder,arm,collar,head,fist,hand);
-  return {root,collar,pose(raise:number,tool:boolean){
+  root.add(sprite(recolor(suit,dye)),free,shoulder,arm,collar,head,fist,hand,tank,boots);
+  return {root,wear(gear:HeroArmour){
+    collar.visible=gear.mantle!=='none';
+    tank.visible=gear.tank;
+    boots.visible=gear.boots;
+    mask.visible=gear.face==='mask';
+    mouth.visible=gear.face!=='dry';
+  },pose(raise:number,tool:boolean){
     // Pivot around the elbow and keep the prize attached to the wrist.
     const angle=-1.24*(1-raise);
     arm.rotation.z=angle;
@@ -188,13 +209,13 @@ export function pickupPose(texture:T.Texture){
   });
   light.add(halo,core,...rays,...stars);
   group.add(light);
-  function show(id:Character,prize:Rows|Equipment,color:string,x:number,feet:number,heat=false,fur=false){
+  function show(id:Character,prize:Rows|Exclude<Equipment,AmmoType>,color:string,x:number,feet:number,gear=baseArmour){
     const tool=typeof prize==='string' ? prize : undefined;
     const rows=typeof prize==='string' ? liftedTools[prize] : prize;
-    const key=heat ? id+'-thermo' : id;
+    const key=gear.heat ? id+'-thermo' : id;
     let hero=heroes.get(key);
-    if(!hero){hero=liftingHero(id,heat);heroes.set(key,hero);}
-    hero.collar.visible=fur;
+    if(!hero){hero=liftingHero(id,gear.heat);heroes.set(key,hero);}
+    hero.wear(gear);
     let item=items.get(rows);
     if(!item){
       item=tool ? spritePart([rows,rows[0].length,rows.length,...grips[tool]]) : sprite(rows);

@@ -27,6 +27,216 @@ function room(t,x,plan){
   return game;
 }
 
+test('a Cinder Maw commits to one three-shot fan, then pauses',t=>{
+  const game=room(t,9,{patrols:[patrol('cinderMaw',16,4)]});
+  const {monster,projectiles}=game;
+  game.step(0);
+  assert.equal(monster.attackTime,0);
+  game.player.setTranslation({x:21,y:4.81},true);
+  for(let i=0;i<47;i++)game.step(0);
+  assert.equal(projectiles.flames.length,0);
+  game.step(0);
+  assert.equal(projectiles.flames.length,3);
+  const angles=projectiles.flames.map(({vx,vy})=>Math.atan2(vy,-vx)*180/Math.PI);
+  assert.ok(Math.abs(angles[1])<2);
+  for(let i=1;i<3;i++)assert.ok(Math.abs(angles[i]-angles[i-1]-40)<.01);
+  for(let i=0;i<120;i++)game.step(0);
+  assert.equal(projectiles.flames.length,0);
+  assert.equal(game.hearts,3);
+});
+
+test('cover blocks a Maw volley, hitting it interrupts the windup and an exposed player gets burned',t=>{
+  for(const action of ['wall','interrupt','wait']){
+    const game=room(t,9,{patrols:[patrol('cinderMaw',16,4)]});
+    for(let i=0;i<30;i++)game.step(0);
+    if(action==='wall'){
+      for(let y=4;y<12;y++)game.cave.change(12,y,Material.Bedrock);
+      game.rebuild();
+    }
+    if(action==='interrupt')assert.ok(game.monster.hit(1,'pickaxe'));
+    for(let i=0;i<90;i++)game.step(0);
+    assert.equal(game.hearts,action==='wait'?2:3,action);
+    if(action==='wait')assert.equal(game.lastDamage,'fireball');
+  }
+});
+
+test('short double hops and long leaps have safe landings in Story and Expedition',()=>{
+  for(const [level,kinds] of [[storyChapter(6).level,['crystalSlime']],[storyChapter(33).level,['dartFrog']],
+    [openWorld(1479).level,['crystalSlime','dartFrog']]]){
+    const game=new Game(1479,level);
+    try{
+      for(const kind of kinds){
+        const m=game.monsters.find(enemy=>enemy.kind===kind);
+        const {x,y}=m;
+        game.cave.focus(m);
+        game.rebuild();
+        game.physics.step();
+        let apex=0,travel=0;
+        const hops=[];
+        for(let i=0;i<360;i++){
+          const flying=m.hop.airborne;
+          m.step(game.physics,1/60,game.cave);
+          if(!flying && m.hop.airborne)hops.push(i);
+          apex=Math.max(apex,m.y-y);
+          travel=Math.max(travel,Math.abs(m.x-x));
+          assert.ok(m.y>=y-.02);
+        }
+        assert.ok(travel>1);
+        if(kind==='dartFrog'){
+          assert.ok(apex>2 && hops.length===3);
+        }else{
+          assert.ok(apex>.4 && apex<1 && hops.length===6);
+          assert.ok(hops[1]-hops[0]<hops[2]-hops[1]);
+        }
+      }
+    }finally{game.dispose();}
+  }
+});
+
+for(const kind of ['thornBeetle','puffer','dartFrog','crystalSlime']){
+  test(kind+' patrols independently and hurts on contact without guarding or chasing',t=>{
+    const game=room(t,20,{patrols:[patrol(kind,16,kind==='puffer'?6:4,kind==='dartFrog'?5:3)]});
+    const enemy=game.monster;
+    if(kind==='puffer')game.cave.water.fill(1,4*WIDTH,10*WIDTH);
+    enemy.setExpeditionHealth(2);
+    for(let i=0;i<60;i++)game.step(0);
+    assert.ok(enemy.x<15.2);
+    assert.equal(game.hearts,3);
+    assert.ok(enemy.hit(-1,'shovel'));
+    for(let i=0;i<90;i++){
+      game.step(0);
+      assert.ok(!enemy.canAttack && !enemy.guarding && !enemy.countering);
+    }
+    game.player.setTranslation(enemy.center,true);
+    game.player.setLinvel({x:0,y:0},true);
+    game.step(0);
+    assert.equal(game.hearts,2);
+    assert.equal(game.lastDamage,kind==='dartFrog'?'bite':'spikes');
+    assert.equal(enemy.attackTime,null);
+    assert.ok(enemy.hit(1,'pickaxe'));
+    assert.equal(enemy.hearts,0);
+    for(let i=0;i<90;i++)game.step(0);
+    assert.equal(game.hearts,2);
+  });
+}
+
+test('Sunfins warn before jumping, clear the water and land back in both lagoons',()=>{
+  for(const level of [storyChapter(200).level,openWorld(1479).level]){
+    const game=new Game(1479,level);
+    try{
+      const m=game.monsters.find(enemy=>enemy.kind==='sunfin');
+      game.cave.focus(m);
+      game.rebuild();
+      game.physics.step();
+      let bubbles=0,landings=0,apex=0,launchX=0;
+      for(let i=0;i<600;i++){
+        m.step(game.physics,1/60,game.cave);
+        const b=m.breach;
+        if(b.wait>0)bubbles++;
+        if(b.splash==='out'){
+          assert.ok(bubbles>=36);
+          launchX=m.x;
+          bubbles=apex=0;
+        }
+        if(b.airborne)apex=Math.max(apex,m.y-b.surface);
+        if(b.splash==='in'){
+          assert.ok(apex>2 && apex<3);
+          assert.ok(Math.abs(m.x-launchX)>2.5);
+          assert.ok(game.cave.isWaterAt(m.x,m.center.y));
+          landings++;
+        }
+        b.splash=null;
+        assert.ok(!m.canAttack && !m.guarding && !m.countering);
+      }
+      assert.ok(landings>=3);
+    }finally{game.dispose();}
+  }
+});
+
+test('a Sunfin can hit in the air but cannot jump again from a drained pool',t=>{
+  const game=room(t,22,{patrols:[patrol('sunfin',16,4.75,2.7)]});
+  const m=game.monster;
+  game.cave.water.fill(1,4*WIDTH,6*WIDTH);
+  for(let i=0;i<240 && m.y<8;i++)game.step(0);
+  assert.ok(m.breach.airborne && m.y>=8);
+  game.player.setTranslation(m.center,true);
+  game.player.setLinvel({x:0,y:0},true);
+  game.step(0);
+  assert.equal(game.lastDamage,'sunfin');
+  assert.equal(game.hearts,2);
+  game.cave.water.fill(0);
+  for(let i=0;i<240;i++)game.step(0);
+  assert.ok(Math.abs(m.y-4)<.02 && !m.breach.airborne && !m.breach.wait);
+  game.player.setTranslation(m.center,true);
+  game.player.setLinvel({x:0,y:0},true);
+  game.step(0);
+  assert.equal(game.hearts,2);
+});
+
+test('forest and reef patrols have solid footing and swimming room in both modes',()=>{
+  for(const [level,kinds] of [[storyChapter(26).level,['thornBeetle']],[storyChapter(31).level,['thornBeetle']],
+      [storyChapter(200).level,['puffer']],[storyChapter(201).level,['puffer']],
+      [openWorld(1479).level,['thornBeetle','puffer']]]){
+    const game=new Game(1479,level);
+    try{
+      for(const kind of kinds){
+        const m=game.monsters.find(enemy=>enemy.kind===kind);
+        assert.ok(m,kind);
+        const {x,y}=m;
+        game.cave.focus(m);
+        game.rebuild();
+        game.physics.step();
+        let low=x,high=x;
+        for(let i=0;i<600;i++){
+          m.step(game.physics,1/60,game.cave);
+          low=Math.min(low,m.x);
+          high=Math.max(high,m.x);
+          if(kind==='puffer')assert.ok(game.cave.isWaterAt(m.x,m.y+.04) && game.cave.isWaterAt(m.x,m.y+.86));
+          else assert.ok(Math.abs(m.y-y)<.02,`patrol at ${x},${y} drifted to ${m.x},${m.y}`);
+        }
+        assert.ok(high-low>2,kind+' has room to turn');
+      }
+    }finally{game.dispose();}
+  }
+});
+
+test('a wounded spider flees and a cactus stays open to a second blow',t=>{
+  for(const kind of ['spider','cactus']){
+    const game=room(t,10,{patrols:[patrol(kind,16,4,5)]});
+    const m=game.monster;
+    assert.ok(m.hit(1,'pickaxe'));
+    for(let i=0;i<30;i++)game.step(0);
+    assert.equal(m.retreating,kind==='spider');
+    if(kind==='spider')assert.ok(m.x>16.9);
+    else assert.equal(m.x,16);
+    assert.ok(!m.canAttack && !m.guarding);
+    assert.ok(m.hit(1,'pickaxe'));
+    assert.equal(m.hearts,0);
+  }
+});
+
+test('the bandit feints, the wolf disengages and an imp commits to two separate swipes',t=>{
+  for(const kind of ['bandit','wolf','imp']){
+    const game=room(t,7,{patrols:[patrol(kind,16,4,5)]});
+    const m=game.monster;
+    game.step(0);
+    const start=m.x,hits=[];
+    m.beginAttack(1);
+    let min=start,max=start;
+    for(let i=0;i<160 && m.attackTime!==null;i++){
+      m.step(game.physics,1/60,game.cave,{x:10,y:4.81});
+      if(m.strike())hits.push(i);
+      assert.equal(m.facing,1);
+      min=Math.min(min,m.x);max=Math.max(max,m.x);
+    }
+    assert.equal(m.attackTime,null);
+    assert.equal(hits.length,kind==='imp'?2:1);
+    if(kind==='imp')assert.ok(hits[1]-hits[0]>=45);
+    if(kind==='bandit')assert.ok(min<start-.4 && max>start+.55);
+    if(kind==='wolf')assert.ok(max>start+1.4 && m.x<max-1);
+  }
+});
+
 for(const [x,cause] of [[11,'arrow'],[32,'coconut'],[54,'cannon']]){
   test(cause+' works alongside other ranged enemies in a plain room',t=>{
     const game=room(t,x,{patrols:[patrol('archer',15,4),patrol('monkey',36,4),patrol('gunner',58,4)]});
@@ -325,10 +535,11 @@ test('changing rooms reuses enemy models and hides leftover actors and shots',t=
   const shots=projectileArt();
   game.projectiles.arrows.push({x:4,y:5,vx:13});
   game.projectiles.coconuts.push({x:6,y:7,age:0,vx:0,vy:1});
+  game.projectiles.flames.push({x:8,y:9,age:0,vx:-7.6,vy:0});
   shots.update(game.projectiles);
   const visible=[];
   shots.group.traverseVisible(mesh=>{if(mesh.isMesh)visible.push(mesh);});
-  assert.deepEqual(visible.map(mesh=>[mesh.position.x,mesh.position.y]),[[4,5],[6,7]]);
+  assert.deepEqual(visible.map(mesh=>[mesh.position.x,mesh.position.y]),[[4,5],[6,7],[8,9]]);
   game.projectiles.reset();
   shots.update(game.projectiles);
   assert.ok(visible.every(mesh=>!mesh.visible));

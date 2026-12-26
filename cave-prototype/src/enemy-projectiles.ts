@@ -3,7 +3,7 @@ import type { PatrolMonster } from './patrol-monster.ts';
 import type { Cave } from './cave.ts';
 
 type Point=RAPIER.Vector;
-type Coconut=Point & {vx:number;vy:number;age:number};
+type Missile=Point & {vx:number;vy:number;age:number};
 const arrowHeight=1.28;
 const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
 const GRAVITY=19;
@@ -12,14 +12,40 @@ const GRAVITY=19;
 // than on scenery such as castle traps or jungle vines.
 export class EnemyProjectiles {
   readonly arrows:(Point & {vx:number})[]=[];
-  readonly shots:Point[]=[];
-  readonly coconuts:Coconut[]=[];
+  readonly shots:(Point & {fire?:boolean})[]=[];
+  readonly coconuts:Missile[]=[];
+  readonly flames:Missile[]=[];
+  private readonly flameShape=new RAPIER.Ball(.16);
   readonly impacts:Point[]=[];
   private readonly targets=new Map<PatrolMonster,Point>();
 
   reset(){
     this.targets.clear();
-    this.arrows.length=this.shots.length=this.coconuts.length=this.impacts.length=0;
+    this.arrows.length=this.shots.length=this.coconuts.length=this.flames.length=this.impacts.length=0;
+  }
+
+  updateMaw(world:RAPIER.World,maw:PatrolMonster,p:Point){
+    const y=maw.y+.65;
+    if(maw.canAttack){
+      const dx=p.x-maw.x,dy=p.y-y;
+      if(Math.abs(dx)<.1 || Math.hypot(dx,dy)>maw.rules.trigger || Math.abs(dy)>Math.abs(dx)+.7 ||
+        world.castRay(new RAPIER.Ray({x:maw.x,y},{x:dx,y:dy}),1,true,fixed))return;
+      maw.beginAttack(Math.sign(dx)||maw.facing);
+      this.targets.set(maw,{x:p.x,y:p.y});
+    }
+    if(!maw.strike())return;
+    const target=this.targets.get(maw);
+    this.targets.delete(maw);
+    if(!target)return;
+    // Lock aim when the throat lights up. All three shots leave together.
+    const x=maw.x+.54*maw.facing;
+    const aim=Math.atan2(target.y-y,Math.max(1,Math.abs(target.x-x),Math.abs(target.y-y)));
+    if(world.castRay(new RAPIER.Ray({x:maw.x,y},{x:maw.facing,y:0}),.54,true,fixed))return;
+    for(let i=-1;i<=1;i++){
+      const angle=aim+i*(40*Math.PI/180);
+      this.flames.push({x,y,vx:maw.facing*7.6*Math.cos(angle),vy:7.6*Math.sin(angle),age:0});
+    }
+    this.shots.push({x,y,fire:true});
   }
 
   updateArcher(world:RAPIER.World,guard:PatrolMonster,p:Point){
@@ -52,7 +78,18 @@ export class EnemyProjectiles {
   }
 
   step(world:RAPIER.World,cave:Cave,p:Point,halfHeight:number,shape:RAPIER.Shape,dt:number){
-    let impact:{cause:'arrow'|'coconut';away:number}|undefined;
+    let impact:{cause:'arrow'|'coconut'|'fireball';away:number}|undefined;
+    for(let i=this.flames.length-1;i>=0;i--){
+      const shot=this.flames[i],velocity={x:shot.vx,y:shot.vy};
+      const wall=world.castShape(shot,0,velocity,this.flameShape,0,dt,true,fixed);
+      const contact=this.flameShape.castShape(shot,0,velocity,shape,p,0,{x:0,y:0},0,wall?.time_of_impact ?? dt,true);
+      shot.age+=dt;
+      shot.x+=shot.vx*dt;
+      shot.y+=shot.vy*dt;
+      const wet=cave.isWaterAt(shot.x,shot.y);
+      if(contact && !wet)impact={cause:'fireball',away:Math.sign(shot.vx)};
+      if(wet || wall || contact || shot.age>1.8)this.flames.splice(i,1);
+    }
     for(let i=this.arrows.length-1;i>=0;i--) {
       const arrow=this.arrows[i],ray=new RAPIER.Ray(arrow,{x:Math.sign(arrow.vx),y:0});
       const length=Math.abs(arrow.vx)*dt;

@@ -174,3 +174,12 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 @media (max-width: 380px) { .tools button,.tools #aim-mode,.tools #new-cave { width:32px } }
 @media(max-width:540px) and (min-height:481px) { #gear { top:auto;bottom:115px }.mission { max-width:calc(100% - 34px) } }
 .tools #new-cave[hidden], #gear[hidden] { display:none }
+
+#tool-select button[hidden] {display:none}
+#tool-select button[data-ammo]::before {
+  content:attr(data-ammo);
+  position:absolute;bottom:-3px;left:-2px;z-index:1;
+  background:#1b1022;color:#fff4ce;border:1px solid #995a38;
+  padding:0 3px;font:bold 12px/1.1 monospace;
+}
+#tool-select button[data-ammo="0"]::before {color:#ff7359}

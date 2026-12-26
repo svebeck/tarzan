@@ -8,7 +8,7 @@ import { Cave, SPAWN, Material, HAND_REACH, inPickaxeReach, MATERIAL_HARDNESS, d
 import { lavaDepthAt } from './fluid-surface.ts';
 import { CRATE_HALF, Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
-import { FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
+import { readAmmo,starterAmmo,usesAmmo,type Ammo,type AmmoType,FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
 import { OilFire } from './oil-fire.ts';
 import type {Flood} from './flood.ts';
@@ -92,7 +92,7 @@ type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
 type DamageCause = 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
   | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'pistol' | 'grenade' | 'parrot' | 'cactus' | 'mummy' | 'snowball'
-  | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'knight' | 'skeleton' | 'vampire' | 'ram' | 'lavaFly' | 'shock';
+  | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'knight' | 'skeleton' | 'vampire' | 'ram' | 'lavaFly' | 'shock' | 'fireball' | 'sunfin';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number; hostile?:boolean};
 type CrateGate = {
   plate:RAPIER.Vector;
@@ -115,6 +115,7 @@ export type AuthoredLevel = EnemyPlan & {
   pickups:Pickup[];
   crates:readonly RAPIER.Vector[];
   startingGear:readonly Upgrade[];
+  startingAmmo?:Ammo;
   keyDoor?:RAPIER.Vector;
   storySled?:boolean;
   leftBoundary?:number;
@@ -341,6 +342,13 @@ export class Game {
   stolenPickup:Pickup|null=null;
   readonly pickedUp:Upgrade[]=[];
   grappleImpact:ReturnType<Grapple['step']>=null;
+  readonly ammo:Ammo;
+  readonly missiles:(RAPIER.Vector & {kind:AmmoType;vx:number;vy:number;remaining:number})[]=[];
+  readonly blasts:(RAPIER.Vector & {age:number})[]=[];
+  private shotDelay=0;
+  get reloading(){return this.shotDelay>0;}
+  private readonly arrowShape=new RAPIER.Ball(.075);
+  private readonly bombShape=new RAPIER.Ball(.23);
   readonly owned = new Set<Upgrade>();
   private readonly capsule = new RAPIER.Capsule(STAND_HALF_HEIGHT-PLAYER_RADIUS,PLAYER_RADIUS);
   private readonly crouchCapsule = new RAPIER.Capsule(CROUCH_HALF_HEIGHT-PLAYER_RADIUS,PLAYER_RADIUS);
@@ -554,6 +562,7 @@ export class Game {
       return hit.elapsed;
     });
     if(this.nextWheel) this.facing=this.nextWheel.direction;
+    this.ammo=readAmmo(level?.startingGear ?? [],level?.startingAmmo);
     this.pickups=level ? [...level.pickups] : placePickups(this.cave);
     for(const upgrade of level?.startingGear ?? []) this.owned.add(upgrade);
     this.physics.timestep = STEP;
@@ -600,7 +609,7 @@ export class Game {
   private captureProgress(){
     const gear=[...this.owned];
     if(this.stolenPickup)gear.push(this.stolenPickup.kind);
-    return {gear,pickups:[...this.pickups],
+    return {gear,ammo:{...this.ammo},pickups:[...this.pickups],
       hasKey:this.hasKey,keyUsed:this.keyUsed,opened:!!this.keyDoor?.unlocked,
       doors:this.castle?.doors.map(d=>({taken:d.taken,opened:d.unlocked}))};
   }
@@ -615,6 +624,7 @@ export class Game {
   }
   private restoreStoryProgress(){
     const saved=this.checkpointProgress;
+    Object.assign(this.ammo,saved.ammo);
     this.owned.clear();
     for(const kind of saved.gear)this.owned.add(kind);
     this.pickups.splice(0,this.pickups.length,...saved.pickups);
@@ -1049,6 +1059,62 @@ export class Game {
     return target;
   }
 
+  fireWeapon(kind:AmmoType,aim:RAPIER.Vector){
+    if(!this.owned.has(kind) || !this.ammo[kind] || this.shotDelay>0 || this.dead || this.stunned ||
+       this.rolling || this.crates.carried || this.zipline || this.bossEnding || this.grapple.deployed)return false;
+    const length=Math.hypot(aim.x,aim.y);
+    if(!Number.isFinite(length) || length<.001)return false;
+    const bow=kind==='bow',speed=bow ? 21 : 10.5;
+    this.ammo[kind]--;
+    this.shotDelay=bow ? .36 : .85;
+    this.expedition?.purse.breakVeil();
+    const {x,y}=this.player.translation();
+    this.missiles.push({kind,x,y,vx:speed*aim.x/length,vy:speed*aim.y/length+(bow ? 0 : 4),
+      remaining:bow ? 1 : 1.25});
+    return true;
+  }
+
+  private explode(p:RAPIER.Vector){
+    this.blasts.push({x:p.x,y:p.y,age:0});
+    for(const enemy of this.monsters){
+      if(!enemy.hearts || enemy.dive || enemy.concealed)continue;
+      const dx=enemy.x-p.x,dy=enemy.center.y-p.y;
+      if(Math.hypot(dx,dy)>3 || this.physics.castRay(new RAPIER.Ray(p,{x:dx,y:dy}),1,true,RAPIER.QueryFilterFlags.ONLY_FIXED))continue;
+      this.damageMonster(enemy,Math.sign(dx) || this.facing,'bombs');
+    }
+  }
+
+  private updateMissiles(){
+    this.shotDelay=Math.max(0,this.shotDelay-STEP);
+    for(let i=this.blasts.length-1;i>=0;i--)if((this.blasts[i].age+=STEP)>.35)this.blasts.splice(i,1);
+    for(let i=this.missiles.length-1;i>=0;i--){
+      const shot=this.missiles[i],bomb=shot.kind==='bombs';
+      shot.remaining-=STEP;
+      shot.vy-=(bomb ? 18 : 2)*STEP;
+      const v={x:shot.vx,y:shot.vy},shape=bomb ? this.bombShape : this.arrowShape;
+      const wall=this.physics.castShape(shot,0,v,shape,0,STEP,true,
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,this.player);
+      const limit=wall?.time_of_impact ?? STEP;
+      const hit=this.projectileTarget(shape,shot,v,limit);
+      const elapsed=hit?.elapsed ?? limit;
+      shot.x+=v.x*elapsed;
+      shot.y+=v.y*elapsed;
+      if(bomb && !hit && shot.remaining>0){
+        if(wall){
+          // A thrown bomb settles on the floor, or drops straight down a wall.
+          shot.vx=shot.vy=0;
+          shot.x+=wall.normal1.x*.002;
+          shot.y+=wall.normal1.y*.002;
+        }
+        continue;
+      }
+      if(!hit && !wall && shot.remaining>0)continue;
+      if(bomb)this.explode(shot);
+      else if(hit)this.damageMonster(hit.monster,Math.sign(v.x) || this.facing,'bow');
+      this.missiles.splice(i,1);
+    }
+  }
+
   private updateSnowballs() {
     for(let i=this.snowballs.length-1;i>=0;i--) {
       const snowball=this.snowballs[i],{position,velocity}=snowball;
@@ -1228,6 +1294,7 @@ export class Game {
     this.grappleJumpPending=false;
     this.player.setLinvel({x:0,y:0},true);
     this.holdingSnowball=false;
+    this.missiles.length=this.blasts.length=this.shotDelay=0;
     this.snowballs.length=0;
     this.airborne=this.grounded=this.inWater=false;
     this.groundMaterial=Material.Air;
@@ -1467,11 +1534,11 @@ export class Game {
     if(monster.contactOnly){
       if(!monster.hearts || this.attackRecovery || distance>=1.2)return;
       if(monster.gargoyle && !monster.gargoyle.dangerous)return;
-      if(monster.kind==='eel' && !this.cave.isWaterAt(monster.x,monster.center.y))return;
+      if(monster.fish && !monster.breach?.airborne && !this.cave.isWaterAt(monster.x,monster.center.y))return;
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       if(monster.touches(shape,p)){
         monster.gargoyle?.retreat();
-        const cause=monster.gargoyle ? 'bite' : monster.kind==='eel' ? 'shock' : monster.kind==='lavaFly' ? 'lavaFly' : 'spikes';
+        const cause=monster.breach ? 'sunfin' : monster.gargoyle || monster.kind==='dartFrog' ? 'bite' : monster.kind==='eel' ? 'shock' : monster.kind==='lavaFly' ? 'lavaFly' : 'spikes';
         this.knockBack(cause,Math.sign(p.x-monster.x) || monster.facing);
       }
       return;
@@ -1512,6 +1579,10 @@ export class Game {
         if(!this.physics.castRay(ray,1,true,RAPIER.QueryFilterFlags.ONLY_FIXED) && monster.ceiling.bite())
           this.knockBack('bite',Math.sign(p.x-monster.x) || monster.facing);
       }
+      return;
+    }
+    if(monster.kind==='cinderMaw'){
+      this.projectiles.updateMaw(this.physics,monster,p);
       return;
     }
     if(monster.kind==='archer')this.projectiles.updateArcher(this.physics,monster,p);
@@ -2140,6 +2211,7 @@ export class Game {
       // Levitate above the raised guard until it falls.
       this.worldBoss.commanding=!!this.expedition && this.army.some(m=>m.hearts>0);
     }
+    this.updateMissiles();
     this.updateSnowballs();
     let p=this.player.translation(), v=this.player.linvel();
     const stopped=axis!==0 && v.x*axis<vx*axis*.45;
@@ -2230,6 +2302,8 @@ export class Game {
     this.jumpBuffer = Math.max(0, this.jumpBuffer - STEP);
     for (const pickup of this.pickups) {
       if (!this.owned.has(pickup.kind) && Math.hypot(p.x-pickup.x,p.y-pickup.y)<.9) {
+        if(usesAmmo(pickup.kind) && pickup.kind!==this.stolenPickup?.kind)
+          this.ammo[pickup.kind]=starterAmmo[pickup.kind];
         this.owned.add(pickup.kind);
         this.pickedUp.push(pickup.kind);
         if(pickup===this.stolenPickup) this.stolenPickup=null;

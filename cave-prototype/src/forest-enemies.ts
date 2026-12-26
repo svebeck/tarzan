@@ -183,7 +183,7 @@ export function forestEnemy(kind:'bandit'|'wolf',infernal=false) {
     const wind=T.MathUtils.smoothstep(t,0,hit-.14),strike=T.MathUtils.smoothstep(t,hit-.14,hit+.02);
     const reset=1-T.MathUtils.smoothstep(t,hit+.09,hit+.48);
     const leap=Math.sin(strike*Math.PI);
-    const walk=enemy.canAttack ? Math.sin(enemy.stride*(wolf ? .59 : .43)) : 0;
+    const walk=enemy.canAttack || (wolf ? t>hit+.15 : t>=0 && t<hit-.16) ? Math.sin(enemy.stride*(wolf ? .59 : .43)) : 0;
     group.position.set(enemy.x,enemy.y,1.04);
     group.scale.set(enemy.facing,1,1);
     group.rotation.z=enemy.facing*enemy.stagger*.58;

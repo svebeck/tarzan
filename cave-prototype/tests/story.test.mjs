@@ -1186,7 +1186,7 @@ test('the Long Seam can be cleared by mining and fighting the spider with the st
       game.step(1);
     }
     assert.ok(game.cave.mined>=8);
-    assert.equal(game.monster.hearts,0);
+    assert.equal(game.monsters.find(m=>m.kind==='spider' && !m.roost).hearts,0);
     assert.equal(game.respawns,0);
     assert.ok(reachedPortal(game,chapter));
   } finally { game.dispose(); }
@@ -1627,7 +1627,11 @@ test('the Twin Sluices cools two basins and teaches a spin jump with a safe swim
       assert.equal(game.cave.solid[x+32*WIDTH],Material.Sand,'the banks hold up the sand over the lower reservoir');
       assert.equal(game.cave.solid[x+31*WIDTH],Material.Air);
     }
-    advanceUntil(game,()=>p().x>=44.3,380,1,{swim:true});
+    // Jump over the centre fireball as the high one clears the hero.
+    advanceUntil(game,()=>p().x>=27,210,1,{swim:true});
+    assert.ok(game.projectiles.flames.length);
+    game.jump();
+    advanceUntil(game,()=>p().x>=44.3,170,1,{swim:true});
     advanceUntil(game,()=>p().y<31,230,0,{vertical:-1},()=>useDigger(game,{x:0,y:-1},'shovel'));
     advanceUntil(game,()=>p().x>=51.63,200,1);
     advanceUntil(game,()=>game.cave.cooled>12,150,0,{},digRight);
@@ -1635,7 +1639,7 @@ test('the Twin Sluices cools two basins and teaches a spin jump with a safe swim
     for(let i=0;i<400;i++) game.step(0);
     assert.equal(game.cave.solid[69+27*WIDTH],Material.Obsidian);
     advanceUntil(game,()=>p().x>=79.35,520,1,{swim:true});
-    assert.deepEqual([...game.owned],['shovel','roll','spin']);
+    assert.deepEqual([...game.owned],['shovel','roll','bombs','spin']);
     game.jump();
     game.step(0);
     assert.equal(game.spinning,false);

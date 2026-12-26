@@ -3,8 +3,59 @@ import test from 'node:test';
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Texture, Vector3 } from 'three';
 import { RenderScale, positionPixelCamera, resizePixelCamera, snapActor } from '../src/render-scale.ts';
 import {alignActorSprites,pixelMap} from '../src/pixel-sheet.ts';
-import {pickupMarker,positionPickup} from '../src/gear-art.ts';
+import {framedPickup,pickupMarker,positionPickup} from '../src/gear-art.ts';
+import {pickupPixels} from '../src/pickup-pixels.ts';
+import {palette} from '../src/pixel-palette.ts';
+import {treasures} from '../src/exploration.ts';
+import {treasurePixels} from '../src/exploration-art.ts';
 import {upgrades} from '../src/upgrades.ts';
+
+test('gear and Expedition treasures share a single frame and native-sized pixel art',t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+  t.after(()=>delete globalThis.document);
+  const texture=new Texture(),rim=pickupMarker('bow',texture).children[0].material.map;
+  for(const [id,rows,marker] of [
+    ...Object.keys(upgrades).map(kind=>[kind,pickupPixels[kind],pickupMarker(kind,texture)]),
+    ...treasures.map(t=>[t.id,treasurePixels(t),framedPickup(treasurePixels(t),texture,0xffb534)])
+  ]){
+    const [frame,item,halo]=marker.children;
+    assert.equal(frame.material.map,rim,id);
+    assert.equal(frame.visible,false,id);
+    for(const enabled of [true,false]){
+      positionPickup(marker,10,5,0,0,enabled);
+      assert.equal(frame.visible,enabled,id);
+      assert.ok(item.visible && halo.visible,id);
+    }
+    assert.equal(item.material.map.image.width,rows[0].length,id);
+    assert.equal(item.material.map.image.height,rows.length,id);
+    assert.ok(rows.every(row=>row.length===rows[0].length && [...row].every(k=>k==='.' || palette[k])),id);
+    assert.ok(Math.max(rows.length,rows[0].length)<=rim.image.width-6,id);
+  }
+});
+
+test('only bare pickups pulse and glint, with a quiet interval and a fixed icon',t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+  t.after(()=>delete globalThis.document);
+  const marker=pickupMarker('bow',new Texture()),icon=marker.children[1];
+  const at=(time,framed=false)=>positionPickup(marker,10,5,time,0,framed);
+  at(.25,true);
+  const opacity=marker.halo.material.opacity,span=marker.halo.scale.x;
+  assert.equal(marker.glint.visible,false);
+  at(.25);
+  assert.ok(marker.halo.material.opacity>opacity && marker.halo.scale.x>span);
+  assert.ok(marker.glint.visible);
+  const x=marker.glint.position.x;
+  at(1);
+  assert.equal(marker.glint.visible,false);
+  at(2.25);
+  assert.ok(marker.glint.visible);
+  assert.equal(marker.glint.position.x,-x);
+  assert.equal(icon.position.length(),0);
+  at(2.25,true);
+  assert.equal(marker.halo.material.opacity,opacity);
+  assert.equal(marker.halo.scale.x,span);
+  assert.equal(marker.glint.visible,false);
+});
 
 test('floating pickups keep a rigid pixel footprint during bobbing, rack travel and camera pans',t=>{
   globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
@@ -17,7 +68,7 @@ test('floating pickups keep a rigid pixel footprint during bobbing, rack travel 
     let first;
     for(let i=0;i<90;i++){
       const x=342.5+(kind==='pickaxe' ? i/90 : 0);
-      positionPickup(marker,x,251.85,i/30,index);
+      positionPickup(marker,x,251.85,i/30,index,i%2===0);
       heights.add(marker.position.y);
       positionPixelCamera(camera,342+i/80,251-i/100);
       const screen=marker.localToWorld(point.clone()).project(camera);

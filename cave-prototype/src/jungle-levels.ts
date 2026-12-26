@@ -93,7 +93,7 @@ export const jungleLevels:JunglePlan[]=[
     thorns:[{x:72,y:37},{x:73,y:37},{x:81,y:37}],
     patrols:[fish(22,28,25),croc(23,28,25),croc(30,34,25),monkey(30,32),
       monkey(44,37),snake(47.5,51.3,33),fish(54,61,29),croc(55,61,29),fish(62,67,29),
-      croc(63,66.8,29),monkey(62,37),snake(75,79,37),monkey(82,41)],
+      croc(63,66.8,29),monkey(62,37),{kind:'dartFrog',x:77,y:37,left:74.5,right:79.5},monkey(82,41)],
     ladders:[ladder(37,25,33),ladder(43,29,33),ladder(70,29,37)],
     key:{x:39.6,y:29.9},exit:88.5,
     pickups:[gear('grapple',13),gear('spin',15),gear('pickaxe',17.6)],

@@ -54,12 +54,15 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       reef([[18,12],[23,16],[28,17],[31,21],[34,21],[39,15],[45,12]]);
       ladder(16.7,12,26);logs(19,24,29,36,41,46); level.key={x:19,y:28.2};
       deck(30,34,32,6);ladder(47.3,12,26);
+      guard('puffer',26,21,3);
+      guard('sunfin',39,23.7,2.7);
       break;
     case 201:
       objective='Bait a pinch by the striped rope. Drop the cargo net and jump onto it.';
       beach(4,15);deck(15,30,26,2);guard('crab',24,26,2);
       reef([[15,20],[20,18],[24,18],[29,12],[32,12],[36,16],[40,12],[44,12],[49,17],[51,12],[54,12],[62,21],[73,16]]);
       island.pad('net',36,36,9);deck(42,49,29);ladder(41.3,12,29);ladder(30.7,12,26);
+      guard('puffer',45,21,2.4);
       deck(53,61,31);guard('pirate',58,31,1);ladder(52.3,12,31);exit(59.5,31);
       break;
     case 202: {

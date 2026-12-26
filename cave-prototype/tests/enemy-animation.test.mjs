@@ -57,7 +57,7 @@ test('redrawn monsters share the hero pixel pitch in their resting pose',()=>{
   for(const name of ['knight','swordsman','axeman','archer','vampire','bandit','pirate','gunner',
     'gargoyle','imp','vaultFiend','wolf','demonWolf','gnome','ram','cactus','mummy','scorpion',
     'snake','monkey','crocodile','bat','iceBat','demonBat','caveHopper','maggot','lavaMaggot',
-    'lavaFly','eel','piranha','shark','crab']){
+    'lavaFly','eel','piranha','shark','crab','thornBeetle','puffer','sunfin','cinderMaw','dartFrog','crystalSlime']){
     check(name,enemyModel(name).group);
   }
 });

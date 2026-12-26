@@ -1,10 +1,11 @@
 import RAPIER from '@dimforge/rapier2d-compat';
+import {ammoTypes,ammoBundle,capacity,type AmmoType} from './upgrades.ts';
 import type {Game} from './game.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 
 type Point={x:number;y:number};
-export type LifeDrop=Point & {vy:number;age:number;bounced:boolean};
-const wildlife=new Set(['spider','bat','maggot','caveHopper','lavaFly']);
+export type CombatDrop=Point & {ammo?:AmmoType;vy:number;age:number;bounced:boolean};
+const wildlife=new Set(['spider','bat','maggot','caveHopper','lavaFly','thornBeetle','puffer','sunfin','dartFrog','crystalSlime']);
 const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
 
 export function lifeChance(m:PatrolMonster){
@@ -19,11 +20,12 @@ export function lifeChance(m:PatrolMonster){
 }
 
 export class CombatRewards {
-  readonly drops:LifeDrop[]=[];
+  readonly drops:CombatDrop[]=[];
   private criticalMisses=0;
   private returning=new Map<PatrolMonster,number>();
   private shape=new RAPIER.Ball(.22);
   inView?:(point:Point)=>boolean;
+  onAmmo?:(point:Point,kind:AmmoType)=>void;
   onHeal?:(point:Point,slot:number)=>void;
   random=()=>Math.random();
 
@@ -51,6 +53,12 @@ export class CombatRewards {
       if(m.eliteId)game.expedition.revision++;
       else if(wildlife.has(m.kind))this.returning.set(m,game.simulationTime+180);
     }
+    // Roll separately from healing, only for owned weapons with room in the pack.
+    const eligible=ammoTypes.filter(kind=>game.owned.has(kind) && game.ammo[kind]<capacity[kind]);
+    if(eligible.length && this.random()<.3){
+      const ammo=eligible.length===1 ? eligible[0] : eligible[this.random()<.5 ? 0 : 1];
+      this.drops.push({...m.center,ammo,vy:4.7,age:0,bounced:false});
+    }
     const hp=game.hearts;
     if(hp>1)this.criticalMisses=0;
     if(hp<=0 || hp>=game.maxHearts)return;
@@ -75,16 +83,22 @@ export class CombatRewards {
       const d=this.drops[i];
       d.age+=dt;
       const dx=p.x-d.x,dy=p.y-d.y,r=Math.hypot(dx,dy);
-      if(d.age>12 || r>25){
+      if(d.age>12 || r>25 || d.ammo && !game.owned.has(d.ammo)){
         this.drops.splice(i,1);
         continue;
       }
-      if(d.age>=.28 && game.hearts<game.maxHearts && r<2.35 &&
+      const needed=d.ammo ? game.ammo[d.ammo]<capacity[d.ammo] : game.hearts<game.maxHearts;
+      if(d.age>=.28 && needed && r<2.35 &&
         (r<.01 || !game.physics.castRay(new RAPIER.Ray(d,{x:dx,y:dy}),1,true,fixed))){
         if(r<.52){
-          game.hearts=Math.min(game.maxHearts,game.hearts+.5);
           this.drops.splice(i,1);
-          this.onHeal?.(d,Math.ceil(game.hearts)-1);
+          if(d.ammo){
+            game.ammo[d.ammo]=Math.min(capacity[d.ammo],game.ammo[d.ammo]+ammoBundle[d.ammo]);
+            this.onAmmo?.(d,d.ammo);
+          }else{
+            game.hearts=Math.min(game.maxHearts,game.hearts+.5);
+            this.onHeal?.(d,Math.ceil(game.hearts)-1);
+          }
         }else{
           const pull=Math.min(1,dt*9/r);
           d.x+=dx*pull;

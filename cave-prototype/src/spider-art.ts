@@ -165,7 +165,7 @@ export function patrolSpiderModel(boss=false,icy=false) {
     for(const material of model.materials)
       material.color.lerpColors(white,hit,flash).multiplyScalar(light+flash*6);
     const attack=spider.attackTime;
-    const motion=spider.nest ? (spider.nest==='climb' ? .92 : 0) : ceiling ? (ceiling.phase==='rest' ? 0 : .54) : spider.canAttack ? 1 : spider.stagger ? .15*(1-collapse) : 0;
+    const motion=spider.nest ? (spider.nest==='climb' ? .92 : 0) : ceiling ? (ceiling.phase==='rest' ? 0 : .54) : spider.canAttack || spider.retreating ? 1 : spider.stagger ? .15*(1-collapse) : 0;
     model.pose(time,intro ? .7 : motion,intro ? intro.progress*26 : spider.stride,collapse,attack===null ? null : attack+acc*spider.attackRate,
       spider.guardPose,spider.attackDuration<spider.rules.duration);
     if(tired)model.body.position.y-=.24;

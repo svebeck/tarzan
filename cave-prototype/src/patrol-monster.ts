@@ -27,7 +27,13 @@ const FADE_START=.50;
 const STRIKE_WINDOW=.09;
 const TOOL_REACH=1.3;
 const TOOL_SWING_ANGLE=Math.acos(.67);
+// One smooth step. Its velocity integrates to the signed distance in tiles.
+function stepDrive(t:number,duration:number,travel:number){
+  return t>0 && t<duration ? travel*Math.PI/(2*duration)*Math.sin(Math.PI*t/duration) : 0;
+}
 const KNOCKBACK={
+  bow:{speed:2,lift:1},
+  bombs:{speed:5,lift:3.5},
   shovel:{speed:1.9,lift:1.3},
   pickaxe:{speed:3.1,lift:2.4},
   drill:{speed:4.2,lift:1.65},
@@ -35,7 +41,7 @@ const KNOCKBACK={
   grapple:{speed:1.5,lift:.9},
 };
 export type MonsterAttack = keyof typeof KNOCKBACK;
-export type MonsterWeapon = Exclude<MonsterAttack,'snowball'|'grapple'>;
+export type MonsterWeapon = Exclude<MonsterAttack,'bow'|'bombs'|'snowball'|'grapple'>;
 
 export class PatrolMonster {
   nest?:NestPhase;
@@ -51,7 +57,7 @@ export class PatrolMonster {
   crawler?:SurfaceCrawl;
   private orbit?:LavaOrbit;
   gargoyle?:Gargoyle;
-  get contactOnly(){return !!(this.crawler || this.orbit || this.gargoyle) || this.kind==='eel';}
+  get contactOnly(){return !!(this.crawler || this.orbit || this.gargoyle || this.hop || this.breach) || this.kind==='eel' || this.kind==='puffer' || this.kind==='thornBeetle';}
   x:number;
   y:number;
   facing=-1;
@@ -109,7 +115,15 @@ export class PatrolMonster {
   private attackSpent=false;
   private biteTravel=0;
   readonly leap?:{target:number;airborne:boolean;impact:number};
+  // Unlike the attacking leapers, these animals never sample a player position.
+  readonly breach?:{wait:number;airborne:boolean;surface:number;splash:'in'|'out'|null};
+  get breachSpeed(){return this.breach?.airborne ? this.vy : 0;}
+  readonly hop?:{wait:number;airborne:boolean;shortPause:boolean};
   private guardTimer=0;
+  private regroup=0;
+  private get skittish(){return this.kind==='spider' || this.kind==='monkey' || this.kind==='imp';}
+  get retreating(){return this.regroup>0 && this.ready && this.skittish;}
+  private secondSwipe=false;
   private counter=false;
   private blockedTime=0;
   private defeatTime=0;
@@ -204,6 +218,8 @@ export class PatrolMonster {
 
   constructor(kind:EnemyKind,area:PatrolArea,roost?:Roost) {
     this.kind=kind;
+    if(kind==='sunfin')this.breach={wait:0,airborne:false,surface:-1,splash:null};
+    if(kind==='crystalSlime' || kind==='dartFrog')this.hop={wait:.65,airborne:false,shortPause:false};
     if(kind==='caveHopper' || kind==='vaultFiend')this.leap={target:area.x,airborne:false,impact:0};
     if(kind==='gargoyle')this.gargoyle=new Gargoyle();
     if(kind==='maggot')this.crawler=new SurfaceCrawl();
@@ -252,10 +268,10 @@ export class PatrolMonster {
   }
 
   get center() { return {x:this.x,y:this.y+this.rules.centerY}; }
-  get fish() { return this.kind==='piranha' || this.kind==='shark' || this.kind==='eel'; }
+  get fish() { return !!this.breach || this.kind==='piranha' || this.kind==='shark' || this.kind==='eel' || this.kind==='puffer'; }
   get ready() { return this.hearts>0 && this.stagger===0; }
   get guarding() { return this.commanding || this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
-  get canAttack() { return !this.rise && !this.commanding && !this.contactOnly && this.ready && !this.guardTimer && this.attackElapsed===null && !this.arsenal?.holdingGround; }
+  get canAttack() { return !this.rise && !this.commanding && !this.contactOnly && this.ready && !this.guardTimer && !this.regroup && this.attackElapsed===null && !this.arsenal?.holdingGround; }
   get countering() { return this.counter && this.attackElapsed!==null; }
   get blockFlash() { return Math.min(1,this.blockedTime/.13); }
   get guardPose() {
@@ -264,7 +280,7 @@ export class PatrolMonster {
     return Math.min(1,(GUARD_SECONDS-this.guardTimer)/.07,this.guardTimer/.07);
   }
   get attackRate() {
-    if(!this.countering || this.kind==='spider' || (this.expedition && this.kind!=='webSpider' && (this.bossId || this.blackKnight)))return 1;
+    if(!this.countering || (this.expedition && this.kind!=='webSpider' && (this.bossId || this.blackKnight)))return 1;
     // Keep consecutive volleys just outside the player's damage grace period.
     return this.kind==='webSpider' ? 1.45 : 1.65;
   }
@@ -315,7 +331,11 @@ export class PatrolMonster {
     this.attackElapsed=null;
     this.attackSpent=this.counter=false;
     if(this.leap){this.leap.airborne=false;this.leap.impact=0;}
+    if(this.breach)Object.assign(this.breach,{wait:0,airborne:false,surface:-1,splash:null});
+    if(this.hop){this.hop.wait=.65;this.hop.airborne=this.hop.shortPause=false;}
     this.guardTimer=this.blockedTime=0;
+    this.regroup=0;
+    this.secondSwipe=false;
   }
 
   strikePoint(world:RAPIER.World,origin:RAPIER.Vector,direction:RAPIER.Vector) {
@@ -356,6 +376,8 @@ export class PatrolMonster {
   }
 
   private damage(weapon:MonsterAttack,enhanced:boolean) {
+    if(weapon==='bow')return this.expedition ? 1.5 : 1;
+    if(weapon==='bombs')return this.expedition ? 4 : 3;
     if(this.kind==='yeti'){
       if(!this.expedition)return weapon==='snowball' ? 1 : .5;
       if(weapon==='snowball')return 2;
@@ -518,15 +540,23 @@ export class PatrolMonster {
     const heavyGuard=this.expedition && this.kind==='knight';
     const stun=enhanced && weapon==='shovel' && !this.boss && !this.king && this.kind!=='wizard' && this.kind!=='webSpider';
     this.startStagger(stun ? .6 : STAGGER_SECONDS);
+    this.regroup=0;
     if(this.hearts && melee && !this.contactOnly && !this.leap) {
-      this.facing=-direction;
-      // Brace as stagger ends to interrupt repeated frontal swings.
-      // The captain and veteran blades learn to do this after taking damage.
+      this.facing=this.skittish ? direction : -direction;
       const veteranBlade=(this.kind==='swordsman' || this.kind==='axeman') && this.rules.hearts>=9;
       const parry=this.expedition && (this.kind==='webSpider' || this.kind==='wizard' ||
         this.boss==='pharaoh' || this.boss==='captain' && this.hearts<=this.rules.hearts*.75 ||
         veteranBlade && this.hearts<=this.rules.hearts/2);
-      this.guardTimer=this.stagger+(this.king || heavyGuard || parry ? 0 : GUARD_DELAY)+GUARD_SECONDS;
+      // Only a weapon or a full-sized troll's club can catch the next swing.
+      if(this.bossId || this.kind==='knight' || this.kind==='swordsman' || this.kind==='pirate' ||
+          this.kind==='troll' && !this.caveTroll || parry){
+        this.guardTimer=this.stagger+(this.king || heavyGuard || parry ? 0 : GUARD_DELAY)+GUARD_SECONDS;
+      }else{
+        // An interrupted attack still gives the player a safe follow-up.
+        // This is a vulnerable pause, with no parry or damage reduction.
+        this.regroup=this.kind==='spider' ? .36 : this.skittish ? .52 :
+          this.kind==='crab' || this.kind==='cactus' ? .65 : .47;
+      }
     }
     const weight=this.boss || this.king ? .2 : heavyGuard ? .4 : this.kind==='webSpider' || this.kind==='wizard' || this.kind==='gunner' ? .34 :
       this.kind==='troll' || this.kind==='crab' || this.kind==='shark' ? .68 : 1;
@@ -559,6 +589,7 @@ export class PatrolMonster {
     this.charging=this.blackKnight && !counter && distance>=3.7;
     this.facing=towardPlayer;
     this.counter=counter;
+    this.secondSwipe=false;
     this.attackElapsed=0;
     this.attackSpent=false;
   }
@@ -571,6 +602,35 @@ export class PatrolMonster {
     }else if(time>=this.rules.windup+(this.rush || STRIKE_WINDOW))return false;
     this.attackSpent=true;
     return true;
+  }
+
+  // Time is relative to impact, positive velocity is towards the target.
+  // A step can be cut short by terrain, including a backwards step.
+  private attackMotion(t:number){
+    const lunge=(distance:number,duration=.19)=>stepDrive(t+duration-.035,duration,distance);
+    if(this.sabre){
+      // Leaving the captain on the boarding ladder would pin the player.
+      const recoil=this.expedition && this.arsenal ? stepDrive(t-.2,.52,-this.sabre.travel) : 0;
+      return lunge(this.sabre.travel,this.sabre.drive)+recoil;
+    }
+    if(this.boss==='pharaoh')return lunge(this.attackPhase===2 ? 1.62 : .82);
+    if(this.boss==='serpent')return lunge(this.countering ? .68 : .37);
+    switch(this.kind){
+      case 'bandit':return stepDrive(t+.5,.25,-.46)+stepDrive(t+.16,.2,1.08);
+      case 'wolf':return lunge(1.58)+stepDrive(t-.15,.39,-1.12);
+      case 'snake':return lunge(.37)+stepDrive(t-.12,.23,-.52);
+      case 'vampire':return lunge(1.32)+stepDrive(t-.25,.46,-.76);
+      case 'imp':return lunge(.92);
+      case 'mummy':return lunge(.82,.54);
+      case 'knight':return lunge(.82);
+      case 'axeman':return lunge(.65);
+      case 'scorpion':return lunge(.64);
+      case 'piranha':return lunge(.68);
+      case 'shark':return lunge(this.biteTravel,.26);
+      case 'webSpider':return lunge(.16);
+      case 'spider':return lunge(.37,.14);
+      default:return lunge(this.countering ? .68 : .37);
+    }
   }
 
   step(world:RAPIER.World,dt:number,cave?:Cave,player?:RAPIER.Vector) {
@@ -629,7 +689,7 @@ export class PatrolMonster {
     const floorAt=(x:number,y:number,distance:number)=>
       world.castRayAndGetNormal(new RAPIER.Ray({x,y},{x:0,y:-1}),distance,true,terrain);
     const swimmer=this.fish || this.kind==='crocodile';
-    const eel=this.kind==='eel';
+    const depthPatrol=!!this.breach || this.kind==='eel' || this.kind==='puffer';
     const surface=swimmer && cave ? cave.waterSurfaceAt(this.x,this.y+.1) : -1;
     const supported=(x:number)=>{
       if(surface>=0) return cave!.isWaterAt(x,this.y+.1);
@@ -638,13 +698,20 @@ export class PatrolMonster {
     };
     if(this.kind==='yeti' && this.hearts) return;
     this.guardTimer=Math.max(0,this.guardTimer-dt);
+    if(this.ready)this.regroup=Math.max(0,this.regroup-dt);
     this.blockedTime=Math.max(0,this.blockedTime-dt);
     if(this.leap)this.leap.impact=Math.max(0,this.leap.impact-dt);
     if(this.attackElapsed!==null) {
       this.attackElapsed+=dt*this.attackRate;
       // Avoid delaying a throw by a tick when 90 steps add up to 1.4999999999999996.
       if(Math.abs(this.attackElapsed-this.rules.windup)<1e-10)this.attackElapsed=this.rules.windup;
-      if(this.attackElapsed>=this.attackDuration && !this.leap?.airborne){this.attackElapsed=null;this.charging=this.pawSlam=false;}
+      // A missed first swipe doesn't track a player who jumped behind the imp.
+      // Restart the actual pose and windup, then leave a long recovery.
+      if(this.kind==='imp' && !this.secondSwipe && this.attackElapsed>=this.rules.windup+.32){
+        this.secondSwipe=true;
+        this.attackElapsed=0;
+        this.attackSpent=false;
+      }else if(this.attackElapsed>=this.attackDuration && !this.leap?.airborne){this.attackElapsed=null;this.charging=this.pawSlam=false;}
     }
     // The silk owns vertical motion, including the inverted stance on the roof.
     if(this.nest && this.hearts)return;
@@ -662,17 +729,61 @@ export class PatrolMonster {
       if(this.blackKnight && this.canAttack && Math.abs(dx)>=3.7 && Math.abs(dx)<13)
         this.beginAttack(Math.sign(dx),false,Math.abs(dx));
     }
+    // Swim to a bank, bubble up, then commit to the opposite side of the pool.
+    const breach=this.breach;
+    if(breach && this.hearts){
+      if(breach.airborne && this.vy<0 && surface>=this.center.y){
+        breach.airborne=false;
+        breach.surface=surface;
+        breach.splash='in';
+      }
+      if(!breach.airborne && (!this.ready || surface<this.y+this.rules.height-.05))breach.wait=0;
+    }
     // Hold position through the shot, parrot dive and subsequent rest.
     if(this.arsenal?.holdingGround && this.attackElapsed===null) {
       this.vx=0;
-    } else if((this.kind==='cactus' || this.kind==='gnome') && this.hearts) {
+    } else if((this.kind==='cactus' || this.kind==='gnome' || this.kind==='cinderMaw') && this.hearts) {
       // The roots stay planted during a punch, but dug-out sand still drops the plant.
       this.vx=0;
       this.vy=Math.min(0,this.vy);
+    } else if(breach && this.hearts && (breach.airborne || breach.wait>0)){
+      if(!breach.airborne){
+        this.vx=0;
+        breach.wait=Math.max(0,breach.wait-dt);
+        if(!breach.wait){
+          const landing=this.x+this.facing*3;
+          if(landing>=this.area.left && landing<=this.area.right && supported(landing) &&
+            !world.castShape(this.center,0,{x:0,y:1},this.hurtbox,0,3.8,false,terrain)){
+            this.vx=this.facing*2.7;
+            this.vy=12.7;
+            breach.airborne=true;
+            breach.surface=surface;
+            breach.splash='out';
+          }
+        }
+      }
     } else if((this.kind==='wizard' || this.kind==='gunner' || this.kind==='archer' || this.kind==='monkey' && this.attackElapsed!==null ||
-        this.fish && (surface<0 || eel && surface<this.y+.45)) && this.ready) {
+        this.fish && (surface<0 || depthPatrol && surface<this.y+this.rules.height-.05)) && this.ready) {
       // Plant ranged attackers while casting or throwing. Stranded fish stop swimming.
       this.vx=0;
+    } else if(this.hop && this.ready){
+      const hop=this.hop;
+      if(!hop.airborne && this.vy===0 && supported(this.x)){
+        this.vx=0;
+        hop.wait=Math.max(0,hop.wait-dt);
+        if(!hop.wait){
+          const lift=this.kind==='dartFrog' ? 10.6 : 5.2;
+          const flight=2*lift/22-dt;
+          const distance=Math.min(this.rules.speed*flight,this.area.right-this.area.left);
+          const ahead=this.x+this.facing*distance;
+          if(ahead<this.area.left || ahead>this.area.right || !supported(ahead))this.facing*=-1;
+          const landing=Math.max(this.area.left,Math.min(this.area.right,this.x+this.facing*distance));
+          // If both landings have been dug away, bounce in place.
+          this.vx=supported(landing) ? (landing-this.x)/flight : 0;
+          this.vy=lift;
+          hop.airborne=true;
+        }
+      }
     } else if(this.leap && this.attackElapsed!==null){
       const t=this.attackElapsed-this.rules.windup;
       if(t>=0 && t<dt && !this.leap.airborne && supported(this.x)){
@@ -695,21 +806,7 @@ export class PatrolMonster {
         if(cave.solid[x+y*cave.width]===Material.Wood) cave.openGate(x,y,3);
       }
     } else if(this.attackElapsed!==null) {
-      // Accelerate into the impact and stop on the planted front foot.
-      // The web boss only needs a small step to launch its shot.
-      const duration=this.sabre?.drive ?? (this.kind==='spider' ? .14 : this.kind==='shark' ? .26 : .19);
-      const phase=1+(this.attackElapsed-this.rules.windup-.035)/duration;
-      const travel=this.boss==='pharaoh' && this.attackPhase===2 ? 1.62 :
-        this.kind==='imp' ? .92 : this.kind==='scorpion' ? .64 : this.kind==='vampire' ? 1.32 : this.kind==='knight' ? .82 : this.kind==='axeman' ? .65 :
-        this.kind==='webSpider' ? .16 : this.kind==='wolf' ? 1.58 : this.kind==='mummy' ? .82 : this.kind==='piranha' ? .68 :
-        this.kind==='shark' ? this.biteTravel : this.sabre ? this.sabre.travel : this.countering ? (this.kind==='spider' ? 1.06 : .68) : .37;
-      this.vx=phase>0 && phase<1 ? this.facing*travel*this.attackRate*Math.sin(phase*Math.PI)*Math.PI/(2*duration) : 0;
-      // After a cut, step back onto the deck. Repeated lunges shouldn't
-      // force a player who dodges every swing over the boarding ladder.
-      if(this.expedition && this.arsenal && this.sabre){
-        const recoil=(this.attackElapsed-this.rules.windup-.2)/.52;
-        if(recoil>0 && recoil<1)this.vx=-this.facing*this.sabre.travel*Math.sin(Math.PI*recoil)*Math.PI/1.04;
-      }
+      this.vx=this.facing*this.attackRate*this.attackMotion(this.attackElapsed-this.rules.windup);
       if(this.vx) {
         const ahead=this.x+this.vx*dt;
         // Allow one sword lunge beyond the patrol, but never over a ledge.
@@ -717,6 +814,9 @@ export class PatrolMonster {
         if(!supported(ahead) || (ahead<this.area.left-margin && this.vx<0) ||
           (ahead>this.area.right+margin && this.vx>0)) this.vx=0;
       }
+    } else if(this.regroup && this.ready) {
+      const ahead=this.x+this.facing*.36;
+      this.vx=this.retreating && ahead>=this.area.left && ahead<=this.area.right && supported(ahead) ? this.facing*3 : 0;
     } else if(this.lureX!==undefined && this.ready) {
       const distance=this.lureX-this.x;
       this.vx=Math.max(-5,Math.min(5,distance*3));
@@ -724,34 +824,43 @@ export class PatrolMonster {
     } else if(this.guardTimer>0 && this.ready) {
       this.vx=0;
     } else if(this.ready && !this.crawler) {
-      const ahead=this.x+this.facing*(eel ? this.rules.halfWidth+.06 : .36);
+      const ahead=this.x+this.facing*(depthPatrol ? this.rules.halfWidth+.06 : .36);
       if((ahead<this.area.left && this.facing<0) || (ahead>this.area.right && this.facing>0) ||
-        !supported(ahead))
+        !supported(ahead)){
         this.facing*=-1;
+        if(breach){
+          breach.wait=.65;
+          breach.surface=surface;
+        }
+      }
       this.vx=this.facing*this.rules.speed;
     } else {
       this.vx*=Math.exp(-dt*5);
     }
-    if(this.leap?.airborne && this.vy>0){
+    if((this.leap?.airborne || this.hop?.airborne || breach?.airborne) && this.vy>0){
       const ceiling=world.castShape(this.center,0,{x:0,y:1},this.hurtbox,0,this.vy*dt,false,terrain);
       if(ceiling)this.vy=0;
     }
     const distance=Math.abs(this.vx)*dt;
     const horizontal={x:Math.sign(this.vx),y:0};
-    const wall=distance>0 && (this.leap ?
+    const wall=distance>0 && (this.leap || this.hop || breach?.airborne ?
       world.castShape(this.center,0,horizontal,this.hurtbox,0,distance,false,terrain) :
-      world.castRay(new RAPIER.Ray(this.center,horizontal),distance+(eel ? this.rules.halfWidth : .31),true,terrain));
+      world.castRay(new RAPIER.Ray(this.center,horizontal),distance+(depthPatrol ? this.rules.halfWidth : .31),true,terrain));
     if(!wall) {
       this.x+=this.vx*dt;
       this.stride+=distance*12;
-    } else if(this.canAttack || eel) this.facing*=-1;
-    if(this.hearts && surface>=0 && (!eel || surface>=this.y+.45)) {
-      if(eel){
+    } else if(this.hop || breach?.airborne){
+      this.facing=-horizontal.x;
+      this.vx=0;
+    } else if(this.canAttack || depthPatrol || this.kind==='thornBeetle') this.facing*=-1;
+    if(this.hearts && !breach?.airborne && surface>=0 && (!depthPatrol || surface>=this.y+this.rules.height-.05)) {
+      if(depthPatrol){
         // Patrol at the authored depth. Follow a receding surface and
         // let the normal gravity path strand the eel when the pool empties.
-        const target=Math.min(surface-.58,this.area.y+.23*Math.sin(this.stride*.13));
+        const bob=this.kind==='puffer' ? .68*Math.sin(this.stride*.14) : .23*Math.sin(this.stride*.13);
+        const target=breach ? surface-1.25 : Math.min(surface-this.rules.height-.08,this.area.y+bob);
         const next=this.y+(target-this.y)*Math.min(1,dt*9);
-        if(cave!.isWaterAt(this.x,next+.04) && cave!.isWaterAt(this.x,next+.46))this.y=next;
+        if(cave!.isWaterAt(this.x,next+.04) && cave!.isWaterAt(this.x,next+this.rules.height-.04))this.y=next;
         this.vy=0;
         return;
       }
@@ -769,6 +878,13 @@ export class PatrolMonster {
     if(landed) {
       this.y+=.48-floor.timeOfImpact;
       this.vy=0;
+      if(breach)breach.airborne=false;
+      if(this.hop?.airborne){
+        this.hop.airborne=false;
+        this.hop.shortPause=this.kind==='crystalSlime' && !this.hop.shortPause;
+        this.hop.wait=this.hop.shortPause ? .18 : this.kind==='dartFrog' ? 1.26 : .94;
+        this.vx=0;
+      }
       if(this.leap?.airborne){
         this.leap.airborne=false;
         this.leap.impact=.14;

@@ -1,6 +1,8 @@
 import { SHELF, WIDTH, HEIGHT, type Cave } from './cave.ts';
 
 export const upgrades = {
+  bow: { name:'Bow', color:'#ffce71', hint:'E Shoot an arrow' },
+  bombs: { name:'Bomb bag', color:'#ff8956', hint:'E Throw a bomb' },
   roll: { name: 'Ball roll', color: '#f5bc63', hint: 'Double-tap Down to roll, even in the air. Press Up to stand.' },
   ballBoost: { name: 'Ball boost', color: '#67faff', hint: 'Roll fast and press Jump.' },
   spin: { name: 'Spin jump', color: '#a8df89', hint: 'Move as you jump to spin and stay airborne longer.' },
@@ -13,10 +15,25 @@ export const upgrades = {
 } as const;
 
 export type Upgrade = keyof typeof upgrades;
-export type Equipment = 'pickaxe' | 'shovel' | 'drill' | 'grapple';
+export const ammoTypes=['bow','bombs'] as const;
+export type AmmoType=typeof ammoTypes[number];
+export type Ammo=Record<AmmoType,number>;
+export const capacity:Ammo={bow:30,bombs:10};
+export const starterAmmo:Ammo={bow:10,bombs:3};
+export const ammoBundle:Ammo={bow:4,bombs:2};
+export function usesAmmo(kind:unknown):kind is AmmoType {return kind==='bow' || kind==='bombs';}
+export function readAmmo(gear:readonly Upgrade[],saved?:Partial<Ammo>):Ammo{
+  const result={bow:0,bombs:0};
+  for(const kind of ammoTypes)if(gear.includes(kind)){
+    const count=saved?.[kind];
+    result[kind]=typeof count==='number' && Number.isInteger(count) ? Math.min(capacity[kind],Math.max(0,count)) : starterAmmo[kind];
+  }
+  return result;
+}
+export type Equipment = AmmoType | 'pickaxe' | 'shovel' | 'drill' | 'grapple';
 export type Tool = 'hands' | Equipment;
 export function isEquipment(kind:unknown):kind is Equipment {
-  return kind==='pickaxe' || kind==='shovel' || kind==='drill' || kind==='grapple';
+  return usesAmmo(kind) || kind==='pickaxe' || kind==='shovel' || kind==='drill' || kind==='grapple';
 }
 export type Pickup = { kind: Upgrade; x: number; y: number };
 export type AbilityInput = {

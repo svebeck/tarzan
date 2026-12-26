@@ -1,4 +1,5 @@
-import type { Scene } from 'three';
+import type { Scene, Texture } from 'three';
+import {glow} from './art.ts';
 import {alignActorSprites} from './pixel-sheet.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import type { EnemyProjectiles } from './enemy-projectiles.ts';
@@ -11,7 +12,10 @@ import { impModel } from './imp-art.ts';
 import { batModel } from './bat-art.ts';
 import { maggotModel } from './maggot-art.ts';
 import { lavaFlyModel } from './lava-fly-art.ts';
+import {sunfinModel} from './sunfin-art.ts';
 import { eelModel } from './eel-art.ts';
+import {spinyWildlife} from './spiny-wildlife.ts';
+import {cinderMaw,hoppingWildlife} from './cinder-wildlife.ts';
 import { iceGnome, snowRam } from './mountain-enemies.ts';
 import { desertEnemy } from './desert-enemies.ts';
 import { castleEnemy, arrowPixels } from './castle-enemies.ts';
@@ -54,6 +58,10 @@ export function enemyModel(skin:Skin):MonsterView{
     case 'maggot':case 'lavaMaggot':return maggotModel(skin==='lavaMaggot');
     case 'lavaFly':return lavaFlyModel();
     case 'eel':return eelModel();
+    case 'sunfin':return sunfinModel();
+    case 'thornBeetle':case 'puffer':return spinyWildlife(skin);
+    case 'crystalSlime':case 'dartFrog':return hoppingWildlife(skin);
+    case 'cinderMaw':return cinderMaw();
     case 'gnome':return iceGnome();
     case 'ram':return snowRam();
     case 'bandit':case 'wolf':return forestEnemy(skin);
@@ -92,10 +100,11 @@ export function enemyViews(scene:Scene){
   }};
 }
 
-export function projectileArt(){
+export function projectileArt(texture:Texture){
   const {group,piece}=pixelRig();
   const arrows:ReturnType<typeof piece>[]=[];
   const nuts:ReturnType<typeof piece>[]=[];
+  const fire:ReturnType<typeof piece>[]=[];
   return {group,update(state:EnemyProjectiles){
     while(arrows.length<state.arrows.length) arrows.push(piece(arrowPixels,0,0,1.38,17,2));
     arrows.forEach((mesh,i)=>{
@@ -112,6 +121,24 @@ export function projectileArt(){
       if(!shot) return;
       mesh.position.set(shot.x,shot.y,1.31);
       mesh.rotation.z=shot.age*10;
+    });
+    while(fire.length<state.flames.length){
+      const ball=piece(['...rrr...','..rooor..','.royyyor.','royhwhyor','roywwwyor',
+        'royhwhyor','.royyyor.','..rooor..','...rrr...'],0,0,1.34,4.5,4.5);
+      // Keep the fire visible beyond the player's lamp, even in the deep caves.
+      ball.material.transparent=true;
+      ball.renderOrder=9;
+      const halo=glow(texture,0xff550a,1.25,1.25,0,0,.01,.58);
+      halo.renderOrder=10;
+      ball.add(halo);
+      fire.push(ball);
+    }
+    fire.forEach((mesh,i)=>{
+      const shot=state.flames[i];
+      mesh.visible=!!shot;
+      if(!shot)return;
+      mesh.position.set(shot.x,shot.y,1.34);
+      mesh.material.color.setScalar(1.3+.32*Math.sin(shot.age*22));
     });
   }};
 }

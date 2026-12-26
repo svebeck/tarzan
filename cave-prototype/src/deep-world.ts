@@ -97,6 +97,7 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
   guard('maggot',103,151,0);
   // A timber span carries the route back from the spider’s nest.
   box(194,163,10,1,M.Wood);
+  guard('crystalSlime',198,164,3);
   for(const [x,tier,dy] of [[86,0,-8],
     [380,1,9],[477,1,9],[540,0,8],[582,0,-8],[619,2,-9]]){
     const row=floors[tier],a=row[x-6]+depth,b=row[x+6]+depth;

@@ -7,7 +7,7 @@ import './stride-preview.css';
 
 const heroes:Character[]=['hearthkeeper','wayfarer','tinkerer'];
 const swingRange:Record<Tool,number>={
-  hands:Math.PI*.295,pickaxe:Math.PI/4,shovel:Math.PI/4,grapple:Math.PI/6,drill:Math.PI/12
+  bow:Math.PI/6,bombs:Math.PI/5,hands:Math.PI*.295,pickaxe:Math.PI/4,shovel:Math.PI/4,grapple:Math.PI/6,drill:Math.PI/12
 };
 
 // Keep the same phase when switching. The original gait used the walking

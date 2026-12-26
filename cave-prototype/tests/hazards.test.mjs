@@ -120,7 +120,7 @@ test('a swing steps toward the aim on the ground, without air boosts or vertical
 
 function guardEncounter(kind) {
   const area={...patrol,left:8,right:18,dropSpots:[]};
-  const game=new Game(undefined,{...arena(),[kind]:area});
+  const game=new Game(undefined,{...arena(),patrols:[{kind,...area}]});
   game.step(0);
   moveTo(game,game.monster.x-1.10,4.81);
   assert.ok(game.strikeMonster({x:1,y:0},'pickaxe',true));
@@ -130,7 +130,7 @@ function guardEncounter(kind) {
 }
 
 test('a frontal block absorbs half a heart and commits to one advancing counter',()=>{
-  for(const kind of ['spider','troll']) {
+  for(const kind of ['swordsman','troll']) {
     const game=guardEncounter(kind),enemy=game.monster;
     try {
       const {x,hearts}=enemy;
@@ -145,7 +145,7 @@ test('a frontal block absorbs half a heart and commits to one advancing counter'
       ticks(game,18);
       assert.ok(enemy.x<x-.4);
       assert.equal(game.hearts,2);
-      assert.equal(game.lastDamage,kind==='troll' ? 'club' : 'poison');
+      assert.equal(game.lastDamage,kind==='troll' ? 'club' : 'skeleton');
       ticks(game,25);
       assert.equal(game.hearts,2);
     } finally { game.dispose(); }
@@ -154,7 +154,7 @@ test('a frontal block absorbs half a heart and commits to one advancing counter'
 
 test('the miner can jump a counter, wait out the guard or flank it',()=>{
   for(const tactic of ['jump','wait','flank']) {
-    const game=guardEncounter('spider'),enemy=game.monster;
+    const game=guardEncounter('swordsman'),enemy=game.monster;
     try {
       if(tactic==='wait') ticks(game,23);
       const flank=tactic==='flank';

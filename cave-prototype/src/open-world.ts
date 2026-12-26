@@ -620,13 +620,17 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   };
   if(version>=12){
     if(version>=30){
-      level.pickups!.push({kind:'spin',...forestSpin});
+      level.pickups!.push({kind:'spin',...forestSpin},
+        {kind:'bow',x:172.5,y:111.82},{kind:'bombs',x:68.5,y:96.82});
       enemy('crab',74,surface[74],2);
       enemy('pirate',107,surface[107],1);
       enemy('spider',164,110,1);
       enemy('spider',151,126,1);
       enemy('wolf',193,119,1);
       enemy('bandit',202,118,2);
+      enemy('thornBeetle',163,127,2);
+      enemy('puffer',30,85,2);
+      enemy('sunfin',49,91.7,2.6);
     }
     expandWorld(level,seed,floors,version>=14);
     if(version>=13)deepMaterials(level.layout);

@@ -3,7 +3,7 @@ import {depthArt,enhancements} from './depths-art.ts';
 import {glow} from './art.ts';
 import {spriteMap,spritePart} from './pixel-sheet.ts';
 import {alignActorSprites} from './pixel-sheet.ts';
-import {snapActor} from './render-scale.ts';
+import {framedPickup,positionPickup} from './gear-art.ts';
 import {portalEffect} from './portal-effect.ts';
 import {liftingGateArt} from './cave-trial-art.ts';
 import {bolts,portals} from './relic-portals.ts';
@@ -22,40 +22,40 @@ const icons={...enhancements,bearskin:bearskinPixels,
   spool:[
     '..kkkkkkkkk..','.kywwyyyyygk.','.kggggggccck.','..kWlllTaak..',
     '..kllTWLLTk..','..kTWLLTaak..','..kLLTaalTk..','..kTaalLTak..',
-    '..kalLTaaaakk','.kyyyyyyyygkk','.kcggggccco.k','..kkkkkkkkk..'
+    '..kalLTaaaakk','.kyyyyyyyygkk','.kcggggcccc.k','..kkkkkkkkk..'
   ],
   lining:[
-    '..kkk...kkk..','.kywk...kyyk.','kowykkkkkyyok','kookhhyhhkook',
-    '.kkkoyooykkk.','..krrokorrk..','..krokykork..','..koywwwyok..',
-    '..krrokorrk..','..korryrrok..','..kyyoooyyk..','...kkkkkkk...'
+    '..kkk...kkk..','.kywk...kyyk.','kcwykkkkkyyck','kcckhhyhhkcck',
+    '.kkkcyccykkk.','..kRRckcRRk..','..kRckykcRk..','..kcywwwyck..',
+    '..kRRckcRRk..','..kcRRyRRck..','..kyycccyyk..','...kkkkkkk...'
   ],
   coil:[
-    '....kkkkkk...','...kwiiiaak..','..kkhyyyyyok.','.kyyooookkkk.',
-    '.kkkwiiiaakk.','.kyyhhhhyyok.','.koookkkkkkk.','..kkwiiiaak..',
-    '.kywyyyyyyok.','.kookkkkookk.','..kik..kak...','..kkk..kkk...'
+    '....kkkkkk...','...kwlllaak..','..kkhyyyyyck.','.kyycccckkkk.',
+    '.kkkwlllaakk.','.kyyhhhhyyck.','.kccckkkkkkk.','..kkwlllaak..',
+    '.kywyyyyyyck.','.kcckkkkcckk.','..klk..kak...','..kkk..kkk...'
   ],
   thermo:[
-    '....kkkkkkk....','...kywyyyyyk...','..kygkkkkkgok..','..koklhhhkkok..',
-    '..koknnnnkkok..','...kgoyyyogk...','.kkkggkkkggkkk.','kyyookyyykooyyk',
-    'kggkrokhkorkggk','kookrrkykrrkook','kkkkrrooorrkkkk',
-    '...kkygggykk...','...kokkkkkok...','...kkk...kkk...'
+    '....kkkkkkk....','...kywyyyyyk...','..kygkkkkkgck..','..kcklhhhkkck..',
+    '..kcknnnnkkck..','...kgcyyycgk...','.kkkggkkkggkkk.','kyycckyyykccyyk',
+    'kggkRckhkcRkggk','kcckRRkykRRkcck','kkkkRRcccRRkkkk',
+    '...kkygggykk...','...kckkkkkck...','...kkk...kkk...'
   ],
   bearing:[
-    '....kkkkk....','..kkwhhhikk..','.kwhkkkkkikak','.kikoyyyokik.',
-    'khkoykkkyokak','kwkykwiikyktk','khkykiatikyak','kikykiitkyktk',
-    'kakookkkooktk','.kakooyookak.','.kttkkkkkttk.','..kkaaaatkk..','....kkkkk....'
+    '....kkkkk....','..kkwhhhlkk..','.kwhkkkkklkak','.klkcyyycklk.',
+    'khkcykkkyckak','kwkykwllkyktk','khkyklatlkyak','klkyklltkyktk',
+    'kakcckkkccktk','.kakccycckak.','.kttkkkkkttk.','..kkaaaatkk..','....kkkkk....'
   ],
-  wheel:['....kkkkk....','..kkywhookk..','.kyockkkkkok.','.kokkkkkkkok.','kyckkkokkkock','kwk.koyok.kok','kyookywykoook','kok.koyok.kck','kockkkokkkyck','.kockk.kkyok.','.kkoyk.kyock.','..kkoyyyokk..','....kkkkk....'],
-  shell:['.....kkk.....','..kkkwhhkkk..','.kwihwhwiihk.','kwaihwhiiahik','kiatiwiiatihk','ktatihhitatik','.ktatihititk.','..kattiatak..','...kattatk...','...kwhihik...','....kkkkk....'],
-  wing:['..........kkk','........kkyyk','......kkwyock','.....kwhoyok.','...kkwhhockk.','..kwyyyoook..','.kyyoohhkk...','.khiyookk....','.kiookk......','kyokk........','kok..........','kk...........'],
-  gem:['....kkk....','...kywyk...','..kowhook..','.koyRRoyok.','kywRPPRoyyk','koRPwwPRook','kcoRPPVrock','.kcoVVRook.','..kcoocck..','...koyok...','....kkk....'],
-  map:['.kkkkk...kkkkk','kwhhhpkkkhhhpk','kwhphhphhhhcpk','kwhhchphyhphpk','kwpphhphhchhpk','kwchhhpRRhhppk','kwchhhpRRhhppk','kwhhchphhhcppk','kwpphhphhhpppk','kwkkkhppkkpppk','kk...kkk..kkkk'],
-  heart:['..kkk...kkk..','.kwwwk.kwwRk.','kwRRRRkRRRRRk','kwRRRRRRRRRrk','koRRRRRRRRRrk','.krRRRRRRRrk.','..krRRRRRrk..','...krRRRrk...','....krrrk....','.....krk.....','......k......'],
-  glider:['.......kk.......','.....kkyykk.....','...kkyywwyykk...','.kkyyoRwwRoyykk.','kyyRRrryyrrRRyyk','kkrkkkkyykkkkrkk','...kc..cc..ck...','....kc.cc.ck....','.....kcccck.....','......kkkk......'],
-  tank:['....kkk....','...kyyyk...','....kgk....','..kkjjjkk..','.kwiiaaatk.','.kwiaaaatk.','.kwiiaaatk.','.kyyyyyooc.','.kwiaaaatk.','.kwiaaaatk.','.kggaattuk.','..kkkkkkk..'],
-  key:['.........kkk..','........kyyyk.','.......kywkoyk','.......kykkkyk','......kyoykyok','.....kyokkyok.','....kyok..kk..','...kyok.......','..kyook.......','.kyokok.......','kyoykk........','.kkok.........','...k..........'],
-  echo:['......k......','.....kwk.....','....kwiik....','...kwiiiak...','..kwiiiaatk..','.kwiiiaatttk.','..kiiaauttk..','...kiiautk...','....kiatk....','.....kak.....','......k......'],
-  crown:['k.....k.....k','kyk..kyk..kyk','koykkyyykkyok','koyyywwyyyook','.kyyyVVyyyok.','.koyyyyyyyck.','.kocccccccck.','.kyyyyyyyyok.','..kkkkkkkkk..']
+  wheel:['....kkkkk....','..kkywhcckk..','.kycckkkkkck.','.kckkkkkkkck.','kyckkkckkkcck','kwk.kcyck.kck','kycckywykccck','kck.kcyck.kck','kcckkkckkkyck','.kcckk.kkyck.','.kkcyk.kycck.','..kkcyyyckk..','....kkkkk....'],
+  shell:['.....kkk.....','..kkkwhhkkk..','.kwlhwhwllhk.','kwalhwhllahlk','klatlwllatlhk','ktatlhhltatlk','.ktatlhltltk.','..kattlatak..','...kattatk...','...kwhlhlk...','....kkkkk....'],
+  wing:['..........kkk','........kkyyk','......kkwycck','.....kwhcyck.','...kkwhhcckk.','..kwyyyccck..','.kyycchhkk...','.khlycckk....','.klcckk......','kyckk........','kck..........','kk...........'],
+  gem:['....kkk....','...kywyk...','..kcwhcck..','.kcyrrcyck.','kywreercyyk','kcrewwercck','kccreeRRcck','.kccRRrcck.','..kccccck..','...kcyck...','....kkk....'],
+  map:['.kkkkk...kkkkk','kwhhhpkkkhhhpk','kwhphhphhhhcpk','kwhhchphyhphpk','kwpphhphhchhpk','kwchhhprrhhppk','kwchhhprrhhppk','kwhhchphhhcppk','kwpphhphhhpppk','kwkkkhppkkpppk','kk...kkk..kkkk'],
+  heart:['..kkk...kkk..','.kwwwk.kwwrk.','kwrrrrkrrrrrk','kwrrrrrrrrrRk','kcrrrrrrrrrRk','.kRrrrrrrrRk.','..kRrrrrrRk..','...kRrrrRk...','....kRRRk....','.....kRk.....','......k......'],
+  glider:['.......kk.......','.....kkyykk.....','...kkyywwyykk...','.kkyycrwwrcyykk.','kyyrrRRyyRRrryyk','kkRkkkkyykkkkRkk','...kc..cc..ck...','....kc.cc.ck....','.....kcccck.....','......kkkk......'],
+  tank:['....kkk....','...kyyyk...','....kgk....','..kkjjjkk..','.kwllaaatk.','.kwlaaaatk.','.kwllaaatk.','.kyyyyyccc.','.kwlaaaatk.','.kwlaaaatk.','.kggaattuk.','..kkkkkkk..'],
+  key:['.........kkk..','........kyyyk.','.......kywkcyk','.......kykkkyk','......kycykyck','.....kyckkyck.','....kyck..kk..','...kyck.......','..kycck.......','.kyckck.......','kycykk........','.kkck.........','...k..........'],
+  echo:['......k......','.....kwk.....','....kwllk....','...kwlllak...','..kwlllaatk..','.kwlllaatttk.','..kllaauttk..','...kllautk...','....klatk....','.....kak.....','......k......'],
+  crown:['k.....k.....k','kyk..kyk..kyk','kcykkyyykkyck','kcyyywwyyycck','.kyyyRRyyyck.','.kcyyyyyyyck.','.kccccccccck.','.kyyyyyyyyck.','..kkkkkkkkk..']
 };
 // Bronze arches sit behind the player. The crest uses the exact pickup
 // silhouette, recessed when empty and inlaid in colour once installed.
@@ -173,7 +173,9 @@ export function explorationArt(texture:T.Texture){
     for(const x of [-12.5,12.5])crest.piece(['.a.','aaa','.a.'],x,-9,.01,1.5);
     rig.group.add(crest.group);
     const rows=icons[relic.icon];
-    const socket=rig.piece(rows,0,31,.05,rows[0].length/2,rows.length/2);
+    const socket=spritePart([rows,rows[0].length,rows.length,rows[0].length/2,rows.length/2]);
+    socket.position.set(0,31/22,.05);
+    rig.group.add(socket);
     const halo=glow(texture,Number('0x'+color.slice(1)),1.9,1.9,0,31/22,.04,.6);
     rig.group.add(halo);
     rig.group.position.set(from.x,from.y,.57);rig.group.scale.setScalar(1.7);
@@ -183,29 +185,17 @@ export function explorationArt(texture:T.Texture){
     return {gate,rig,socket,field,halo};
   });
   const items=treasures.map(t=>{
-    const rig=pixelRig('rows' in t ? {k:'#27142e',W:'#fffbdc',[t.ink]:t.color} : undefined);
-    const rows=treasurePixels(t);
-    const prize=arenas.some(a=>a.reward===t.id);
-    if('rows' in t || prize){
-      // Runes and boss prizes remain visible beyond the hero's lamp.
-      const color='rows' in t ? Number('0x'+t.color.slice(1)) : 0xffb534;
-      const halo=glow(texture,color,1.75,1.75,0,0,-.02,.82);
-      halo.renderOrder=9;
-      rig.group.add(halo);
-    }
     const match=portals.find(g=>g.relic.id===t.id);
-    if(match){
-      rig.group.add(socketRim(match.color).group);
-      rig.piece(rows,0,0,.03,rows[0].length/2,rows.length/2);
-    }else {
-      const item=rig.piece(rows,0,0,0,Math.floor(rows[0].length/2),5);
-      if('rows' in t || prize){
-        item.material.transparent=true;
-        item.renderOrder=10;
+    const color='rows' in t ? t.color : match?.color ?? '#ffb534';
+    const item=framedPickup(treasurePixels(t),texture,color);
+    if('rows' in t || arenas.some(a=>a.reward===t.id)){
+      // Runes and boss prizes remain visible beyond the hero's lamp.
+      for(const part of item.children)if(part instanceof T.Mesh){
+        part.material.transparent=true;
+        part.renderOrder=10;
       }
     }
-    rig.group.scale.setScalar(1.45);
-    group.add(rig.group);return rig.group;
+    group.add(item);return item;
   });
   const flames=tongues.map(spriteMap);
   const fires=camps.map(c=>{
@@ -240,7 +230,7 @@ export function explorationArt(texture:T.Texture){
   const wing=pixelRig();
   wing.piece(icons.glider,0,0,0,8,7);
   wing.group.scale.set(3.2,2.4,1);group.add(wing.group);
-  return {group,update(g:Game,x:number,y:number,time:number){
+  return {group,update(g:Game,x:number,y:number,time:number,pickupFrames:boolean){
     const e=g.expedition;
     group.visible=!!e;if(!e)return;
     vaultTrim.update(g,x,y);
@@ -259,8 +249,7 @@ export function explorationArt(texture:T.Texture){
     }
     for(const [i,t] of treasures.entries()){
       items[i].visible=e.available(t.id);
-      items[i].position.set(t.x,t.y+.085*Math.sin(3*time+i),1.3);
-      snapActor(items[i]);
+      if(items[i].visible)positionPickup(items[i],t.x,t.y,time,i,pickupFrames,1.3);
     }
     fires.forEach(({fire,halo},i)=>{
       const lit=e.camp===i;

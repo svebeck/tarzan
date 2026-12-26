@@ -15,6 +15,7 @@ export type WorldSave={
   version:WorldVersion;bootsOff?:boolean;unbolted?:string[];seed:number;elapsed:number;tool:Tool;
   machines?:string[];
   clearedElites?:string[];
+  ammo?:import('./upgrades.ts').Ammo;
   gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;
   discovered?:string[];installed?:string[];
   oilFires?:[number,number][];
@@ -31,7 +32,7 @@ export function snapshot(game:Game,seed:number,elapsed:number,tool:Tool):WorldSa
   const {solid,water,swamp,lava}=game.cave;
   const gear=[...game.owned];
   if(game.stolenPickup)gear.push(game.stolenPickup.kind);
-  return {version:worldVersion,machines:game.machinery.savedDevices,bootsOff:game.bootsOff && gear.includes('gravityBoots'),unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,
+  return {version:worldVersion,ammo:{...game.ammo},machines:game.machinery.savedDevices,bootsOff:game.bootsOff && gear.includes('gravityBoots'),unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,
     tool:tool==='hands' || gear.includes(tool) ? tool : 'hands',solid,water,swamp,lava,chart:e.chart,pins:e.pins,
     clearedElites:game.monsters.flatMap(m=>m.eliteId && !m.hearts ? [m.eliteId] : []),
     ...e.progress(),oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
@@ -76,6 +77,7 @@ export function resumeWorld(seed:number,save?:WorldSave) {
       }
       save={...save,chart,pins:save.pins.map(p=>({...p,y:p.y+shift}))};
     }else Object.assign(level.layout,{solid,water,swamp,lava});
+    level.startingAmmo=save.ammo;
     level.startingGear=save.gear.filter(k=>Object.hasOwn(upgrades,k));
     const camp=camps[save.camp];
     if(camp)level.spawn={x:camp.x,y:camp.y+.9};

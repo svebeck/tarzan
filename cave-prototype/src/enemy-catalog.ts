@@ -61,6 +61,18 @@ const monsters={
     windup:0,duration:0,halfWidth:.4,halfHeight:.27,strikeY:.29,centerY:.29},
   eel:{hearts:2,speed:1.75,height:.5,contact:0,trigger:0,reach:0,attackHeight:0,
     windup:0,duration:0,halfWidth:.76,halfHeight:.21,strikeY:.25,centerY:.25},
+  thornBeetle:{hearts:1,speed:1.32,height:.82,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.48,halfHeight:.36,strikeY:.4,centerY:.4},
+  puffer:{hearts:1,speed:1.12,height:.91,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.44,halfHeight:.42,strikeY:.46,centerY:.46},
+  sunfin:{hearts:1,speed:1.4,height:.78,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.41,halfHeight:.35,strikeY:.39,centerY:.39},
+  crystalSlime:{hearts:1,speed:3.1,height:.82,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.42,halfHeight:.36,strikeY:.4,centerY:.4},
+  dartFrog:{hearts:1,speed:3.55,height:.68,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.45,halfHeight:.29,strikeY:.34,centerY:.34},
+  cinderMaw:{hearts:2,speed:0,height:1.27,contact:0,trigger:13,reach:0,attackHeight:0,
+    windup:.8,duration:3.35,halfWidth:.64,halfHeight:.59,strikeY:.6,centerY:.62},
   bat:{hearts:1,speed:0,height:.64,contact:0,trigger:6,reach:.64,attackHeight:.62,
     windup:.34,duration:1,halfWidth:.52,halfHeight:.36,strikeY:.33,centerY:.33},
   crab:{hearts:2,speed:1.04,height:1,contact:.94,trigger:2.08,reach:1.86,attackHeight:1.02,
@@ -89,7 +101,7 @@ const monsters={
   wolf:{hearts:2,speed:2.55,height:.82,contact:.83,trigger:2.45,reach:1.04,attackHeight:.78,
     windup:.33,duration:1.14,halfWidth:.82,halfHeight:.47,strikeY:.52,centerY:.49},
   bandit:{hearts:3,speed:1.55,height:1.34,contact:.68,trigger:2.20,reach:1.92,attackHeight:1.22,
-    windup:.39,duration:1.08,halfWidth:.44,halfHeight:.76,strikeY:.82,centerY:.81},
+    windup:.56,duration:1.52,halfWidth:.44,halfHeight:.76,strikeY:.82,centerY:.81},
   wizard:{hearts:6,speed:0,height:2.18,contact:.8,trigger:10,reach:0,attackHeight:0,
     windup:.72,duration:1.88,halfWidth:.64,halfHeight:1.18,strikeY:1.18,centerY:1.18},
   spider:{hearts:2,speed:1.6,height:.61,contact:.70,trigger:.70,reach:.77,attackHeight:.61,
@@ -183,6 +195,8 @@ export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;infernal?:bool
     case 'bat':return m.infernal ? 5 : m.icy || deep ? 3 : 2;
     case 'maggot':return m.infernal ? 4 : deep ? 2 : 1;
     case 'lavaFly':return deep ? 2 : 1;
+    case 'thornBeetle':case 'sunfin':case 'puffer':case 'crystalSlime':case 'dartFrog':return deep ? 3 : 2;
+    case 'cinderMaw':return deep ? 6 : 4;
     case 'piranha':return deep ? 2 : 1;
     case 'eel':return deep ? 4 : 2;
     case 'bear':return 8;

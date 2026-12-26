@@ -114,6 +114,7 @@ export function carveDepths(level:AuthoredLevel) {
   }
   box(127,26,2,1,M.OilShale);
   guard('lavaFly',140,26.1,1.45);
+  guard('cinderMaw',143.5,26,0);
   // Cathedral. A submerged S-bend with an air pocket in a sealed dome.
   box(86,15,22,20,M.Stone);box(108,15,13,10,M.Stone);
   pool(81,30,17,4);pool(94,19,4,11);pool(98,19,21,5);

@@ -175,8 +175,8 @@ function pickaxeEffect() {
   });
 }
 
-function shovelEffect() {
-  return makeEffect('shovel',.73,(_mesh,sparks)=>{
+function shovelEffect(kind:Upgrade='shovel') {
+  return makeEffect(kind,.73,(_mesh,sparks)=>{
     sparks(12,(spark,i,t)=>{
       const arc=Math.sin(t*Math.PI);
       spark.position.set(.13+(i%6-2.5)*.23*t,-.68+arc*(.54+i%3*.21),.27);
@@ -234,7 +234,7 @@ function gravityBootsEffect() {
 export class PickupEffects {
   readonly group=new T.Group();
   private readonly flights=new Set<Animation>();
-  private readonly effects={roll:rollEffect('roll'),ballBoost:rollEffect('ballBoost'),spin:spinEffect(),jet:jetEffect(),pickaxe:pickaxeEffect(),shovel:shovelEffect(),
+  private readonly effects={bow:shovelEffect('bow'),bombs:shovelEffect('bombs'),roll:rollEffect('roll'),ballBoost:rollEffect('ballBoost'),spin:spinEffect(),jet:jetEffect(),pickaxe:pickaxeEffect(),shovel:shovelEffect(),
     drill:drillEffect(),grapple:grappleEffect(),gravityBoots:gravityBootsEffect()};
   private readonly all=Object.values(this.effects);
 

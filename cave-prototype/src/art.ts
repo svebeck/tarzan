@@ -384,14 +384,6 @@ export function miner(emberdeep=false) {
   const legColors=emberdeep ? [0x222142,0x1e1b36,0x53281e,0x384572,0x262548,0x914825] :
     [0x495754,0x384849,0x344447,0x59655e,0x495956,0x405253];
   legColors.forEach((color,i)=>legs.setColorAt(i,new T.Color(color)));
-  let wearingBoots=false;
-  function setGravityBoots(worn:boolean) {
-    if(worn===wearingBoots) return;
-    wearingBoots=worn;
-    legs.setColorAt(2,new T.Color(worn ? 0x5173a1 : legColors[2]));
-    legs.setColorAt(5,new T.Color(worn ? 0x789dd4 : legColors[5]));
-    legs.instanceColor!.needsUpdate=true;
-  }
   group.add(legs);
   const legMatrix=new T.Matrix4(),legScale=new T.Vector3();
   const thighLength=.24,shinLength=.22,bootHeight=.13;
@@ -587,5 +579,5 @@ export function miner(emberdeep=false) {
   }
 
   return {group,legs,poseLeg,legHipLimit,torso,head,arm,backArm,freeArmRest,posedFront,posedBack,grip,pickaxe,poseToolSwing,poseHands,poseArms,
-    setInjury,setGravityBoots,snowPatches,setSnowCover,blockMaterial,clothMaterial};
+    setInjury,snowPatches,setSnowCover,blockMaterial,clothMaterial};
 }

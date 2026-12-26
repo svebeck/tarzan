@@ -19,12 +19,11 @@ import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
 import {alignActorSprites,pixelMap,pixels,recolor,spriteMap} from './pixel-sheet.ts';
-import {ballBoostPixels} from './gear-art.ts';
+import {abilityPixels,toolPixels} from './pickup-pixels.ts';
 import { climbingMiner } from './climber.ts';
-import {heatSuit,heatColors,mantleArt,mantleFor,type Mantle} from './hero-armour.ts';
-import type {Expedition} from './exploration.ts';
+import {heatSuit,heatColors,mantleArt,gravityBoot,airTank,regulator,diveMask,baseArmour,type HeroArmour} from './hero-armour.ts';
 import type { IdlePose } from './idle-animation.ts';
-import {bootFrame,travelArt,travelGrip,type TravelPose} from './travel-art.ts';
+import {bootFrame,gravitySteps,travelArt,travelGrip,type TravelPose} from './travel-art.ts';
 
 const art:Record<string,T.Texture>={};
 
@@ -716,28 +715,31 @@ export const lanternPixels=[
 
 // Two idle frames at the same pixel scale as the playable rig. Keep boots planted
 // while the selected character breathes, even when the game itself is paused.
-export function mapHero(id:Character,expedition?:Expedition) {
-  return characterPreview(characters.find(c=>c.id===id)!,true,expedition);
+export function mapHero(id:Character,armour=baseArmour) {
+  return characterPreview(characters.find(c=>c.id===id)!,true,armour);
 }
-function characterPreview(c:typeof characters[number],map=false,expedition?:Expedition) {
+function characterPreview(c:typeof characters[number],map=false,armour=baseArmour) {
   const portrait=document.createElement('span');
   portrait.className=map ? 'atlas-sprite' : 'portrait';
-  portrait.append(characterSheet(c,map,map ? 4 : 2,expedition));
+  portrait.append(characterSheet(c,map,map ? 4 : 2,armour));
   return portrait;
 }
-export function journalHero(id:Character,expedition?:Expedition) {
-  return characterSheet(characters.find(c=>c.id===id)!,true,1,expedition);
+export function journalHero(id:Character,armour=baseArmour) {
+  return characterSheet(characters.find(c=>c.id===id)!,true,1,armour);
 }
-function characterSheet(c:typeof characters[number],map:boolean,frames:number,expedition?:Expedition) {
+function characterSheet(c:typeof characters[number],map:boolean,frames:number,armour:HeroArmour) {
   const sheet=document.createElement('canvas');
   // Extra scenery on the sides fills the wider cards on short screens.
   sheet.width=map ? 48 : 144;sheet.height=48*frames;
   sheet.setAttribute('aria-hidden','true');
   const ctx=sheet.getContext('2d')!;
   ctx.imageSmoothingEnabled=false;
-  const heat=expedition?.relics.has('thermo'),gear=heat ? heatSuit : c;
-  const fur=mantleFor(expedition),collar=heat || fur!=='none' ? pixels(mantleArt[fur]) : null;
-  const face=pixels(c.face),body=pixels(gear.body),boot=pixels(gear.boot),arm=pixels(gear.arm);
+  const {heat,mantle}=armour,gear=heat ? heatSuit : c;
+  const collar=heat || mantle!=='none' ? pixels(mantleArt[mantle]) : null;
+  const face=pixels(c.face),body=pixels(gear.body),boot=pixels(armour.boots ? gravityBoot : gear.boot),arm=pixels(gear.arm);
+  const tank=armour.tank && pixels(airTank);
+  const mask=armour.face==='mask' && pixels(diveMask);
+  const mouth=armour.face!=='dry' && pixels(regulator);
   const scene=art[c.id==='hearthkeeper' ? 'cave' : c.id==='wayfarer' ? 'start' : 'snow'].image;
   const scarf=pixels([
     '...........kkk','......kkkkkrrk','..kkkkerrrrrrk','kkererrrrRRRkk',
@@ -769,9 +771,12 @@ function characterSheet(c:typeof characters[number],map:boolean,frames:number,ex
     if(c.id==='wayfarer') ctx.drawImage(scarf,4,21+bob);
     sleeve(35+2*step,24);
     ctx.drawImage(body,13,21);
+    if(tank)ctx.drawImage(tank,8,17);
     if(c.id==='wayfarer') ctx.drawImage(lantern,23,29);
     sleeve(22-3*step,24);
     ctx.drawImage(face,12,5);
+    if(mask)ctx.drawImage(mask,20,14);
+    if(mouth)ctx.drawImage(mouth,21,20);
     if(collar)ctx.drawImage(collar,12,21);
   }
   return sheet;
@@ -939,6 +944,7 @@ const palmUp=[
 export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   const {head,torso,arm,grip,blockMaterial,clothMaterial}=avatar;
   const climber=climbingMiner(pixels);
+  let climbDirty=true;
   avatar.group.add(climber.mesh);
   // All outfits fit the same joints. Reuse the meshes as well as the poses.
   // Warp effects cache a shader per material, so keep each costume distinct.
@@ -957,7 +963,9 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     return {id:c.id,face,awake:face.map!,resting:restingFace(c),...clothing(c,palm)};
   });
   let outfit=outfits[0];
-  let worn:ReturnType<typeof clothing>=outfit,heat=false,mantle:Mantle='none';
+  let worn:ReturnType<typeof clothing>=outfit,armour=baseArmour;
+  let bootFrames=worn.travel.boots;
+  const heavyBoot=material(gravityBoot),heavyFrames=gravitySteps.map(rows=>spriteMap(rows));
   function part(surface:T.MeshBasicMaterial,x:number,y:number,z:number) {
     const {width,height}=surface.map!.image as HTMLCanvasElement;
     const mesh=new T.Mesh(new T.PlaneGeometry(width/22,height/22),surface);
@@ -965,6 +973,10 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     return mesh;
   }
   const face=part(outfits[0].face,-.02,.244,.19);
+  const mask=part(material(diveMask),4/22,3/22,.22);
+  const mouth=part(material(regulator),5/22,-3/22,.24);
+  const tank=part(material(airTank),-12/22,5/22,.10);
+  tank.visible=mouth.visible=mask.visible=false;
   const clothes=part(outfits[0].body,-.09,.144,.085);
   const shoulders={none:material(mantleArt.none),charged:material(mantleArt.charged),spent:material(mantleArt.spent)};
   const collar=part(shoulders.none,-.20,.265,.33);
@@ -1022,8 +1034,8 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   const legMatrix=new T.Matrix4();
   avatar.snowPatches[0].position.set(-.02,.687,.19);
   const beam=lanternBeam();
-  head.add(face,beam);
-  torso.add(clothes,collar,lantern,...tails.map(tail=>tail.mesh));
+  head.add(face,beam,mask,mouth);
+  torso.add(clothes,collar,lantern,tank,...tails.map(tail=>tail.mesh));
   arm.add(hand);
   grip.add(tool);
   alignActorSprites(avatar.group);
@@ -1040,22 +1052,29 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     beam.material.color.setHex(id==='tinkerer' ? 0x6fffff : 0xffffff);
     dress();
   }
-  function wear(suited:boolean,hide:Mantle) {
-    if(heat===suited && mantle===hide)return;
-    heat=suited;
-    mantle=hide;
+  function wear(next:HeroArmour) {
+    if(armour===next)return;
+    armour=next;
     dress();
   }
   function dress(){
+    const {heat,mantle}=armour;
     worn=heat ? (insulated??=clothing(heatSuit,recolor(palmUp,heatColors))) : outfit;
-    climber.equip(outfit.id,heat,mantle!=='none');
+    climbDirty=true;
+    tank.visible=armour.tank;
+    mask.visible=armour.face==='mask';
+    mouth.visible=armour.face!=='dry';
     collar.visible=heat || mantle!=='none';
     collar.material=shoulders[mantle];
     clothes.material=worn.body;
     for(const palm of palms)palm.material=worn.palm;
     for(const piece of arms)piece.material=worn.arm;
-    for(const boot of boots)boot.material=worn.boot;
-    worn.legs.forEach((color,index)=>avatar.legs.setColorAt(index,new T.Color(color)));
+    for(const boot of boots)boot.material=armour.boots ? heavyBoot : worn.boot;
+    bootFrames=armour.boots ? heavyFrames : worn.travel.boots;
+    worn.legs.forEach((color,index)=>{
+      const tint=armour.boots && index%3===2 ? (index===2 ? 0x214ea7 : 0x337edc) : color;
+      avatar.legs.setColorAt(index,new T.Color(tint));
+    });
     avatar.legs.instanceColor!.needsUpdate=true;
   }
   // The sleeve stays upright while the blade, trail and launcher follow
@@ -1086,6 +1105,10 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     }
     climber.mesh.visible=climbing;
     if(climbing) {
+      if(climbDirty) {
+        climber.equip(outfit.id,armour);
+        climbDirty=false;
+      }
       // Cancel the normal profile flip. Moving the cursor must not swap hands.
       climber.mesh.scale.x=avatar.group.scale.x;
       climber.update(avatar.group.position.y,jetpack,clothMaterial.color);
@@ -1093,6 +1116,9 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     }
     tool.visible=avatar.pickaxe.visible;
     face.material.color.copy(blockMaterial.emissive).multiplyScalar(blockMaterial.emissiveIntensity).add(blockMaterial.color);
+    mask.material.color.copy(face.material.color);
+    mouth.material.color.copy(face.material.color);
+    tank.material.color.copy(clothMaterial.color);
     clothes.material.color.copy(clothMaterial.color);
     collar.material.color.copy(clothMaterial.color);
     hand.material.color.copy(face.material.color);
@@ -1119,7 +1145,7 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
       avatar.legs.getMatrixAt(3*i+2,legMatrix);
       const m=legMatrix.elements,boot=plottedBoots ? strideBoots[i] : boots[i];
       const angle=Math.atan2(m[1],m[0]);
-      if(plottedBoots) boot.material.map=worn.travel.boots[bootFrame(angle)];
+      if(plottedBoots) boot.material.map=bootFrames[bootFrame(angle)];
       else boot.rotation.z=angle;
       boot.position.x=m[12];
       boot.position.y=m[13]+.08;
@@ -1132,57 +1158,20 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
 import {bearskinPixels} from './bearskin.ts';
 const badges={
   'bearskin-hud':bearskinPixels,
-  'spin-hud':[
-    '.....kkkk.....','...kkwLLLkk...','..kwLFFfFLLk.k','.kwFjk..kFLkkk',
-    '.kFjk.kk.kLLLk','kLFk.kwLk.kkkk','kLFkkwLFFk....','....kLFFjkkFLk',
-    'kkkk.kFjk.kFLk','kLLLk.kk.kjFk.','kkkLFk..kjFLk.','k.kLLFffFLFk..',
-    '...kkLLFFkk...','.....kkkk.....'
-  ],
-  'roll-hud':[
-    '....kkkkkk....','..kkwyyyggkk..','.kwygcbbcgOgk.','.kygBkkkBygck.',
-    'kyykktlltkccBk','kygktlWWltkgck','kgBklWwwWlkggk','kgcklWwwWlkByk',
-    'kcgktlWWltkcYk','kBcBktlltkkygk','.kcgBkkkBgYgk.','.kOgycbbcgckk.',
-    '..kkgOOOcckk..','....kkkkkk....'
-  ],
-  'boost-hud':ballBoostPixels,
-  'boots-hud':[
-    '.kkkkk..kkkkk.','.khWXk..khWXk.','.kXZik..kXZik.','.khXXk..khXXk.',
-    '.kXZZk..kXZZk.','.kXZZk..kXZZk.','.kXgYk..kXgYk.','.kZZikk.kZZikk',
-    '.kXhhXk.kXhhXk','.kXXXXk.kXXXXk','.kiiiik.kiiiik','.kkkkkk.kkkkkk'
-  ],
-  fuel:[
-    '..kkk....kkk..','.khWlk..khWlk.','kWllakkkkWllak','klTTTkmmklTTTk',
-    'kWllakMMkWllak','khlaatMMkhlaak','khlaakmmkhlaak','khlaakmmkhlaak',
-    'klaatkmmklaatk','kTTTtkkkkTTTtk','.kMmk....kMmk.','.khMk....khMk.',
-    '.kkkk....kkkk.'
-  ]
+  'spin-hud':abilityPixels.spin,
+  'roll-hud':abilityPixels.roll,
+  'boost-hud':abilityPixels.ballBoost,
+  'boots-hud':abilityPixels.gravityBoots,
+  fuel:abilityPixels.jet
 };
-
-export const abilityPixels={jet:badges.fuel,spin:badges['spin-hud'],roll:badges['roll-hud'],
-  ballBoost:badges['boost-hud'],gravityBoots:badges['boots-hud']};
 
 function pixelHud() {
   const icons={
+    ...toolPixels,
     hands:[
       '...p.p.p....','..pppppp.p..','..spspsppp..','..spspspsp..','..spwpppsp..',
       'p.sppppppp..','sppppppppp..','.sppppppps..','..spppppss..','...ssppss...','....ssss....'
     ],
-    pickaxe:[
-      '..hhhhh.......','....MMWhh.....','......MMWh....','.......bgWh...','......bgyMWh..',
-      '.....bgy..MWh.','....bcg....Mh.','...bcg......M.','..bcg.......M.','.bcg..........','bcg...........','bb............'
-    ],
-    drill:[
-      '.........hhM.','.......hhWMm.','......WMmMmm.','....hhWMm..m.','...hWMm.mhhm.',
-      '..hWm..hhMm..','..mm.hhMmm...','.hhWMmmm.....','.WMmm........','hm...........'
-    ],
-    grapple:[
-      '.......hhhhh..','......hMMmMhh.','.....hMm...MM.','.....hm....mh.','......m..mhh..',
-      '........hMm...','.......hMm....','......hMm.....','...g.gMm......','...cgg........','..Mmcg........','.Mm...........','Mm............'
-    ],
-    shovel:[
-      '.........gc...','........gbgc..','.......gb.bc..','.......cgcc...','.......bc.....',
-      '......bc......','...h.bc.......','..hWhc........','.hWMhh........','hWMmMm........','hMmMm.........','hMMm..........','mmm...........'
-    ]
   };
   for(const [name,rows] of Object.entries(icons)){
     const icon=pixels(rows);

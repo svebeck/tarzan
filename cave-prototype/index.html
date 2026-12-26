@@ -30,6 +30,8 @@
             <button type="button" data-tool="drill" aria-label="Drill" aria-pressed="false" aria-keyshortcuts="5" data-tip="Find the Drill pickup to unlock" disabled><span class="tool-icon" aria-hidden="true"></span></button>
             <span id="drill-heat" role="meter" aria-label="Drill heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></span>
           </div>
+          <button type="button" data-tool="bow" aria-label="Bow" aria-pressed="false" aria-keyshortcuts="6" disabled hidden></button>
+          <button type="button" data-tool="bombs" aria-label="Bomb bag" aria-pressed="false" aria-keyshortcuts="7" disabled hidden></button>
           <kbd class="pad-only">RB</kbd>
         </div>
         <div class="vitals">
@@ -139,7 +141,7 @@
           <span><kbd>W</kbd><kbd>S</kbd> Climb / aim</span>
           <span data-control-hint="Ctrl / E / Left click Use tool"></span>
           <span data-control-hint="F Jet pack" data-mouse-hint="F or right-click Jet pack"></span>
-          <span>Scroll or press <kbd>1</kbd>–<kbd>5</kbd> to switch tools</span>
+          <span>Scroll or press <kbd>1</kbd>–<kbd>7</kbd> to switch tools</span>
           <span><kbd>H</kbd> Toggle level hints</span>
         </div>
         <div class="pad-only" id="pad-help">
@@ -168,6 +170,7 @@
         <div class="camera-options">
           <label><input type="checkbox" name="shake"> Camera shake</label>
           <label><input type="checkbox" name="pans"> Decorative pans</label>
+          <label><input type="checkbox" name="pickupFrames"> Pickup frames (I)</label>
         </div>
         <div data-setting="quality" role="radiogroup" aria-labelledby="quality-label">
           <span id="quality-label">Graphics quality</span>

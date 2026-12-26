@@ -13,6 +13,8 @@ const calls={
   gargoyle:['growl','flutter'],
   imp:['chatter','claws'],monkey:['chatter'],bat:['squeak','flutter'],snake:['hiss','rustle'],cactus:['rustle'],
   crab:['claws','scuttle'],maggot:['squelch'],lavaFly:['buzz'],eel:['current'],
+  thornBeetle:['rustle','scuttle'],puffer:['bubbles'],sunfin:['bubbles'],
+  crystalSlime:['squelch'],dartFrog:['chatter','rustle'],cinderMaw:['rumble'],
   piranha:['bubbles'],shark:['swish'],crocodile:['rumble','swish'],
 } as const satisfies Record<EnemyKind,readonly [string,string?]>;
 export type EnemySound=typeof calls[EnemyKind][number];

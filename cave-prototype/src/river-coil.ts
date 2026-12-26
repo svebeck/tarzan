@@ -8,6 +8,7 @@ export const mangrove:JungleFeatures={
   vines:[{x:395.5,y:110,length:12,ceiling:true},{x:408.5,y:111,length:14,ceiling:true},
     {x:472.5,y:113,length:8,ceiling:true}],
   walls:[],thorns:[],patrols:[
+    {kind:'dartFrog',x:402.5,y:99,left:400.7,right:404.3},
     {kind:'piranha',x:397,y:93,left:395,right:399},
     {kind:'crocodile',x:408,y:94.5,left:405,right:412}
   ]
