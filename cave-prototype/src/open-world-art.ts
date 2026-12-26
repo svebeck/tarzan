@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type {LightField} from './light-field.ts';
 import {depth} from './world-depth.ts';
 import {glow} from './art.ts';
 import {underworldArt} from './underworld-art.ts';
@@ -138,6 +139,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
   const borders=regions.slice(1);
   const props=new T.Group();
   const torches=[[322,82],[344,77],[358,74],[369,79],[380,79]];
+  const braziers:T.Group[]=[];
   const flames:ReturnType<Brazier>[]=[];
   const anchors:{mesh:T.Mesh;cell:number}[]=[];
   const boards:{group:T.Object3D;cell:number}[]=[];
@@ -176,6 +178,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
         group.position.set(x+.5,y-.18,-.56);
         group.scale.setScalar(.82);
         group.add(flame.fire,flame.light);
+        braziers.push(group);
         root.add(group);
         boards.push({group,cell:x+(y-1)*worldWidth});
         flames.push(flame);
@@ -285,5 +288,11 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     uniforms.view.value.set(x,y,w,h);
     active?.ziplines?.forEach((line,i)=>cables[i].update(false,line));
   }
-  return {root:scene,setLevel,update,terrainChanged};
+  function lights(field:LightField){
+    underground.lights(field);
+    for(const group of braziers){
+      if(group.visible)field.fire(group.position.x,group.position.y+depth+.86,5);
+    }
+  }
+  return {root:scene,setLevel,update,terrainChanged,lights};
 }

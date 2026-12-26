@@ -164,6 +164,21 @@ export class Cave {
     if(!this.streamed) for(let i=0;i<this.columns*Math.ceil((this.height-1)/CHUNK_SIZE);i++) this.dirty.add(i);
   }
 
+  // Keep excavations and the sealed mineral pools aligned across a band shift.
+  slideTerrain(dy:number){
+    const shift=dy*this.width;
+    for(const a of [this.solid,this.damage,this.water,this.lava]){
+      if(shift>0){a.copyWithin(shift,0);a.fill(0,0,shift);}
+      else {a.copyWithin(0,-shift);a.fill(0,Math.max(0,a.length+shift));}
+    }
+    this.waterRevision++;
+    this.lavaRevision++;
+    this.cache.clear();
+    this.dirty.clear();
+    this.focusId=-1;
+    this.revision++;
+  }
+
   // Simulation fields stay in world coordinates. Stream a two-chunk margin
   // around the player for the camera, physics, and grappling hook.
   focus({x,y}:FlowListener) {

@@ -87,9 +87,14 @@
       <div id="fuel" hidden>
         <label for="tank">Jet Pack (<kbd>F</kbd>)</label><meter id="tank" aria-label="Jet pack fuel" min="0" max="3" value="3"></meter>
       </div>
+      <div id="mine-supplies" hidden>
+        <div id="mine-reserve"></div>
+        <div id="mine-bonus" hidden></div>
+      </div>
       <div id="suit-heat" hidden><label for="thermal">Suit heat</label> <meter id="thermal" min="0" max="1" high=".75" optimum="0" value="0"></meter></div>
       <div id="oxygen" hidden><label for="air">Oxygen</label><meter id="air" min="0" max="1" low=".25" optimum="1" value="1"></meter></div>
       <div id="nearest" hidden></div>
+      <button type="button" id="wall-torch" aria-keyshortcuts="T" title="Place or remove a wall torch" hidden>Torch <kbd>T</kbd></button>
     </aside>
     <div id="status" role="status"></div>
     <div id="story-speech" class="sr-only" aria-live="assertive"></div>
@@ -102,7 +107,7 @@
       <div id="game-mode" role="group" aria-label="Game mode">
         <button type="button" data-mode="story" aria-pressed="true">Story</button>
         <button type="button" data-mode="expedition" aria-pressed="false">Expedition</button>
-        <button type="button" data-mode="goldshaft" disabled title="Dig for gold, upgrade your jetpack and go deeper.">Goldshaft <small>Coming soon</small></button>
+        <button type="button" data-mode="goldshaft" aria-pressed="false" title="Dig for gold, upgrade your jetpack and go deeper.">Goldshaft</button>
       </div>
       <p id="mode-summary"></p>
       <div id="character-picker" role="radiogroup" aria-label="Choose your character" hidden></div>

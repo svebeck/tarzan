@@ -83,6 +83,16 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   image-rendering:pixelated;
 }
 [data-mouse-button="right"] {transform:scaleX(-1)}
+#wall-torch:not([hidden]) {
+  display:flex;align-items:center;justify-content:center;gap:7px;pointer-events:auto;
+  color:#ffe7aa;background:#301c22;border:1px solid #aa7041;padding:3px 8px;cursor:pointer;
+  font:inherit;min-height:32px;width:100%
+}
+#wall-torch canvas {width:14px;height:auto;image-rendering:pixelated}
+#wall-torch kbd:not(:empty) {background:#ffc25b;color:#271320;padding:1px 5px}
+#wall-torch:hover {border-color:#ffe080}
+#mine-supplies {font-variant-numeric:tabular-nums;line-height:1.55;color:#9be5f3}
+#mine-reserve[data-empty],#mine-bonus {color:#ffd275}
 #fuel [data-mouse-button] {width:15px;height:20px}
 [data-emberdeep] .mission #objective:has(kbd) {line-height:1.6}
 .control-tooltip {
@@ -550,7 +560,7 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 }
 @media(max-width:475px) {
   #game-mode {grid-template-columns:1fr 1fr}
-  #game-mode button:disabled {grid-column:1/-1}
+  #game-mode button[data-mode="goldshaft"] {grid-column:1/-1}
   #game-mode small {display:inline;margin-left:6px}
 }
 @media(max-width:440px) {

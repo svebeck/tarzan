@@ -9,7 +9,7 @@ import type {PatrolMonster,WorldBoss} from './patrol-monster.ts';
 import {panel} from './woodland-art.ts';
 import {bristleback} from './bristleback-art.ts';
 
-export function worldBossArt(kind:WorldBoss|'wildBear') {
+export function worldBossArt(kind:WorldBoss|'wildBear',burrows=false) {
   if(kind==='bear')return bristleback();
   if(kind==='captain') return islandEnemy('pirate',true);
   if(kind==='pharaoh') return desertEnemy('mummy',true);
@@ -25,7 +25,8 @@ export function worldBossArt(kind:WorldBoss|'wildBear') {
   const coils=bear ? [] : Array.from({length:17},(_,i)=>part('coil',0,0,-.01*i));
   const head=part(bear?'grizzly':'viper',bear?9:0,13,.05);
   const claws=bear ? piece(['....www','..hh...','....www','..hh...','....www'],14,9,.09) : null;
-  const bubbles=bear ? [] : Array.from({length:11},()=>piece(['.ww.','w..L','L..G','.GG.'],0,0,.1,2));
+  const breach=bear ? [] : Array.from({length:11},()=>piece(burrows ?
+    ['.kkk.','khymk','kcmbk','.kbk.'] : ['.ww.','w..L','L..G','.GG.'],0,0,.1,2));
   const finish=deathFinish(group);
   return {group,update(enemy:PatrolMonster|null,time:number,acc:number,intro?:BossIntro) {
     group.visible=!!enemy?.visible;
@@ -34,9 +35,14 @@ export function worldBossArt(kind:WorldBoss|'wildBear') {
     // Present the coiled head, then sink back into the real breach cue.
     head.visible=!enemy.dive || !!intro && intro.progress<.78;
     for(const coil of coils)coil.visible=head.visible;
-    bubbles.forEach((b,i)=>{
+    breach.forEach((b,i)=>{
       b.visible=!head.visible;
       const rise=(time*2+i*.27)%1;
+      if(burrows){
+        b.position.set((i%2 ? 1 : -1)*rise*.62,.1+rise*(1-rise)*(1+i%3*.55),.1);
+        b.scale.setScalar(i%3===0 ? 1 : .65);
+        return;
+      }
       b.position.set(.56*Math.sin(13*i+rise),.08+.68*rise,.1);
       b.scale.setScalar(1-.7*rise);
     });

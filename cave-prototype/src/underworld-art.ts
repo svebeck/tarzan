@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {glow,LIQUID_FRONT} from './art.ts';
+import type {LightField} from './light-field.ts';
 import {glowcaps} from './deep-materials.ts';
 import {panel} from './woodland-art.ts';
 import {spritePart} from './pixel-sheet.ts';
@@ -317,13 +318,13 @@ export function underworldArt(root:T.Group,light:T.Texture){
       const mesh=place(mushroom,x+.5,y-depth-.06,size,size);
       if(x%2)mesh.scale.x=-1;
       mesh.add(glow(light,0x33ffb9,3.8*size,2.9*size,0,.65*size,.08,.56));
-      return {mesh,x,y};
+      return {mesh,x,y,height:.65*size,radius:2.6+size};
     }),
     ...spires.map(([left,y,w])=>{
       const x=left+w-2;
       const mesh=place(crystals,x+.5,y-depth-.05,2.15,2.4,.95);
       mesh.add(glow(light,0x8870ff,5,4,0,1,.08,.46));
-      return {mesh,x,y};
+      return {mesh,x,y,height:1,radius:4.4};
     })
   ];
   for(const [x,y] of [[194,88],[240,85],[362,95],[380,35],[361,45],[336,43],[342,89],[331,58]]){
@@ -396,6 +397,11 @@ export function underworldArt(root:T.Group,light:T.Texture){
     return {map,down};
   });
   return {
+    lights(field:LightField){
+      for(const {mesh,x,y,height,radius} of growths){
+        if(mesh.visible)field.cool(x+.5,y+height-.06,radius);
+      }
+    },
     animateWater(time:number){
       for(const {map,down} of streams)map.offset.y=(Math.floor(time*12)*(down?7:-3)%72)/72;
     },

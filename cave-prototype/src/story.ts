@@ -15,10 +15,11 @@ import { woods, woodlandLevel, type ForestPlan } from './woodlands.ts';
 import { jungleLevels } from './jungle-levels.ts';
 import { ENTRY, THRONE, upperCastle, upperMaps } from './upper-castle.ts';
 
-export type GameMode = 'story' | 'expedition';
+export type GameMode = 'story' | 'expedition' | 'goldshaft';
 
 export function readGameMode(mode:string|null):GameMode {
-  if(mode==='sandbox' || mode==='endless' || mode==='goldshaft')return 'expedition';
+  if(mode==='goldshaft')return mode;
+  if(mode==='sandbox' || mode==='endless')return 'expedition';
   return mode==='expedition' ? mode : 'story';
 }
 export type StorySave = {

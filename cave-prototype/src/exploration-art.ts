@@ -105,6 +105,7 @@ function socketRim(color:string){
     ],0,8,0,8.5);
     return crest;
 }
+export const safetyPixels=[icons.tank,icons.thermo];
 // The same log bed and three cels are shared by every resting place.
 export const hearth=[
   '....kkkk..........kkkk....',

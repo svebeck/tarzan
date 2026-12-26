@@ -18,7 +18,8 @@ import { MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START, mountainGust, mountainInte
 await RAPIER.init();
 
 test('only playable modes restore, including legacy Sandbox preferences',()=>{
-  for(const mode of ['expedition','sandbox','endless','goldshaft'])assert.equal(readGameMode(mode),'expedition');
+  for(const mode of ['expedition','sandbox','endless'])assert.equal(readGameMode(mode),'expedition');
+  assert.equal(readGameMode('goldshaft'),'goldshaft');
   assert.equal(readGameMode('story'),'story');
   assert.equal(readGameMode(null),'story');
   assert.equal(readGameMode('unknown'),'story');

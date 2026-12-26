@@ -19,9 +19,10 @@ export const baseArmour:HeroArmour={heat:false,mantle:'none',boots:false,tank:fa
 
 // Use the movement state, including Story's automatic boot switch.
 // Swimming at the surface counts, walking on the seabed does not.
-export function armourFor(game:Pick<Game,'expedition'|'weighted'|'swimming'>,previous=baseArmour):HeroArmour {
+export function armourFor(game:Pick<Game,'expedition'|'goldshaft'|'weighted'|'swimming'>,previous=baseArmour):HeroArmour {
   const e=game.expedition,boots=game.weighted,mantle=mantleFor(e);
-  const heat=!!e?.relics.has('thermo'),tank=game.swimming && !!e?.relics.has('tank');
+  const heat=!!game.goldshaft?.thermo || !!e?.relics.has('thermo');
+  const tank=game.swimming && (!!game.goldshaft?.scuba || !!e?.relics.has('tank'));
   const face=game.swimming && e?.relics.has('mask') ? 'mask' : tank ? 'regulator' : 'dry';
   if(heat===previous.heat && mantle===previous.mantle && boots===previous.boots &&
     tank===previous.tank && face===previous.face)return previous;

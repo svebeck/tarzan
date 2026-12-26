@@ -1,3 +1,4 @@
+import {WallTorches,type Torch} from './wall-torches.ts';
 import {Car,moveCars,type Track} from './deep-transit.ts';
 import {portalAt,safeLanding,type Passage} from './relic-portals.ts';
 import {alpineAt,drawbridge} from './open-world.ts';
@@ -116,6 +117,8 @@ export type AuthoredLevel = EnemyPlan & {
   crates:readonly RAPIER.Vector[];
   startingGear:readonly Upgrade[];
   startingAmmo?:Ammo;
+  goldshaft?:import('./goldshaft.ts').Goldshaft;
+  torches?:Torch[];
   startingPurse?:import('./mora.ts').Purse;
   keyDoor?:RAPIER.Vector;
   storySled?:boolean;
@@ -236,17 +239,22 @@ export class Game {
   crateGateLift=0;
   get crateGateOpen() { return this.crateGateLift>0; }
   readonly grapple:Grapple;
-  readonly monsters:readonly PatrolMonster[];
+  monsters:readonly PatrolMonster[];
   readonly expedition?:Expedition;
+  readonly torches:WallTorches;
+  readonly goldshaft?:import('./goldshaft.ts').Goldshaft;
+  onShatter?:(x:number,y:number,material:number)=>void;
   readonly king?:PatrolMonster;
   private readonly storyBoss?:PatrolMonster;
   get worldBoss() {return this.expedition?.active ?? this.storyBoss;}
   get maxHearts() {return this.expedition?.maxHearts ?? MAX_HEARTS;}
   get maxAmmo(){return this.expedition?.purse.maxAmmo ?? capacity;}
-  get maxOxygen() {return (this.expedition?.relics.has('tank') ? 2*OXYGEN_SECONDS : OXYGEN_SECONDS)+(this.expedition?.relics.has('mask') ? 6 : 0);}
-  get maxFuel(){return this.expedition?.relics.has('twin') ? 4.5 : FUEL_SECONDS;}
+  get heatProtected(){return this.goldshaft?.thermo || !!this.expedition?.relics.has('thermo');}
+  get maxOxygen() {return (this.goldshaft?.scuba || this.expedition?.relics.has('tank') ? 2*OXYGEN_SECONDS : OXYGEN_SECONDS)+(this.expedition?.relics.has('mask') ? 6 : 0);}
+  get maxFuel(){return this.goldshaft?.fuelLimit ?? (this.expedition?.relics.has('twin') ? 4.5 : FUEL_SECONDS);}
   get brew(){return this.expedition?.purse.active;}
   swingRate(tool:string){
+    if(tool==='pickaxe' && this.goldshaft?.pickLevel)return 1.3;
     return (tool==='shovel' && this.expedition?.relics.has('spade') ? 1.3 : 1)*(this.brew==='mad' && tool!=='hands' ? 2 : 1);
   }
   readonly driftwood:Driftwood[]=[];
@@ -322,6 +330,10 @@ export class Game {
   get monster() { return this.monsters[0] ?? null; }
   get activeBoss() {
     if(this.expedition)return this.expedition.active;
+    if(this.goldshaft){
+      const p=this.player.translation(),mine=this.goldshaft;
+      return this.monsters.find(m=>m.boss && m.hearts && mine.fighting(m,p)) ?? null;
+    }
     if(this.fires.length && this.protectedAtFire(this.player.translation()))return null;
     if(this.worldBoss?.hearts){
       // Introduce the Sun King when he calls his first wave. For patrols
@@ -526,6 +538,12 @@ export class Game {
     this.key=level?.key;
     this.mountain=level?.mountain;
     this.cave=new Cave(seed,level?.layout);
+    this.goldshaft=level?.goldshaft;
+    this.torches=new WallTorches(level?.torches,seed);
+    this.cave.onTileBroken=(x,y,m)=>{
+      this.goldshaft?.excavate(x,y);
+      this.onShatter?.(x,y,m);
+    };
     this.oil=new OilFire(this.cave);
     this.cave.focus(this.spawn);
     this.flood?.rise(this.cave,0);
@@ -540,6 +558,7 @@ export class Game {
       ...this.monsters.flatMap(enemy=>enemy.icicle ?? [])];
     if(level?.keep)this.resetThrone();
     if(this.surface)this.expedition=new Expedition(this);
+    else if(this.goldshaft)this.goldshaft.prepare(this.monsters);
     else this.storyBoss=this.king ?? this.monsters.find(monster=>monster.boss);
     this.army=this.monsters.filter(monster=>monster.summoned);
     for(const log of level?.driftwood ?? []) {
@@ -885,7 +904,7 @@ export class Game {
     const tool=digTool(mode);
     if(this.dead || this.stunned || this.digCooldown>0 || (tool!=='hands' && !this.owned.has(tool))) return false;
     const p = this.player.translation();
-    if(!this.cave.dig(x,y,p.x,p.y,tool,direction,keyboard,p.y+this.headCenterOffset,tool==='pickaxe' && this.expedition?.relics.has('hammer'))) return false;
+    if(!this.cave.dig(x,y,p.x,p.y,tool,direction,keyboard,p.y+this.headCenterOffset,tool==='pickaxe' && (this.goldshaft?.pickLevel===2 || this.expedition?.relics.has('hammer')))) return false;
     this.digCooldown = tool==='hands' ? .65 : .16/this.swingRate(tool);
     return true;
   }
@@ -987,9 +1006,10 @@ export class Game {
     if(this.bossEnding || this.waitingInCourt(monster))return false;
     if(this.fires.length && this.protectedAtFire(this.player.translation()) && monster.bossId)return false;
     if(this.expedition?.bosses.has(monster) && this.expedition.active!==monster)return false;
+    if(this.goldshaft && monster.boss && this.activeBoss!==monster)return false;
     if(monster.vulnerableFromX!==undefined && this.player.translation().x<monster.vulnerableFromX) return false;
     const relics=this.expedition?.relics;
-    const enhanced=!!relics && (attack==='pickaxe' && relics.has('hammer') || attack==='shovel' && relics.has('spade') ||
+    const enhanced=attack==='pickaxe' && this.goldshaft?.pickLevel===2 || !!relics && (attack==='pickaxe' && relics.has('hammer') || attack==='shovel' && relics.has('spade') ||
       attack==='drill' && relics.has('cooler') || attack==='grapple' && relics.has('cable'));
     this.expedition?.purse.breakVeil();
     if(!monster.hit(away,attack,enhanced)) return false;
@@ -1016,6 +1036,7 @@ export class Game {
   }
 
   private releaseLoot(monster:PatrolMonster){
+    this.goldshaft?.defeated(monster);
     this.rewards.defeat(this,monster);
     if(monster.carriedPickup) {
       const pickup=monster.carriedPickup;
@@ -1183,7 +1204,7 @@ export class Game {
 
   private readonly heatDrill=(material:number)=>{
     const hardness=MATERIAL_HARDNESS[material];
-    const heatFactor=this.expedition?.relics.has('cooler') ? .65 : 1;
+    const heatFactor=this.goldshaft?.cooled || this.expedition?.relics.has('cooler') ? .65 : 1;
     const firstContactHeat=heatFactor*.76*hardness/MATERIAL_HARDNESS[Material.Obsidian];
     this.drillHeat=Math.max(firstContactHeat,this.drillHeat+hardness*DRILL_HEAT_PER_HARDNESS*heatFactor);
   };
@@ -1349,10 +1370,15 @@ export class Game {
       if(this.stolenPickup)this.owned.add(this.stolenPickup.kind);
       this.stolenPickup=null;
       this.pickedUp.length=0;
+    }else if(this.goldshaft){
+      this.goldshaft.rescue();
+      this.goldshaft.shift(this.cave,0);
+      this.monsters=this.goldshaft.residents(this.cave,[],0);
+      this.pickedUp.length=0;
     }else this.restoreStoryProgress();
     this.resetPatrols();
     for(const enemy of this.monsters)if(enemy.bossId)enemy.resetBoss();
-    this.player.setTranslation(this.expedition?.checkpoint ?? this.lastStoryCheckpoint ?? this.spawn,true);
+    this.player.setTranslation(this.goldshaft?.home() ?? this.expedition?.checkpoint ?? this.lastStoryCheckpoint ?? this.spawn,true);
     if(this.cave.streamed) {
       this.cave.focus(this.player.translation());
       this.rebuild();
@@ -1469,8 +1495,8 @@ export class Game {
     const exposed=this.inLava || oilFire;
     if(!exposed && Math.hypot(v.x,v.y)>=FIRE_EXTINGUISH_SPEED) this.fastFireTicks++;
     else this.fastFireTicks=0;
-    const suited=this.expedition?.relics.has('thermo');
-    if(suited)this.suitHeat=exposed ? Math.min(1,this.suitHeat+STEP/(this.expedition!.relics.has('lining') ? 14 : 9)) :
+    const suited=this.heatProtected;
+    if(suited)this.suitHeat=exposed ? Math.min(1,this.suitHeat+STEP/(this.expedition?.relics.has('lining') ? 14 : 9)) :
       Math.max(0,this.suitHeat-STEP*(wet ? 1 : this.grounded ? .35 : 0));
     // The suit sheds burning residue as soon as it can cool on solid ground.
     this.onFire=!(suited && (exposed ? this.suitHeat<1 : this.grounded)) && !wet &&
@@ -1518,6 +1544,7 @@ export class Game {
     if(this.waitingInCourt(monster))return false;
     if(this.protectedAtFire(p) && (monster.bossId || monster.summoned || monster.cannon))return false;
     if(this.expedition?.bosses.has(monster) && monster.hearts)return this.expedition.active===monster;
+    if(this.goldshaft && monster.boss && monster.hearts)return this.goldshaft.fighting(monster,p);
     return !this.cave.streamed || Math.abs(monster.x-p.x)<=26 && Math.abs(monster.y-p.y)<=24;
   }
 
@@ -1608,7 +1635,7 @@ export class Game {
     }
     // A normal jump peaks at 1.67 tiles. Both bosses lower their heads
     // during the rush, so the player can dodge before earning Spin Jump.
-    const lowCharge=(monster.boss==='bear' || (this.expedition && (monster.charging || monster.boss==='serpent'))) && monster.attackTime!==null &&
+    const lowCharge=(monster.boss==='bear' || ((this.expedition || this.goldshaft) && (monster.charging || monster.boss==='serpent'))) && monster.attackTime!==null &&
       monster.attackTime>=monster.rules.windup && monster.attackTime<monster.rules.windup+monster.rush;
     if(distance>Math.max(trigger,reach) || foot>=monster.y+(lowCharge ? 1.13 : height) || p.y+this.footOffset<=monster.y) return;
     // A swimming bite can carry the fish's center past the swimmer before
@@ -1623,7 +1650,7 @@ export class Game {
     }
 
     const committed=monster.boss==='bear' ||
-      this.expedition && monster.attackTime!==null && (monster.bossId || monster.blackKnight);
+      (this.expedition || this.goldshaft) && monster.attackTime!==null && (monster.bossId || monster.blackKnight);
     if((!monster.ready && !committed) || this.attackRecovery || monster.cannon ||
       monster.kind==='archer' || monster.kind==='webSpider' || monster.kind==='wizard')return;
     const club=monster.kind==='troll';
@@ -1861,6 +1888,14 @@ export class Game {
       return;
     }
     if(this.expedition?.tomb.tick(this,STEP))return;
+    if(this.goldshaft && !this.dead){
+      const p=this.player.translation(),dy=this.goldshaft.follow(this,p);
+      if(dy){
+        this.player.setTranslation({x:p.x,y:p.y+dy},true);
+        this.cave.focus(this.player.translation());
+        this.rebuild();
+      }
+    }
     if(this.cave.streamed) this.cave.focus(this.player.translation());
     if(!this.combatStarted && this.fires.length && !this.dead){
       const f=this.fires[0],p=this.player.translation();
@@ -1895,7 +1930,9 @@ export class Game {
     if(this.flood?.kind==='lava' && (input.vertical ?? 0)>0 && this.keyTarget()?.kind==='cistern')this.useKey();
     if (this.frame % 2 === 0) {
       if(!this.dead)this.flood?.rise(this.cave,2*STEP);
-      this.cave.flow(this.player.translation(),this.tileOccupied);
+      // Goldshaft pools have permanent rock linings and can straddle the
+      // streaming boundary. Never simulate a partially loaded reservoir.
+      if(!this.goldshaft)this.cave.flow(this.player.translation(),this.tileOccupied);
       this.flood?.checkCooling(this.cave);
       if(this.flood?.kind==='lava') {
         for(const guard of this.monsters) {
@@ -1987,7 +2024,7 @@ export class Game {
     const inWater=this.isBodyInWater(start);
     const bodyMud=inWater ? this.soak(start) : 0;
     this.jetting=wantsThrust && !inWater;
-    const heatSwim=this.inLava && this.expedition?.relics.has('thermo');
+    const heatSwim=this.inLava && this.heatProtected;
     const boots=this.weighted && !heatSwim;
     const waterDrag=inWater && !boots;
     const mud=boots ? 0 : Math.max(bodyMud,this.cave.swampAt(start.x,start.y-this.footOffset+.1));
@@ -2173,7 +2210,7 @@ export class Game {
     if(this.island) ({vx,vy}=this.island.current(start,inWater,input.vertical ?? 0,STEP,vx,vy));
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
       const refill=(this.expedition?.relics.has('coil') ? 2.4 : 1.5)*(this.expedition?.purse.upgrades.has('bellows') ? 1.5 : 1);
-      this.fuel=Math.min(this.maxFuel,this.fuel+STEP*refill);
+      this.fuel=this.goldshaft ? this.goldshaft.refill(this.fuel,STEP) : Math.min(this.maxFuel,this.fuel+STEP*refill);
     }
     const bank=this.trial?.bank(start,this.rolling,vx,STEP);
     if(bank)({vx,vy}=bank);
@@ -2408,6 +2445,10 @@ export class Game {
     }
     this.updateIcicles(p);
     if(!this.dead)this.rewards.step(this,p,STEP);
+    if(!this.dead && this.goldshaft){
+      this.goldshaft.collect(p);
+      this.goldshaft.visitLodge(this,p);
+    }
     if(this.expedition && !this.dead && this.grounded && !this.riding && !this.inWater && !this.inLava && !this.onFire)
       this.expedition.purse.rememberGround(this,p.x,foot.y);
     if(!this.dead && !this.expedition){

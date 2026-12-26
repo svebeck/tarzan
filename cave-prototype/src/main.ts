@@ -5,9 +5,14 @@ import {moraUI} from './mora-ui.ts';
 import {explorerMap} from './explorer-map.ts';
 import {abyssArt} from './abyss-art.ts';
 import {explorationArt,treasurePixels,usurper} from './exploration-art.ts';
+import {Goldshaft,firstStop,stopPrice} from './goldshaft.ts';
+import {mineLift} from './goldshaft-lift.ts';
+import {mineStorage} from './goldshaft-save.ts';
+import {goldshaftArt} from './goldshaft-art.ts';
+import {mineBackdrop} from './emberdeep.ts';
 import {resumeWorld,worldStorage,snapshot} from './open-world-save.ts';
 import type {Passage} from './relic-portals.ts';
-import {heartContainers,treasures} from './exploration.ts';
+import {heartContainers,treasures,camps} from './exploration.ts';
 import {atTomb} from './tomb.ts';
 import {tombArt,plinth} from './tomb-art.ts';
 import {openWorld,locationAt,alpineAt,keep} from './open-world.ts';
@@ -30,8 +35,10 @@ import { fluidPatches, waterCrossing, type FluidSurface } from './fluid-surface.
 import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
 import { Decorations } from './decorations.ts';
+import {torchArt,torchIcon} from './torch-art.ts';
+import {inTorchRange} from './wall-torches.ts';
 import { caveLight } from './cave-light.ts';
-import { ART_PIXELS, CAMERA_DISTANCE, CAMERA_LIFT, resizePixelCamera, positionPixelCamera, snapActor, snapPixel } from './render-scale.ts';
+import { ART_PIXELS, CAMERA_DISTANCE, CAMERA_LIFT, CameraPeek, resizePixelCamera, positionPixelCamera, snapActor, snapPixel } from './render-scale.ts';
 import {watercourseHint} from './watercourses.ts';
 import { Weather } from './weather.ts';
 import { mountainWeather } from './mountain-weather.ts';
@@ -210,7 +217,9 @@ async function start() {
   renderer.setClearColor(0,0);
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-16,16,10,-10,.1,110);
   const headlamp=caveLight();
-  scene.add(headlamp.mesh);
+  const wallLights=torchArt();
+  let shadowMix:number|undefined;
+  scene.add(headlamp.mesh,wallLights.root);
   scene.add(new T.HemisphereLight(0xffeed4,0x6d8486,2.1));
   const keyLight=new T.DirectionalLight(0xffdfa9,2.2);
   keyLight.position.set(-5,12,8);scene.add(keyLight);
@@ -218,8 +227,16 @@ async function start() {
   const connected:{game?:Game;level?:ReturnType<typeof openWorld>['level'];started:boolean;elapsed:number;seed:number}={started:false,elapsed:0,seed};
   const store=debug || standalone || tombPreview ? undefined : await worldStorage().catch(()=>undefined);
   if(store?.save){connected.started=true;connected.seed=store.save.seed;}
+  const mineStore=debug || standalone || tombPreview ? undefined : await mineStorage().catch(()=>undefined);
+  let mineGame:Game|undefined,mineStarted=!!mineStore?.save,mineSaveAt=0,mineError=!mineStore;
+  function saveMine(replace=false){
+    if(!mineStarted || !mineGame || !mineStore || mineError)return;
+    mineSaveAt=performance.now()+4000;
+    mineStore.write(mineGame,replace).catch(()=>{mineError=true;});
+  }
   let saveAt=0,savedRevision=-1,storageFailed=false;
   function saveWorld() {
+    if(game.goldshaft){saveMine();return;}
     if(tombPreview || !game.expedition || !connected.started || game!==connected.game)return;
     if(game.expedition.won.has('demon') && roster.unlock('tinkerer'))refreshCharacters();
     if(!store || storageFailed)return;
@@ -343,6 +360,17 @@ async function start() {
   const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
   const shop=moraUI(stage,()=>game,()=>mapHero(dialogue.character,armourFor(game)),()=>{clearInput();swing=undefined;audio.setPaused(true);},
     ()=>{clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();});
+  const shaft=mineLift(stage,()=>journalHero(dialogue.character,armourFor(game)),()=>{
+    const point=game.player.translation();
+    peek.reset();
+    focus=point.x+1;focusY=point.y+1.5;
+    bursts.length=puffs.length=0;
+    digHints.clear();pickupEffects.clear();
+    saveMine();
+  });
+  shaft.dialog.onclose=()=>{
+    clearInput();canvas.focus({preventScroll:true});audio.playEffect('plateClick');
+  };
   const chart=explorerMap(stage,()=>{
     clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();
   });
@@ -433,6 +461,8 @@ async function start() {
   const storyVisuals=storyArt(texture);
   const scenery=emberdeepScenery(texture,standalone && sceneName==='cave',ripples.lagoon);
   scene.add(scenery.root);
+  const mineArt=goldshaftArt(mineBackdrop());
+  scene.add(mineArt.root);
   const views=enemyViews(scene);
   const activeMonsterViews=views.active;
   const rafts=driftwoodArt(scene);
@@ -514,9 +544,16 @@ async function start() {
     stunStars,rollBall,pickupEffects.group,lavaBurn.group,rope,hook,hookFlash,arrivalBlink.mesh);
   avatar.grip.add(bit,launcher,shovel,heldSnowball,ranged.bow,ranged.bomb);
   bit.position.x=.25;
+  const torchButton=document.querySelector<HTMLButtonElement>('#wall-torch')!;
+  const torchKey=torchButton.querySelector('kbd')!;
+  torchButton.prepend(pixels(torchIcon));
+  torchButton.onclick=()=>{toggleTorch();canvas.focus({preventScroll:true});};
   const gearPanel=document.querySelector<HTMLElement>('#gear')!;
   const fuel=document.querySelector<HTMLElement>('#fuel')!;
   const tank=document.querySelector<HTMLMeterElement>('#tank')!;
+  const supplies=document.getElementById('mine-supplies')!;
+  const reserve=document.getElementById('mine-reserve')!;
+  const bonus=document.getElementById('mine-bonus')!;
   const oxygen=document.querySelector<HTMLElement>('#oxygen')!;
   const suitHeat=document.getElementById('suit-heat')!;
   const thermal=document.querySelector<HTMLMeterElement>('#thermal')!;
@@ -717,7 +754,7 @@ async function start() {
   }
   const cooledTiles:number[]=[];
   game.cave.onCooled=i=>cooledTiles.push(i);
-  game.cave.onTileBroken=shatterTile;
+  game.onShatter=shatterTile;
 
   function scatterIce(x:number,y:number,shattered:boolean) {
     const colors=rockColors[Material.Ice],count=graphics.count(shattered ? 15 : 4);
@@ -861,10 +898,11 @@ async function start() {
   }
 
   let focus=game.spawn.x+1, focusY=game.spawn.y+1.5, halfWidth=18, halfHeight=10;
+  const peek=new CameraPeek();
   let gatePreviewTicks=0;
   const gatePreviewSeconds=2.65;
   const cratePanStart={x:0,y:0};
-  function placeCamera() {
+  function placeCamera(look=0) {
     let center=focus;
     if(game===cottagePreview?.game) center=COTTAGE_X+halfWidth*.47;
     const terrainInset=Math.min(halfWidth+.5,game.cave.width/2);
@@ -873,7 +911,8 @@ async function start() {
     if(!chapter?.outdoors) focusY=T.MathUtils.clamp(focusY,halfHeight+.75,game.cave.height-halfHeight-.75);
     const finale=game.expedition?.abyss;
     const inDepths=finale && center>247 && center<354 && game.player.translation().y<12;
-    const floorView=inDepths ? T.MathUtils.lerp(6.6,focusY,T.MathUtils.smoothstep(game.player.translation().y,8,12)) : focusY;
+    const viewY=focusY+look;
+    const floorView=inDepths ? T.MathUtils.lerp(6.6,viewY,T.MathUtils.smoothstep(game.player.translation().y,8,12)) : viewY;
     // Keep the demon's feet and the erupting floor clear of the mission HUD.
     const view=tomb.frame(game,center,floorView,halfWidth);
     const entrance=introductions.current;
@@ -1036,7 +1075,7 @@ async function start() {
   function itemUseHeld() { return !game.zipline && (padHeld(Pad.use) || pressed || useKeys.some(code=>held.has(code))); }
   function jetHeld() { return padHeld(Pad.jet) || held.has('KeyF') || mouseJetHeld; }
   function jumping() { return padHeld(Pad.jump) || held.has('Space'); }
-  function controlsLocked() { return !!introductions.current || !!game.bossEnding || !!game.rewardReveal || !!game.expedition?.abyss.busy || !!game.expedition?.tomb.busy || game.machinery.busy || !!game.trial?.hoistPreview || !!lift || shop.dialog.open || chart.open || menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
+  function controlsLocked() { return !!introductions.current || !!game.bossEnding || !!game.rewardReveal || !!game.expedition?.abyss.busy || !!game.expedition?.tomb.busy || game.machinery.busy || !!game.trial?.hoistPreview || !!lift || shaft.dialog.open || shop.dialog.open || chart.open || menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
     pad.consume(Pad.use);
     pressed=drillTap=keyPressHandled=false;
@@ -1139,7 +1178,10 @@ async function start() {
     return use+' · '+(hit.m.control==='lever'?'Throw lever':hit.m.control==='button'?'Push button':'Pull piston');
   }
   function updateToolAction() {
-    const action=game.machinery.nearby(game) ? 'Use' : game.keyTarget() ? 'Unlock' :
+    const station=game.goldshaft?.station(game);
+    const action=station!==undefined ? 'Lift' :
+      game.goldshaft?.stall(game.player.translation()) && game.grounded ? 'Buy' :
+      game.machinery.nearby(game) ? 'Use' : game.keyTarget() ? 'Unlock' :
       tool==='hands' ? game.crates.carried ? 'Drop' : game.holdingSnowball ? 'Throw' : 'Use hands' :
       tool==='drill' ? game.drillCoolingDown ? 'Cooling…' : 'Drill' :
       tool==='bow' ? 'Shoot' : tool==='bombs' ? 'Throw' :
@@ -1208,7 +1250,7 @@ async function start() {
     swampSplashColor.setHex(marsh || next.surface ? 0x92e587 : 0xb69769);
     audio.clearEffects();
     equippedTools.set(game,tool);
-    if(game!==next && game===connected.game)saveWorld();
+    if(game!==next && (game===connected.game || game===mineGame))saveWorld();
     if(next.expedition)next.expedition.tomb.play=audio.playEffect.bind(audio);
     if(game!==next){
       introductions.current=undefined;
@@ -1216,7 +1258,7 @@ async function start() {
     }
     game=next;chapter=nextChapter;cooledTiles.length=0;oilAudible=false;
     game.cave.onCooled=i=>cooledTiles.push(i);
-    progressTrack.style.display=game.surface ? 'none' : '';
+    progressTrack.style.display=game.surface || game.goldshaft ? 'none' : '';
     if(jungleView) jungleView.group.visible=false;
     if(hallView) hallView.group.visible=false;
     machines?.dispose();
@@ -1258,7 +1300,7 @@ async function start() {
     stage.toggleAttribute('data-menu-preview',game===cottagePreview?.game);
     stage.toggleAttribute('data-story',!!chapter);
     priorPosition=game.player.translation();priorFoot=game.footOffset;
-    game.cave.onTileBroken=shatterTile;
+    game.onShatter=shatterTile;
     game.onCarBell=car=>playWorldEffect('hookHit',car,.55);
     game.rewards.inView=p=>Math.abs(p.x-camera.position.x)<halfWidth+2 &&
       Math.abs(p.y-camera.position.y+CAMERA_LIFT)<halfHeight+2;
@@ -1278,6 +1320,7 @@ async function start() {
       playWorldEffect(weapon==='pickaxe' ? 'enemyThump' : 'enemySlap',monster.center,strength);
     };
     for(const mesh of sections.values()){terrain.remove(mesh);mesh.geometry.dispose();}
+    peek.reset();shadowMix=undefined;
     sections.clear();focusY=game.player.translation().y+1.5;
     gatePreviewTicks=0;
     seenRevision=-1;lastPhase=-1;focus=game.player.translation().x+1;pressed=mouseJetHeld=drillMouseMoved=pointerKnown=false;held.clear();
@@ -1306,7 +1349,7 @@ async function start() {
       stage.removeAttribute('data-outdoors');
       storyVisuals.root.visible=false;
     }
-    dungeonLights.visible=!chapter && !game.surface;
+    dungeonLights.visible=!chapter && !game.surface && !game.goldshaft;
     newCaveButton.hidden=!game.expedition || debug || tombPreview;
     const remembered=equippedTools.get(game);
     const startingTools=[chapter?.preferredTool,'pickaxe','shovel','grapple','drill'] as const;
@@ -1425,6 +1468,21 @@ async function start() {
     saveStory();
     previous?.dispose();
   }
+  function playMine(replace=false){
+    const previous=mineGame;
+    if(!mineGame || replace){
+      const save=replace ? undefined : mineStore?.save;
+      const mine=new Goldshaft(save?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0],save,save ? mineStore?.cuts : undefined);
+      mineGame=new Game(mine.seed,mine.level(save));
+      if(save){
+        mineGame.hearts=save.hearts;mineGame.fuel=save.fuel;
+        mineGame.oxygen=save.oxygen ?? mineGame.maxOxygen;
+        mineGame.suitHeat=save.suitHeat ?? 0;
+      }
+    }
+    if(game!==mineGame || !hasStarted)activateGame(mineGame,null);
+    if(replace)previous?.dispose();
+  }
   function playExpedition(restart=false) {
     const previous=connected.game;
     if(restart || !previous) {
@@ -1450,6 +1508,7 @@ async function start() {
   }
   function reset() {
     if(tombPreview){location.reload();return;}
+    if(game.goldshaft){openMenu();return;}
     if(picker && storySave) {picker.restart(storySave.chapter);return;}
     if(standalone) {
       const wing=castlePreview && ((!demoCleared && chapter?.level.upper?.map) || castlePreview);
@@ -1464,6 +1523,7 @@ async function start() {
   }
   function showStartScene() {
     if(hasStarted) return;
+    if(selectedMode==='goldshaft'){playMine();return;}
     if(selectedMode!=='story') {
       playExpedition();
       return;
@@ -1522,7 +1582,14 @@ async function start() {
     for(const button of modeButtons) button.setAttribute('aria-pressed',String(button.dataset.mode===selectedMode));
     restartGameButton.textContent=confirmingStoryRestart ? 'Restart Story' : 'Restart';
     if(usingPad && selectedMode==='story' && !confirmingStoryRestart) restartGameButton.textContent='Restart story';
-    if(selectedMode!=='story') {
+    if(selectedMode==='goldshaft'){
+      playButton.textContent=mineStarted ? 'Continue' : 'Start';
+      restartGameButton.hidden=!mineStarted;
+      restartGameButton.title='Generate a fresh Goldshaft mine';
+      restartGameButton.textContent=confirmWorld ? 'Replace mine' : 'New mine';
+      modeSummary.textContent=confirmWorld ? 'Erase the mine, gold and gear? Continue cancels.' :
+        'Dig for gold. Return to the surface to buy gear and fly deeper.'+(mineError?' Session only.':'');
+    }else if(selectedMode!=='story') {
       playButton.textContent=connected.started ? 'Continue' : 'Start';
       restartGameButton.hidden=!connected.started;
       restartGameButton.title='Restart Expedition in the same world';
@@ -1551,14 +1618,14 @@ async function start() {
     }
   }
   function openMenu() {
-    if(shop.dialog.open || chart.open)return;
+    if(shaft.dialog.open || shop.dialog.open || chart.open)return;
     saveWorld();
     if(menu.open) return;
     if(hasStarted) audio.playMenu('select');
     if(game===storyGame) saveStory();
     // Closing a preview with Escape resumes the active game.
     if(hasStarted && !picker && !standalone){
-      selectedMode=game===connected.game ? 'expedition' : 'story';
+      selectedMode=game.goldshaft ? 'goldshaft' : game===connected.game ? 'expedition' : 'story';
     }
     clearInput();clearIntroCaption();updateMenu();menu.showModal();
     picker?.show(hasStarted ? storySave?.chapter ?? null : undefined);
@@ -1601,7 +1668,10 @@ async function start() {
       return;
     }
     hasStarted=true;
-    if(selectedMode!=='story') {
+    if(selectedMode==='goldshaft'){
+      playMine();
+      if(!mineStarted){mineStarted=true;saveMine(true);}
+    }else if(selectedMode!=='story') {
       connected.started=true;
       playExpedition();
     } else if(!storySave || storySave.chapter===LAST_CHAPTER) enterStory(newStorySave());
@@ -1613,6 +1683,10 @@ async function start() {
     if(replayReturn) {leaveReplay();return;}
     if(picker) {reset();return;}
     if(standalone) {reset();closeMenu();return;}
+    if(selectedMode==='goldshaft'){
+      if(!confirmWorld){confirmWorld='new';updateMenu();playButton.focus();return;}
+      hasStarted=true;playMine(true);saveMine(true);closeMenu();return;
+    }
     if(selectedMode==='expedition'){replaceWorld(confirmWorld ?? 'restart');return;}
     if(storySave && (usingPad || storySave.chapter>0) && !confirmingStoryRestart) {
       audio.playMenu('select');
@@ -2000,6 +2074,30 @@ async function start() {
     if(game.dead || game.stunned || game.zipline) return;
     idleAnimation.cancel();
     handPressHandled=keyPressHandled=false;
+    const mine=game.goldshaft,stall=mine?.stall(game.player.translation());
+    const stop=mine?.station(game);
+    if(mine && stop!==undefined){
+      keyPressHandled=true;
+      swing=queuedAim=undefined;drillTap=false;
+      if(mine.stations.has(stop)){
+        clearInput();
+        shaft.show(game,stop,()=>audio.playEffect('gateCreak'));
+      }else if(mine.install(game)){
+        audio.playEffect('plateClick');saveMine();
+      }else mine.notice='Need '+(stopPrice(stop)-mine.gold)+' more gold';
+      return;
+    }
+    if(mine && stall && game.grounded){
+      keyPressHandled=true;
+      swing=queuedAim=undefined;drillTap=false;
+      if(mine.buy(game)){
+        if(stall.kind==='pickaxe' || stall.kind==='drill')selectTool(stall.kind);
+        updateToolHud();audio.pickup(true);
+        if(stall.kind!=='protection')pickupEffects.play(stall.kind,time,game.facing);
+        saveMine();
+      }else mine.notice=mine.restriction(game,stall);
+      return;
+    }
     if(game.machinery.use(game)){
       keyPressHandled=true;
       swing=queuedAim=undefined;
@@ -2097,6 +2195,18 @@ async function start() {
       }
     }
   }
+  function toggleTorch(){
+    if(!hasStarted || controlsLocked())return;
+    const message=game.torches.toggle(game);
+    if(!message)return;
+    if(message!=='Find a dry wall'){
+      audio.playEffect('plateClick',.5);
+      saveWorld();
+    }
+    showStatus(message);
+    messageUntil=time+1.15;
+  }
+  let torchHold:number|undefined;
   function pollController(now:number) {
     if(document.hidden || !document.hasFocus()) return;
     const active=pad.sample(readControllers(),now);
@@ -2106,6 +2216,8 @@ async function start() {
       return;
     }
     if(active) controllerMode(true);
+    if(!usingPad || controlsLocked())torchHold=undefined;
+    if(shaft.dialog.open){shaft.pad(pad.pressed|pad.nav);return;}
     if(shop.dialog.open){shop.pad(pad.pressed|pad.nav);return;}
     if(chart.open){chart.pad(pad.pressed,pad.x,pad.vertical);return;}
     if(pad.pressed&Pad.map && !menu.open && !atlas.open){chart.button.click();return;}
@@ -2133,7 +2245,14 @@ async function start() {
     }
     if(!resultsPanel.hidden && pad.aim) resultsScroll.scrollTop-=pad.aim.y*Math.min(40,now-last)*.42;
     if(press&Pad.hints && !hintsButton.hidden) toggleHints();
-    if(press&Pad.targets) showAimTiles=!showAimTiles;
+    if(press&Pad.targets){
+      if(inTorchRange(game))torchHold=now;
+      else showAimTiles=!showAimTiles;
+    }
+    if(torchHold!==undefined){
+      if(!(pad.held&Pad.targets)){showAimTiles=!showAimTiles;torchHold=undefined;}
+      else if(now-torchHold>=430){toggleTorch();torchHold=undefined;}
+    }
     if(press&Pad.boots)game.toggleBoots();
     if(active) idleAnimation.cancel();
     if(press&Pad.previous) cycleTool(-1);
@@ -2158,6 +2277,7 @@ async function start() {
   window.addEventListener('wheel',()=>controllerMode(false),{capture:true,passive:true});
   window.addEventListener('keydown',e=>{
     controllerMode(false);
+    if(shaft.dialog.open){shaft.key(e);return;}
     if(shop.dialog.open){shop.key(e);return;}
     if(chart.open){chart.key(e);return;}
     if(!menu.open && !atlas.open && e.code==='KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey){
@@ -2175,6 +2295,10 @@ async function start() {
       return;
     }
     if(controlsLocked() || e.target===resultsScroll) return;
+    if(e.code==='KeyT' && !e.ctrlKey && !e.altKey && !e.metaKey && inTorchRange(game)){
+      if(!e.repeat)toggleTorch();
+      return;
+    }
     if(e.code==='KeyI' && !e.ctrlKey && !e.altKey && !e.metaKey){
       if(!e.repeat)graphics.togglePickupFrames();
       return;
@@ -2197,6 +2321,7 @@ async function start() {
   });
   window.addEventListener('keyup',e=>held.delete(e.code));
   function clearInput() {
+    torchHold=undefined;
     pad.consume();
     held.clear();pressed=mouseJetHeld=drillTap=drillMouseMoved=false;queuedAim=undefined;
     drillSpinUntil=0;audio.clearEffects();
@@ -2279,14 +2404,15 @@ async function start() {
     const guards=showingGuards ? blackKnights(game) : undefined;
     const max=guards?guards.reduce((n,m)=>n+m.rules.hearts,0):boss.rules.hearts;
     const hp=guards?guards.reduce((n,m)=>n+m.hearts,0):boss.hearts;
-    const label=guards?'Black Knights':game.surface && boss.bossId==='webSpider' ? 'Spider Queen' : bossNames[boss.bossId];
+    const label=game.goldshaft?.guardian(boss).name ??
+      (guards?'Black Knights':game.surface && boss.bossId==='webSpider' ? 'Spider Queen' : bossNames[boss.bossId]);
     if(bossHealth.hidden || bossHealth.dataset.boss!==boss.bossId || bossName.textContent!==label || bossMeter.max!==max) {
       bossHealth.hidden=false;
       bossHealth.dataset.boss=boss.bossId;
       bossName.textContent=label;
       bossMeter.max=max;
       // Large Expedition pools use ten readable divisions, with exact HP alongside.
-      bossHealth.style.setProperty('--segments',String(game.expedition ? 10 : max));
+      bossHealth.style.setProperty('--segments',String(game.expedition || game.goldshaft ? 10 : max));
     }
     if(bossMeter.value!==hp || bossCount.textContent!==`${hp}/${bossMeter.max}`) {
       bossMeter.value=hp;
@@ -2297,6 +2423,46 @@ async function start() {
     const duel=game.duel;
     hud[3].classList.toggle('transforming',!!game.expedition?.abyss.busy);
     updateBossHealth();
+    const mine=game.goldshaft;
+    if(mine){
+      const p=game.player.translation(),depth=mine.depth(p.y);
+      const lair=mine.landmark(p),boss=game.activeBoss,prospect=mine.prospect(p);
+      const stall=mine.stall(p),item=stall && mine.next(game,stall);
+      const blocked=stall && mine.restriction(game,stall);
+      const stop=mine.station(game);
+      const connected=stop!==undefined && mine.stations.has(stop);
+      const use=usingPad?'RT':touch?'Tap Lift':aimMode==='mouse'?'Left-click':'E';
+      const title=stop!==undefined ? 'Mine lift · '+(stop ? stop+' m' : 'Lodge')+(connected?'':' · '+stopPrice(stop)+' G') :
+        stall ? (item ? item.name+' · '+item.price+' G' : stall.stock[stall.stock.length-1].name+' · Max') :
+        (depth<2?'Goldshaft':mine.title(depth))+' · '+depth+' m'+(mine.best>depth+2?' · Best '+mine.best+' m':'');
+      const clue=mineError?'Local save unavailable · This session only':
+        boss ? mine.guardian(boss).hint :
+        lair ? lair.guardian.name+' · '+lair.d+' m '+(lair.side>0?'east':'west')+' gallery' :
+        stop!==undefined ? (connected ? use+' to choose a destination.' :
+          mine.gold<stopPrice(stop) ? 'Connect this lift for '+stopPrice(stop)+' gold. Rides are free.' : use+' to install. Free rides to the lodge.') :
+        stall ?
+        (item ? (blocked || (usingPad?'RT to buy':touch?'Tap Buy':aimMode==='mouse'?'Left-click to buy':'E to buy'))+' · '+item.benefit :
+          'All upgrades installed.') :
+        depth<2 && mine.bonus ? 'Land by the stalls to collect your bonus.' :
+        depth<2 ? (mine.stations.size>1 ? 'Ride the lift or trade at the stalls.' :
+          game.owned.has('pickaxe')?'Find the first lift at '+firstStop+' m.' : 'Dig into the bare earth on the right.') :
+        mine.gold>=6 && !game.owned.has('pickaxe') ? 'Fly up to buy the pickaxe at the surface.' :
+        mine.stations.size===1 && depth>=firstStop-5 && depth<=firstStop+2 && Math.abs(p.x-120)<3 ?
+          'Lift landing just west at '+firstStop+' m.' :
+        prospect ? prospect :
+        mine.nearRib(game.cave,p) ? 'Drill through tungsten or dig around its edge.' :
+        !mine.reserve ? 'Land for a slow refill. Restock at the lodge.' :
+        mine.bonus ? 'Bring your sample home. Death costs the bonus.' :
+        depth<15 ? 'Land and release Fly to refill from the reserve.' :
+        'Mine a side seam for a return bonus.';
+      if(label.textContent!==title || objective.dataset.clue!==clue || objective.dataset.controls!==hintInput()){
+        label.textContent=title;
+        objective.dataset.clue=clue;
+        objective.dataset.controls=hintInput();
+        renderHint(objective,clue,hintInput());
+      }
+      return;
+    }
     if(chapter && storySave) {
       const playing=introTime!==null;
       const ready=portalReady();
@@ -2398,13 +2564,14 @@ async function start() {
 
   function updateMapTimer() {
     const elapsed=game===storyGame && storySave ? storySave.elapsedMs : connected.elapsed;
-    const display=formatMapTime(elapsed);
+    const display=game.goldshaft ? 'Gold '+game.goldshaft.gold : formatMapTime(elapsed);
     if(mapTimer.textContent!==display) mapTimer.textContent=display;
     const finished=game===connected.game && game.completed;
     if(mapTimer.hasAttribute('data-finished')!==finished) {
       mapTimer.toggleAttribute('data-finished',finished);
-      mapTimer.setAttribute('aria-label',finished ? 'Final map time' : 'Map time');
     }
+    const timerName=game.goldshaft ? display : finished ? 'Final map time' : 'Map time';
+    if(mapTimer.getAttribute('aria-label')!==timerName)mapTimer.setAttribute('aria-label',timerName);
     if(splitUntil && time>=splitUntil) {mapResult.hidden=true;splitUntil=0;}
   }
 
@@ -2446,7 +2613,7 @@ async function start() {
       bossCard.querySelector('strong')!.textContent=scene.name;
       bossCard.querySelector('span')!.textContent=scene.title;
       const arrival={
-        webSpider:'hookFire',bear:'landSoft',serpent:'waterExit',pharaoh:'steamHiss',yeti:'thunder',
+        webSpider:'hookFire',bear:'landSoft',serpent:game.goldshaft?'landHard':'waterExit',pharaoh:'steamHiss',yeti:'thunder',
         captain:'gateCreak',guards:'hookPlink',king:'gateCreak',wizard:'portalWarp',demon:'burnIgnite'
       } as const;
       audio.playEffect(arrival[scene.act],.46);
@@ -2467,7 +2634,7 @@ async function start() {
 
   function frame(now:number) {
     if(loading.hidden) pollController(now);
-    if(shop.dialog.open || chart.open){last=now;requestAnimationFrame(frame);return;}
+    if(shaft.dialog.open || shop.dialog.open || chart.open){last=now;requestAnimationFrame(frame);return;}
     if(atlas.open) {
       last=now;atlas.animate(now,graphics.density);requestAnimationFrame(frame);return;
     }
@@ -2658,6 +2825,7 @@ async function start() {
       const rescue=game.duel?.rescue ?? 0;
       const jumpHeld=jumping();
       const previousTime=game.simulationTime;
+      const mineOffset=game.goldshaft?.offset ?? 0;
       game.step(axis,{
         facing,
         swing:swing && (tool==='pickaxe' || tool==='shovel') ? {
@@ -2668,6 +2836,12 @@ async function start() {
         swim:jumpHeld || !onRope && vertical>0,stroke:jumpHeld,
         vertical:onRope ? 0 : vertical,grappleReel:onRope ? vertical : 0
       });
+      if(game.goldshaft && game.goldshaft.offset!==mineOffset){
+        const dy=game.goldshaft.offset-mineOffset;
+        focusY+=dy;priorPosition.y+=dy;
+        bursts.length=puffs.length=0;
+        digHints.clear();
+      }
       if(game.castle && game.duel && (previousThrone!==game.duel.throne || game.keyDoorOpened || hadKey!==game.hasKey))saveStory();
       if(game.camp!==lastFire){
         saveStory();
@@ -3111,6 +3285,15 @@ async function start() {
       acc-=STEP;flowFrame++;
       if(pickupsThisFrame || game.expedition?.newReward){acc=0;break;}
     }
+    if(game.goldshaft && hasStarted && !menu.open){
+      const mine=game.goldshaft;
+      if(mine.notice){
+        status.textContent=mine.notice;
+        if(mine.notice.includes('+'))audio.playEffect('plateClick',.6);
+        mine.notice='';messageUntil=time+1.15;
+      }
+      if(mine.deposited || now>mineSaveAt){mine.deposited=false;saveMine();}
+    }
     tomb.update(game,time,graphics.settings.shake);
     shop.update(usingPad,controlsLocked() || !hasStarted || game.dead);
     chart.button.hidden=menu.open || !game.expedition?.relics.has('map');
@@ -3172,7 +3355,7 @@ async function start() {
       if(tool!=='hands' && !game.owned.has(tool))tool='hands';
       if(game===storyGame)saveStory();
       updateToolHud();
-      if(game.surface || chapter?.mountain!==undefined || game.castle || game.course || game.flood ||
+      if(game.goldshaft || game.surface || chapter?.mountain!==undefined || game.castle || game.course || game.flood ||
         game.trial?.kind==='fault' || game.trial?.kind==='vault') {
         const point=game.player.translation();
         focus=point.x+1;focusY=point.y+1.5;
@@ -3203,7 +3386,10 @@ async function start() {
         hazard:'You fell into the abyss.'
       }[game.respawnReason];
       const lost=game.expedition?.purse.lost;
-      showStatus(lost ? cause+' Backpack dropped · '+lost.coins+' gold' : cause);
+      if(game.goldshaft)saveMine();
+      showStatus(game.goldshaft ? (game.goldshaft.lostBonus ?
+        'Lost the '+game.goldshaft.lostBonus+' G bonus. Gold and gear kept.' : 'Back at the lodge. Gold and gear kept.') :
+        lost ? cause+' Backpack dropped · '+lost.coins+' gold' : cause);
       messageUntil=time+(lost ? 3 : 1.4);
     }
     updateDrillHeatHud();
@@ -3282,9 +3468,19 @@ async function start() {
     fuel.toggleAttribute('data-frozen',!!game.alpine?.frozen);
     if(tank.max!==game.maxFuel)tank.max=game.maxFuel;
     if(!fuel.hidden && tank.value!==game.fuel) tank.value=game.fuel;
+    supplies.hidden=!game.goldshaft;
+    if(game.goldshaft){
+      const mine=game.goldshaft;
+      const text=mine.reserve ? 'Reserve '+(Math.ceil(mine.reserve*10)/10)+' / '+mine.reserveLimit+' s' : 'Slow refill';
+      if(reserve.textContent!==text)reserve.textContent=text;
+      reserve.toggleAttribute('data-empty',!mine.reserve);
+      const extra='Return +'+mine.bonus+' G';
+      bonus.hidden=!mine.bonus;
+      if(bonus.textContent!==extra)bonus.textContent=extra;
+    }
     const showOxygen=game.inWater || game.oxygen<game.maxOxygen;
     if(oxygen.hidden===showOxygen) oxygen.hidden=!showOxygen;
-    suitHeat.hidden=!game.expedition?.relics.has('thermo') || !(game.inLava || game.suitHeat>0);
+    suitHeat.hidden=!game.heatProtected || !(game.inLava || game.suitHeat>0);
     if(!suitHeat.hidden){
       thermal.value=game.suitHeat;
       suitHeat.toggleAttribute('data-hot',game.suitHeat>.75);
@@ -3292,7 +3488,10 @@ async function start() {
     boots.toggleAttribute('data-toggle',!!game.expedition);
     boots.toggleAttribute('data-off',game.bootsOff);
     if(!boots.hidden)boots.title=game.expedition ? 'Gravity boots · '+(usingPad?'L3':'B')+' to toggle' : 'Gravity boots';
-    gearPanel.hidden=fuel.hidden && oxygen.hidden && nearest.hidden && suitHeat.hidden;
+    torchButton.hidden=!inTorchRange(game) || game.dead;
+    const torchLabel=usingPad?'Hold R3':touch?'':'T';
+    if(torchKey.textContent!==torchLabel)torchKey.textContent=torchLabel;
+    gearPanel.hidden=fuel.hidden && oxygen.hidden && nearest.hidden && suitHeat.hidden && torchButton.hidden;
     const airLevel=game.oxygen/game.maxOxygen;
     if(showOxygen && air.value!==airLevel) {
       air.value=airLevel;
@@ -3345,7 +3544,7 @@ async function start() {
     lavaTint.visible=showLavaTint;
     // Keep the swimmer readable inside the siphons, then deepen the
     // orange wash as the suit approaches its heat limit.
-    if(showLavaTint)lavaTint.material.opacity=game.expedition?.relics.has('thermo')
+    if(showLavaTint)lavaTint.material.opacity=game.heatProtected
       ? .32+.44*T.MathUtils.smoothstep(game.suitHeat,.75,1) : .76;
     if(flowFrame>=3||changed||newLavaTint){
       if(changed || waterRevision!==game.cave.waterRevision) {
@@ -3581,14 +3780,18 @@ async function start() {
       const verticalMargin=halfHeight-2.4;
       focusY=T.MathUtils.clamp(29.35+(renderY-28.8)*.26,renderY-verticalMargin,renderY+verticalMargin);
     }
-    placeCamera();
+    const axis=horizontalMovement(),vertical=verticalMovement();
+    if(!hasStarted || game.dead || respawns!==game.respawns || controlsLocked() || packExit || dropping || !resultsPanel.hidden){
+      peek.reset();
+    }else peek.update(vertical,dt);
+    const ceiling=chapter?.outdoors ? Infinity : game.cave.height-halfHeight-.75;
+    placeCamera(peek.offset(halfHeight,renderY,focusY,cameraFloor,ceiling));
 
     if(keyPickup && keysCarried && !game.dead && respawns===game.respawns){
       const origin=new T.Vector3(keyPickup.x,keyPickup.y,1).project(camera);
       pickupEffects.flyToSlot('key',keyHud,(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2);
     }
 
-    const axis=horizontalMovement(),vertical=verticalMovement();
     const lockedDrill=tool==='drill' ? game.drillDirection : null;
     const inputAim=readToolAim(p,axis,vertical);
     const ropePoints=game.grapple.points,ropeEnd=ropePoints.at(-1);
@@ -3601,12 +3804,13 @@ async function start() {
     const entrance=introductions.current;
     bossCard.hidden=!entrance || menu.open;
     if(entrance)bossCard.style.opacity=String(entrance.caption);
+    if(game.goldshaft && views.roster!==game.monsters)views.bind(game.monsters);
     activeMonsterViews.forEach(({monster,view})=>{
-      if(game.surface && (Math.abs(monster.x-camera.position.x)>halfWidth+6 || Math.abs(monster.y-camera.position.y+CAMERA_LIFT)>halfHeight+6)) {
+      if((game.surface || game.goldshaft) && (Math.abs(monster.x-camera.position.x)>halfWidth+6 || Math.abs(monster.y-camera.position.y+CAMERA_LIFT)>halfHeight+6)) {
         view.group.visible=false;
         return;
       }
-      if(game.surface) view.group.visible=true;
+      if(game.surface || game.goldshaft) view.group.visible=true;
       view.update(monster,time,alpha*STEP,entrance?.actors.includes(monster) ? entrance : undefined);
       if(view.group.visible)snapActor(view.group);
     });
@@ -4186,7 +4390,7 @@ async function start() {
     const tunnelSurface=interior && renderX>=interior.left && renderX<=interior.right ? mountainInteriorCeiling(interior,renderX) : 0;
     const outdoorSurface=game.surface?.[Math.floor(renderX)] ?? (chapter?.outdoors ? chapter.mountain===undefined ? SURFACE_Y : tunnelSurface : undefined);
     // Portals restart local map coordinates, so offset the entry depth by story progress.
-    const surface=outdoorSurface ?? (chapter ? game.spawn.y+11+STORY_ORDER.indexOf(storyIndex)*1.65 : game.cave.height-2);
+    const surface=game.goldshaft?.surface ?? outdoorSurface ?? (chapter ? game.spawn.y+11+STORY_ORDER.indexOf(storyIndex)*1.65 : game.cave.height-2);
     const depth=(surface-renderY)*(interior ? mountainInteriorShade(interior,renderX) : 1);
     // Ease into torchlight in the keep. A deep-cave beam hides the windup
     // of the King's mace and the wizard's next casting position.
@@ -4194,6 +4398,27 @@ async function start() {
       Math.min(renderX-keep.left,keep.right-renderX,keep.top+worldDepth-renderY),0,7) : 0;
     const lampDepth=T.MathUtils.lerp(depth,Math.min(depth,12),torchlight);
     const viewY=camera.position.y-CAMERA_LIFT;
+    mineArt.update(game,camera.position.x,viewY,halfWidth,halfHeight);
+    const exploring=!!(game.expedition || game.goldshaft);
+    if(exploring){
+      // Keep attack tells and remote mechanism reveals readable.
+      const reveal=entrance || game.activeBoss || game.bossEnding || game.rewardReveal ||
+        game.machinery.busy || game.expedition?.abyss.busy || game.expedition?.tomb.busy;
+      const target=reveal ? 0 : T.MathUtils.smoothstep(depth,5,70)*(1-torchlight);
+      shadowMix ??= target;
+      shadowMix+=(target-shadowMix)*(1-Math.exp(-dt*7));
+      if(Math.abs(target-shadowMix)<.001)shadowMix=target;
+      headlamp.field.begin(game.cave,camera.position.x,viewY,halfWidth,halfHeight);
+      if(shadowMix>0){
+        headlamp.field.molten(game.cave);
+        if(game.expedition)scenery.lights(headlamp.field);
+      }
+      if(game.expedition)for(const fire of camps){
+        if(Math.abs(fire.x-camera.position.x)<halfWidth+7 && Math.abs(fire.y-viewY)<halfHeight+7)
+          headlamp.field.fire(fire.x,fire.y+.6);
+      }
+    }
+    wallLights.update(game,headlamp.field,camera.position.x,viewY,halfWidth,halfHeight,time);
     scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible,
       game.hasKey || game.keyHidden,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle,graphics.density);
     worn=armourFor(game,worn);
@@ -4212,7 +4437,7 @@ async function start() {
       // Follow the reveal with the light, including the cut on reduced motion.
       const lightWeight=entrance ? graphics.settings.pans ? entrance.framing : 1 : 0;
       headlamp.update(camera,T.MathUtils.lerp(lightX,camera.position.x,lightWeight),
-        T.MathUtils.lerp(lightY,camera.position.y-CAMERA_LIFT,lightWeight),1,lampDepth,outdoorSurface);
+        T.MathUtils.lerp(lightY,camera.position.y-CAMERA_LIFT,lightWeight),1,lampDepth,game.goldshaft?.surface ?? outdoorSurface,exploring ? shadowMix : 0);
     }
     if(dt || changed) decorations.animate(time,camera.position.x,halfWidth,viewY,halfHeight,game.cave,graphics.density);
     weather.update(time,dt,game.wind,camera,viewY,snowfallChange,graphics.density);

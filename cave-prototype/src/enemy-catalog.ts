@@ -4,7 +4,7 @@ export type WorldBoss=keyof typeof bosses;
 export type PatrolArea={
   x:number;y:number;left:number;right:number;
   eliteId?:string;
-  icy?:boolean;caveTroll?:boolean;icicle?:boolean;infernal?:boolean;
+  icy?:boolean;caveTroll?:boolean;icicle?:boolean;infernal?:boolean;burrows?:boolean;
   carriedPickup?:Pickup;
   bowGun?:boolean;mortar?:boolean;
   boss?:WorldBoss;king?:boolean;blackKnight?:boolean;demon?:boolean;summon?:boolean;

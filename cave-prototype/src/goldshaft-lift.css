@@ -1,0 +1,23 @@
+#stage #mine-lift {
+  box-sizing:border-box; width:min(430px,94vw); max-height:94dvh;
+  background:#1b1024; color:#ffe9b8; border:2px solid #bc8056;
+  box-shadow:0 0 0 4px #100a18; padding:12px;
+  font:bold clamp(13px,1.5vw,17px) monospace;
+}
+#mine-lift::backdrop {background:#10071bc9}
+#mine-lift header {position:static;padding:0;background:none;pointer-events:auto}
+#mine-lift header,#mine-lift section {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#mine-lift strong {text-transform:uppercase;letter-spacing:2px;color:#ffc557}
+#stage #mine-lift button {
+  background:#301b35;color:#fff4d4;cursor:pointer;border:2px solid #865777;
+  border-radius:0;font:inherit;width:auto;height:auto;min-height:42px;padding:8px;pointer-events:auto;
+}
+#stage #mine-lift button:is(:hover,:focus) {border-color:#ffbf59;background:#593037;outline:none}
+#mine-lift section {margin-top:10px}
+#mine-lift section div {flex:1}
+#mine-lift output {display:block;color:#8efad8;text-align:center;padding:6px}
+#mine-lift nav:not([hidden]) {display:grid;gap:6px;max-height:min(42dvh,180px);overflow:auto;padding:2px}
+#stage #mine-lift canvas {
+  display:block;position:static;width:min(34%,144px,42dvh);height:auto;image-rendering:pixelated;
+  border:2px solid #614159;pointer-events:none;
+}

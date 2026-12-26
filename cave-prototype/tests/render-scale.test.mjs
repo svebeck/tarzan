@@ -1,12 +1,44 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Texture, Vector3 } from 'three';
-import { RenderScale, positionPixelCamera, resizePixelCamera, snapActor } from '../src/render-scale.ts';
+import { CameraPeek, RenderScale, positionPixelCamera, resizePixelCamera, snapActor } from '../src/render-scale.ts';
 import {alignActorSprites,pixelMap} from '../src/pixel-sheet.ts';
 import {framedPickup,pickupMarker,positionPickup} from '../src/gear-art.ts';
 import {pickupPixels} from '../src/pickup-pixels.ts';
 import {palette} from '../src/pixel-palette.ts';
 import {treasures} from '../src/exploration.ts';
+
+test('holding a direction peeks smoothly while short taps and double taps leave framing alone',()=>{
+  const peek=new CameraPeek();
+  const view=()=>peek.offset(7,20,21.5,8,50);
+  for(const direction of [-1,0,-1,0,1,0]){
+    peek.update(direction,.1);
+    assert.ok(view()===0);
+  }
+  for(const fps of [30,60,120]){
+    peek.reset();
+    for(let i=0;i<fps;i++)peek.update(1,1/fps);
+    assert.ok(Math.abs(view()-1.75)<.01);
+    peek.update(-1,.05);
+    assert.ok(view()>0 && view()<1.75);
+    for(let i=0;i<fps;i++)peek.update(-1,1/fps);
+    assert.ok(Math.abs(view()+2.66)<.01);
+    for(let i=0;i<fps;i++)peek.update(0,1/fps);
+    assert.ok(Math.abs(view())<.01);
+  }
+});
+
+test('peek stops at map bounds and leaves the player in view on a short screen',()=>{
+  const peek=new CameraPeek();
+  for(let i=0;i<60;i++)peek.update(1,1/60);
+  assert.equal(peek.offset(6,20,21.5,7,22),.5);
+  assert.ok(peek.offset(5.75,18,22,7,50)===0);
+  for(let i=0;i<60;i++)peek.update(-1,1/60);
+  assert.equal(peek.offset(6,20,21.5,21,50),-.5);
+  assert.ok(peek.offset(5.75,28,21,7,50)===0);
+  peek.reset();
+  assert.ok(peek.offset(6,20,21.5,7,50)===0);
+});
 import {treasurePixels} from '../src/exploration-art.ts';
 import {upgrades} from '../src/upgrades.ts';
 

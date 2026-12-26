@@ -1,3 +1,4 @@
+import type {LightField} from './light-field.ts';
 import {worldScenery} from './open-world-art.ts';
 import {requirements,type heroRoster} from './hero-roster.ts';
 import {keep,citadel} from './open-world.ts';
@@ -26,6 +27,8 @@ import type { IdlePose } from './idle-animation.ts';
 import {bootFrame,gravitySteps,travelArt,travelGrip,type TravelPose} from './travel-art.ts';
 
 const art:Record<string,T.Texture>={};
+
+export function mineBackdrop(){return {valley:art.start.clone(),cottage:art.cottage,basalt:art.basalt.clone()};}
 
 function trailUrl(environment:Environment) {
   return new URL(`./assets/emberdeep/${environment}.png`,import.meta.url);
@@ -1614,7 +1617,8 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     for(const wisp of wisps) {wisp.start=-10;wisp.puff.visible=false;}
     lastTick=-1;
   }
-  return {root,steam,reset,terrainChanged,lavaChanged,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number,bridgeAngle=0,density=1) {
+  function lights(field:LightField){world?.lights(field);}
+  return {root,steam,reset,terrainChanged,lavaChanged,lights,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number,bridgeAngle=0,density=1) {
     const {kind,intensity,drift}=weather;
     const storm=kind==='thunderstorm';
     // Keep passing clouds lighter than the two permanent thunderstorms.

@@ -130,16 +130,22 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
   function update(pad:boolean,blocked:boolean){
     gamepad=pad;
     const g=current(),e=g.expedition,p=e?.purse;
-    if(g!==prior || revision!==e?.revision){
+    const mine=g.goldshaft;
+    const currentRevision=mine ? mine.tanks+mine.pickLevel+Number(mine.cooled) : e?.revision ?? -1;
+    if(g!==prior || revision!==currentRevision){
       for(const {slot,id,icon,title} of badges){
-        const improved=!!e?.relics.has(id);
+        const label=mine && (id==='twin' && mine.tanks ? 'Jet pack · '+mine.fuelLimit+' seconds of thrust' :
+          id==='hammer' && mine.pickLevel ? (mine.pickLevel===2?'Stonebreaker':'Steel pick') :
+          id==='cooler' && mine.cooled ? 'Cooled drill' : undefined);
+        const improved=!!label || !!e?.relics.has(id);
+        if(improved)slot.title=label ?? title;
         if(improved && !slot.contains(icon)){
-          slot.append(icon);slot.title=title;
+          slot.append(icon);
           icon.animate([{transform:'scale(1.7)',filter:'brightness(3)'},{transform:'scale(1)'}],{duration:540});
         }else if(!improved && slot.contains(icon)){icon.remove();slot.removeAttribute('title');}
         slot.classList.toggle('improved',improved);
       }
-      revision=e?.revision ?? -1;prior=g;
+      revision=currentRevision;prior=g;
     }
     hud.hidden=!p || blocked || (!p.upgrades.size && !p.taken.size && !p.active && !p.lock && !p.lost && !p.coins);
     button.hidden=blocked || !p?.near(g);

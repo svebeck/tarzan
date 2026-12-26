@@ -124,9 +124,23 @@ In Expedition, death returns you to camp. You keep gear, heart containers, relic
 
 The world covers 640 × 256 tiles. Distant terrain keeps its edits while physics and rendering follow the player. **New world** changes the underground layout. Expedition autosaves one world in this browser using IndexedDB. Continue resumes at your last camp. Visit a fire to recover health and set your respawn point. Restart replaces this world with a fresh copy of the same seed.
 
-### Goldshaft (coming soon)
+### Goldshaft
 
-This mode is disabled for now. The plan is to dig for gold in a procedurally generated mine, return to the surface to bank it and upgrade your gear and jetpack fuel, then venture deeper past enemies and bosses. Death will return you to the surface and cost you all unbanked gold.
+Dig into the earth east of the lodge. Gold from ore goes straight into your purse. Fly home to trade at the stalls, refill your reserve fuel and collect a bonus for the deepest sample of the trip. Death sends you home with your gear and gold but costs the sample bonus. The mine and its excavations are saved locally in this browser.
+
+The first lift landing is 32 m down. Stand on the pad and use your tool to pay for a connection. Travel between connected stops is free. Look for side passages near the shaft for guarded caches and rare deposits.
+
+| Deposit | First landing in a new mine | Payout | Equipment |
+| --- | --- | --- | --- |
+| Star quartz | 46 m | 16 G | Return with a drill to mine the tungsten. |
+| Glacier pearl | 88 m | 20 G | Dive under the ice. A scuba tank doubles your air. |
+| Sunstone | 130 m | 24 G | Use the Thermo Suit, swim down and cool off on the far bank. |
+
+Older mines keep their explored tunnels. New mineral pockets appear deeper down.
+
+### Underground lighting
+
+In Goldshaft and Expedition the last ambient light fades around 70 m below the surface. Light fades gradually into nearby rock, revealing seams of ore while tunnels behind walls stay dark. Place a reusable torch on the tunnel wall to mark a junction or light the far side of a jump. Press **T**, tap **Torch**, or hold the right stick button. Repeat nearby to remove it. Torches stay in your save. Lava casts an orange glow that moves with the flow. Expedition glowcaps, crystal clusters and campfires also light nearby rock. A few ladder landings and mine galleries have permanent wall torches. Their glow is smaller than the torches you place.
 
 ### Controller and Steam Deck
 
@@ -143,7 +157,7 @@ Use a standard gamepad layout (Steam Input's Gamepad template on Deck). Press a 
 | RT | Use the tool, throw, carry or drop. Press again to release the hook. |
 | LT | Fly with the jet pack |
 | LB / RB | Cycle through unlocked tools |
-| Right stick click | Toggle target tiles |
+| Right stick click | Tap to toggle target tiles. Hold underground to place or remove a torch. |
 | Menu / Start | Pause or resume |
 
 Use the D-pad or left stick to move the cyan focus outline. In Story, **Restart level** keeps your chapter. **Restart story** asks for confirmation before replacing your save. In Expedition, **New world** asks for confirmation before replacing your save. The game pauses if the active controller disconnects or the game window loses focus during controller play.

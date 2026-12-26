@@ -40,9 +40,10 @@ export class BossIntro {
   age=0;
   constructor(game:Game,act:Act){
     this.act=act;
-    this.name=act==='guards' ? 'Black Knights' : act==='webSpider' && game.expedition ? 'Spider Queen' : bossNames[act];
-    this.title=titles[act];
     this.actors=act==='guards' ? blackKnights(game) : [game.activeBoss!];
+    const mine=game.goldshaft?.guardian(this.actors[0]);
+    this.name=mine?.name ?? (act==='guards' ? 'Black Knights' : act==='webSpider' && game.expedition ? 'Spider Queen' : bossNames[act]);
+    this.title=mine?.title ?? titles[act];
     const {x,y}=this.actors[0];
     const lift=act==='bear' || act==='yeti' || act==='demon' ? 2.2 : act==='webSpider' ? 1.8 : 1.55;
     this.focus={x:this.actors.reduce((sum,m)=>sum+m.x,0)/this.actors.length,y:y+lift};
@@ -68,12 +69,19 @@ export class BossIntro {
 
 export class BossIntroductions {
   private seen=new WeakMap<Game,Set<Act>>();
+  private mineVisits=new WeakSet<PatrolMonster>();
   current?:BossIntro;
   begin(game:Game){
     if(game.dead){this.seen.delete(game);return;}
     if(this.current || game.bossEnding || game.rewardReveal)return;
     const act=encounter(game);
     if(!act)return;
+    if(game.goldshaft){
+      const boss=game.activeBoss!;
+      if(this.mineVisits.has(boss))return;
+      this.mineVisits.add(boss);
+      return this.current=new BossIntro(game,act);
+    }
     const acts=this.seen.get(game) ?? new Set<Act>();
     if(acts.has(act))return;
     acts.add(act);

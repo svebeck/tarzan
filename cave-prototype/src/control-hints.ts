@@ -38,7 +38,7 @@ const controls=new RegExp([
   /\b(?:the )?([Ll]eft|[Rr]ight)(?:[ -]click| mouse button)\b/,
   /\b(?:[Ll]eft|[Rr]ight) stick\b/,
   /\b(?:Ctrl|Alt|Space|Esc|[EF]|LT|RT|LB|RB|Up|Down|Left|Right)\b/,
-  /(?<=[Pp]ress |[Hh]old |[Tt]ap |or |release )(?:Jump|Fly|Drop|Hook|Dig|Drill|Unlock|[ABXY])\b/,
+  /(?<=[Pp]ress |[Hh]old |[Tt]ap |or |release )(?:Jump|Fly|Drop|Hook|Dig|Drill|Unlock|Buy|Lift|[ABXY])\b/,
   /(?<=\()(?:[1-7HY]|Fly)(?=\))|(?<=Ctrl\+)R\b|[↑↓←→]/
 ].map(pattern=>pattern.source).join('|'),'g');
 

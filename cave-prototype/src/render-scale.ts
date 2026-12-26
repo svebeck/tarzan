@@ -17,6 +17,35 @@ export function snapActor({position:p}:Object3D) {
   p.y=snapPixel(p.y-tilt)+tilt;
 }
 
+// Keep the look offset separate from follow inertia and scripted camera targets.
+export class CameraPeek {
+  private held=0;
+  private amount=0;
+
+  reset(){
+    this.held=this.amount=0;
+  }
+
+  update(vertical:number,dt:number){
+    // Brief inputs for rolling or adjusting aim should leave the view still.
+    if(!vertical || vertical*this.held<0)this.held=0;
+    this.held+=vertical*dt;
+    const target=Math.abs(this.held)>.18 ? vertical : 0;
+    this.amount+=(target-this.amount)*(1-Math.exp(-dt*8));
+  }
+
+  offset(halfHeight:number,heroY:number,focusY:number,floor:number,ceiling:number){
+    // Normal framing already shows more overhead. Leave space for the HUD
+    // and never push a fast-moving hero farther towards the edge of the view.
+    if(this.amount>0){
+      const room=Math.min(ceiling,heroY+halfHeight-2.7)-focusY;
+      return Math.min(Math.max(0,room),this.amount*halfHeight*.25);
+    }
+    const room=focusY-Math.max(floor,heroY-halfHeight+2);
+    return -Math.min(Math.max(0,room),-this.amount*halfHeight*.38);
+  }
+}
+
 export function positionPixelCamera(camera:OrthographicCamera,center:number,focusY:number) {
   // Keep the fractional follow position for the next frame.
   const x=snapPixel(center),y=snapPixel(focusY);
