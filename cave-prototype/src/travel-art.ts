@@ -1,5 +1,6 @@
 import type {Character} from './emberdeep.ts';
 import {recolor,spriteMap} from './pixel-sheet.ts';
+import {heatColors} from './hero-armour.ts';
 import type {WalkCycle} from './walk-cycle.ts';
 
 export type TravelPose=ReturnType<WalkCycle['travelPose']>;
@@ -160,7 +161,9 @@ const glove=[
   '..kkk..'
 ];
 
-const sleevesByHero:Record<Character,Record<string,string>>={
+type Outfit=Character|'thermo';
+const sleevesByHero:Record<Outfit,Record<string,string>>={
+  thermo:heatColors,
   hearthkeeper:{},
   wayfarer:{w:'L',n:'A',p:'G',s:'q'},
   tinkerer:{w:'c',n:'e',p:'B',s:'b',g:'M',c:'i',B:'N',b:'m'}
@@ -168,7 +171,7 @@ const sleevesByHero:Record<Character,Record<string,string>>={
 
 // Center every frame on the shoulder so the swing trail can rotate separately.
 // The glove overlaps the end of the sleeve at every angle.
-function sleeveFrame(id:Character,frame:typeof sleeves[number]) {
+function sleeveFrame(id:Outfit,frame:typeof sleeves[number]) {
   const rows=Array.from({length:28},()=>'.'.repeat(28).split(''));
   function stamp(shape:readonly string[],left:number,top:number) {
     shape.forEach((row,y)=>[...row].forEach((key,x)=>{
@@ -194,11 +197,12 @@ const boots=[
   ['..........','..kkk.....','..kBbk.kk.','..kBcckBk.','..kBBcByk.','..kbBByk..','..kbByk...','..kByk....','..kyk.....','..kk......']
 ];
 
-const bootColors:Record<Character,Record<string,string>>={
+const bootColors:Record<Outfit,Record<string,string>>={
+  thermo:{B:'m',b:'N',c:'g',y:'h',g:'M'},
   hearthkeeper:{},wayfarer:{y:'B',g:'b',c:'g'},tinkerer:{B:'N',b:'i',c:'M',y:'h',g:'m'}
 };
 
-export function travelArt(id:Character,flat:readonly string[]) {
+export function travelArt(id:Outfit,flat:readonly string[]) {
   return {
     arms:sleeves.map(frame=>sleeveFrame(id,frame)),
     boots:boots.map(rows=>spriteMap(rows ? recolor(rows,bootColors[id])

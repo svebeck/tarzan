@@ -21,6 +21,8 @@ import { dolphins, type Lagoon } from './lagoon.ts';
 import {alignActorSprites,pixelMap,pixels,recolor,spriteMap} from './pixel-sheet.ts';
 import {ballBoostPixels} from './gear-art.ts';
 import { climbingMiner } from './climber.ts';
+import {heatSuit,heatColors,mantleArt,mantleFor,type Mantle} from './hero-armour.ts';
+import type {Expedition} from './exploration.ts';
 import type { IdlePose } from './idle-animation.ts';
 import {bootFrame,travelArt,travelGrip,type TravelPose} from './travel-art.ts';
 
@@ -714,26 +716,28 @@ export const lanternPixels=[
 
 // Two idle frames at the same pixel scale as the playable rig. Keep boots planted
 // while the selected character breathes, even when the game itself is paused.
-export function mapHero(id:Character) {
-  return characterPreview(characters.find(c=>c.id===id)!,true);
+export function mapHero(id:Character,expedition?:Expedition) {
+  return characterPreview(characters.find(c=>c.id===id)!,true,expedition);
 }
-function characterPreview(c:typeof characters[number],map=false) {
+function characterPreview(c:typeof characters[number],map=false,expedition?:Expedition) {
   const portrait=document.createElement('span');
   portrait.className=map ? 'atlas-sprite' : 'portrait';
-  portrait.append(characterSheet(c,map,map ? 4 : 2));
+  portrait.append(characterSheet(c,map,map ? 4 : 2,expedition));
   return portrait;
 }
-export function journalHero(id:Character) {
-  return characterSheet(characters.find(c=>c.id===id)!,true,1);
+export function journalHero(id:Character,expedition?:Expedition) {
+  return characterSheet(characters.find(c=>c.id===id)!,true,1,expedition);
 }
-function characterSheet(c:typeof characters[number],map:boolean,frames:number) {
+function characterSheet(c:typeof characters[number],map:boolean,frames:number,expedition?:Expedition) {
   const sheet=document.createElement('canvas');
   // Extra scenery on the sides fills the wider cards on short screens.
   sheet.width=map ? 48 : 144;sheet.height=48*frames;
   sheet.setAttribute('aria-hidden','true');
   const ctx=sheet.getContext('2d')!;
   ctx.imageSmoothingEnabled=false;
-  const face=pixels(c.face),body=pixels(c.body),boot=pixels(c.boot),arm=pixels(c.arm);
+  const heat=expedition?.relics.has('thermo'),gear=heat ? heatSuit : c;
+  const fur=mantleFor(expedition),collar=heat || fur!=='none' ? pixels(mantleArt[fur]) : null;
+  const face=pixels(c.face),body=pixels(gear.body),boot=pixels(gear.boot),arm=pixels(gear.arm);
   const scene=art[c.id==='hearthkeeper' ? 'cave' : c.id==='wayfarer' ? 'start' : 'snow'].image;
   const scarf=pixels([
     '...........kkk','......kkkkkrrk','..kkkkerrrrrrk','kkererrrrRRRkk',
@@ -758,7 +762,7 @@ function characterSheet(c:typeof characters[number],map:boolean,frames:number) {
       const stride=i ? step : -step;
       const x=(i ? 17 : 26)+stride*3;
       ctx.fillStyle='#100b1b';ctx.fillRect(x,33,7,9);
-      ctx.fillStyle=new T.Color(c.legs[i*3]).getStyle();ctx.fillRect(x+1,33,5,7);
+      ctx.fillStyle=new T.Color(gear.legs[i*3]).getStyle();ctx.fillRect(x+1,33,5,7);
       ctx.drawImage(boot,x,stride===-1 ? 36 : 38);
     }
     ctx.translate(0,-bob);
@@ -768,6 +772,7 @@ function characterSheet(c:typeof characters[number],map:boolean,frames:number) {
     if(c.id==='wayfarer') ctx.drawImage(lantern,23,29);
     sleeve(22-3*step,24);
     ctx.drawImage(face,12,5);
+    if(collar)ctx.drawImage(collar,12,21);
   }
   return sheet;
 }
@@ -940,14 +945,19 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   const material=(rows:readonly string[])=>new T.MeshBasicMaterial({
     map:spriteMap(rows),side:T.DoubleSide,alphaTest:.5
   });
+  function clothing(c:typeof characters[number]|typeof heatSuit,palm:readonly string[]) {
+    return {palm:material(palm),travel:travelArt('id' in c ? c.id : 'thermo',c.boot),
+      body:material(c.body),arm:material(c.arm),boot:material(c.boot),legs:c.legs};
+  }
+  let insulated:ReturnType<typeof clothing>|undefined;
   const outfits=characters.map(c=>{
     const face=material(c.face);
     const palm=c.id==='hearthkeeper' ? palmUp : recolor(palmUp,c.id==='wayfarer'
       ? {w:'L',p:'G',s:'q'} : {w:'c',p:'B',s:'b',g:'M',c:'i',B:'N',b:'m'});
-    return {id:c.id,face,awake:face.map!,resting:restingFace(c),palm:material(palm),travel:travelArt(c.id,c.boot),
-      body:material(c.body),arm:material(c.arm),boot:material(c.boot),legs:c.legs};
+    return {id:c.id,face,awake:face.map!,resting:restingFace(c),...clothing(c,palm)};
   });
   let outfit=outfits[0];
+  let worn:ReturnType<typeof clothing>=outfit,heat=false,mantle:Mantle='none';
   function part(surface:T.MeshBasicMaterial,x:number,y:number,z:number) {
     const {width,height}=surface.map!.image as HTMLCanvasElement;
     const mesh=new T.Mesh(new T.PlaneGeometry(width/22,height/22),surface);
@@ -956,6 +966,9 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   }
   const face=part(outfits[0].face,-.02,.244,.19);
   const clothes=part(outfits[0].body,-.09,.144,.085);
+  const shoulders={none:material(mantleArt.none),charged:material(mantleArt.charged),spent:material(mantleArt.spent)};
+  const collar=part(shoulders.none,-.20,.265,.33);
+  collar.visible=false;
   const hand=part(outfits[0].arm,.155,0,.105);
   const freeHand=part(outfits[0].arm,.155,0,0);
   avatar.backArm.add(freeHand);
@@ -1010,27 +1023,39 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   avatar.snowPatches[0].position.set(-.02,.687,.19);
   const beam=lanternBeam();
   head.add(face,beam);
-  torso.add(clothes,lantern,...tails.map(tail=>tail.mesh));
+  torso.add(clothes,collar,lantern,...tails.map(tail=>tail.mesh));
   arm.add(hand);
   grip.add(tool);
   alignActorSprites(avatar.group);
   function equip(id:Character) {
-    climber.equip(id);
     outfit=outfits.find(item=>item.id===id)!;
-    for(const palm of palms) palm.material=outfit.palm;
     face.material=outfit.face;
     // Keep the crown and eyes fixed while allowing a longer beard over the bib.
     const height=(outfit.awake.image as HTMLCanvasElement).height;
     face.scale.y=height/(22*face.geometry.parameters.height);
     face.position.y=.244+(21-height)/44;
-    clothes.material=outfit.body;
-    for(const piece of arms) piece.material=outfit.arm;
-    for(const boot of boots) boot.material=outfit.boot;
     lantern.visible=id==='wayfarer';
     for(const tail of tails) tail.mesh.visible=lantern.visible;
     beam.position.set(id==='tinkerer' ? .28 : .43,id==='tinkerer' ? .23 : .395,-.25);
     beam.material.color.setHex(id==='tinkerer' ? 0x6fffff : 0xffffff);
-    outfit.legs.forEach((color,index)=>avatar.legs.setColorAt(index,new T.Color(color)));
+    dress();
+  }
+  function wear(suited:boolean,hide:Mantle) {
+    if(heat===suited && mantle===hide)return;
+    heat=suited;
+    mantle=hide;
+    dress();
+  }
+  function dress(){
+    worn=heat ? (insulated??=clothing(heatSuit,recolor(palmUp,heatColors))) : outfit;
+    climber.equip(outfit.id,heat,mantle!=='none');
+    collar.visible=heat || mantle!=='none';
+    collar.material=shoulders[mantle];
+    clothes.material=worn.body;
+    for(const palm of palms)palm.material=worn.palm;
+    for(const piece of arms)piece.material=worn.arm;
+    for(const boot of boots)boot.material=worn.boot;
+    worn.legs.forEach((color,index)=>avatar.legs.setColorAt(index,new T.Color(color)));
     avatar.legs.instanceColor!.needsUpdate=true;
   }
   // The sleeve stays upright while the blade, trail and launcher follow
@@ -1041,7 +1066,7 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     const c=Math.cos(arm.rotation.z),s=Math.sin(arm.rotation.z);
     grip.position.set((x*c+y*s)/22,(y*c-x*s)/22,.01);
   }
-  return {equip,alignGrip,update(time:number,dt:number,vx:number,vy:number,water:boolean,lit:boolean,tuck:number,climbing:boolean,jetpack:boolean,idle?:IdlePose,travel?:TravelPose,aim=0,originalIdle=false,plottedBoots=!!travel) {
+  return {equip,wear,alignGrip,update(time:number,dt:number,vx:number,vy:number,water:boolean,lit:boolean,tuck:number,climbing:boolean,jetpack:boolean,idle?:IdlePose,travel?:TravelPose,aim=0,originalIdle=false,plottedBoots=!!travel) {
     outfit.face.map=idle?.eyesClosed ? outfit.resting : outfit.awake;
     const shrug=idle?.move==='shrug' && idle.weight>.55;
     for(const palm of palms) {
@@ -1069,6 +1094,7 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     tool.visible=avatar.pickaxe.visible;
     face.material.color.copy(blockMaterial.emissive).multiplyScalar(blockMaterial.emissiveIntensity).add(blockMaterial.color);
     clothes.material.color.copy(clothMaterial.color);
+    collar.material.color.copy(clothMaterial.color);
     hand.material.color.copy(face.material.color);
     beam.visible=lit;
     // Let the lamp track aim without tipping the face through fractional angles.
@@ -1076,7 +1102,7 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     if(travel) {
       for(let i=0;i<2;i++) {
         const mesh=strideArms[i],frame=i ? travel.near : travel.far;
-        mesh.material.map=outfit.travel.arms[Math.abs(frame)];
+        mesh.material.map=worn.travel.arms[Math.abs(frame)];
         mesh.material.color.copy(hand.material.color);
         mesh.scale.x=frame<0 ? -1 : 1;
         mesh.rotation.z=-(i ? avatar.backArm : arm).rotation.z;
@@ -1093,7 +1119,7 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
       avatar.legs.getMatrixAt(3*i+2,legMatrix);
       const m=legMatrix.elements,boot=plottedBoots ? strideBoots[i] : boots[i];
       const angle=Math.atan2(m[1],m[0]);
-      if(plottedBoots) boot.material.map=outfit.travel.boots[bootFrame(angle)];
+      if(plottedBoots) boot.material.map=worn.travel.boots[bootFrame(angle)];
       else boot.rotation.z=angle;
       boot.position.x=m[12];
       boot.position.y=m[13]+.08;

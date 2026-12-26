@@ -1,4 +1,5 @@
 import {finishBoss} from './finish-boss.mjs';
+import {mantleFor} from '../src/hero-armour.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
@@ -300,8 +301,10 @@ play('Bearskin takes a hit before tonic, ignores falls, and recharges only at a 
   bear.setSummoned(false);
   e.victory(g,arena);
   assert.equal(e.bearskin,0);
+  assert.equal(mantleFor(e),'none');
   place(arena.x,arena.y+.8);
   assert.equal(e.bearskin,1);
+  assert.equal(mantleFor(e),'charged');
   assert.ok(!g.owned.has('spin'));
   g.takeDamage(1,'fall');
   assert.equal(g.hearts,2);
@@ -312,9 +315,13 @@ play('Bearskin takes a hit before tonic, ignores falls, and recharges only at a 
   assert.equal(e.purse.bonus,2);
   assert.equal(e.bearskin,0);
   const r=resumeWorld(1479,snapshot(g,1479,0,'hands')).game;
-  try{assert.equal(r.expedition.bearskin,0);}finally{r.dispose();}
+  try{
+    assert.equal(r.expedition.bearskin,0);
+    assert.equal(mantleFor(r.expedition),'spent');
+  }finally{r.dispose();}
   place(mineFire.x,raised(mineFire).y+.8);
   assert.equal(e.bearskin,1);
+  assert.equal(mantleFor(e),'charged');
   g.respawn('fall');
   assert.equal(bear.hearts,0);
   assert.equal(e.sealCount,1);

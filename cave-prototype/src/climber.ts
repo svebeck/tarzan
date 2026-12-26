@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {furCollar} from './hero-armour.ts';
 
 // Rear silhouettes use the miner's regular palette at 22 pixels per tile.
 const backs={
@@ -98,7 +99,7 @@ export function rungLift(phase:number) {
   return Math.round(pixelsPerTile*(T.MathUtils.smoothstep(t,0,.5)-t));
 }
 
-function climbSheet(id:keyof typeof backs,pixels:(rows:string[])=>HTMLCanvasElement) {
+function climbSheet(id:keyof typeof backs,pixels:(rows:string[])=>HTMLCanvasElement,heat:boolean,fur:boolean) {
   const outfit=backs[id];
   const canvas=document.createElement('canvas');
   canvas.width=size*pixelsPerTile;
@@ -135,16 +136,19 @@ function climbSheet(id:keyof typeof backs,pixels:(rows:string[])=>HTMLCanvasElem
       const hand=6+rungLift((phase+(side===1 ? 0 : pixelsPerTile/2))%pixelsPerTile);
       const foot=-16+high;
       const elbow=side*(11-Math.floor((hand-6)/5));
-      joint(5*side+sway,2,elbow,hand-6,outfit.arm,outfit.shade);
-      joint(elbow,hand-6,9*side,hand,outfit.arm,outfit.cuff);
+      joint(5*side+sway,2,elbow,hand-6,heat?'r':outfit.arm,heat?'R':outfit.shade);
+      joint(elbow,hand-6,9*side,hand,heat?'e':outfit.arm,heat?'g':outfit.cuff);
       stamp(['.kkkk.','kgggck','kBBBbk','kbbbbk','.kkkk.'],side*9-3,hand+2);
       const knee=side*(4+Math.floor(high/4));
-      joint(3*side+sway,-5,knee,foot+5,outfit.pants,outfit.shade);
-      joint(knee,foot+5,4*side,foot+2,outfit.pants,outfit.shade);
-      const h=outfit.heel;
+      const pants=heat?'r':outfit.pants,shade=heat?'R':outfit.shade;
+      joint(3*side+sway,-5,knee,foot+5,pants,shade);
+      joint(knee,foot+5,4*side,foot+2,pants,shade);
+      const h=heat?'g':outfit.heel;
       stamp(['.kkkk.',`k${h}${h}${h}${h}k`,'kbbbbk','kmmvmk','kkkkkk'],side*4-3,foot+3);
     }
     stamp(outfit.pack,sway-7,5);
+    if(heat)stamp(['kggggggggggggk','kBRRRRRRRRRRBk','kRrkgggggkrrRk','kRrkalllakrrRk','kRrkTTTTTkrrRk','kbRkkkkkkkRRbk','kbbbbbbbbbbbbk','kggggggggggggk'],sway-7,2);
+    if(fur)stamp(furCollar,sway-11,6);
     stamp(outfit.head,sway-10,18);
     if(id==='wayfarer') {
       for(let j=0;j<10;j++) {
@@ -160,20 +164,21 @@ function climbSheet(id:keyof typeof backs,pixels:(rows:string[])=>HTMLCanvasElem
 }
 
 export function climbingMiner(pixels:(rows:string[])=>HTMLCanvasElement) {
-  const maps=new Map<keyof typeof backs,T.CanvasTexture>();
+  const maps=new Map<string,T.CanvasTexture>();
   const material=new T.MeshBasicMaterial({alphaTest:.5,side:T.DoubleSide});
   const mesh=new T.Mesh(new T.PlaneGeometry(size/pixelsPerTile,size/pixelsPerTile),material);
   mesh.position.z=.14;
   mesh.visible=false;
-  function equip(id:keyof typeof backs) {
-    let map=maps.get(id);
+  function equip(id:keyof typeof backs,heat=false,fur=false) {
+    const key=id+Number(heat)+Number(fur);
+    let map=maps.get(key);
     if(!map) {
-      map=new T.CanvasTexture(climbSheet(id,pixels));
+      map=new T.CanvasTexture(climbSheet(id,pixels,heat,fur));
       map.colorSpace=T.SRGBColorSpace;
       map.minFilter=map.magFilter=T.NearestFilter;
       map.generateMipmaps=false;
       map.repeat.set(1/pixelsPerTile,.5);
-      maps.set(id,map);
+      maps.set(key,map);
     }
     material.map=map;
   }

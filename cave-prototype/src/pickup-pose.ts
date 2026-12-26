@@ -3,6 +3,7 @@ import {glow} from './art.ts';
 import type {Character} from './emberdeep.ts';
 import type {Equipment} from './upgrades.ts';
 import {recolor,spritePart} from './pixel-sheet.ts';
+import {furCollar,heatColors} from './hero-armour.ts';
 import {CAMERA_DISTANCE,CAMERA_LIFT,snapPixel} from './render-scale.ts';
 
 type Rows=readonly string[];
@@ -147,15 +148,17 @@ function sprite(rows:Rows,x=0,y=0,z=0){
   return mesh;
 }
 
-function liftingHero(id:Character){
+function liftingHero(id:Character,heat:boolean){
   const root=new T.Group();
   const head=sprite(heads[id],0,14,.06);
-  const free=sprite(recolor(hip,colors[id]),-9,5,.03);
-  const shoulder=sprite(recolor(upper,colors[id]),11.5,10,.02);
-  const arm=sprite(recolor(forearm,colors[id]),14,19,.03);
+  const dye=heat ? heatColors : colors[id];
+  const free=sprite(recolor(hip,dye),-9,5,.03);
+  const shoulder=sprite(recolor(upper,dye),11.5,10,.02);
+  const arm=sprite(recolor(forearm,dye),14,19,.03);
+  const collar=sprite(furCollar,0,10,.04);
   const fist=sprite(grip,14,0,.09),hand=sprite(palm,14,0,.09);
-  root.add(sprite(recolor(suit,colors[id])),free,shoulder,arm,head,fist,hand);
-  return {root,pose(raise:number,tool:boolean){
+  root.add(sprite(recolor(suit,dye)),free,shoulder,arm,collar,head,fist,hand);
+  return {root,collar,pose(raise:number,tool:boolean){
     // Pivot around the elbow and keep the prize attached to the wrist.
     const angle=-1.24*(1-raise);
     arm.rotation.z=angle;
@@ -172,7 +175,7 @@ function liftingHero(id:Character){
 export function pickupPose(texture:T.Texture){
   const group=new T.Group(),light=new T.Group();
   group.visible=false;
-  const heroes=new Map<Character,ReturnType<typeof liftingHero>>();
+  const heroes=new Map<string,ReturnType<typeof liftingHero>>();
   const items=new Map<Rows,ReturnType<typeof sprite>>();
   const halo=glow(texture,0xffa32d,5,5,0,0,-.3,1);
   const core=glow(texture,0xfff3a4,2,2,0,0,-.25,1);
@@ -185,11 +188,13 @@ export function pickupPose(texture:T.Texture){
   });
   light.add(halo,core,...rays,...stars);
   group.add(light);
-  function show(id:Character,prize:Rows|Equipment,color:string,x:number,feet:number){
+  function show(id:Character,prize:Rows|Equipment,color:string,x:number,feet:number,heat=false,fur=false){
     const tool=typeof prize==='string' ? prize : undefined;
     const rows=typeof prize==='string' ? liftedTools[prize] : prize;
-    let hero=heroes.get(id);
-    if(!hero){hero=liftingHero(id);heroes.set(id,hero);}
+    const key=heat ? id+'-thermo' : id;
+    let hero=heroes.get(key);
+    if(!hero){hero=liftingHero(id,heat);heroes.set(key,hero);}
+    hero.collar.visible=fur;
     let item=items.get(rows);
     if(!item){
       item=tool ? spritePart([rows,rows[0].length,rows.length,...grips[tool]]) : sprite(rows);

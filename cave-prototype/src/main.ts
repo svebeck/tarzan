@@ -44,6 +44,7 @@ import { PickupEffects } from './pickup-effects.ts';
 import { bossEndingArt } from './boss-ending-art.ts';
 import { burstAt,revealSeconds } from './boss-ending.ts';
 import { pickupPose } from './pickup-pose.ts';
+import { mantleFor } from './hero-armour.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
 import {oilFireView} from './desert-art.ts';
 import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
@@ -338,7 +339,7 @@ async function start() {
   let replayReturn:(()=>void)|undefined;
   let replayMaps:ReturnType<typeof debugMaps>|undefined;
   const skipIntroButton=document.querySelector<HTMLButtonElement>('#skip-intro')!;
-  const shop=moraUI(stage,()=>game,()=>mapHero(dialogue.character),()=>{clearInput();swing=undefined;audio.setPaused(true);},
+  const shop=moraUI(stage,()=>game,()=>mapHero(dialogue.character,game.expedition),()=>{clearInput();swing=undefined;audio.setPaused(true);},
     ()=>{clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();});
   const chart=explorerMap(stage,()=>{
     clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();
@@ -361,7 +362,7 @@ async function start() {
   scene.add(abyss.root,extras.group,king.group,shock.group,discharge.group);
   chart.button.onclick=()=>{
     if(!controlsLocked() && game.expedition?.relics.has('map') && !game.dead){
-      clearInput();chart.show(game,usingPad,journalHero(dialogue.character));updateAudioPause();
+      clearInput();chart.show(game,usingPad,journalHero(dialogue.character,game.expedition));updateAudioPause();
     }
   };
   const equippedTools=new WeakMap<Game,Tool>();
@@ -4147,6 +4148,8 @@ async function start() {
     const viewY=camera.position.y-CAMERA_LIFT;
     scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible,
       game.hasKey || game.keyHidden,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle,graphics.density);
+    const thermo=!!game.expedition?.relics.has('thermo'),mantle=mantleFor(game.expedition);
+    pixelHero.wear(thermo,mantle);
     pixelHero.update(time,dt,strideSpeed,game.grounded ? 0 : v.y,game.inWater,
       lamp.visible && (!chapter?.outdoors || chapter.mountain!==undefined ||
         !!chapter.forest && renderY<chapter.forest.surface[Math.floor(renderX)]),spinTuck,
@@ -4177,7 +4180,7 @@ async function start() {
       const art=prize ? (isEquipment(prize) ? prize : abilityPixels[prize]) : treasurePixels(reward!);
       const heart=reward?.id.startsWith('heart');
       const color=prize ? upgrades[prize].color : reward && 'rows' in reward ? reward.color : heart ? '#ff4954' : '#ffd85a';
-      const pose=showcase.show(dialogue.character,art,color,renderX,baseY);
+      const pose=showcase.show(dialogue.character,art,color,renderX,baseY,thermo,mantle!=='none');
       pose(0);
       avatar.group.visible=rollBall.visible=reticle.visible=tileGizmos.visible=false;
       status.style.visibility=speechBubble.style.visibility='hidden';
