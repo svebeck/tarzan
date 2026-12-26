@@ -1,3 +1,4 @@
+import {reinforceFloor} from './cave.ts';
 import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
 import {HEIGHT,WIDTH,Material as M,ridge} from './generator.ts';
 import type {StoryChapter} from './story.ts';
@@ -238,6 +239,8 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       guard('gunner',66,29);
       patrols.push(bossPatrol('captain',{vulnerableFromX:54,x:84,y:29,left:69,right:92}));
       supply('jet',90,29);deck(89,97,39,2);exit(94,39);
+      reinforceFloor(level.layout,54,97,28,29);
+      reinforceFloor(level.layout,89,97,37,39);
       break;
     default:throw new Error('Unknown island '+id);
   }

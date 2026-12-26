@@ -1,3 +1,4 @@
+import {finishBoss} from './finish-boss.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
@@ -15,10 +16,10 @@ await RAPIER.init();
 test('the forest zipline post follows both sides of the dune down to the excavated floor',()=>{
   const {level}=openWorld(1479);
   const {width,solid}=level.layout;
-  const {right:x,end:y}=level.ziplines.find(line=>line.right===247);
+  const {right:x,end:y}=level.ziplines.find(line=>line.right===251);
   const footing=()=>postFoot(solid,width,x,y);
-  assert.equal(footing(),198);
-  solid[x+197*width]=Material.Air;
+  assert.equal(footing(),199);
+  for(let row=197;row<=198;row++)solid.fill(Material.Air,x-1+row*width,x+1+row*width);
   assert.equal(footing(),197);
   for(let row=194;row<197;row++)solid.fill(Material.Air,x-1+row*width,x+1+row*width);
   assert.equal(footing(),194);
@@ -108,7 +109,8 @@ test('after clearing the mine, starter plugs, Echo shaft and Furnace entrance, a
 
 test('shovelling every soft cell still leaves only the mine route out of camp',()=>{
   for(const seed of [0,1479,27456,0xffffffff]){
-    const {layout:{width,solid},spawn,pickups}=openWorld(seed).level;
+    const {layout:{width,solid},spawn,pickups,rollPassages}=openWorld(seed).level;
+    for(const {x,y,width:w} of rollPassages)solid.fill(Material.Bedrock,x+y*width,x+w+y*width);
     const soft=[Material.Air,Material.Grass,Material.Dirt,Material.Sand,Material.Snow,Material.Clay,Material.Gravel];
     const cell=({x,y})=>Math.floor(x)+width*Math.floor(y);
     // Overestimate reach: allow diagonal cuts and free movement up to
@@ -124,6 +126,22 @@ test('shovelling every soft cell still leaves only the mine route out of camp',(
     }
     assert.ok(seen.has(cell({x:139,y:182})));
     assert.ok(!seen.has(cell(pickups.find(p=>p.kind==='pickaxe'))),'stone and door seal the tool room');
+  }
+});
+
+test('even a pickaxe cannot tunnel out before Ball, including the eastern gallery',()=>{
+  for(const seed of [0,1479,27456,0xffffffff]){
+    const {layout:{width,solid},rollPassages,spawn}=openWorld(seed).level;
+    for(const {x,y,width:w} of rollPassages)solid.fill(Material.Bedrock,x+y*width,x+w+y*width);
+    const seen=new Set([Math.floor(spawn.x)+Math.floor(spawn.y)*width]);
+    for(const i of seen)for(const d of [1,-1,width,-width,width-1,width+1,-width-1,-width+1]){
+      const j=i+d;
+      if(j>=201*width || seen.has(j) || solid[j]===Material.Bedrock || solid[j]===Material.Tungsten)continue;
+      const x=j%width,y=Math.floor(j/width)-96;
+      assert.ok(y>=39 && (y<78 ? x>=137 && x<178 : x>=107 && x<259),`escape at ${x},${y} in ${seed}`);
+      seen.add(j);
+    }
+    assert.ok(seen.has(163+135*width));
   }
 });
 
@@ -175,20 +193,20 @@ test('Expedition seeds have dry encounters across all three cave routes and the 
   }
 });
 
-function fromMine(visit){
-  const {level,surface}=openWorld(1479);
-  const game=new Game(1479,level);
+function fromMine(visit,seed=1479,heart=true){
+  const {level,surface}=openWorld(seed);
+  const game=new Game(seed,level);
   try {
     let ticks=0,sandFell=false;
     // Resting at a fire renews the ambush, so track the actor across rests.
     const ambushes=mineRoosts.map(r=>game.monsters.find(m=>m.ceiling?.home.x===r.x && m.ceiling.home.roof===r.roof));
     const seen=new Set(),fought=new Set();
     function step(axis,input) {
-      assert.ok(++ticks<25000,`route timed out at ${JSON.stringify(game.player.translation())}`);
+      assert.ok(++ticks<42000,`route timed out at ${JSON.stringify(game.player.translation())}`);
       game.step(axis,input);
       for(const m of ambushes)if(m.ceiling?.phase==='dive' || m.ceiling?.phase==='lower')seen.add(m);
       if(game.cave.nearbySand>0)sandFell=true;
-      assert.ok(!game.dead);
+      assert.ok(!game.dead,'death at '+JSON.stringify(game.player.translation()));
       return game.player.translation();
     }
     function place() {
@@ -208,7 +226,7 @@ function fromMine(visit){
       for(let f=0;;f++){
         const {x,y}=game.player.translation();
         if((target-x)*dir<=.04)break;
-        assert.ok(f<3800,`stuck at ${x} heading for ${target}`);
+        assert.ok(f<3800,`stuck at ${x},${y} heading for ${target}`);
         if(game.grounded && jumps.some(a=>(x-a)*dir>=0 && (x-a)*dir<.7))game.jump();
         const foe=game.monsters.find(m=>m.hearts && (m.kind==='spider'||m.kind==='bat'||m.kind==='caveHopper') &&
           Math.abs(m.x-x)<1.55 && Math.abs(m.center.y-y)<1.2);
@@ -238,10 +256,17 @@ function fromMine(visit){
     digAcross(256.9,'shovel',[],214,218);
     assert.ok(sandFell);
     assert.equal(hopper.hearts,0);
-    assert.ok(game.expedition.relics.has(mineHeart.id));
-    assert.equal(game.hearts,4);
+    assert.ok(!game.expedition.relics.has(mineHeart.id));
+    if(heart){
+      advance(55,0,{vertical:1});
+      game.jump();
+      digAcross(253);
+      assert.ok(game.expedition.relics.has(mineHeart.id));
+      digAcross(256.9);
+      assert.equal(game.hearts,4);
+    }
     assert.equal(game.expedition.purse.coins,3);
-    advance(126,0,{vertical:-1});
+    advance(195,0,{vertical:-1});
     digAcross(109.2,'shovel',[227.5,222.5],218,230);
     assert.ok(!game.owned.has('pickaxe'));
     assert.equal(seen.size,3);
@@ -287,147 +312,7 @@ function exitMine(game,advance){
   climb(100);
 }
 
-function breakOut(game,step,dir){
-  for(let f=0;f<500;f++){
-    const {x}=game.player.translation();
-    if(dir>0 ? x>161 : x<128)return;
-    if((dir>0 ? x>155 : x<136) && f%18===7){
-      const t=game.digTarget(dir,0,'pickaxe',true);
-      if(t)game.dig(t.x,t.y,'pickaxe',{x:dir,y:0},true);
-    }
-    step(dir);
-  }
-  assert.fail('blocked at '+JSON.stringify(game.player.translation()));
-}
-
-test('cross both sinking logs, board the Black Gale, beat the captain and hook up to the return cable',()=>{
-  fromMine((game,step,advance,place)=>{
-    exitMine(game,advance);
-    breakOut(game,step,-1);
-    const pos=()=>game.player.translation();
-    const logs=new Set();
-    function west(to,jumps){
-      for(let f=0;pos().x>to+.05;f++){
-        assert.ok(f<1500,`stuck heading to ${to}`);
-        if(game.grounded && jumps.some(x=>pos().x<=x && pos().x>x-.5))game.jump();
-        const foe=game.monsters.find(m=>Math.abs(m.y-pos().y)<1.8 && !m.fish && !m.boss && m.hearts && pos().x>m.x && pos().x-m.x<1.6);
-        if(foe && f%21===6)game.strikeMonster({x:-1,y:0},'pickaxe',true);
-        step(foe ? 0 : -1);
-        for(const log of game.driftwood)if(log.load>0)logs.add(log);
-      }
-    }
-    west(68,[82.2]);
-    west(40,[59.2,52.8,48.2]);
-    assert.equal(logs.size,2);
-    for(const log of logs)assert.equal(game.cave.waterSurfaceAt(log.x,187),189);
-    assert.deepEqual(game.expedition.checkpoint,{x:41,y:191.9});
-    west(30,[37.4]);
-    advance(90,0,{vertical:1});
-    assert.equal(game.ladder?.x,30);
-    assert.ok(!game.activeBoss,'the captain waits until the player boards');
-    assert.ok(!game.owned.has('grapple'));
-    const captain=game.monsters.find(m=>m.boss==='captain');
-    const boarding=game.simulationTime;
-    let sawGuard=false;
-    for(let f=0;f<3600 && captain.hearts;f++){
-      const dx=captain.x-pos().x;
-      if(captain.guarding)sawGuard=true;
-      else if(f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
-      step(Math.abs(dx)>1.6 ? Math.sign(dx) : 0);
-    }
-    assert.ok(sawGuard && game.expedition.won.has('captain'));
-    assert.ok(game.simulationTime-boarding>=30);
-    while(Math.abs(pos().x-17)>.05)step(Math.sign(17-pos().x));
-    advance(10);
-    assert.ok(game.owned.has('grapple'));
-    game.useGrapple({x:0,y:1});
-    advance(120,0,{grappleReel:1});
-    assert.ok(game.grapple.attached && pos().y>198);
-    game.jump();
-    for(let f=0;f<80 && pos().x<21.85;f++)step(1);
-    assert.equal(place(),'Crow’s nest');
-    advance(7,0,{vertical:1});
-    assert.ok(game.zipline);
-    for(let f=0;f<360 && game.zipline;f++)step(0,{vertical:1});
-    advance(28);
-    assert.ok(!game.zipline && game.grounded && pos().x>=65 && pos().x<71);
-    assert.equal(game.respawns,0);
-  });
-});
-
-test('climb the canopy from the mine, dodge the bear, earn Spin Jump and ride to the dunes',()=>{
-  fromMine((game,step,advance,place)=>{
-    const pos=()=>game.player.translation();
-    const climb=n=>advance(n,0,{vertical:1});
-    function cross(target,jumps=[],cut=false){
-      for(let f=0;pos().x<target-.05;f++){
-        assert.ok(f<400,`stuck heading to ${target}`);
-        if(game.grounded && jumps.some(x=>pos().x>=x && pos().x<x+.6))game.jump();
-        if(cut && f%18===6){
-          const t=game.digTarget(1,0,'pickaxe',true);
-          if(t)game.dig(t.x,t.y,'pickaxe',{x:1,y:0},true);
-        }
-        step(1);
-      }
-    }
-    function ride(){
-      climb(10);
-      assert.ok(game.zipline);
-      for(let f=0;f<230 && game.zipline;f++)climb(1);
-      advance(25);
-      assert.ok(!game.zipline && game.grounded);
-    }
-    exitMine(game,advance);
-    breakOut(game,step,1);
-    cross(162);
-    climb(135);
-    cross(171,[166.1]);
-    climb(100);
-    const bandit=game.monsters.find(m=>m.kind==='bandit');
-    while(pos().x>150.05){
-      if(bandit.hearts && pos().x-bandit.x<1.6){
-        game.strikeMonster({x:-1,y:0},'pickaxe',true);
-        advance(21);
-      }else step(-1);
-    }
-    assert.equal(bandit.hearts,0);
-    climb(140);
-    assert.equal(place(),'Crown walk');
-    cross(164,[157.2],true);
-    ride();
-    const e=game.expedition;
-    assert.deepEqual(e.checkpoint,{x:180,y:214.9});
-    const bear=game.activeBoss;
-    assert.equal(bear?.boss,'bear');
-    assert.ok(!game.owned.has('spin'));
-    let lastJump=-300,dodges=0;
-    for(let f=0;f<3600 && bear.hearts;f++){
-      const dx=bear.x-pos().x,d=Math.abs(dx),front=dx*bear.facing<0;
-      // Jump earlier when the bear turns around at close range.
-      const launch=bear.rules.windup;
-      if(front && bear.attackTime>launch-(d<4?.27:.04) && bear.attackTime<launch+bear.rush && d<8 && game.grounded && f-lastJump>55){
-        game.jump();
-        lastJump=f;
-        dodges++;
-      }
-      if(!front && f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
-      step(front && d>7.5 || !front && d>1.7 || f-lastJump<16 ? Math.sign(dx) : 0);
-    }
-    assert.ok(dodges>=2 && e.won.has('bear'));
-    for(let f=0;f<120 && pos().x>196.1;f++)step(-1);
-    cross(196);
-    advance(15);
-    assert.ok(game.owned.has('spin'));
-    cross(224,[204.85,215.95]);
-    assert.ok(e.relics.has('heart1'));
-    ride();
-    assert.equal(place(),'Desert');
-    assert.equal(game.hearts,5);
-  });
-});
-
-test('walk from the forest, defeat the Spider Queen, roll back through the roots and reach the Sun King via the castle without warping',()=>{
-  fromMine((game,step,advance,place)=>{
+function silkHollow(game,step,advance,place){
     advance(16);
     advance(105,0,{vertical:-1});
     for(let i=0;i<4;i++){
@@ -442,7 +327,7 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     function walkTo(target,mine=false){
       const dir=Math.sign(target-game.player.translation().x);
       for(let f=0;(target-game.player.translation().x)*dir>.06;f++){
-        assert.ok(f<240,`stuck heading to ${target}`);
+        assert.ok(f<240,`stuck heading to ${target} at ${JSON.stringify(game.player.translation())} ${game.rolling}`);
         if(mine && f%18===7){
           const t=game.digTarget(dir,0,'pickaxe',true);
           if(t)game.dig(t.x,t.y,'pickaxe',{x:dir,y:0},true);
@@ -466,22 +351,37 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     assert.deepEqual(e.checkpoint,{x:145,y:147.9});
     advance(203,0,{vertical:-1});
     const queen=game.activeBoss;
+    const start=game.simulationTime;
     assert.equal(queen?.kind,'webSpider');
-    for(let f=0;f<3600 && queen.hearts;f++){
+    let sidestep=false,aiming=false;
+    for(let f=0;f<5400 && queen.hearts;f++){
       const dx=queen.x-game.player.translation().x;
-      // Either tool can finish the fight if the Queen steals the other.
-      if(!queen.guarding && f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},game.owned.has('pickaxe')?'pickaxe':'shovel',true);
-      step(Math.abs(dx)>1.9 ? Math.sign(dx) : 0);
+      const {aim,shot,phase}=game.webs;
+      if(phase==='climb')sidestep=false;
+      if(phase==='roof' && aim && !aiming)sidestep=!sidestep;
+      aiming=!!aim;
+      if(phase==='ground' && game.grounded && shot && shot.position.x>game.player.translation().x &&
+        shot.position.x-game.player.translation().x<3.8)game.jump();
+      const close=queen.restingSpider || phase==='drop' || phase==='climb' || phase==='roof' && !sidestep;
+      if(queen.restingSpider && f%21===6)
+        game.strikeMonster({x:Math.sign(dx),y:0},game.owned.has('pickaxe')?'pickaxe':'shovel',true);
+      const offset=dx-(close ? 1.65 : 5.4);
+      step(Math.abs(offset)>.15 ? Math.sign(offset) : 0);
     }
+    finishBoss(game);
     assert.ok(e.won.has('webSpider'));
+    assert.ok(game.simulationTime-start>=30);
     walkTo(163);
     assert.ok(game.owned.has('roll') && game.owned.has('pickaxe') && !game.ballBoost);
+    game.requestStance('roll');
+    walkTo(179.4);
+    game.requestStance('stand');
     walkTo(185);
     advance(280,0,{vertical:1});
     walkTo(183);
     advance(10);
     game.requestStance('roll');
-    walkTo(171);
+    walkTo(168.4);
     assert.ok(game.rolling && e.relics.has('amber'));
     advance(22);
     game.requestStance('stand');
@@ -490,6 +390,314 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     assert.equal(e.shortcuts.find(s=>s.id==='roots').door.lift,1);
     advance(160,0,{vertical:1});
     assert.equal(place(),'Caves');
+    return {e,walkTo};
+}
+
+function backToCamp(game,step,advance,place){
+  const {walkTo}=silkHollow(game,step,advance,place);
+  walkTo(151);
+  advance(15);
+  for(let i=0;i<580 && game.player.translation().y<194.7;i++){
+    if(i%21===5){
+      const t=game.digTarget(0,1,'pickaxe',true);
+      if(t && t.y===189)game.dig(t.x,t.y,'pickaxe',{x:0,y:1},true);
+    }
+    step(0,{vertical:1});
+  }
+  assert.ok(game.player.translation().y>194,'climb to camp');
+  walkTo(140);advance(15);
+}
+
+function throughBluff(game,step,advance,dir){
+  const pos=()=>game.player.translation();
+  const entry=dir>0 ? 155.2 : 135.8;
+  for(let i=0;i<230 && (entry-pos().x)*dir>.05;i++){
+    if(dir>0 && game.grounded && pos().x>148 && pos().x<149)game.jump();
+    step(dir);
+  }
+  advance(12);
+  game.requestStance('roll');
+  for(let i=0;i<160 && (dir>0 ? pos().x<160.5 : pos().x>129.5);i++)step(dir);
+  game.requestStance('stand');
+  assert.ok(dir>0 ? pos().x>=160.5 : pos().x<=129.5,'stuck at bluff '+JSON.stringify(pos()));
+}
+
+function coastRoute(game,step,advance,place,heart=false){
+    throughBluff(game,step,advance,-1);
+    const pos=()=>game.player.translation();
+    const logs=new Set();
+    function west(to,jumps){
+      for(let f=0;pos().x>to+.05;f++){
+        assert.ok(f<1500,`stuck heading to ${to} at ${JSON.stringify(pos())}`);
+        if(game.grounded && jumps.some(x=>pos().x<=x && pos().x>x-.5))game.jump();
+        const foe=game.monsters.find(m=>Math.abs(m.y-pos().y)<1.8 && !m.fish && !m.boss && m.hearts && pos().x>m.x && pos().x-m.x<1.6);
+        if(foe && f%21===6)game.strikeMonster({x:-1,y:0},'pickaxe',true);
+        step(foe ? 0 : -1);
+        for(const log of game.driftwood)if(log.load>0)logs.add(log);
+      }
+    }
+    west(121,[]);
+    advance(52,0,{vertical:-1});
+    west(117,[]);
+    advance(56,0,{vertical:1});
+    west(heart ? 81 : 68,heart ? [115.6] : [115.6,82.2]);
+    if(heart){
+      advance(10);
+      for(let f=0;f<125 && pos().y>185.6;f++)step(0,{vertical:-1});
+      assert.ok(game.ladder && pos().y>185.4,JSON.stringify(pos()));
+      game.jump();
+      for(let f=0;f<125 && !game.expedition.relics.has('heart10');f++){
+        if(f>=36 && f%18===0){
+          const t=game.digTarget(1,0,'shovel',true);
+          if(t)game.dig(t.x,t.y,'shovel',{x:1,y:0},true);
+        }
+        step(1);
+      }
+      assert.ok(game.expedition.relics.has('heart10'),JSON.stringify(pos()));
+      west(81,[]);
+      advance(124,0,{vertical:1});
+      west(68,[]);
+    }
+    west(59.3,[]);
+    game.jump();step(0);
+    west(52.9,[]);
+    game.jump();step(0);
+    west(47,[]);
+    assert.equal(logs.size,2);
+    for(const log of logs)assert.equal(game.cave.waterSurfaceAt(log.x,187),189);
+    advance(175);
+    west(41,[]);advance(90);
+    assert.ok(game.owned.has('gravityBoots'));
+    if(game.weighted)game.toggleBoots();
+    advance(92,1);
+    advance(85,0,{swim:true,stroke:true});
+    game.jump();
+    advance(68,-1,{swim:true});
+    assert.deepEqual(game.expedition.checkpoint,{x:41,y:191.9});
+    if(!game.weighted)game.toggleBoots();
+    west(37,[]);
+    advance(85);
+    assert.ok(game.weighted && pos().y<182);
+    if(heart){
+      // Turn back under the arch, surface on the shore side, then try again.
+      west(34.5,[]);
+      for(let i=0;i<90 && pos().x<37;i++)step(1);
+      game.toggleBoots();
+      advance(135,0,{swim:true,stroke:true});
+      assert.ok(pos().y>188 && !game.activeBoss && game.oxygen>=12);
+      game.toggleBoots();
+      advance(120);
+      assert.ok(game.weighted && pos().y<182);
+    }
+    west(30,[]);
+    assert.ok(game.oxygen>0 && !game.expedition.relics.has('tank'));
+    game.toggleBoots();
+    advance(142,0,{vertical:1});
+    assert.equal(game.ladder?.x,30);
+    advance(18,1);
+    advance(45);
+    assert.ok(game.expedition.shortcuts.find(s=>s.id==='sea').door.unlocked);
+    assert.ok(!game.activeBoss,'the captain waits until the player boards');
+    assert.ok(!game.owned.has('grapple'));
+    const captain=game.monsters.find(m=>m.boss==='captain');
+    game.jump();
+    const boarding=game.simulationTime;
+    let sawOpening=false;
+    for(let f=0;f<7200 && captain.hearts;f++){
+      const dx=captain.x-pos().x;
+      const guns=captain.arsenal;
+      const t=captain.attackTime,cut=t!==null && t<captain.rules.windup+.15;
+      const duck=guns.action==='pistol' || guns.shot?.kind==='pistol' || guns.flight && !guns.resting ||
+        cut && captain.sabre.move==='stab';
+      if(captain.opening){
+        sawOpening=true;
+        if(f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
+      }
+      const retreat=(cut && !duck || guns.shot?.kind==='grenade') && Math.abs(dx)<4.65;
+      const approach=Math.abs(dx)>1.6 && (!cut || duck) && guns.shot?.kind!=='grenade';
+      step(retreat ? -Math.sign(dx) : approach ? Math.sign(dx) : 0,{vertical:duck ? -1 : 0});
+    }
+    finishBoss(game);
+    assert.ok(sawOpening && game.expedition.won.has('captain'));
+    assert.ok(game.simulationTime-boarding>=30);
+    while(Math.abs(pos().x-17)>.05)step(Math.sign(17-pos().x));
+    advance(10);
+    assert.ok(game.owned.has('grapple'));
+    game.useGrapple({x:0,y:1});
+    advance(120,0,{grappleReel:1});
+    assert.ok(game.grapple.attached && pos().y>198);
+    game.jump();
+    for(let f=0;f<80 && pos().x<21.85;f++)step(1);
+    assert.equal(place(),'Crow’s nest');
+    advance(7,0,{vertical:1});
+    assert.ok(game.zipline);
+    for(let f=0;f<360 && game.zipline;f++)step(0,{vertical:1});
+    advance(28);
+    assert.ok(!game.zipline && game.grounded && pos().x>=65 && pos().x<71);
+    assert.equal(game.respawns,0);
+}
+
+function forestRoute(game,step,advance,place,bearFirst=true,heart=true){
+    const pos=()=>game.player.translation();
+    const climb=n=>advance(n,0,{vertical:1});
+    function cross(target,jumps=[],cut=false){
+      for(let f=0;pos().x<target-.05;f++){
+        assert.ok(f<400,`stuck heading to ${target} at ${JSON.stringify(game.player.translation())}`);
+        if(game.grounded && jumps.some(x=>pos().x>=x && pos().x<x+.6))game.jump();
+        if(cut && f%18===6){
+          const t=game.digTarget(1,0,'pickaxe',true);
+          if(t)game.dig(t.x,t.y,'pickaxe',{x:1,y:0},true);
+        }
+        const foe=game.monsters.find(m=>m.hearts && !m.boss && m.x>=pos().x && m.x-pos().x<1.6 && Math.abs(m.y-pos().y)<1.6);
+        if(foe && f%21===5)game.strikeMonster({x:1,y:0},'pickaxe',true);
+        step(foe && game.grounded ? 0 : 1);
+      }
+    }
+    function ride(){
+      climb(10);
+      assert.ok(game.zipline);
+      for(let f=0;f<230 && game.zipline;f++)climb(1);
+      advance(25);
+      assert.ok(!game.zipline && game.grounded);
+    }
+    throughBluff(game,step,advance,1);
+    advance(18);
+    while(pos().x>162.05)step(-1);
+    cross(162);
+    climb(135);
+    cross(171,[166.1]);
+    climb(100);
+    if(heart){
+      cross(176,[],true);
+      assert.ok(game.expedition.relics.has('heart1'));
+    }
+    const bandit=game.monsters.find(m=>m.kind==='bandit');
+    while(pos().x>150.05){
+      if(pos().x<174 && pos().x>173 && game.grounded)game.jump();
+      if(bandit.hearts && pos().x-bandit.x<1.6){
+        game.strikeMonster({x:-1,y:0},'pickaxe',true);
+        advance(21);
+      }else step(-1);
+    }
+    assert.equal(bandit.hearts,0);
+    climb(140);
+    assert.equal(place(),'Crown walk');
+    cross(164,[157.2],true);
+    ride();
+    const e=game.expedition;
+    assert.deepEqual(e.checkpoint,{x:180,y:214.9});
+    cross(203.5,[game.owned.has('spin') ? 185.6 : 187.1,193.8]);
+    assert.ok(game.owned.has('spin'));
+    if(!bearFirst)return;
+    cross(212,[203.5,207.3]);advance(26);
+    assert.equal(e.checkpoint.x,212);
+    if(e.won.has('bear'))return;
+    cross(217);
+    const started=game.simulationTime;
+    const bear=game.activeBoss;
+    assert.equal(bear?.boss,'bear');
+    let lastJump=-300,dodges=0;
+    for(let f=0;f<3600 && bear.hearts;f++){
+      const dx=bear.x-pos().x,d=Math.abs(dx),front=dx*bear.facing<0;
+      // Jump earlier when the bear turns around at close range.
+      const launch=bear.rules.windup;
+      if((front || bear.pawSlam) && bear.attackTime>launch-(d<4?.27:.04) && bear.attackTime<launch+bear.rush && d<8 && game.grounded && f-lastJump>55){
+        game.jump();
+        lastJump=f;
+        dodges++;
+      }
+      if((!front || bear.slamOpening) && f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
+      step(bear.pawSlam ? (d>1.7 ? Math.sign(dx) : 0) : front && d>7.5 || !front && d>1.7 || f-lastJump<16 ? Math.sign(dx) : 0);
+    }
+    finishBoss(game);
+    assert.ok(dodges>=2 && e.won.has('bear'));
+    assert.ok(game.simulationTime-started>=30);
+    assert.equal(e.bearskin,0);
+    for(let i=0;i<180 && !e.bearskin;i++)step(Math.abs(pos().x-226)>.1 ? Math.sign(226-pos().x) : 0);
+    assert.equal(e.bearskin,1);
+    assert.equal(game.respawns,0);
+}
+
+function descendCanopy(game,step,advance){
+  const pos=()=>game.player.translation();
+  function west(to,jumps=[]){
+    for(let i=0;pos().x>to+.05;i++){
+      assert.ok(i<900,'descent '+JSON.stringify(pos()));
+      if(game.grounded && jumps.some(x=>pos().x<=x && pos().x>x-.6))game.jump();
+      step(-1);
+    }
+  }
+  west(171,[213,198.5,191,179.6]);
+  advance(114,0,{vertical:-1});
+  west(162,[169.8]);
+  advance(150,0,{vertical:-1});
+  game.requestStance('roll');
+  west(157.4);
+  game.requestStance('stand');
+  // Brake after leaving the tunnel before jumping across the open mine shaft.
+  advance(34);
+  west(141,[153.5]);
+  advance(20);
+}
+
+test('return west with Spin Jump, swim for boots, board the Black Gale and ride the cable ashore',()=>{
+  fromMine((game,step,advance,place)=>{
+    backToCamp(game,step,advance,place);
+    forestRoute(game,step,advance,place,false);
+    descendCanopy(game,step,advance);
+    assert.ok(!game.expedition.won.has('bear'));
+    coastRoute(game,step,advance,place);
+  });
+});
+
+test('return from Silk Hollow on foot, climb the canopy and leap over Bristleback',()=>{
+  fromMine((game,step,advance,place)=>{
+    backToCamp(game,step,advance,place);
+    forestRoute(game,step,advance,place);
+  });
+});
+
+function backFromCoast(game,step,advance){
+  const pos=()=>game.player.translation();
+  for(let i=0;pos().x<141;i++){
+    if(pos().x>120.7 && pos().x<121 && pos().y<192)advance(56,0,{vertical:1});
+    assert.ok(i<1350,'return to camp '+JSON.stringify(pos()));
+    if(i%21===6)game.strikeMonster({x:1,y:0},'pickaxe',true);
+    if(game.grounded && pos().x>=79 && pos().x<80)game.jump();
+    if(pos().x>=128 && pos().x<129)game.requestStance('roll');
+    if(pos().x>135.8 && game.rolling)game.requestStance('stand');
+    step(1);
+  }
+  advance(15);
+}
+
+for(const [seed,bearFirst,hearts,cache] of [[1479,true,true,false],[42,false,false,false],[42,false,true,true]]){
+  test(`opening guardians on seed ${seed}, ${bearFirst?'bear':'captain'} first, ${hearts?(cache?6:5):3} hearts`,()=>{
+    fromMine((game,step,advance,place)=>{
+      backToCamp(game,step,advance,place);
+      forestRoute(game,step,advance,place,bearFirst,hearts);
+      descendCanopy(game,step,advance);
+      coastRoute(game,step,advance,place,cache);
+      assert.equal(game.maxHearts,hearts?(cache?6:5):3);
+      if(!bearFirst){
+        backFromCoast(game,step,advance);
+        forestRoute(game,step,advance,place,true,false);
+      }
+      const order=bearFirst?['bear','captain']:['captain','bear'];
+      assert.deepEqual([...game.expedition.won],['webSpider',...order]);
+      assert.equal(game.respawns,0);
+    },seed,hearts);
+  });
+}
+
+test('walk from the forest, defeat the Spider Queen, roll back through the roots and reach the Sun King via the castle without warping',()=>{
+  fromMine((game,step,advance,place)=>{
+    const {e,walkTo}=silkHollow(game,step,advance,place);
+    walkTo(165);
+    advance(18);
+    game.requestStance('roll');
+    walkTo(172);
+    game.requestStance('stand');
     // Fight through the timberworks and castle approach.
     for(let i=0;game.player.translation().x<286;i++) {
       if(i%21===6)game.strikeMonster({x:1,y:0},'pickaxe',true);
@@ -586,7 +794,7 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
       const army=game.monsters.filter(m=>m.summoned && m.hearts);
       for(const m of army)summoned.add(m);
       if(king.hearts>king.rules.hearts*.75)assert.ok(summoned.size<=1);
-      const foes=[king,...army].sort((a,b)=>Math.abs(a.x-pos().x)-Math.abs(b.x-pos().x));
+      const foes=(army.length ? army : [king]).sort((a,b)=>Math.abs(a.x-pos().x)-Math.abs(b.x-pos().x));
       const nearest=foes[0];
       const dx=nearest.x-pos().x;
       const aim={x:Math.sign(dx),y:0};
@@ -595,6 +803,7 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
       step(Math.abs(dx)>1.65 ? Math.sign(dx) : 0);
     }
     assert.equal(summoned.size,game.monsters.filter(m=>m.summoned).length);
+    finishBoss(game);
     assert.ok(summoned.size>1 && e.won.has('pharaoh'));
     walkTo(375);
     advance(10);
@@ -712,7 +921,9 @@ function fromForestToBridge(visit) {
     while(position().x<275.6) {
       const {x}=position();
       if(game.grounded && (x>147 && x<149 || x>170 && x<172 || x>195 && x<197 || x>249 && x<253)) game.jump();
-      step(1,{jet:x>149 && x<159 || x>170 && x<179 || x>185 && x<187 || x>196 && x<199 || x>249 && x<254});
+      // Bore through the base of Bristleback's cliff on the return trip.
+      if(x>=233 && x<238.5)step(1,{drill:true,drillAim:{x:1,y:0}});
+      else step(1,{jet:x>149 && x<159 || x>170 && x<179 || x>185 && x<187 || x>196 && x<199 || x>249 && x<254});
       if(game.bridgeAngle> -1.4 && game.bridgeAngle<-.1) lowering=true;
       if(x>267 && x<275) {
         assert.ok(game.grounded && position().y>192);

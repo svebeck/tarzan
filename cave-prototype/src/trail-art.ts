@@ -5,7 +5,7 @@ import { Material, WIDTH } from './generator.ts';
 import { snapPixel as snap } from './render-scale.ts';
 import { LAGOON_Y, trails, type Environment } from './environments.ts';
 import type { StoryChapter } from './story.ts';
-import { cableArt, trailMarkers, woodlandArt, panel } from './woodland-art.ts';
+import { bearDen, cableArt, trailMarkers, woodlandArt, panel } from './woodland-art.ts';
 import type {Zipline} from './woodlands.ts';
 import {canopyArt} from './canopy-art.ts';
 import type {Chute} from './watercourses.ts';
@@ -281,6 +281,8 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     if(!chapter.level.driftwood) plant('fern',[[10.5,27],[13.7,26,.7],[32.6,26,.75],[48.5,26],[56,26]]);
   }
   if(chapter.forest) {
+    const bear=chapter.level.patrols?.find(p=>p.boss==='bear');
+    if(bear)bearDen(root,bear);
     plant('lantern',chapter.forest.lights);
     for(let x=8;x<91;x+=3) {
       const y=chapter.forest.surface[x];

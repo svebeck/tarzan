@@ -1,3 +1,4 @@
+import type {BossIntro} from './boss-intro.ts';
 import * as T from 'three';
 import { swordSweep } from './sword-sweep.ts';
 import { pixelRig } from './forest-enemies.ts';
@@ -211,19 +212,20 @@ export function castleEnemy(kind:Guard) {
   if(shaft)shaft.name='nocked-arrow';
   const strings=bow ? [-1,1].map(()=>piece(['lllllllllll'],0,0,.07)) : [];
   const finish=deathFinish(group);
-  return {group,weapon,update(enemy:PatrolMonster|null,time:number,acc:number) {
+  return {group,weapon,update(enemy:PatrolMonster|null,time:number,acc:number,intro?:BossIntro) {
     group.visible=!!enemy?.visible;
     if(!enemy?.visible) return;
     const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;
     const impact=enemy.rules.windup;
     const strike=smooth(t,impact-(heavy ? .22 : .16),impact+.015);
     sweep?.(smooth(strike,.23,1),smooth(t,impact-.028,impact+.19));
-    const wind=smooth(t,0,impact-(heavy ? .22 : .16))-strike;
+    const wind=intro ? intro.pose : smooth(t,0,impact-(heavy ? .22 : .16))-strike;
     const hit=strike*(1-smooth(t,impact+.09+enemy.rush,impact+.53+enemy.rush));
     const brace=enemy.guardPose,fall=enemy.collapse;
-    const walk=enemy.canAttack && !bow ? Math.sin(enemy.stride*.48) : 0;
+    const walk=intro ? Math.sin(intro.landing*Math.PI*4) : enemy.canAttack && !bow ? Math.sin(enemy.stride*.48) : 0;
     group.position.set(enemy.x,enemy.y,1.04);
     group.scale.set(enemy.facing,1,1);
+    if(intro)group.position.x-=(1-intro.landing)*enemy.facing*1.25;
     group.rotation.z=enemy.facing*enemy.stagger*.58;
     body.rotation.z=bow ? 0 : .12*wind-(vampire ? .48 : .22)*hit;
     body.position.y=vampire && enemy.hearts ? .13+.07*Math.sin(time*5)+.22*wind : .042*Math.abs(walk);

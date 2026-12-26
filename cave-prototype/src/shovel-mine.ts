@@ -9,7 +9,7 @@ export const toolGate={
   target:{x:149,y:86+depth},width:1,travel:4
 } satisfies Machine;
 export const mineFire={x:237,y:79};
-export const mineHeart={id:'heart8',x:247,y:88.8,label:'Heart container'} as const;
+export const mineHeart={id:'heart8',x:253,y:90.8,label:'Heart container'} as const;
 // Patrols and treasures are raised with the upper world. Roosts and
 // chests are placed after the deep caves have been added.
 export const mineSpider=patrolBetween('spider',176.6,183.2,86);

@@ -226,7 +226,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     prop('lantern',62,.72,96);
     for(const x of [122,148,174,225]) prop('lantern',x);
     for(const x of [109,132,137,154,166,200,215,377,388,422,430,480,491]) prop('fern',x,x%2 ? -.9 : .65);
-    for(const [x,y] of [[166,110],[148,126],[178,118],[204,118],[216,120]])prop('lantern',x,.77,y);
+    for(const [x,y] of [[166,110],[148,126],[178,118],[204,118],[216,121]])prop('lantern',x,.77,y);
     for(const x of [250,365]) prop('cactus',x,.8);
     prop('obelisk',263);
     for(const x of [349,356])prop('obelisk',x,1.1);

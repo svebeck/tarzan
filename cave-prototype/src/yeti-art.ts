@@ -1,3 +1,4 @@
+import type {BossIntro} from './boss-intro.ts';
 import {alignActorSprites} from './pixel-sheet.ts';
 import {snapActor} from './render-scale.ts';
 import * as T from 'three';
@@ -292,24 +293,25 @@ export function yetiArt() {
   group.add(orb);
   alignActorSprites(body);
   const finish=deathFinish(body);
-  return {group,update(fight:YetiFight|null,time:number,acc:number) {
+  return {group,update(fight:YetiFight|null,time:number,acc:number,intro?:BossIntro) {
     group.visible=!!fight?.boss.visible;
     if(!fight || !group.visible) return;
     const {boss,windup,lift,recovery,shot}=fight;
-    const breath=Math.sin(time*3.1),raise=smooth(windup,0,.8) || smooth(lift,0,1) || smooth(recovery,.48,1);
+    const breath=Math.sin(time*3.1),raise=intro ? intro.pose : smooth(windup,0,.8) || smooth(lift,0,1) || smooth(recovery,.48,1);
     // For a line drive he draws back to his shoulder, bracing the other
     // hand against the snowball before extending to the same release point.
     const brace=fight.fastball ? smooth(windup,0,.4)*(1-smooth(windup,.68,1)) : 0;
     const snap=Math.sin(Math.PI*recovery);
-    body.position.set(boss.x,boss.y,1.05);
+    const leap=intro ? 1-intro.landing : 0;
+    body.position.set(boss.x+leap*1.35,boss.y+leap*(6-2*leap),1.05);
     body.rotation.z=0;
     if(!boss.hearts) topple(body,boss,1.45,.95);
     snapActor(body);
-    head.position.set(Math.round(-6+3*raise-4*snap-2*boss.hitFlash)/22,Math.round(102+1.6*breath+2*raise)/22,.16);
+    head.position.set(Math.round(-6+3*raise-4*snap-2*boss.hitFlash)/22,Math.round(102+1.6*breath+2*raise-(fight.resting?9:0))/22,.16);
     for(const {arm,hand,side} of arms) {
       const leading=side===-1;
       const hx=Math.round(leading ? -42-12*snap-10*Math.sin(raise*Math.PI)+17*brace : 39+5*raise-47*brace);
-      const hy=Math.round((leading ? 25+64*raise+15*snap-30*brace : 25+12*raise+5*snap+22*brace)+1.7*breath);
+      const hy=Math.round((leading ? 25+64*raise+15*snap-30*brace : 25+(intro ? 64 : 12)*raise+5*snap+22*brace)+1.7*breath-(fight.resting?7:0));
       hand.position.set(hx/22,hy/22,.21);
       arm.position.set(Math.round((side*27+hx)/2)/22,Math.round((57+hy)/2)/22,arm.position.z);
     }

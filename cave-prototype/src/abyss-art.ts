@@ -317,17 +317,17 @@ function hunger(){
   const skull=piece(skullPixels,0,108,.10,34);
   const jaw=piece(lowerJaw,0,61,.11,17);
   alignActorSprites(body);
-  return {group,claws,pose(t:number,wind:number,talk:boolean,hit:number,move:number,side:number){
+  return {group,claws,pose(t:number,wind:number,talk:boolean,hit:number,move:number,side:number,rest=false){
     const breathe=Math.sin(t*4);
     const crouch=move===0 ? wind : 0;
     const raise=move===2 ? wind : 0;
-    skull.position.y=(108+Math.round(2*breathe-wind*7+raise*12-crouch*5))/22;
+    skull.position.y=(108+Math.round(2*breathe-wind*7+raise*12-crouch*5-(rest?11:0)))/22;
     jaw.position.y=skull.position.y-(50+Math.round(talk?4+4*Math.sin(t*20):wind*5))/22;
     wings.forEach((wing,i)=>{
       const sign=i?1:-1;
       wing.rotation.z=sign*(.09+.13*Math.sin(t*3)+.36*wind-.76*crouch);
       const cast=move===1 && side===sign ? wind : 0;
-      claws[i].position.y=(68+Math.round(raise*17-crouch*12))/22;
+      claws[i].position.y=(68+Math.round(raise*17-crouch*12-(rest?21:0)))/22;
       claws[i].rotation.z=sign*(.29+(move===1 ? 1.15*cast : .97*wind+.74*raise-.83*crouch));
     });
     for(const m of materials)m.color.setRGB(1+hit*5+wind*.9,1+hit*2,1+hit*2);
@@ -380,7 +380,7 @@ export function abyssArt(texture:T.Texture){
     return {rock,embers,light,flip:i%2?1:-1};
   });
   const shards=Array.from({length:18},()=>fx.piece(['.kgmmk','kggguk','kuusnk','.knnk.'],0,0,1.5,3,2));
-  function update(a:Abyss|undefined,boss:PatrolMonster|undefined,time:number,x:number,y:number){
+  function update(a:Abyss|undefined,boss:PatrolMonster|undefined,time:number,x:number,y:number,entrance=0){
     root.visible=!!a && (a.busy || x>228 && x<375 && y<38);
     if(!a || !root.visible)return;
     const t=a.age,ghost=a.apparition,live=boss?.demon && boss.hearts;
@@ -397,7 +397,7 @@ export function abyssArt(texture:T.Texture){
       const size=a.busy?ghost.scale:1;
       actor.group.scale.set(size,size,1);
       actor.group.position.set(a.busy?ghost.x:a.demon!.x,a.busy?ghost.y:a.demon!.y,.76);
-      actor.pose(time,wind,talking,a.busy?0:a.demon!.hitFlash,live ? a.round%3 : -1,a.demon!.facing);
+      actor.pose(time,entrance || wind,talking || entrance>.6,a.busy?0:a.demon!.hitFlash,entrance ? 2 : live ? a.round%3 : -1,a.demon!.facing,!!live && a.resting);
       if(fallen){topple(actor.group,fallen,2.1,1.12);death.enemy(fallen);}
       glow.position.copy(actor.group.position);glow.position.y+=2;glow.position.z=.7;
       glow.scale.setScalar(size*2.36*(3.45+wind));

@@ -375,6 +375,18 @@ test('the Drowned City upwelling holds a swimmer up, boots sink, and switching o
   });
 });
 
+test('only the Thermo Suit snuffs residual fire on the dry Ember island',()=>{
+  for(const suited of [true,false])visit(211,14,[],(g,e,pos,step)=>{
+    if(suited)e.relics.add('thermo');
+    g.suitHeat=1;
+    g.onFire=true;
+    step(40);
+    assert.ok(g.grounded && !g.inLava,JSON.stringify(pos()));
+    assert.equal(g.onFire,!suited);
+    if(suited)assert.ok(g.suitHeat<1 && !g.fireTicks);
+  });
+});
+
 test('Thermo Suit overheats in nine seconds, the lining buys five more',()=>{
   for(const protection of [0,1,2])visit(279,14,[],(g,e,pos,step)=>{
     if(protection)e.relics.add('thermo');
@@ -410,6 +422,34 @@ test('descend the caldera ladder for the suit, Ember rune and lining',()=>{
     }
     assert.ok(e.relics.has('emberRune'));
     assert.ok(e.relics.has('lining') && g.hearts===3);
+  });
+});
+
+test('a fall below the race reveals the glowcap cache on the return to the ladder',()=>{
+  visit(577,13,[],(g,e,pos,step,walk)=>{
+    const before=e.purse.coins;
+    walk(572);
+    assert.ok(e.purse.taken.has('geode'));
+    walk(578);
+    step(140,0,{vertical:1});
+    assert.ok(pos().y>22.6);
+    assert.equal(e.purse.coins,before+4);
+  });
+});
+
+test('the westbound glider can follow the crystal steps to the lower fire without damage',()=>{
+  visit(556,59,['jet','spin'],(g,e,pos,step)=>{
+    e.relics.add('glider');
+    let hit=false;
+    for(const [x,y] of [[548,47],[540,37],[535,31],[530,26]]){
+      for(let i=0;i<420;i++){
+        step(1,Math.max(-1,Math.min(1,(x-pos().x)*1.5)),{stroke:true});
+        if(g.hearts<3)hit=true;
+        if(g.grounded && Math.abs(pos().x-x)<.25)break;
+      }
+      assert.ok(g.grounded && Math.abs(pos().y-y-.8)<.4,JSON.stringify(pos()));
+    }
+    assert.ok(!hit && e.checkpoint.x===530);
   });
 });
 
@@ -575,6 +615,38 @@ test('the new fires are dry, stable respawns and keep their identities on reload
       }finally{game.dispose();}
     }finally{g.dispose();}
   }
+});
+
+test('the last forge camp only points back to the crypt while the royal key is missing',()=>{
+  visit(305,13,['drill'],(g,e,pos)=>{
+    assert.match(e.hint(g,pos()),/crypt/);
+    g.restoreVault(true,false);
+    assert.match(e.hint(g,pos()),/Drill through/);
+    assert.match(e.hint(g,{x:317,y:14}),/royal key/);
+    g.restoreVault(true,true);
+    assert.match(e.hint(g,pos()),/throne room/);
+  });
+});
+
+test('an opened crypt hatch supports a walk from camp and two deliberate ladder descents',()=>{
+  const {level}=openWorld(seed);
+  level.spawn={x:304,y:109.9};
+  level.patrols=[]; // Isolate fall damage from the crypt guards.
+  for(const x of [301,302])level.layout.solid[x+108*worldWidth]=M.Air;
+  const g=new Game(seed,level);
+  const pos=()=>g.player.translation();
+  try{
+    for(let i=0;i<80;i++)g.step(-1);
+    assert.ok(pos().x<300 && pos().y>109);
+    for(let i=0;i<90 && pos().x<301.9;i++)g.step(1);
+    for(let i=0;i<160 && pos().y>100;i++)g.step(0,{vertical:-1});
+    for(let i=0;i<42;i++)g.step(-1);
+    assert.ok(pos().x<300 && pos().y>99 && pos().y<100);
+    for(let i=0;i<60 && pos().x<299.9;i++)g.step(1);
+    for(let i=0;i<410 && pos().y>80;i++)g.step(0,{vertical:-1});
+    assert.ok(pos().y<80,JSON.stringify(pos()));
+    assert.equal(g.hearts,3);
+  }finally{g.dispose();}
 });
 
 test('a miner with just a pickaxe can escape the shaft pool and reopen the boarded crypt floor',()=>{

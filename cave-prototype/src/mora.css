@@ -3,7 +3,7 @@
   box-shadow:0 0 0 3px #100a18; font:bold clamp(12px,1.35vw,17px) monospace;
 }
 #stage #purse,#stage #mora-talk{position:absolute;z-index:6;padding:6px 10px;width:max-content;height:auto}
-#stage #purse{left:2%;top:calc(clamp(92px,17%,138px) + 40px);color:#ffc557;pointer-events:none}
+#stage #purse{left:2%;top:calc(clamp(92px,17%,138px) + 40px);color:#ffc557;pointer-events:none;white-space:pre-line}
 #stage #mora-talk{left:50%;bottom:26%;transform:translateX(-50%);pointer-events:auto;color:#8efad8;cursor:pointer}
 #stage #mora{width:min(96vw,676px,156dvh);max-width:96vw;max-height:96dvh;overflow:auto;padding:0;box-sizing:border-box;background:#1b1024}
 #mora::backdrop{background:#10071baf}

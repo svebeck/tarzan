@@ -65,7 +65,7 @@ test('crouch follows held Down and releasing it waits for headroom to stand', ()
     game.step(0,{vertical:-1});
     assert.ok(game.crouching);
 
-    const roof=game.physics.createCollider(RAPIER.ColliderDesc.cuboid(2,.25).setTranslation(15,43.35));
+    const roof=game.physics.createCollider(RAPIER.ColliderDesc.cuboid(2,.25).setTranslation(15,43.65));
     game.step(0,{vertical:-1});
     ticks(game,10);
     assert.ok(game.crouching);
@@ -73,6 +73,32 @@ test('crouch follows held Down and releasing it waits for headroom to stand', ()
     ticks(game,5);
     assert.ok(!game.crouching && !game.rolling);
   } finally { game.dispose(); }
+});
+
+test('ordinary one-tile gaps stop a crouched miner and keep Ball tucked until the exit', () => {
+  for(const direction of [-1,1]) {
+    const game=new Game();
+    try {
+      const terrain=[];
+      game.physics.forEachCollider(c=>{if(!c.parent())terrain.push(c);});
+      for(const c of terrain)game.physics.removeCollider(c,true);
+      game.physics.createCollider(RAPIER.ColliderDesc.cuboid(8,.5).setTranslation(15,41.5));
+      game.physics.createCollider(RAPIER.ColliderDesc.cuboid(2,.5).setTranslation(15,43.5));
+      moveTo(game,15-direction*4,42.805);
+      ticks(game,12);
+      ticks(game,90,direction,{vertical:-1});
+      assert.ok(game.crouching && (15-game.player.translation().x)*direction>2);
+      game.owned.add('roll');
+      game.requestStance('roll');
+      for(let i=0;i<60 && (15-game.player.translation().x)*direction>0;i++)game.step(direction);
+      assert.ok(game.rolling && Math.abs(15-game.player.translation().x)<.5);
+      game.requestStance('stand');
+      game.step(direction,{vertical:-1});
+      assert.ok(game.rolling);
+      for(let i=0;i<60 && game.rolling;i++)game.step(direction);
+      assert.ok(!game.rolling && !game.crouching && (game.player.translation().x-15)*direction>2);
+    } finally { game.dispose(); }
+  }
 });
 
 test('ball form requires the upgrade and stays active until standing is requested', () => {

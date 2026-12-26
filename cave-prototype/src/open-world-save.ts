@@ -10,6 +10,7 @@ import {arenas,type Relic,type Point,type Encounter,camps} from './exploration.t
 import {type Upgrade,type Tool,upgrades} from './upgrades.ts';
 
 export type WorldSave={
+  bearskin?:number;bearskinPending?:boolean;
   purse?:import('./mora.ts').Purse;
   version:WorldVersion;bootsOff?:boolean;unbolted?:string[];seed:number;elapsed:number;tool:Tool;
   machines?:string[];
@@ -108,11 +109,21 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     }
     for(const {id,door} of e.shortcuts){
       // A previously visited surface arch remains accessible after migration.
-      if(save.unbolted?.includes(id) || save.opened && id==='return' || save.version<3 && e.discovered.has(id))door.restoreOpen();
+      const boarded=save.version<30 && id==='sea' && save.won.includes('captain');
+      if(boarded || save.unbolted?.includes(id) || save.opened && id==='return' || save.version<3 && e.discovered.has(id))door.restoreOpen();
     }
     e.chart.set(save.chart);
+    // Correct previously explored holes without revealing undiscovered tiles.
+    if(level.layout.reinforced)for(const [i,material] of level.layout.reinforced){
+      if(e.chart[i])e.chart[i]=material;
+    }
     e.pins.push(...save.pins);
     for(const a of arenas)if(save.won.includes(a.id))e.victory(game,a,true);
+    // Older victories equipped the armour automatically, even if its charge was spent.
+    if(e.won.has('bear') && !save.bearskinPending){
+      e.relics.add('bearskin');
+      e.bearskin=save.bearskin ?? 1;
+    }
     e.vaultSeen=!!save.vaultSeen || save.opened;
     for(const {id} of seals)if(e.won.has(id) && (save.opened || save.socketed?.includes(id)))e.socketed.add(id);
     for(const [boss,a] of e.bosses)if(e.won.has(a.id))boss.setSummoned(false);

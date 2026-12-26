@@ -1,3 +1,4 @@
+import type {BossIntro} from './boss-intro.ts';
 import {MathUtils} from 'three';
 import {deathFinish,topple} from './death-art.ts';
 import {pixelRig} from './forest-enemies.ts';
@@ -290,22 +291,24 @@ export function bristleback(){
     mesh.position.x=Math.round(x)/22;
     mesh.position.y=Math.round(y)/22;
   }
-  return {group,update(enemy:PatrolMonster|null,time:number,acc:number){
+  return {group,update(enemy:PatrolMonster|null,time:number,acc:number,intro?:BossIntro){
     group.visible=!!enemy?.visible;
     if(!enemy?.visible)return;
-    group.position.set(enemy.x,enemy.y,1.05);
+    const approach=intro ? 1-intro.landing : 0;
+    group.position.set(enemy.x-approach*2.35*enemy.facing,enemy.y,1.05);
     group.scale.x=enemy.facing;
     group.rotation.z=0;
     const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;
     const start=enemy.rules.windup,end=start+enemy.rush;
-    const rear=smooth(t,.06,.46)*(1-smooth(t,start-.29,start));
-    const roar=smooth(t,BEAR_ROAR_AT,.47)*(1-smooth(t,start-.3,start-.1));
-    const drive=smooth(t,start-.14,start)*(1-smooth(t,end-.04,end+.14));
+    const rear=intro ? intro.pose : smooth(t,.06,.46)*(1-smooth(t,start-.29,start));
+    const roar=intro ? intro.pose : smooth(t,BEAR_ROAR_AT,.47)*(1-smooth(t,start-.3,start-.1));
+    const slam=enemy.pawSlam ? smooth(t,start-.18,start)*(1-smooth(t,start+.16,start+.48)) : 0;
+    const drive=enemy.pawSlam ? 0 : smooth(t,start-.14,start)*(1-smooth(t,end-.04,end+.14));
     const rest=smooth(t,end-.04,end+.13)*(1-smooth(t,enemy.attackDuration-.32,enemy.attackDuration));
-    const stride=enemy.stride*.19;
-    const pace=(t<0 ? .45 : drive)*(1-enemy.collapse);
+    const stride=intro ? intro.landing*9.42 : enemy.stride*.19;
+    const pace=intro ? approach : (t<0 ? .45 : drive)*(1-enemy.collapse);
     const bob=Math.abs(Math.sin(stride))*pace*2;
-    const shake=roar*Math.sin(t*46);
+    const shake=roar*Math.sin((intro?.age ?? t)*46);
     const breath=Math.sin(time*3)*(1-drive);
     const flash=1+enemy.hitFlash*5;
     for(const material of materials)material.color.setScalar(flash);
@@ -314,7 +317,8 @@ export function bristleback(){
     // Rock back onto the haunches. The far foot steps forward to brace
     // while the front legs curl up and away from the floor.
     const hips=35+rear*4+bob;
-    const shoulders=46+rear*30-drive*4-rest*4+bob+breath;
+    const shoulders=46+rear*30-drive*4-rest*4+bob+breath-10*slam;
+    const liftPaws=enemy.pawSlam ? smooth(t,.1,.56)*(1-smooth(t,start-.16,start)) : 0;
     place(back,-34,hips);
     place(farHip,-21+13*rear,hips-2);
     place(gut,-17,30+17*rear);
@@ -328,17 +332,18 @@ export function bristleback(){
       const rearStep=phase+1.85;
       place(hindFeet[i],(i?-35:-19+13*rear)+Math.cos(rearStep)*pace*5,
         15+Math.max(0,Math.sin(rearStep))*pace*5+(i?0:Math.sin(rear*Math.PI)*4));
-      frontFeet[i].visible=rear<.31;
+      frontFeet[i].visible=rear<.31 && liftPaws<.12;
       place(frontFeet[i],(i?-14:5)+Math.cos(phase)*pace*6-rear*9,
         25+Math.max(0,Math.sin(phase))*pace*6+rear*32);
-      paws[i].visible=rear>=.31;
-      place(paws[i],i?-15-2*rear:-3,24+rear*(i?21:25)+shake);
+      paws[i].visible=!frontFeet[i].visible;
+      place(paws[i],(i?-15-2*rear:-3)+liftPaws*17,24+rear*(i?21:25)+shake+liftPaws*26);
     }
     const x=9-13*rear+2*drive-enemy.stagger*2;
     const y=shoulders-8+rear*13+shake-2*drive-rest;
     place(mask,x,y);
     place(mouth,x+14,y-15);
     place(chin,x+12,y-19-6*roar-rest);
+    if(enemy.slamOpening)mask.material.color.setRGB(flash*2,flash*1.35,flash*.65);
     if(enemy.blockFlash)mask.material.color.setRGB(1+enemy.blockFlash,1+2*enemy.blockFlash,1+4*enemy.blockFlash);
     if(!enemy.hearts)topple(group,enemy,.8,.42);
     finish.enemy(enemy);

@@ -34,7 +34,23 @@ const FLOW_SOUND_RADIUS=12;
 const SAND_HEAT_THRESHOLD=.04;
 type DiagonalDigHit = {tile:number; bevel?:{x:number;y:number;side:number;vertical:number}};
 // Swamp is the muddy portion of the water volume, so it moves and mixes with it.
-export type CaveLayout = {width?:number; height?:number; solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array; waterline?:Uint8Array; chutes?:readonly Chute[]};
+export type CaveLayout = {
+  width?:number; height?:number;
+  solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array;
+  waterline?:Uint8Array; chutes?:readonly Chute[];
+  reinforced?:Map<number,number>;
+};
+
+// Keep native traction, visuals and snowball scooping on structural surfaces.
+// Only filled cells in these half-open bounds are reinforced, never openings.
+export function reinforceFloor(layout:CaveLayout,left:number,right:number,bottom:number,top:number){
+  const w=layout.width ?? WIDTH;
+  const tiles=layout.reinforced ??= new Map<number,number>();
+  for(let y=bottom;y<top;y++)for(let x=left;x<right;x++){
+    const i=x+y*w,material=layout.solid[i];
+    if(material>Material.Bedrock)tiles.set(i,material);
+  }
+}
 
 // A bank bevel ends halfway down its top tile. Set the initial volume
 // here so swimming, lava contact and the rendered surface all agree.
@@ -73,6 +89,7 @@ export class Cave {
   left=1;
   right:number;
   solid: Uint8Array;
+  private readonly reinforced?:ReadonlyMap<number,number>;
   private damage:Uint8Array;
   private dirty = new Set<number>();
   private cache = new Map<number,Chunk>();
@@ -128,6 +145,13 @@ export class Cave {
       this.water.set(layout.water);
       this.lava.set(layout.lava);
       if(layout.swamp) this.swamp.set(layout.swamp);
+      this.reinforced=layout.reinforced;
+      // Expedition saves contain full excavated terrain. Repair old holes in
+      // the authored floor without overwriting excavations elsewhere.
+      if(this.reinforced)for(const [i,material] of this.reinforced){
+        this.solid[i]=material;
+        this.water[i]=this.lava[i]=this.swamp[i]=0;
+      }
     } else {
       for(let x=4;x<14;x++) for(let y=SHELF;y<SHELF+4;y++) this.water[x+y*this.width]=1;
       for(let x=22;x<30;x++) for(let y=SHELF-2;y<SHELF;y++) this.lava[x+y*this.width]=1;
@@ -270,10 +294,15 @@ export class Cave {
     return this.isWaterAt(x,y) ? Math.min(1,this.swamp[cell]/this.water[cell]) : 0;
   }
 
+  private mineable(i:number,tool:DigTool|'drill'){
+    const material=this.solid[i];
+    return (tool==='drill' ? material>Material.Bedrock : !!DIG_STROKES[tool][material]) && !this.reinforced?.has(i);
+  }
+
   canDig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe') {
     if(!this.inside(x,y)) return false;
     const tool=digTool(mode);
-    if(!DIG_STROKES[tool][this.solid[x+y*this.width]]) return false;
+    if(!this.mineable(x+y*this.width,tool)) return false;
     return tool==='hands' ? Math.hypot(x+.5-px,y+.5-py)<=HAND_REACH : inPickaxeReach(x,y,px,py);
   }
 
@@ -306,7 +335,7 @@ export class Cave {
       // create a beveled corner inside that sample's tile. Hit its source
       // only where the bevel enters the adjacent tile the player is aiming at.
       if(hasCorner && this.inside(tx,ty) && this.solid[tile]===Material.Air && inPickaxeReach(tx,ty,px,py) &&
-        this.inside(bx,by) && DIG_STROKES.pickaxe[this.solid[bx+by*this.width]]) {
+        this.inside(bx,by) && this.mineable(bx+by*this.width,'pickaxe')) {
         hits.push({tile:bx+by*this.width,bevel:{x:tx,y:ty,side,vertical}});
       }
     }
@@ -343,7 +372,7 @@ export class Cave {
     // Sweep a capsule-sized bore ahead of the miner, including diagonal cuts.
     for(let y=Math.floor(cy-1.6); y<=Math.ceil(cy+1.6); y++) {
       for(let x=Math.floor(cx-1.2); x<=Math.ceil(cx+1.2); x++) {
-        if(!this.inside(x,y) || this.solid[x+y*this.width]<=Material.Bedrock) continue;
+        if(!this.inside(x,y) || !this.mineable(x+y*this.width,'drill')) continue;
         const offsetY=Math.max(0,Math.abs(y+.5-cy)-.48);
         if((x+.5-cx)**2+offsetY**2>1.02**2) continue;
         tiles.push(x+y*this.width);

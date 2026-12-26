@@ -6,6 +6,31 @@ import { STORY_ORDER, storyChapterName, storyChapter, emberSceneFor } from '../s
 const heroes=['hearthkeeper','wayfarer','tinkerer'];
 const chapter=name=>STORY_ORDER.find(id=>storyChapterName(id)===name);
 
+test('Expedition observations wait for footing and never talk through a fight',()=>{
+  for(const [x,y,gear] of [[141,195,[]],[140,195,['roll']],[201,215,['spin']],[41,192,['gravityBoots']],[530,27,[]]]) {
+    const lines=heroes.map(hero=>{
+      const speech=new HeroDialogue();
+      speech.character=hero;
+      const game={expedition:{won:new Set()},owned:new Set(gear)};
+      const see=()=>speech.observeExpedition(game,{x,y});
+      see();
+      assert.equal(speech.text,'');
+      game.grounded=true;
+      see();
+      const line=speech.text;
+      assert.ok(line && line.length<55);
+      game.activeBoss={};
+      see();
+      assert.equal(speech.text,'');
+      game.activeBoss=undefined;
+      see();
+      assert.equal(speech.text,'');
+      return line;
+    });
+    assert.equal(new Set(lines).size,heroes.length);
+  }
+});
+
 test('each world entrance and gear loss has a distinct line for each hero',()=>{
   let previous;
   for(const id of STORY_ORDER) {

@@ -1,3 +1,4 @@
+import type {BossIntro} from './boss-intro.ts';
 import * as T from 'three';
 import { captainSprites, MACAW_SIZE, type CaptainSprites } from './captain-sprites.ts';
 import { pixelRig } from './forest-enemies.ts';
@@ -330,10 +331,12 @@ function pirateRig(piece:Piece,gunner:boolean,captain:CaptainSprites|null,group:
     // Stride advances by 12 units per tile. The boot on the ground travels
     // back exactly as far as the hips move forward over a half cycle.
     const phase=enemy.stride/12*22/24/(captain?CAPTAIN_SIZE:1)%1;
-    const walking=enemy.ready && !enemy.arsenal?.holdingGround ? (1-guard)*(1-smooth(t,0,.12)+smooth(t,move.duration-.12,move.duration)) : 0;
+    const steppingBack=captain && enemy.opening && t<hit+.72;
+    const walking=steppingBack ? .72 : enemy.ready && !enemy.arsenal?.holdingGround ? (1-guard)*(1-smooth(t,0,.12)+smooth(t,enemy.attackDuration-.12,enemy.attackDuration)) : 0;
     const swing=Math.cos(phase*Math.PI*2)*walking;
     const bob=Math.abs(Math.sin(phase*Math.PI*2))*walking*1.5;
-    const hips=9+bob-coil*(stab ? 1.5 : -.8)-extend*2-guard;
+    const slump=enemy.opening ? 1 : 0;
+    const hips=9+bob-2*slump-coil*(stab ? 1.5 : -.8)-extend*2-guard;
     const lean=.08*walking-.19*coil+.31*extend+.1*guard;
     for(const {side,trousers,boot} of legs) {
       const step=(phase+(side<0 ? .5 : 0))%1;
@@ -362,12 +365,12 @@ function pirateRig(piece:Piece,gunner:boolean,captain:CaptainSprites|null,group:
     freeArm.rotation.z=-.42+swing*.86+.44*coil-extend*.95;
 
     const readyX=(captain?10:8)-swing*2,readyY=hips+6+swing*1.3;
-    const readyAngle=-.68+swing*.23;
+    const readyAngle=-.68+swing*.23-1.1*slump;
     let x:number,y:number,angle:number;
     if(stab) {
       // Draw the hilt back, level the point and punch straight through.
       x=-4+drive*23;
-      y=captain?16:24;
+      y=captain?16:29;
       angle=-Math.PI/2+.1;
     } else {
       angle=T.MathUtils.lerp(BACKSWING,FOLLOW_THROUGH,cut);
@@ -410,7 +413,7 @@ export function islandEnemy(kind:'crab'|'pirate'|'gunner',captain=false) {
     'kfuuunnnk','kuunnnnnk','.knnnnsk','..kkkkk'],0,0,1.22,4.5,4.5) : null;
   if(ball) group.add(ball);
   const shots=sprite ? captainShots(piece,group,sprite) : null;
-  return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
+  return {group,update(enemy:PatrolMonster|null,time:number,acc:number,intro?:BossIntro) {
     const shot=enemy?.cannon?.shot;
     if(ball) {
       ball.visible=!!shot;
@@ -421,14 +424,16 @@ export function islandEnemy(kind:'crab'|'pirate'|'gunner',captain=false) {
     if(!enemy?.visible) return;
     const fallen=fallPose(enemy.collapse);
     const walk=enemy.canAttack && !ball ? Math.sin(enemy.stride*.48) : 0;
-    body.position.set(enemy.x,enemy.y+(kind==='crab' ? Math.abs(walk)*.04-.16*fallen : 0),1.04);
+    // Leap from the rigging, then salute with the sabre.
+    const leap=intro ? 1-intro.landing : 0;
+    body.position.set(enemy.x-enemy.facing*leap*2.4,enemy.y+leap*(5.6-2*leap)+(kind==='crab' ? Math.abs(walk)*.04-.16*fallen : 0),1.04);
     const size=captain?CAPTAIN_SIZE:1;
     body.scale.set(enemy.facing*size,size,1);
     body.rotation.z=enemy.arsenal?.aiming ? 0 : enemy.facing*enemy.stagger*.58;
     if(!enemy.hearts && kind!=='crab') topple(body,enemy,.78*size,.42*size);
     const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;
     for(const mat of materials) if(mat!==ball?.material) mat.color.setScalar(1+enemy.hitFlash*5);
-    pose(walk,t,enemy.rules.windup,time,enemy.guardPose,enemy);
+    pose(walk,intro ? intro.pose*(enemy.rules.windup-enemy.sabre!.drive) : t,enemy.rules.windup,time,enemy.guardPose,enemy);
     shots?.(enemy,acc);
     finish.enemy(enemy);
   }};

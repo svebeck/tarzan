@@ -8,7 +8,7 @@ const FIXED=RAPIER.QueryFilterFlags.ONLY_FIXED;
 const GRAVITY=22, FLIGHT=1.04;
 export const BLAST_RADIUS=2.35;
 export const CAPTAIN_SIZE=2;
-export const PISTOL_HEIGHT=1.26,PISTOL_REACH=2;
+export const PISTOL_HEIGHT=1.41,PISTOL_REACH=2;
 const THROW_HEIGHT=2.65;
 export const macawPerch=(boss:PatrolMonster)=>({x:boss.x-boss.facing*.94,y:boss.y+2.24});
 const LIFT=.68,SWOOP=.78,RETURN=1.05;
@@ -16,11 +16,17 @@ type Flight={returnFrom?:Point;from:Point;target:Point;position:Point;age:number
 export const FUSE=FLIGHT+.68;
 const windup={pistol:.68,grenade:.64};
 
+const expeditionWindup={pistol:1.15,grenade:1.25};
+
 export class CaptainArsenal {
+  expedition=false;
+  private get warning(){return this.expedition ? expeditionWindup : windup;}
   private readonly pellet=new RAPIER.Ball(.075);
   private readonly bomb=new RAPIER.Ball(.22);
   private readonly blast=new RAPIER.Ball(BLAST_RADIUS);
   private readonly beak=new RAPIER.Ball(.19);
+  private rest=0;
+  get resting(){return this.rest>0 && !this.aiming && !this.shot && (!this.flight || this.flight.age>=LIFT+SWOOP);}
   private birdCooldown=0;
   flight:Flight|null=null;
   diving=false;
@@ -48,12 +54,15 @@ export class CaptainArsenal {
   explosion:Point|null=null;
   get aiming() {return this.action!==null;}
   get callingBird() {return !!this.flight && this.flight.age<LIFT;}
-  get holdingGround() {return this.aiming || (!!this.flight && this.flight.age<LIFT+SWOOP) || this.shot?.kind==='grenade';}
-  get progress() {return this.action ? this.elapsed/windup[this.action] : 0;}
+  get holdingGround() {
+    return this.rest>0 || this.aiming || (!!this.flight && this.flight.age<LIFT+SWOOP) ||
+      (this.expedition ? !!this.shot : this.shot?.kind==='grenade');
+  }
+  get progress() {return this.action ? this.elapsed/this.warning[this.action] : 0;}
 
   clear() {
     this.action=this.shot=this.fired=this.impact=this.explosion=null;
-    this.flight=null;this.diving=false;this.birdCooldown=0;
+    this.rest=0;this.flight=null;this.diving=false;this.birdCooldown=0;
     this.callOnShot=false;
     this.parry=false;this.hooks=this.sinceHook=0;
     this.elapsed=0;this.next='pistol';this.cooldown=.4;
@@ -113,13 +122,14 @@ export class CaptainArsenal {
   private fly(world:RAPIER.World,boss:PatrolMonster,p:Point,shape:RAPIER.Shape,dt:number) {
     this.diving=false;
     this.birdCooldown=Math.max(0,this.birdCooldown-dt);
-    const cut=(boss.sabre?.move==='stab' || boss.attackPhase===2) && (boss.attackTime??0)>boss.rules.windup;
-    // In phase two the bird covers both sabre moves, blocks and pistol fire.
-    const cover=(this.callOnShot && this.shot?.kind==='pistol') || (boss.bossPhase===2 && boss.blockFlash>0);
-    if(!this.flight && !this.birdCooldown && (this.explosion || cut || cover) &&
+    const cut=(boss.sabre?.move==='stab' || boss.attackPhase===2) && (boss.attackTime??0)>boss.rules.windup &&
+      (boss.attackTime??0)<boss.rules.windup+.12;
+    // A dive belongs to the attack, never to a block during recovery.
+    const cover=this.callOnShot && this.shot?.kind==='pistol';
+    if((!this.expedition || boss.bossPhase===2) && !this.flight && !this.birdCooldown && (this.explosion || cut || cover) &&
        Math.abs(p.x-boss.x)<17 && p.y>boss.y-.1) {
       const from=macawPerch(boss);
-      this.flight={from,position:{...from},target:{x:p.x,y:boss.y+1.32},
+      this.flight={from,position:{...from},target:{x:p.x,y:boss.y+1.52},
         age:0,facing:Math.sign(p.x-from.x)||boss.facing,spent:false};
       this.birdCooldown=5;
       this.cooldown=Math.max(this.cooldown,LIFT+SWOOP);
@@ -164,13 +174,19 @@ export class CaptainArsenal {
     this.parry=false;
     if((this.sinceHook-=dt)<=0)this.hooks=0;
     this.fired=this.impact=this.explosion=null;
+    const wasAttacking=!!this.shot || !!this.flight && this.flight.age<LIFT+SWOOP;
+    this.rest=Math.max(0,this.rest-dt);
     const hit=this.shot ? this.advance(world,p,shape,dt) : undefined;
     const peck=this.fly(world,boss,p,shape,dt);
+    // Start the whole opening after the last threat has passed, including
+    // a phase-two parrot that follows the grenade or sabre.
+    if(this.expedition && wasAttacking && !this.shot && (!this.flight || this.flight.age>=LIFT+SWOOP))
+      this.rest=boss.bossPhase===2 ? 1.85 : 2.35;
     this.cooldown=Math.max(0,this.cooldown-dt);
     if(this.action) {
       const before=this.elapsed;
       this.elapsed+=dt;
-      const release=windup[this.action];
+      const release=this.warning[this.action];
       if(before<release && this.elapsed>=release)this.launch(boss,this.action);
       if(this.elapsed>=release+.32)this.action=null;
     } else if(!this.shot && !this.cooldown && boss.canAttack) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { PatrolMonster } from '../src/patrol-monster.ts';
+import { SpiderWebs } from '../src/spider-web.ts';
 import { YetiFight } from '../src/yeti.ts';
 import { WizardDuel } from '../src/wizard-duel.ts';
 
@@ -31,7 +32,7 @@ test('bear gives a full warning, then keeps its committed speed through the half
       }
       bear.hearts=bear.rules.hearts/2;
       bear.step(world,dt);
-      assert.equal(bear.vx,direction===1 ? 10 : -14);
+      assert.equal(bear.vx,expedition ? (direction===1 ? 8 : -12) : (direction===1 ? 10 : -14));
       while(bear.attackTime!==null)bear.step(world,dt);
       assert.ok(Math.abs((bear.x-start)*direction-(expedition ? 12 : 14.5))<.25);
     }
@@ -138,4 +139,148 @@ test('a late hit cannot turn an ordinary royal slam into a heavy wave',t=>{
     assert.equal(king.slam.heavy,heavy);
     assert.equal(hit,heavy);
   }
+});
+
+test('the Queen anchors to the roof, finishes two volleys and rests between them even under pressure',t=>{
+  const world=arena(t),shape=new RAPIER.Ball(.4);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(5,1).setTranslation(22,13));
+  world.step();
+  const durations=[];
+  for(const hp of [42,20]){
+    const queen=new PatrolMonster('webSpider',area),webs=new SpiderWebs();
+    queen.setExpeditionHealth(42);
+    queen.hearts=hp;
+    const shots=[],path=[],rests={rest:0,land:0};
+    for(let i=0;i<1800;i++){
+      queen.step(world,dt);
+      webs.step(world,queen,{x:17,y:6},shape,dt,false);
+      if(path.at(-1)!==webs.phase)path.push(webs.phase);
+      if(webs.fired)shots.push(webs.phase);
+      if(webs.phase==='climb')assert.ok(Math.abs(queen.silkTip-12)<.001);
+      if(webs.phase==='roof'){
+        assert.ok(queen.inverted);
+        assert.ok(queen.y>9 && queen.y<12);
+      }
+      if(queen.restingSpider){
+        assert.ok(!webs.shot && !webs.aim && !queen.inverted && !queen.countering);
+        assert.ok(Math.abs(queen.y-area.y)<.001);
+        if(!rests[webs.phase]++){
+          const before=queen.hearts;
+          assert.ok(queen.hit(1,'pickaxe'));
+          assert.equal(queen.hearts,before-1.5);
+        }else if(queen.ready && i%52===0)queen.hit(1,'grapple');
+      }
+      if(webs.phase==='ground' && rests.land)break;
+    }
+    assert.deepEqual(path,['ground','rest','silk','climb','roof','drop','land','ground']);
+    assert.deepEqual(shots,['ground','ground','ground','roof','roof','roof']);
+    assert.ok(rests.rest>=180 && rests.land>=192);
+    durations.push(rests);
+    queen.resetBoss();webs.clear();
+    assert.ok(!queen.silkTip && !queen.nest && !queen.inverted && !webs.shot);
+  }
+  assert.ok(durations[1].rest<durations[0].rest && durations[1].land<durations[0].land);
+});
+
+test('Bristleback alternates charges and stationary paw slams, exposing his mask only after impact',t=>{
+  const world=arena(t),bear=new PatrolMonster('wolf',{...area,boss:'bear'});
+  bear.setExpeditionHealth(44);
+  bear.hearts=22;
+  for(const slam of [false,true,false,true]){
+    const start=bear.x,dir=start>22?-1:1;
+    bear.beginAttack(dir);
+    assert.equal(bear.pawSlam,slam);
+    const hp=bear.hearts;
+    bear.hit(-dir,'pickaxe');
+    assert.equal(bear.hearts,hp);
+    while(bear.attackTime<bear.rules.windup+bear.rush+.22)bear.step(world,dt);
+    assert.equal(bear.slamOpening,slam);
+    assert.equal(bear.x===start,slam);
+    bear.hit(-dir,'pickaxe');
+    assert.equal(bear.hearts,hp-(slam?2:0));
+    while(bear.attackTime!==null)bear.step(world,dt);
+    assert.ok(!bear.pawSlam);
+  }
+});
+
+test('a punish hit cannot cancel an Expedition opening into a fresh counter',t=>{
+  const world=arena(t);
+  for(const m of [new PatrolMonster('mummy',{...area,boss:'pharaoh'}),
+    new PatrolMonster('pirate',{...area,boss:'captain'}),new PatrolMonster('wizard',area),
+    new PatrolMonster('knight',{...area,king:true}),new PatrolMonster('knight',{...area,blackKnight:true})]){
+    m.setExpeditionHealth(48);
+    m.beginAttack(-1,false,2);
+    m.hit(1,'pickaxe');
+    assert.equal(m.hearts,47.5);
+    for(let n=0;n<150 && !m.opening;n++)m.step(world,dt);
+    assert.ok(m.opening && m.attackDuration-m.attackTime>1.5);
+    m.hit(1,'pickaxe');
+    assert.equal(m.hearts,46);
+    for(let n=0;n<60;n++){
+      m.step(world,dt);
+      assert.ok(m.opening && !m.canAttack && !m.guarding && !m.countering);
+    }
+  }
+});
+
+test('two Yeti shots leave a full rest measured from the second impact',t=>{
+  const world=arena(t),fight=new YetiFight({...area,landing:{x:10,y:0}});
+  const player={translation:()=>({x:10,y:5.8})},shape=new RAPIER.Ball(.4);
+  let shots=0,frames=0;
+  for(let i=0;i<780 && shots<3;i++){
+    fight.step(world,player,shape,dt);
+    if(fight.event==='fire')shots++;
+    if(fight.resting){
+      assert.equal(shots,2);
+      assert.ok(!fight.windup && !fight.shot);
+      frames++;
+    }
+  }
+  assert.equal(shots,3);
+  assert.ok(frames>=170);
+});
+
+test('Black Gale steps back after a lunge and waits for the entire macaw dive before lowering his sabre',t=>{
+  const world=arena(t),shape=new RAPIER.Ball(.35);
+  const captain=new PatrolMonster('pirate',{...area,boss:'captain'});
+  captain.setExpeditionHealth(48);
+  captain.hearts=20;
+  captain.beginAttack(1);
+  const guns=captain.arsenal;
+  let farthest=area.x,swoop=false,opening=0;
+  for(let f=0;f<300;f++){
+    captain.step(world,dt);
+    guns.step(world,captain,{x:24,y:5.8},shape,dt);
+    farthest=Math.max(farthest,captain.x);
+    if(guns.diving)swoop=true;
+    if(guns.resting){
+      assert.ok(swoop && captain.opening && !captain.canAttack && !guns.shot);
+      if(!opening)captain.hit(-1,'pickaxe');
+      opening++;
+    }else if(opening)break;
+    else assert.ok(!captain.opening);
+  }
+  assert.ok(farthest>area.x+.6 && Math.abs(captain.x-area.x)<.1);
+  assert.ok(opening>100);
+  assert.equal(captain.hearts,18.5);
+  captain.resetBoss();
+  assert.ok(!guns.flight && !guns.holdingGround && !captain.opening);
+});
+
+test('the wizard finishes his opening before blinking away from a threshold hit',t=>{
+  const world=arena(t),shape=new RAPIER.Ball(.35),duel=new WizardDuel({west:15,east:23,floor:5});
+  const m=duel.boss;
+  m.setExpeditionHealth(96);
+  m.hearts=65;
+  const tick=()=>{m.step(world,dt);duel.step(world,{x:21,y:5.8},shape,dt);};
+  for(let f=0;f<140 && !m.opening;f++)tick();
+  assert.ok(m.opening);
+  m.hit(1,'pickaxe');
+  for(let f=0;f<110;f++){
+    tick();
+    assert.equal(m.x,23);
+    assert.ok(!duel.aim && !duel.blink && m.opening);
+  }
+  for(let f=0;f<100 && !duel.blink;f++)tick();
+  assert.equal(m.x,15);
 });

@@ -1103,7 +1103,9 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
 }
 
 // Small silhouettes for the passive abilities, using the pickup colours.
+import {bearskinPixels} from './bearskin.ts';
 const badges={
+  'bearskin-hud':bearskinPixels,
   'spin-hud':[
     '.....kkkk.....','...kkwLLLkk...','..kwLFFfFLLk.k','.kwFjk..kFLkkk',
     '.kFjk.kk.kLLLk','kLFk.kwLk.kkkk','kLFkkwLFFk....','....kLFFjkkFLk',

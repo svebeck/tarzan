@@ -1,3 +1,4 @@
+import type {BossIntro} from './boss-intro.ts';
 import {BEAST_SCALE,beastPart,type BeastPart} from './beast-sprites.ts';
 import * as T from 'three';
 import {pixelRig} from './forest-enemies.ts';
@@ -26,19 +27,21 @@ export function worldBossArt(kind:WorldBoss|'wildBear') {
   const claws=bear ? piece(['....www','..hh...','....www','..hh...','....www'],14,9,.09) : null;
   const bubbles=bear ? [] : Array.from({length:11},()=>piece(['.ww.','w..L','L..G','.GG.'],0,0,.1,2));
   const finish=deathFinish(group);
-  return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
+  return {group,update(enemy:PatrolMonster|null,time:number,acc:number,intro?:BossIntro) {
     group.visible=!!enemy?.visible;
     if(!enemy?.visible) return;
-    head.visible=!enemy.dive;
+    // Expedition can already have committed to a dive on its first tick.
+    // Present the coiled head, then sink back into the real breach cue.
+    head.visible=!enemy.dive || !!intro && intro.progress<.78;
     for(const coil of coils)coil.visible=head.visible;
     bubbles.forEach((b,i)=>{
-      b.visible=!!enemy.dive;
+      b.visible=!head.visible;
       const rise=(time*2+i*.27)%1;
       b.position.set(.56*Math.sin(13*i+rise),.08+.68*rise,.1);
       b.scale.setScalar(1-.7*rise);
     });
     const t=enemy.attackTime===null?-1:enemy.attackTime+acc*enemy.attackRate;
-    const wind=t<0?0:Math.min(1,t/enemy.rules.windup)*(1-T.MathUtils.smoothstep(t,enemy.rules.windup-.06,enemy.rules.windup+.08));
+    const wind=intro ? intro.pose : t<0?0:Math.min(1,t/enemy.rules.windup)*(1-T.MathUtils.smoothstep(t,enemy.rules.windup-.06,enemy.rules.windup+.08));
     const smooth=T.MathUtils.smoothstep;
     const drive=smooth(t,enemy.rules.windup-.06,enemy.rules.windup+.07)*
       (1-smooth(t,enemy.rules.windup+enemy.rush-.13,enemy.rules.windup+enemy.rush));
@@ -78,7 +81,8 @@ export function worldBossArt(kind:WorldBoss|'wildBear') {
       // Drop the neck onto the coils. Rotating the whole snake like a
       // biped would send the tail several tiles through the floor.
       const fall=fallPose(enemy.collapse);
-      const rise=(8+6*wind-4*drive-5*recovery)*(1-fall);
+      const submerge=enemy.dive && intro ? smooth(intro.progress,.61,.78) : 0;
+      const rise=(8*(intro?.landing ?? 1)+6*wind-4*drive-5*recovery)*(1-fall)*(1-submerge);
       const lean=4*drive-2*wind;
       coils.forEach((coil,i)=>{
         const neck=Math.max(0,1-i/6);

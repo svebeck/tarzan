@@ -13,7 +13,7 @@ export const hatches=[27,48];
 export const hatchWidth=3;
 export const spikes=[{x:37,y:floor,width:1.75},...hatches.map(x=>({x:x+hatchWidth/2,y:floor-2,width:2.5}))];
 export const keyHeight=floor+3.26;
-export const axeLength=1.31,bladeRadius=.55;
+export const axeLength=1.12,bladeRadius=.55;
 export const axeMounts=[62,65.5];
 type Point=RAPIER.Vector;
 type Hazard='spikes'|'maiden'|'pendulum';

@@ -5,6 +5,7 @@ type Kind='lily'|'flower'|'raft'|'log'|'slab'|'orchid'|'spring'|'pan';
 type Pad={kind:Kind;x:number;y:number;base:number;width:number;hearts:number;timer:number};
 export const jaws=[22,38,53,68];
 export const briars=[34,52,61];
+export const briarTip=27.4;
 export function jawGap(t:number,i:number) {
   const phase=(t+i*.86+1.4)%3.5;
   return Math.min(5,Math.max(0,phase<2.1 ? (2.1-phase)*11 : (phase-2.7)*7));
@@ -31,7 +32,7 @@ export class RiverTrial {
       return '';
     }
     switch(this.id) {
-      case 149:return this.clock ? 'Duck under the arch! If the root curls back, return to the stump.' : '';
+      case 149:return this.clock ? 'Run under the arch before the root curls back.' : '';
       default:return '';
     }
   }
@@ -58,7 +59,7 @@ export class RiverTrial {
           const cycle=this.clock++%950;
           pad.x=23+47*Math.max(0,Math.min(1,cycle/340,(800-cycle)/340));
         }
-        if(briars.some(u=>x>u-.15 && x<u+3.15) && foot<28 && y+g.footOffset>27.18) return 'thorns';
+        if(briars.some(u=>x>u-.15 && x<u+3.15) && foot<28 && y+g.footOffset>briarTip) return 'thorns';
         break;
       case 143: {
         const croc=g.monsters[0];

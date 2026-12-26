@@ -1,3 +1,4 @@
+import {reinforceFloor} from './cave.ts';
 import { HEIGHT, Material, WIDTH } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
 
@@ -194,6 +195,7 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
     solid[76+50*WIDTH]=snow;
     solid[77+50*WIDTH]=ice;
   }
+  const layout={solid,water,lava};
   if(pass===7) {
     const fill=(left:number,right:number,bottom:number,top:number,material:number)=>{
       for(let y=bottom;y<top;y++) solid.fill(material,left+y*WIDTH,right+y*WIDTH);
@@ -210,12 +212,13 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
     fill(58,60,37,42,Material.Obsidian);
     fill(54,63,42,45,Material.Bedrock);
     fill(54,63,45,46,snow);
-    // Keep the summit and the soft landing bank intact under the diggable caps.
+    // Protect the landing bowl, pillars and snowy throwing platforms.
     fill(63,70,0,34,Material.Bedrock);
     fill(90,98,0,48,Material.Bedrock);
+    reinforceFloor(layout,63,98,33,49);
   }
   return {
-    level:{layout:{solid,water,lava},spawn:{x:pass===0 ? 8.5 : 6.5,y:land[0][2]+.81},leftBoundary:3.1,
+    level:{layout,spawn:{x:pass===0 ? 8.5 : 6.5,y:land[0][2]+.81},leftBoundary:3.1,
       startingGear:[],crates:[],storySled:pass===3,
       pickups:pass===2 ? [{kind:'shovel',x:55.5,y:42.85}] :
         pass===3 ? [{kind:'pickaxe',x:11.5,y:40.85}] :

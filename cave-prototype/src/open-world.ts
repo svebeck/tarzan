@@ -1,15 +1,17 @@
+import {coastalPass} from './coastal-pass.ts';
+import {firstDescent} from './first-descent.ts';
 import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
 import {galleryRoosts,populateCaverns} from './cavern-life.ts';
 import {carveAbyss,throneX} from './abyss.ts';
 import {carveTomb} from './tomb.ts';
 import {Material as M,ridge} from './generator.ts';
-import {recessPools} from './cave.ts';
+import {recessPools,reinforceFloor} from './cave.ts';
 import type {AuthoredLevel} from './game.ts';
 import type {Ladder} from './woodlands.ts';
 import {carveUnderworld,carveSilkHollow,carveEchoLoft,galleryName,silkCamp} from './underworld.ts';
 import {carveDepths} from './forgotten-depths.ts';
 import {connectDepths} from './deep-passages.ts';
-import {carveGearRoutes} from './gear-routes.ts';
+import {carveGearRoutes,carveCampDescent} from './gear-routes.ts';
 import {carveSettlements,settlementAt} from './lost-settlements.ts';
 import {classicPortals} from './relic-portals.ts';
 import {carveShovelMine,carveToolRoom,shapeStarterMine,mineFire,toolCache,toolGate,mineSpider,mineRoosts} from './shovel-mine.ts';
@@ -17,7 +19,7 @@ import {carveRoyalPassage,insideVault,vault} from './royal-vault.ts';
 import {carveHighPass,liftHead,summit,summitFire} from './high-pass.ts';
 import {growMangrove,mangrove,riverCoil} from './river-coil.ts';
 import {burialChamber,connectSunTomb,carveSunTomb,tombFire,oldSunKing} from './sun-tomb.ts';
-import {growCanopy,lookout,canopyLines} from './forest-canopy.ts';
+import {growCanopy,lookout,canopyLines,forestSpin,lair} from './forest-canopy.ts';
 import {depth,upperHeight,deepName} from './world-depth.ts';
 import {expandWorld,drownedCity} from './deep-world.ts';
 import {deepMaterials} from './deep-materials.ts';
@@ -63,7 +65,7 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
     if(x<287 || x>=315) return y>=119 ? 'Battlements' : 'Royal chambers';
     return y<114 ? 'Throne room' : 'Battlements';
   }
-  if(x>=146 && x<=228 && y>=109)return x<178 ? 'Crown walk' : x<209 ? 'Bear ridge' : 'East lookout';
+  if(x>=146 && x<=237 && y>=109)return x<178 ? 'Crown walk' : x<210 ? 'High boughs' : 'Bristleback’s lair';
   if(x>=319 && x<384 && y>=73 && y<89){
     if(x<333)return 'Sand vault';
     return y<77 ? 'Buried passage' : 'Sun causeway';
@@ -94,8 +96,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29;
-export const worldVersion=29;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32;
+export const worldVersion=32;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -356,7 +358,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   box(152,94,2,3,M.Dirt);
   box(159,94,1,3,M.Wood);
   box(154,96,5,1,M.Wood);
-  if(canopy)growCanopy(surface,box,shaft);
+  if(canopy)growCanopy(surface,box,shaft,version>=32 ? 'horn' : version>=31 ? 'cliff' : version===30 ? 'log' : 'old');
   else {
     box(187,116,19,2,M.Wood);
     shaft(185,102,118);
@@ -464,8 +466,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   // seeded gallery at a different height.
   box(179,39,2,Math.max(3,floors[1][179]-39+2),M.Air);
   // Submerged rooms may have a solid ceiling below the waterline.
-  function fillWater(left:number,right:number,bed:number,top:number){
-    for(let y=bed;y<top;y++)water.fill(1,left+y*width,right+y*width);
+  function fillWater(left:number,right:number,bed:number,top:number,amount=1){
+    for(let y=bed;y<top;y++)water.fill(amount,left+y*width,right+y*width);
   }
   if(!legacy)carveUnderworld({box,fillWater,shaft,floors});
   if(shortcuts){
@@ -529,11 +531,23 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     shaft(293,39,58);
     shaft(299,58,66);
   }
-  if(river)growMangrove(surface,box,shaft,fillWater);
+  if(river)growMangrove(surface,box,shaft,fillWater,version>=32);
   if(mine)carveShovelMine({box,fillWater,shaft},version>=18);
   if(version>=18)shapeStarterMine(surface,box,solid,width);
   if(version>=28)carveToolRoom(box);
   if(version>=29)carveEchoLoft(box,floors[1]);
+  const rollPassages=version>=30 ? firstDescent(box,floors[0][150]) : undefined;
+  if(rollPassages){
+    ladders.find(l=>l.x===257)!.top=90;
+    for(const l of ladders){
+      if(l.x===81)l.bottom=80;
+      if(l.x===81 || l.x===30)l.landing=true;
+    }
+    ladders.splice(ladders.findIndex(l=>l.x===35),1);
+    coastalPass(surface,box,fillWater);
+    shaft(116,93,96);
+    ladders.push({x:121,bottom:93,top:96,landing:true});
+  }
   // Seal only the outer boundary, including the sky above the cliffs.
   box(0,0,width,2,M.Bedrock);
   box(0,0,2,height,M.Bedrock);
@@ -549,7 +563,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   }else{
     enemy('crab',37);enemy('pirate',72);
   }
-  enemy('wolf',115);
+  enemy('wolf',version>=30 ? 125 : 115);
   if(canopy)enemy('bandit',161,117,3);
   else enemy('bandit',175);
   enemy('scorpion',254);enemy('mummy',351);enemy('cactus',366);
@@ -572,7 +586,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   // expandWorld raises all upper patrols, including the summoned army.
   const sunKing=version>=21 ? {...burialChamber,y:burialChamber.y-depth} : oldSunKing;
   patrols.push(
-    bossPatrol('bear',{x:198,y:118,left:188,right:204}),
+    bossPatrol('bear',version>=30 ? lair : {x:198,y:118,left:188,right:204}),
     bossPatrol('captain',{x:16,y:95,left:8,right:27}),
     bossPatrol('pharaoh',{...sunKing,left:369,right:381}),
     bossPatrol('serpent',{...riverCoil,left:440,right:455}),
@@ -592,19 +606,28 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     patrols.push({kind:'troll',caveTroll:true,x:558.5,y:118,left:556,right:562},
       {kind:'bat',x:569,y:125,left:564,right:574,icicle:true});
   }
-  const level:AuthoredLevel={
+  const level:AuthoredLevel={rollPassages,
     mangrove:river ? mangrove : undefined,
     wizard:{floor:39+depth,west:288,east:302},keyDoor:{x:318.5,y:13},
     yeti:highPass ? summit : {x:630,y:122,landing:{x:614,y:113}},
     webSpider:{x:163,y:39,left:151,right:174,arenaLeft:148,dropSpots:[{x:151,y:39.8},{x:174,y:39.8}]},
     surface,layout:{width,height,solid,water,lava,swamp},ladders,patrols,crates:[],
     spawn:{x:141.5,y:99},startingGear:[],
-    pickups:[{kind:'shovel',x:146,y:98.8},{kind:'pickaxe',...(mine?toolCache:{x:157.5,y:94.8})},{kind:'gravityBoots',x:41,y:81.8},
+    pickups:[{kind:'shovel',x:146,y:98.8},{kind:'pickaxe',...(mine?toolCache:{x:157.5,y:94.8})},{kind:'gravityBoots',x:41,y:version>=30 ? 86.8 : 81.8},
       {kind:'ballBoost',x:338.5,y:77.5}],
     driftwood:coast ? [48.6,59.8].map(x=>({x,y:93.16})) : undefined,
-    ziplines:coast ? [...canopyLines(),{left:22,right:65,start:104,end:99}] : canopy ? canopyLines() : [{left:177,right:224,start:119,end:105}]
+    ziplines:coast ? [...canopyLines(version>=30),{left:22,right:65,start:104,end:99}] : canopy ? canopyLines() : [{left:177,right:224,start:119,end:105}]
   };
   if(version>=12){
+    if(version>=30){
+      level.pickups!.push({kind:'spin',...forestSpin});
+      enemy('crab',74,surface[74],2);
+      enemy('pirate',107,surface[107],1);
+      enemy('spider',164,110,1);
+      enemy('spider',151,126,1);
+      enemy('wolf',193,119,1);
+      enemy('bandit',202,118,2);
+    }
     expandWorld(level,seed,floors,version>=14);
     if(version>=13)deepMaterials(level.layout);
     if(version>=15)carveDepths(level);
@@ -624,6 +647,16 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(version>=18)level.roosts=[...galleryRoosts(level,version>=23),...mineRoosts,...(level.roosts ?? [])];
     if(version>=23)populateCaverns(level,floors);
     if(version>=27)carveSettlements(level);
+    if(version>=32)carveCampDescent(level);
+    // Mark structural tiles after all carving. The other bosses stand on
+    // bedrock, including the court floor opened by the scripted breach.
+    const {layout}=level;
+    reinforceFloor(layout,6,29,90+depth,95+depth); // hull and deck
+    reinforceFloor(layout,15,25,100+depth,105+depth); // grapple route off the ship
+    reinforceFloor(layout,284,286,39+depth,40+depth); // west step in the wizard's hall
+    reinforceFloor(layout,432,457,riverCoil.y+depth-2,riverCoil.y+depth+2);
+    reinforceFloor(layout,613,638,summit.landing.y+depth-2,summit.y+depth+3);
+    if(version>=21)reinforceFloor(layout,361,382,burialChamber.y-2,burialChamber.y);
     // Preserve the flooded city's surfacing ledge and the floating log crossing.
     if(version>=19)recessPools(level.layout,(left,right,top)=>
       (top===drownedCity.top && left<drownedCity.right && right>drownedCity.left) ||

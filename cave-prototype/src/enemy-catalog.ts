@@ -20,6 +20,7 @@ export const TROLL_BASH_WINDUP=.50;
 export const TROLL_BASH_DURATION=1.22;
 export const CAVE_TROLL_SCALE=.73;
 export const SPIDER_BOSS_SCALE=1.40;
+export const SPIDER_PIVOT=.87;
 export const BOSS_WEB_WINDUP=.48;
 export const BOSS_WEB_DURATION=1.65;
 export const overhead={
@@ -165,7 +166,7 @@ export const bossNames:Record<BossId,string>={
 // Fixed by the encounter and spawn, never by what the player has found.
 // The deeper galleries share enemies with the surface and get hardier variants.
 const guardianHealth:Record<BossId,number>={
-  webSpider:42,bear:46,captain:50,pharaoh:54,serpent:64,yeti:80,wizard:96,king:120,demon:174
+  webSpider:42,bear:44,captain:48,pharaoh:54,serpent:64,yeti:80,wizard:96,king:120,demon:174
 };
 export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;infernal?:boolean;icy:boolean;caveTroll:boolean;summoned:boolean},heightAboveDeepCaves:number):number{
   if(m.bossId)return guardianHealth[m.bossId];

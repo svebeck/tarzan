@@ -42,9 +42,13 @@ test('a guardian seal and its unclaimed prize are separate, including after relo
     const a=arenas.find(a=>a.id===s.id);
     const entry=guardian(restored,s.id);
     assert.ok(entry.earned && !entry.fitted);
+    if(s.id==='bear'){
+      assert.equal(restored.expedition.bearskin,0);
+      assert.equal(entry.unclaimed,'Bearskin Armour');
+    }
     assert.match(entry.leads[0].text,/left behind/);
     assert.equal(entry.leads[0].focus.x,a.x);
-    if(a.reward==='tank')restored.expedition.relics.add('tank');
+    if(a.reward==='tank' || a.reward==='bearskin')restored.expedition.relics.add(a.reward);
     else restored.owned.add(a.reward);
     assert.equal(guardian(restored,s.id).leads[0].focus,undefined);
   }

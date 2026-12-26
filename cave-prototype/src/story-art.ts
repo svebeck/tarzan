@@ -386,19 +386,19 @@ export function storyArt(texture:T.Texture) {
     return group;
   });
   let castPitch=0;
-  function showDuel(duel:WizardDuel,time:number,flare:number){
+  function showDuel(duel:WizardDuel,time:number,flare:number,arrival:number){
     const {boss,aim,charge,bolts,rescue,blink}=duel;
     actors.visible=magic.visible=true;
     toolBag.visible=false;
     wizard.visible=boss.visible;
-    wizard.position.set(boss.x,boss.y+(boss.hearts ? .07+.053*Math.sin(time*5) : 0),1.08);
+    wizard.position.set(boss.x,boss.y+arrival*1.32+(boss.hearts ? .07+.053*Math.sin(time*5) : 0),1.08);
     wizard.scale.set(boss.facing,1,1);
     if(!boss.hearts) topple(wizard,boss,1.14,.47);
     snapActor(wizard);
     // Preserve the pointing pose through the volley and let the staff
     // rebound with the cape following a beat later.
     const sinceShot=(boss.attackTime ?? -1)-boss.rules.windup;
-    const cast=sinceShot>=0 ? 1-T.MathUtils.smoothstep(sinceShot,.03,.30) : charge;
+    const cast=arrival ? arrival : sinceShot>=0 ? 1-T.MathUtils.smoothstep(sinceShot,.03,.30) : charge;
     const recoil=sinceShot>=0 ? Math.sin(Math.PI*T.MathUtils.smoothstep(sinceShot,0,.4)) : 0;
     const brace=boss.guardPose;
     wizardUpper.rotation.z=-.13*cast+.23*boss.hitFlash+.17*recoil+.12*brace;
@@ -406,9 +406,13 @@ export function storyArt(texture:T.Texture) {
     wizardHead.rotation.z=.13*cast-.16*recoil-.24*brace;
     if(aim)castPitch=Math.atan2(aim.y,Math.abs(aim.x));
     staff.rotation.z=-.15+(-1.29+castPitch)*cast+.29*recoil+.47*brace;
-    staffGlow.visible=boss.hearts>0;
+    if(boss.opening){
+      staff.rotation.z=-1.05;
+      wizardHead.rotation.z=-.22;
+    }
+    staffGlow.visible=boss.hearts>0 && !boss.opening;
     staffGlow.material.opacity=.46+cast*.54+.35*brace;
-    wizardWarp.update(boss.hearts ? blink*.89 : 0,boss.x,boss.y+1.15,1);
+    wizardWarp.update(boss.hearts ? Math.max(blink*.89,arrival*.8) : 0,boss.x,wizard.position.y+1.15,1);
     if(!boss.hearts) {
       wizardCape.rotation.z=-1.24*boss.collapse;
       wizardHead.rotation.z=-.22*boss.collapse;
@@ -454,7 +458,7 @@ export function storyArt(texture:T.Texture) {
     }
   }
   const family=familyArt(root,person);
-  return {root,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1,hookAscent=false) {
+  return {root,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1,hookAscent=false,arrival=0) {
     speech.text='';
     root.visible=!!chapter;
     if(court) court.group.visible=false;
@@ -470,7 +474,7 @@ export function storyArt(texture:T.Texture) {
         lessonCue.visible=spell.visible=strikeLight.visible=lostGear.group.visible=false;
         wife.group.visible=child.group.visible=spider.visible=false;
         for(const troll of trolls)troll.group.visible=false;
-        showDuel(duel,time,0);
+        showDuel(duel,time,0,arrival);
         if(duel.courtWarp<1){
           wizard.position.set(301.5,202.08,1.08);
           wizard.scale.x=-1;
@@ -512,7 +516,7 @@ export function storyArt(texture:T.Texture) {
       for(const troll of trolls) troll.group.visible=false;
       spiderWarp.reset();
       if(duel) {
-        showDuel(duel,time,playerFlare);
+        showDuel(duel,time,playerFlare,arrival);
         return;
       }
       wizardWarp.reset();

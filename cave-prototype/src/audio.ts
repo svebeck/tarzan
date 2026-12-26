@@ -3,7 +3,7 @@ import {Soundtrack} from './music.ts';
 import {EnemyAmbience,type EnemyCue} from './enemy-ambience.ts';
 import {enemySample,enemySampleRate,type EnemySample} from './enemy-sounds.ts';
 import type {Game} from './game.ts';
-import type {Theme} from './score.ts';
+import {battleMusic,type Theme} from './score.ts';
 
 const sounds={
   ...effectSounds,
@@ -17,7 +17,7 @@ const sounds={
   dad:{url:new URL('./assets/audio/dad.mp3',import.meta.url),gain:.42},
   mum:{url:new URL('./assets/audio/mum.mp3',import.meta.url),gain:.53},
 };
-type SceneSound='rain'|'woodland'|'cave'|'raid'|'duel';
+type SceneSound='rain'|'woodland'|'cave'|'raid';
 type RaidVoice='trolls'|'help'|'dad'|'mum'|'wizard';
 type Sound=keyof typeof sounds;
 type PlayingSound={source:AudioScheduledSourceNode;gain:GainNode};
@@ -147,12 +147,12 @@ export class GameAudio {
     if(!ctx || this.paused)return;
     // Let cinematic music take over. Require a short stay across a boundary
     // so jumps at a cave mouth don't keep restarting both arrangements.
-    const next=this.scene==='raid' || this.scene==='duel' ? undefined : environment;
+    const next=this.scene==='raid' ? undefined : environment;
     if(next!==this.candidate){
       this.candidate=next;
       this.changedAt=ctx.currentTime;
     }
-    if(next!==this.theme && (!next || !this.theme || next==='captain' || ctx.currentTime-this.changedAt>=.85)){
+    if(next!==this.theme && (!next || !this.theme || battleMusic(next) || battleMusic(this.theme) || ctx.currentTime-this.changedAt>=.85)){
       this.theme=next;
       if(this.caveMusic)this.fadeOut(this.caveMusic,.32);
       this.caveMusic=undefined;
@@ -185,8 +185,7 @@ export class GameAudio {
     if(scene==='woodland') {
       this.play('woodlandBirds',true);
       this.play('woodland',true);
-    } else if(scene==='duel') this.play('raid',true);
-    else if(scene!=='cave')this.play(scene,scene==='rain');
+    } else if(scene!=='cave')this.play(scene,scene==='rain');
   }
 
   updateCaveAmbience(dt:number) {

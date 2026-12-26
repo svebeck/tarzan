@@ -5,12 +5,28 @@ import {Material as M,ridge} from './generator.ts';
 // Each passage uses the same pickups, controls and terrain as the rest of
 // Expedition. The gold is saved independently of the route used to reach it.
 export const routeGold=[
-  ['rafters',56,77,8],['siphon',447,12,10],['kiln',134,14,9],['skate',607,21,8]
+  ['rafters',56,77,8],['siphon',447,12,10],['kiln',134,14,9],['skate',607,21,8],
+  ['geode',573,12,4]
 ] as const;
 export const siphons=[
   {x:429,bottom:12,top:53,width:4},
   {x:463,bottom:12,top:58,width:5}
 ];
+
+// A trail of snowy crystal teeth down the west face of the Spires.
+// The gap on the left stays open for gliders heading for the camp.
+export function carveCampDescent(level:AuthoredLevel){
+  const box=terrainBox(level);
+  box(529,26,2,1); // clear the last crystal lip over the camp's foundations
+  // Keep the original standard-tank launch from x539 to x557 clear.
+  for(const [x,y,width,height] of [[545,47,14,5],[538,37,5,5],[533,31,5,3]]){
+    for(let i=0;i<width;i++){
+      const depth=Math.min(height,1+i,width-i);
+      box(x+i,y-depth,1,depth,i<4 ? M.Crystal : M.Stone);
+    }
+    box(x+1,y-1,Math.min(4,width-2),1,M.Snow);
+  }
+}
 
 export function carveGearRoutes(level:AuthoredLevel){
   const box=terrainBox(level);

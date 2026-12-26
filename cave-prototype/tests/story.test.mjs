@@ -1,3 +1,4 @@
+import {finishBoss} from './finish-boss.mjs';
 import {caves,snows,forests,swamps,deserts,islands,castles} from '../src/expedition.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -958,6 +959,9 @@ test('the castle can be cleared from an empty inventory by fighting, freeing the
     assert.equal(duel.bolts.length,0);
     assert.equal(storyPortalReady(CASTLE_CHAPTER,true,0,duel.familySafe),false);
     const p=()=>game.player.translation();
+    assert.ok(game.keyHidden && game.bossEnding);
+    finishBoss(game);
+    game.step(0);
     advanceUntil(game,()=>game.hasKey,120,Math.sign(game.key.x-p().x));
     advanceUntil(game,()=>p().x>=90.25,200,1);
     advanceUntil(game,()=>p().y>41.7,300,0,{vertical:1});
@@ -965,6 +969,7 @@ test('the castle can be cleared from an empty inventory by fighting, freeing the
     assert.equal(game.camp.id,'throne');
     assert.equal(game.king.hearts,0);
     for(let i=0;i<2000 && duel.throne!=='won';i++){
+      if(game.bossEnding){finishBoss(game);game.step(0);continue;}
       const target=game.monsters.filter(m=>m.kind==='knight' && m.hearts)
         .sort((a,b)=>Math.abs(a.x-p().x)-Math.abs(b.x-p().x))[0];
       assert.ok(target,JSON.stringify([duel.throne,game.hearts,p(),game.respawns,game.respawnReason]));
@@ -1519,12 +1524,13 @@ test('the Tollworks crate and ball launch lead to the shovel and the small troll
     advanceUntil(game,()=>p().x<=11.35,80,-1);
     const lowerSand=10+32*WIDTH,upperSand=lowerSand+WIDTH;
     assert.equal(game.cave.solid[lowerSand],Material.Sand);
-    assert.equal(game.cave.solid[upperSand],Material.Sand);
+    assert.equal(game.cave.solid[upperSand],Material.Air);
     const digSeal=()=>useDigger(game,{x:-1,y:-1},'hands');
-    advanceUntil(game,()=>p().x<=8.7,650,-1,{vertical:-1},digSeal);
+    advanceUntil(game,()=>game.cave.mined>0,650,0,{vertical:-1},digSeal);
+    advanceUntil(game,()=>p().x<=8.7,90,-1,{vertical:-1});
     assert.equal(game.cave.mined,1);
     assert.equal(game.cave.solid[lowerSand],Material.Air);
-    assert.equal(game.cave.solid[upperSand],Material.Sand,'the stone lip holds the upper tile');
+    assert.equal(game.cave.solid[upperSand+WIDTH],Material.Stone,'the stone lintel stays intact');
     const crate=game.crates.target(game.player,left,'hands');
     assert.ok(crate && game.crates.grab(crate));
     advanceUntil(game,()=>p().x>=13,150,1,{vertical:-1});
@@ -1546,7 +1552,10 @@ test('the Tollworks crate and ball launch lead to the shovel and the small troll
     game.step(0,{vertical:-1});
     assert.ok(game.rolling);
     advanceUntil(game,()=>p().x>=50 && !game.grounded && game.player.linvel().y>1,150,1);
-    advanceUntil(game,()=>p().x>=65 && game.grounded,150,1);
+    // Ease off over the bank to land before the hollow in the shelf.
+    advanceUntil(game,()=>p().x>=58,100,1);
+    advanceUntil(game,()=>game.grounded,100,0);
+    assert.ok(p().x>=65);
     assert.ok(game.rolling);
     game.requestStance('stand');
     advanceUntil(game,()=>game.owned.has('shovel'),160,1);
@@ -1911,14 +1920,19 @@ test('the Wizard’s Lock patrol drops the drill and the final seal leads into t
     advanceUntil(game,incoming,180,1,drill);
     assert.equal(game.activeBoss,game.monster);
     game.jump();
-    // The first volley now reaches the entrance. Dodge again inside the
-    // arena before closing the last few tiles with the drill.
+    // Dodge all three shots, then close with the drill while she rests.
     advanceUntil(game,()=>game.webs.shot.position.x<p().x,45);
     advanceUntil(game,()=>p().x>=82,60,1);
-    advanceUntil(game,incoming,180);
-    game.jump();
-    for(let i=0;i<42;i++) game.step(0);
-    advanceUntil(game,()=>reachedPortal(game,chapter),330,1,drill);
+    for(let i=0;i<2;i++){
+      advanceUntil(game,incoming,180);
+      game.jump();
+      for(let f=0;f<42;f++)game.step(0);
+    }
+    advanceUntil(game,()=>game.monster.restingSpider,90);
+    advanceUntil(game,()=>!game.monster.hearts,330,1,drill);
+    assert.ok(game.trailLocked);
+    finishBoss(game);
+    advanceUntil(game,()=>reachedPortal(game,chapter),130,1,drill);
     assert.ok(game.cave.mined>=12);
     assert.equal(game.monster.hearts,0);
     assert.equal(game.activeBoss,null);
@@ -1955,13 +1969,18 @@ test('hook spam against the obsidian still draws lethal return fire after a tool
     const game=new Game(undefined,level);
     t.after(()=>game.dispose());
     game.player.setTranslation({x:nest.arenaLeft+.5,y:nest.y+.81},true);
-    let hooks=0,shots=0;
-    for(let i=0;i<360 && game.hearts;i++){
+    let hooks=0,shots=0,rest=0;
+    for(let i=0;i<1000 && game.hearts;i++){
       if(!game.grapple.deployed)game.useGrapple(right);
       game.step(0);
       if(game.grappleImpact?.kind==='enemy')hooks++;
       if(game.webs.fired)shots++;
+      if(game.webs.phase==='rest'){
+        assert.equal(shots,3);
+        rest++;
+      }
     }
+    assert.ok(rest>=179);
     assert.ok(hooks>=4);
     assert.equal(game.stolenPickup?.kind,'pickaxe');
     assert.ok(shots>=4);

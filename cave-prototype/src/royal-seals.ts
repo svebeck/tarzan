@@ -4,11 +4,11 @@ import type {Encounter} from './exploration.ts';
 // A guardian's permanent victory is the receipt for its seal. The ordinary
 // gear pickup stays on its pedestal even if the player leaves immediately.
 export const seals=[
-  {id:'bear',name:'Bear',region:'Forest',route:'Climb the canopy east of camp and ride the cable to Bear Ridge.',ink:'p',
+  {id:'bear',name:'Bear',region:'Forest',route:'Roll east from camp. Ride the canopy cable, then spin jump to the lair.',ink:'p',
     rows:['..w...w..','.ppp.ppp.','.ppp.ppp.','p.p...p.p','p..ppp..p','..ppppp..','.ppppppp.','.ppp.ppp.','..p...p..']},
   {id:'webSpider',name:'Spider',region:'Caves',route:'Below the pickaxe, break the hatch on the webbed ladder.',ink:'Q',
     rows:['Q.......Q','.Q.QQQ.Q.','..QQwQQ..','QQ.QQQ.QQ','..QQQQQ..','QQ.QQQ.QQ','..Q.Q.Q..','.Q.....Q.','Q.......Q']},
-  {id:'captain',name:'Anchor',region:'Beach',route:'Go west from forest camp. Cross the lagoon and board the ship.',ink:'l',
+  {id:'captain',name:'Anchor',region:'Beach',route:'Spin jump onto the western shore. Dive under camp for Gravity Boots.',ink:'l',
     rows:['...www...','...l.l...','....l....','..lllll..','....l....','l...l...l','ll..l..ll','.lllllll.','...lll...']},
   {id:'pharaoh',name:'Sun',region:'Desert',route:'Below the oasis, cross the causeway. Descend the ladders into the Bottomless Shaft.',ink:'y',
     rows:['....y....','.y..y..y.','...yyy...','..ywwyy..','yyyyyyyyy','..yyyyy..','...yyy...','.y..y..y.','....y....']},

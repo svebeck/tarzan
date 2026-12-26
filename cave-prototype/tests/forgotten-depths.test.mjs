@@ -264,6 +264,23 @@ for(const [i,w] of wares.entries()){
 }
 
 const offer=id=>stock.findIndex(item=>item.id===id);
+test('Gold Lens finds the recovery deck and gives a lost backpack priority',()=>visit(144,147,[],({g,e})=>{
+  const p=e.purse, stall=p.near(g);
+  const perch={x:192.5,y:214.55};
+  assert.equal(p.bearing(perch),'');
+  assert.match(p.greeting(g,stall),/silk/);
+  p.upgrades.add('lens');
+  assert.equal(p.bearing(perch),'Gold ↓ 4 m');
+  assert.equal(p.bearing({x:192.5,y:225}),'');
+  p.lost={x:172.5,y:214,coins:3};
+  assert.equal(p.bearing(perch),'Pack 3 G ← 20 m');
+  assert.match(p.greeting(g,stall),/pack/);
+  p.lost=undefined;
+  p.taken.add('catch-net');
+  assert.equal(p.bearing(perch),'');
+  assert.ok(stalls.every(s=>s.items.length<=3 && s.items.length===new Set(s.items).size));
+}));
+
 test('Mora stays off ladders and portal sockets and her shelves have solid footing',()=>{
   assert.equal(new Set(caches.map(c=>c[0])).size,caches.length);
   for(const seed of [1,1479,88442]){

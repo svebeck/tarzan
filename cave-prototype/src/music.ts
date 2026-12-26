@@ -1,4 +1,4 @@
-import {barSeconds,scoreBar,scores,type Instrument,type Score} from './score.ts';
+import {battleMusic,barSeconds,scoreBar,scores,type Instrument,type Score} from './score.ts';
 
 function percussion(voice:Instrument){
   return voice==='kick' || voice==='rim' || voice==='sand' || voice==='snare';
@@ -83,14 +83,14 @@ export class Soundtrack {
       if(this.current){
         const {mix}=this.current;
         mix.gain.cancelScheduledValues(now);
-        mix.gain.setTargetAtTime(0,now,theme==='captain' ? .105 : .33);
+        mix.gain.setTargetAtTime(0,now,battleMusic(theme) ? .105 : .33);
         this.current=undefined;
       }
       if(theme){
         const mix=ctx.createGain();
         mix.gain.value=0;
         const level=theme==='snow' || theme==='flooded' || theme==='swamp' ? 1.28 : 1;
-        mix.gain.setTargetAtTime(level,now,theme==='captain' ? .065 : .42);
+        mix.gain.setTargetAtTime(level,now,battleMusic(theme) ? .065 : .42);
         mix.connect(this.output);
         this.current={theme,mix,bar:0,next:now+.055};
       }

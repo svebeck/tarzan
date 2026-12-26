@@ -95,7 +95,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     pause();
     button.hidden=true;
     walker.replaceChildren(hero());
-    dialog.querySelector('p')!.textContent='“'+near.line+'”';
+    dialog.querySelector('p')!.textContent='“'+p.greeting(g,near)+'”';
     dialog.querySelector('b')!.textContent=p.coins+' gold';
     offers=near.items.map(id=>stock.find(item=>item.id===id)!);
     rows=offers.map((item,i)=>{
@@ -141,15 +141,16 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
       }
       revision=e?.revision ?? -1;prior=g;
     }
-    hud.hidden=!p || blocked || (!p.taken.size && !p.active && !p.lock && !p.lost && !p.coins);
+    hud.hidden=!p || blocked || (!p.upgrades.size && !p.taken.size && !p.active && !p.lock && !p.lost && !p.coins);
     button.hidden=blocked || !p?.near(g);
     const action=pad?'↑  Trade with Mora':'Trade with Mora  ↑';
     if(!button.hidden && button.textContent!==action)button.textContent=action;
     if(!p || hud.hidden)return;
     const effect=wares.find(w=>w.id===p.active);
+    const bearing=p.bearing(g.player.translation());
     const text='◆ '+p.coins+' G'+(p.lock?' · Cooling '+Math.ceil(p.lock)+'s':p.bonus?' · ♥ +'+p.bonus:
       effect?' · '+effect.name+' '+Math.ceil(p.remaining)+'s':'')+(p.hiccup?' · Hic!':'')+
-      (p.lost?' · Pack '+p.lost.coins+' G':'');
+      (bearing?'\n'+bearing:'');
     if(hud.textContent!==text)hud.textContent=text;
   }
   return {dialog,open,update,

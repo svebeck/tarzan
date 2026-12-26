@@ -34,7 +34,7 @@ test('Expedition patrols have their own health and do not duplicate guardian rew
     assert.deepEqual(variants('cactus'),[4]);
     assert.deepEqual(variants('bear'),[8]);
     assert.equal(patrols.find(m=>m.kind==='spider' && m.icy).hearts,6);
-    assert.equal(g.monsters.find(m=>m.boss==='bear').hearts,46);
+    assert.equal(g.monsters.find(m=>m.boss==='bear').hearts,44);
     e.victory(g,e.bosses.get(g.monsters.find(m=>m.boss==='bear')));
     const {game:restored}=resumeWorld(1479,structuredClone(snapshot(g,1479,0,'hands')));
     try{

@@ -28,7 +28,7 @@ export const duneChapters=[
   {id:180,name:'The Lost Caravan',objective:'Find the key beneath the caravan. Follow the buried ladder back up.'},
   {id:181,name:'The Sand Clock',objective:'Dig up through the clay in the middle of the hourglass. Let sand weigh down the brass floor.'},
   {id:182,name:'Buried Cistern',objective:'Dig through the clay in the pool floor. Follow the drain into the vault.'},
-  {id:183,name:'The Grain Vault',objective:'Crouch under the low shelves. Cut through the grain from the side.'},
+  {id:183,name:'The Grain Vault',objective:'Dig through the grain from the side. Climb over the middle shelf.'},
   {id:184,name:'The Hidden Well',objective:'Climb down the dry well. The way out is behind the water on the left.'},
   {id:185,name:'Under the Sphinx',objective:'Follow the torchlit passage under the paws. Dig through the nose from inside.'},
   {id:186,name:'Palmwater',objective:'Cross the lagoon on the palm stumps. Watch the water for teeth.'},
@@ -228,11 +228,11 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(16,71,26,HEIGHT);
       rect(16,71,26,33,M.Air);
       rect(17,70,23,26);
-      rect(21,29,27,33);rect(25,27,26,27,M.Sand);
+      rect(21,29,28,33);rect(25,27,26,28,M.Sand);
       rect(32,42,26,28);
       rect(36,39,28,33,M.Sand);
       rect(45,53,29,33);
-      rect(55,63,27,33);rect(59,60,26,27,M.Clay);
+      rect(55,63,28,33);rect(59,60,26,28,M.Clay);
       ruin(16,71,26,7,true);
       guard('scorpion',66,71);
       portal.x=75;

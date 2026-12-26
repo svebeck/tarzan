@@ -1,3 +1,5 @@
+import type {BossIntro} from './boss-intro.ts';
+import {SPIDER_PIVOT} from './enemy-catalog.ts';
 import {beastPart} from './beast-sprites.ts';
 import {alignActorSprites,spritePart} from './pixel-sheet.ts';
 import {pixelRig} from './forest-enemies.ts';
@@ -108,7 +110,7 @@ export function spiderModel(size:'intro'|'small'|'ice'|'queen'='intro') {
 
 export function patrolSpiderModel(boss=false,icy=false) {
   const model=spiderModel(boss?'queen':icy?'ice':'small');
-  const pivotHeight=.87;
+  const pivotHeight=SPIDER_PIVOT;
   const group=new T.Group();
   const cargo=new Map<Upgrade,T.Group>();
   const pivot=new T.Group();
@@ -122,7 +124,7 @@ export function patrolSpiderModel(boss=false,icy=false) {
   const finish=deathFinish(group);
 
   const white=new T.Color(0xffffff),hit=new T.Color(0xffddb5);
-  return {group,update(spider:PatrolMonster|null,time:number,acc:number) {
+  return {group,update(spider:PatrolMonster|null,time:number,acc:number,intro?:BossIntro) {
     group.visible=!!spider?.visible;
     if(!spider?.visible) return;
     const carried=spider.carriedPickup?.kind;
@@ -140,19 +142,33 @@ export function patrolSpiderModel(boss=false,icy=false) {
     const lift=.12*Math.sin(collapse*Math.PI);
     group.position.set(spider.x,spider.y+size*(pivotHeight+lift-.08*collapse),1.05);
     group.scale.set(-spider.facing*size,size,size);
-    group.rotation.set(Math.PI*collapse,0,spider.facing*(spider.stagger*.65*(1-collapse)+.12*collapse));
+    // A hit on a hanging Queen shouldn't swing the silk off its anchor.
+    const recoil=boss ? 0 : spider.stagger*.65*(1-collapse);
+    group.rotation.set(Math.PI*collapse,0,spider.facing*(recoil+.12*collapse));
     const ceiling=spider.ceiling;
-    silk.visible=!!ceiling && ceiling.phase!=='fall';
+    silk.visible=!!spider.silkTip && !!spider.hearts || !!ceiling && ceiling.phase!=='fall';
     if(ceiling && silk.visible) silk.scale.y=(ceiling.home.roof-group.position.y)/size;
+    if(spider.silkTip)silk.scale.y=Math.max(0,(spider.silkTip-group.position.y)/size);
+    if(intro){
+      const high=Math.max(0,intro.roof-spider.y-2.2);
+      group.position.y+=high*(1-intro.landing);
+      silk.visible=intro.progress<.57;
+      silk.scale.y=Math.max(0,intro.roof-group.position.y)/size;
+      silk.material.opacity=.91*(1-T.MathUtils.smoothstep(intro.progress,.46,.57));
+    }else silk.material.opacity=.84;
     pivot.rotation.z=Math.PI*(ceiling?.folded ?? 0);
-    const light=boss ? 1.48 : icy ? 1.24 : 1.14;
+    // Flip vertically so the eyes continue facing the locked target.
+    pivot.scale.y=spider.inverted && spider.hearts ? -1 : 1;
+    const tired=spider.restingSpider && spider.hearts>0;
+    const light=boss ? (spider.inverted ? 2.45 : 1.48) : icy ? 1.24 : 1.14;
     const flash=spider.hitFlash;
     for(const material of model.materials)
       material.color.lerpColors(white,hit,flash).multiplyScalar(light+flash*6);
     const attack=spider.attackTime;
-    const motion=ceiling ? (ceiling.phase==='rest' ? 0 : .54) : spider.canAttack ? 1 : spider.stagger ? .15*(1-collapse) : 0;
-    model.pose(time,motion,spider.stride,collapse,attack===null ? null : attack+acc*spider.attackRate,
+    const motion=spider.nest ? (spider.nest==='climb' ? .92 : 0) : ceiling ? (ceiling.phase==='rest' ? 0 : .54) : spider.canAttack ? 1 : spider.stagger ? .15*(1-collapse) : 0;
+    model.pose(time,intro ? .7 : motion,intro ? intro.progress*26 : spider.stride,collapse,attack===null ? null : attack+acc*spider.attackRate,
       spider.guardPose,spider.attackDuration<spider.rules.duration);
+    if(tired)model.body.position.y-=.24;
     finish.enemy(spider);
   }};
 }

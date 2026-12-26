@@ -11,7 +11,7 @@ export const wares=[
   {id:'gold',name:'Golden Tonic',cost:10,seconds:0,help:'Two bonus hearts until lost or killed.'}
 ] as const;
 export const upgradesForSale=[
-  {id:'lens',name:'Gold Lens',cost:6,help:'Mark unclaimed gold on explored parts of your map.'},
+  {id:'lens',name:'Gold Lens',cost:6,help:'Sense hidden gold within 14 m. Map gold in explored areas.'},
   {id:'pocket',name:'Hidden Pocket',cost:12,help:'Drop only a quarter of your gold on death.'},
   {id:'quench',name:'Quench Stone',cost:16,help:'Recover from drill overheating twice as fast.'},
   {id:'bellows',name:'Brass Bellows',cost:22,help:'Refuel the jet pack 50% faster on the ground.'}
@@ -41,6 +41,25 @@ export class Purveyor {
   upgrades=new Set<Upgrade>();
   coins=0;
   lost?:Backpack;
+  // Give a bearing, never a path through unexplored terrain. Recovery
+  // takes precedence, even before the player can afford a lens.
+  bearing(p:Footing){
+    let target:Footing|undefined=this.lost;
+    if(!target && this.upgrades.has('lens')){
+      let nearest=14*14;
+      for(const [id,x,y] of caches){
+        const distance=(x-p.x)**2+(y+.55-p.y)**2;
+        if(distance<=nearest && !this.taken.has(id)){
+          nearest=distance;
+          target={x,y};
+        }
+      }
+    }
+    if(!target)return '';
+    const dx=target.x-p.x,dy=target.y+.55-p.y;
+    const arrow='→↗↑↖←↙↓↘'[(Math.round(Math.atan2(dy,dx)*4/Math.PI)+8)%8];
+    return (this.lost?'Pack '+this.lost.coins+' G':'Gold')+' '+arrow+' '+Math.round(Math.hypot(dx,dy))+' m';
+  }
   private readonly trail:Footing[]=[];
   rememberGround(g:Game,x:number,feet:number){
     const y=Math.round(feet);
@@ -72,6 +91,21 @@ export class Purveyor {
     if(!g.grounded || g.dead || g.stunned || g.rolling || g.expedition?.active)return;
     const p=g.player.translation();
     return stalls.find(s=>Math.hypot(s.x-p.x,s.y+.8-p.y)<1.8 && stallStanding(g,s));
+  }
+  greeting(g:Game,stall:typeof stalls[number]){
+    const e=g.expedition!;
+    if(this.lost)return 'Left a pack behind? Follow the bearing. I won’t fetch it twice.';
+    if(stall.items.includes('lens') && !e.won.has('webSpider'))
+      return 'That silk on the ladder? Her Majesty’s tablecloth.';
+    if(stall.items.includes('pocket') && !e.won.has('pharaoh'))
+      return 'They buried the Pharaoh under the oasis. Still hears every coin drop.';
+    if(stall.items.includes('bellows') && g.owned.has('jet') && !e.tomb.opened){
+      if(!e.relics.has('tideRune'))return 'Listen for the drowned bells. The Tide rune lies in the cathedral.';
+      if(!e.relics.has('emberRune'))return 'Ember sits on dry rock in the lava. Let that suit cool there.';
+      if(!e.relics.has('frostRune'))return 'The observatory froze solid. Its rune still shines.';
+      return 'Three runes? Take them to the stone floor of the old king’s tomb.';
+    }
+    return stall.line;
   }
   restriction(g:Game,item:typeof stock[number]){
     if('seconds' in item){

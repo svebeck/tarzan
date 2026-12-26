@@ -1,3 +1,4 @@
+import {reinforceFloor} from './cave.ts';
 import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
 import {Material as M, WIDTH, HEIGHT, ridge} from './generator.ts';
 import {environmentLevel} from './environments.ts';
@@ -123,9 +124,9 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       exitY=27;
       break;
     case 149:
-      j.objective='Cut the binding. Race up the root. Duck under the arch before the root curls back.';
+      j.objective='Cut the binding. Race up the root. Slip under the arch before the root curls back.';
       bank(24,26);pool(24,48);bank(WIDTH,37);
-      curtain(22,26,32);fill(34,35,32,HEIGHT);ladder(24,19,26,true);
+      curtain(22,26,32);fill(34,35,33,HEIGHT);ladder(24,19,26,true);
       j.exit=61;exitY=37;
       break;
     case 150:
@@ -215,5 +216,6 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
     const start=row*WIDTH+a,end=row*WIDTH+b;
     solid.fill(m,start,end);water.fill(0,start,end);swamp!.fill(0,start,end);
   }
+  if(id===155)reinforceFloor(level.layout,35,40,24,26);
   return chapter;
 }

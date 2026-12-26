@@ -18,7 +18,7 @@ export const gliderRoost={x:476,y:123};
 export function growMangrove(surface:Uint8Array,
   box:(x:number,y:number,w:number,h:number,m:number)=>void,
   shaft:(x:number,bottom:number,top:number)=>void,
-  fillWater:(left:number,right:number,bed:number,top:number)=>void){
+  fillWater:(left:number,right:number,bed:number,top:number,amount?:number)=>void,canopy=false){
   // One dry landing between swings. Rungs on the west face and the
   // far shore let swimmers rejoin after either miss.
   for(let x=400;x<=404;x++){
@@ -29,7 +29,24 @@ export function growMangrove(surface:Uint8Array,
   box(399,91,1,1,M.Dirt);
   shaft(398,92,99);
   box(413,92,1,1,M.Dirt);
-  shaft(413,93,95);
+  shaft(413,93,canopy ? 102 : 95);
+  if(canopy){
+    // Climb out of the river after the second swing, double back through
+    // the crown of the fig and jump across the old shrine's broken crest.
+    box(415,93,3,18,M.Bedrock);
+    fillWater(415,418,93,97,0);
+    box(415,109,3,2,M.Foundation);
+    box(412,101,1,1,M.Wood);
+    box(409,103,3,1,M.Wood);
+    box(403,105,4,1,M.Wood);
+    box(408,108,4,1,M.Wood);
+    // Recess the portal under the overhang, with its approach clear.
+    box(418,97,1,7,M.Bedrock);
+    box(419,102,1,2,M.Bedrock);
+    box(418,104,2,1,M.Foundation);
+    shaft(418,105,111);
+    shaft(420,97,105);
+  }
   box(426,93,2,4,M.Dirt);
   box(426,96,2,1,M.Grass);
   box(426,91,6,3,M.Air);

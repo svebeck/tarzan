@@ -31,6 +31,9 @@ export const stalls:Stall[]=[
 // Stable cache IDs are independent of array order and of camp/portal IDs.
 export const caches=[
   ...mineGold,
+  // Returning for the lower timber walk pays the difference between
+  // buying the Lens early and affording the Pocket at the oasis.
+  ['catch-net',192.5,210,3],
   // The far landings of the three optional high-speed runs.
   ['ore-cart',235.5,116,7],['mill-loft',439,117,8],['ice-flume',595,195,9],
   ['belfry',11,86,6],['hut',171,65,4],['loft',203,69,5],['forge',252,48,8],

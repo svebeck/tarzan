@@ -21,6 +21,24 @@ function place(game,x,y) {
   game.player.setLinvel({x:0,y:0},true);
 }
 
+test('The Grain Vault has room to dig and cross with just the local shovel and Spin Jump',t=>{
+  const chapter=storyChapter(183,[]),g=new Game(undefined,chapter.level);
+  t.after(()=>g.dispose());
+  for(let f=0;f<1000;f++){
+    const p=g.player.translation();
+    if(atStoryPortal(chapter,p))break;
+    if(g.grounded && p.x>=30 && p.x<31)g.jump();
+    if(f%12===0)for(const y of [0,1,-.5]){
+      const tile=g.digTarget(1,y,'shovel',true);
+      if(tile && tile.y>=26 && g.dig(tile.x,tile.y,'shovel',{x:1,y},true))break;
+    }
+    if(p.x>63 && f%21===5)g.strikeMonster({x:1,y:0},'shovel',true);
+    g.step(1);
+  }
+  assert.ok(atStoryPortal(chapter,g.player.translation()));
+  assert.ok(g.cave.mined>0 && !g.owned.has('roll') && !g.respawns);
+});
+
 test('desert scenery can build and animate every map, including the oasis palms',t=>{
   const ctx={fillRect(){},clearRect(){}};
   globalThis.document={createElement:()=>({getContext:()=>ctx})};

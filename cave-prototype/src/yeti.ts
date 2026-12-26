@@ -18,6 +18,8 @@ export class YetiFight {
   private caught:Point|null=null;
   private timer=0;
   private cooldown=.48;
+  private pair=0;
+  resting=false;
   fastball=false;
   recovery=0;
   thrown=false;
@@ -38,6 +40,8 @@ export class YetiFight {
     this.target=this.caught=this.shot=this.event=this.impact=null;
     this.timer=0;
     this.cooldown=.48;
+    this.resting=false;
+    this.pair=0;
     this.fastball=false;
     this.recovery=0;
     this.thrown=false;
@@ -90,7 +94,14 @@ export class YetiFight {
       }
       return;
     }
-    if(this.shot) this.moveBoulder(world,p,shape,dt);
+    if(this.shot){
+      this.moveBoulder(world,p,shape,dt);
+      if(!this.shot && this.pair===2){
+        this.resting=true;
+        this.pair=0;
+        this.cooldown=boss.bossPhase===2 ? 2.45 : 2.95;
+      }
+    }
     this.cooldown=Math.max(0,this.cooldown-dt);
     if(this.target) {
       this.timer+=dt;
@@ -101,6 +112,7 @@ export class YetiFight {
       const velocity={x:(this.target.x-position.x)/flight,
         y:(this.target.y-position.y)/flight+GRAVITY*flight/2};
       this.shot={position,velocity,age:0};
+      this.pair++;
       this.event='fire';
       this.recovery=1;
       this.target=null;
@@ -110,6 +122,7 @@ export class YetiFight {
       this.fastball=boss.bossPhase===2 && !this.fastball;
       this.target=p;
       this.timer=0;
+      this.resting=false;
       this.event='windup';
     }
   }

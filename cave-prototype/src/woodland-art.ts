@@ -1,5 +1,7 @@
 import * as T from 'three';
-import { snapActor } from './render-scale.ts';
+import { ART_PIXELS, snapActor } from './render-scale.ts';
+import { pixelMap } from './pixel-sheet.ts';
+import { lair } from './forest-canopy.ts';
 import { glow, noise, LIQUID_FRONT } from './art.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import type { AuthoredLevel } from './game.ts';
@@ -155,6 +157,12 @@ export function mangroveTrees(root:T.Group,surface:Uint8Array){
     const {supportTree,crown,brace}=forestPainter(paint,surface,s,true);
     supportTree(x*s,top*s);
     if(x===402){
+      // The lower step cantilevers from the shrine. The two higher
+      // decks rest on opposing limbs with clearance for the swing.
+      brace(415*s,102.2*s,3*s,[-1]);
+      brace(415*s,104.2*s,6*s,[-1]);
+      brace(x*s,106.2*s,5*s,[1]);
+      brace(415*s,109.2*s,7*s,[-1]);
       for(const [end,y] of [[395.5,110],[408.5,111]]){
         const d=Math.sign(end-x);
         for(let i=0;i<94;i++){
@@ -181,16 +189,62 @@ export function mangroveTrees(root:T.Group,surface:Uint8Array){
   }
 }
 
+// The rear face carries the bluff behind the walkable recess, including
+// after the player mines the eastern seam. Keep the rock darker than the
+// foreground and light only the broken edges facing the forest.
+function lairRecess(root:T.Group) {
+  const s=ART_PIXELS;
+  const {rect}=panel(root,226,95,-1,22,17,s);
+  const shades=['#170f1c','#1f1425','#28192b','#322032','#422837','#5c3440','#834335','#ac5938'];
+  // Offset the veins in each tilted stratum to avoid a regular brick pattern.
+  for(let y=0;y<17*s;y++){
+    const edge=Math.round(s*(1.9+.9*Math.sin(y*.022)+.25*Math.cos(y*.071))+3*Math.sin(y*.29));
+    let start=edge,ink=0;
+    for(let x=edge;x<21*s;x++){
+      const chip=noise(x>>2,y>>2);
+      const u=x+y*.66+7*Math.sin(y*.079)+chip*3;
+      const v=y-x*.51+6*Math.cos(x*.054)+2*Math.sin(u*.13)+chip*2;
+      const row=Math.floor(v/26),seam=v-row*26;
+      const span=44+noise(row,4)*62;
+      const along=u+noise(row,7)*74+seam*(.4+Math.sin(u*.04));
+      const column=Math.floor(along/span),split=along-column*span;
+      const light=noise(column,row)*1.6+Math.max(0,3-(x-edge)/36);
+      const cut=seam<2 || split<2 ? -2 : seam>24 || split<6 ? 1 : 0;
+      const tone=Math.floor(light+cut+chip*.8+seam*.025);
+      const next=x-edge<2 ? 6 : Math.max(0,tone);
+      if(next!==ink){
+        if(x>start)rect(start,y,x-start,1,shades[ink]);
+        start=x;ink=next;
+      }
+    }
+    rect(start,y,21*s-start,1,shades[ink]);
+  }
+}
+
+// The mouth is scenery behind the patrol. Bury its lower edge in the
+// existing ground so the lip stays sealed across the terrain bevel.
+export function bearDen(root:T.Group,foot:{x:number;y:number}){
+  const url=new URL('./assets/emberdeep/bristleback-den.png',import.meta.url);
+  const map=pixelMap(new T.TextureLoader().load(url.href));
+  const width=352/ART_PIXELS,height=176/ART_PIXELS;
+  const den=new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshBasicMaterial({map,alphaTest:.5}));
+  den.position.set(foot.x,foot.y+height/2-5/ART_PIXELS,-.86);
+  snapActor(den);
+  root.add(den);
+}
+
 export function canopyTrees(root:T.Group,surface:Uint8Array,anchors:Anchors){
   const s=12,left=138,bottom=88,width=96;
   const {rect}=panel(root,left+width/2,bottom,-1.2,width,56,s);
   // Sink each root flare to the downhill edge of its trunk.
   const bases=surface.map((_,x)=>Math.min(...surface.subarray(Math.max(0,x-3),x+4)));
   const {supportTree,brace,crown}=forestPainter((x,y,w,h,tint)=>rect(x-left*s,y-bottom*s,w,h,tint),bases,s);
-  for(const [x,y] of [[150,133],[163,136],[172,124],[180,127],[192,128],[202,125],[214,128],[224,132]]){
+  for(const [x,y] of [[150,133],[163,136],[172,124],[180,127],[192,128],[202,125],[214,128],[224,136],[231,132]]){
     supportTree(x*s,y*s);
   }
   crown(154*s,135*s);
+  lairRecess(root);
+  bearDen(root,lair);
   // Paint each cuttable section independently so holes follow the pickaxe.
   const bark=['#311326','#55202a','#813125','#aa4924','#d87632','#f5a747'];
   for(let y=126;y<131;y++)for(let x=153;x<155;x++){
@@ -204,7 +258,7 @@ export function canopyTrees(root:T.Group,surface:Uint8Array,anchors:Anchors){
     }
   }
   for(const [x,y,r] of [[150,117,3],[150,126,2.7],[163,110,4],[163,127,3],[172,111,3],
-      [171,117,1.8],[180,118,2],[192,117,4],[202,117,3.8],[214,115,3],[224,117,3],[214,120,3],[224,122,1.9]]){
+      [171,117,1.8],[180,118,2],[192,119,2.4],[202,118,3.8]]){
     brace(x*s,(y+.32)*s,r*s);
   }
 }

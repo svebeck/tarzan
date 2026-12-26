@@ -34,6 +34,7 @@
         </div>
         <div class="vitals">
           <div id="health" role="img" aria-label="3 of 3 hearts"><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span></div>
+          <span id="bearskin-hud" class="ability" role="img" hidden></span>
           <span id="spin-hud" class="ability" role="img" aria-label="Spin jump" title="Spin jump" hidden></span>
           <span id="roll-hud" class="ability" role="img" aria-label="Ball roll" title="Ball roll" hidden></span>
           <span id="boost-hud" class="ability" role="img" aria-label="Ball boost" title="Ball boost · Jump at speed" hidden></span>
@@ -52,6 +53,9 @@
         <button type="button" id="game-menu-button" aria-label="Game menu" data-tip="Game menu (Esc)" aria-keyshortcuts="Escape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button>
       </div>
     </header>
+    <div id="boss-intro" role="status" hidden>
+      <strong></strong><span></span>
+    </div>
     <section class="mission">
       <div class="mission-label">
         <i></i><span id="objective-label" aria-live="polite">OBJECTIVE</span>

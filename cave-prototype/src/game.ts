@@ -72,7 +72,8 @@ const STEP_CLEARANCE = .02;
 const STEP_FORWARD = .24;
 const PLAYER_RADIUS = .32;
 const STAND_HALF_HEIGHT = .80;
-const CROUCH_HALF_HEIGHT = .48;
+// A crouched miner clears waist-high attacks, but only Ball fits a one-tile bore.
+const CROUCH_HALF_HEIGHT = .625;
 const BALL_RADIUS = .43;
 const FOOT_RADIUS = .29;
 // The shell sits below the crab's eyes. Leave both outer claws exposed.
@@ -98,11 +99,13 @@ type CrateGate = {
   crateHome:RAPIER.Vector;
   tiles:{x:number;y:number;height:number};
 };
-import { Expedition } from './exploration.ts';
+import { Expedition,treasures } from './exploration.ts';
+import { BossEnding,revealSeconds } from './boss-ending.ts';
 
 import type {Fire,FireSave} from './story-fires.ts';
 import {Machinery,type Machine} from './mechanisms.ts';
 export type AuthoredLevel = EnemyPlan & {
+  rollPassages?:{x:number;y:number;width:number}[];
   machines?:Machine[];
   fires?:Fire[];
   tracks?:Track[];
@@ -279,6 +282,7 @@ export class Game {
   wheelsLit=0;
   get nextWheel() { return this.cave.chutes[this.wheelsLit]?.wheel; }
   get trailLocked() {
+    if(this.bossEnding)return true;
     // Jungle jumps and wheels give feedback along the route. Only a physical
     // door can block a jungle exit, regardless of how the player got there.
     if(this.jungle && !this.expedition) return !!this.keyDoor && !this.keyDoor.unlocked;
@@ -308,13 +312,22 @@ export class Game {
   private ladder?:Ladder;
   private releasedLadder?:{rung:Ladder;vertical:number};
   get climbing() { return !!this.ladder; }
+  bossEnding?:BossEnding;
+  rewardReveal?:{x:number;y:number;age:number};
   onMonsterHit?:(monster:PatrolMonster,weapon:MonsterAttack)=>void;
   readonly icicles:readonly FallingIcicle[];
   get monster() { return this.monsters[0] ?? null; }
   get activeBoss() {
     if(this.expedition)return this.expedition.active;
     if(this.fires.length && this.protectedAtFire(this.player.translation()))return null;
-    if(this.worldBoss?.hearts && this.player.translation().x>=this.worldBoss.arenaLeft-7) return this.worldBoss;
+    if(this.worldBoss?.hearts){
+      // Introduce the Sun King when he calls his first wave. For patrols
+      // close to the camp, wait until the player steps beyond its shelter.
+      const start=this.worldBoss.attackFromX ?? this.worldBoss.arenaLeft-7;
+      const campEdge=this.worldBoss.boss && this.fires.length ? this.fires[0].x+2.25 : -Infinity;
+      const {x}=this.player.translation();
+      if(x>=start && x>campEdge)return this.worldBoss;
+    }
     if(this.yeti?.boss.hearts && this.yeti.inArena(this.player.translation())) return this.yeti.boss;
     if(this.duel?.engaged && this.duel.boss.hearts>0) return this.duel.boss;
     if(this.webSpider && this.webSpider.hearts>0 && this.player.translation().x>=this.spiderArenaLeft)
@@ -332,7 +345,7 @@ export class Game {
   private readonly capsule = new RAPIER.Capsule(STAND_HALF_HEIGHT-PLAYER_RADIUS,PLAYER_RADIUS);
   private readonly crouchCapsule = new RAPIER.Capsule(CROUCH_HALF_HEIGHT-PLAYER_RADIUS,PLAYER_RADIUS);
   private readonly stepProbe = new RAPIER.Capsule(.48,.31);
-  private readonly crouchProbe = new RAPIER.Capsule(.16,.31);
+  private readonly crouchProbe = new RAPIER.Capsule(CROUCH_HALF_HEIGHT-PLAYER_RADIUS,.31);
   private readonly footProbe = new RAPIER.Ball(FOOT_RADIUS);
   private readonly capsuleEnd = new RAPIER.Ball(PLAYER_RADIUS);
   private readonly ball = new RAPIER.Ball(BALL_RADIUS);
@@ -956,7 +969,7 @@ export class Game {
   }
 
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
-    if(this.waitingInCourt(monster))return false;
+    if(this.bossEnding || this.waitingInCourt(monster))return false;
     if(this.fires.length && this.protectedAtFire(this.player.translation()) && monster.bossId)return false;
     if(this.expedition?.bosses.has(monster) && this.expedition.active!==monster)return false;
     if(monster.vulnerableFromX!==undefined && this.player.translation().x<monster.vulnerableFromX) return false;
@@ -967,9 +980,29 @@ export class Game {
     if(!monster.hit(away,attack,enhanced)) return false;
     if(!monster.blockFlash) this.onMonsterHit?.(monster,attack);
     const fight=this.expedition?.bosses.get(monster);
-    if(fight && !monster.hearts)this.expedition!.victory(this,fight);
-    if(!monster.hearts)this.rewards.defeat(this,monster);
-    if(!monster.hearts && monster.carriedPickup) {
+    if(monster.hearts)return true;
+    const id=monster.bossId;
+    // The Expedition king already has a longer, playable transformation scene.
+    if(id && !(fight && monster.king)){
+      const drop=fight?.reward ? treasures.find(t=>t.id===fight.reward) ?? {x:fight.x,y:fight.y+.8} :
+        monster.carriedPickup ?? (id==='wizard' && this.castle && this.key ? {x:monster.x,y:this.key.y} : undefined);
+      if(monster===this.webSpider)this.webs?.clear();
+      if(monster===this.yeti?.boss)this.yeti.clear();
+      if(monster===this.duel?.boss)this.duel.clearMagic();
+      if(monster.demon)this.expedition?.abyss.clear();
+      monster.arsenal?.clear();
+      monster.slam?.clear();
+      this.bossEnding=new BossEnding(monster,id,fight,drop);
+    }else{
+      if(fight)this.expedition!.victory(this,fight);
+      this.releaseLoot(monster);
+    }
+    return true;
+  }
+
+  private releaseLoot(monster:PatrolMonster){
+    this.rewards.defeat(this,monster);
+    if(monster.carriedPickup) {
       const pickup=monster.carriedPickup;
       monster.carriedPickup=undefined;
       if(!this.owned.has(pickup.kind)) {
@@ -979,7 +1012,6 @@ export class Game {
         this.pickups.push(dryFloor ? {kind:pickup.kind,x:monster.x,y:floor.y+.82} : pickup);
       }
     }
-    return true;
   }
 
   scoopSnowball() {
@@ -1239,6 +1271,7 @@ export class Game {
     if(this.expedition){
       // Leaving the map bounds can bypass the damage animation.
       if(!this.deathCause)this.expedition.onDeath(this);
+      if(this.expedition.relics.has('bearskin') && this.expedition.checkpoint)this.expedition.bearskin=1;
       this.expedition.leave(this);
       if(this.stolenPickup)this.owned.add(this.stolenPickup.kind);
       this.stolenPickup=null;
@@ -1277,8 +1310,15 @@ export class Game {
   }
 
   private takeDamage(amount:number,cause:DamageCause,lavaDepth:number|null=null) {
-    if(this.dead) return;
+    if(this.dead || this.bossEnding) return;
     const purse=this.expedition?.purse;
+    const e=this.expedition;
+    if(e?.bearskin && !['sand','oxygen','hazard','lava','fall','avalanche','thorns','spikes','maiden','pendulum'].includes(cause)){
+      const absorbed=Math.min(e.bearskin,amount);
+      e.bearskin-=absorbed;
+      amount-=absorbed;
+      e.revision++;
+    }
     if(purse?.bonus){
       const absorbed=Math.min(purse.bonus,amount);
       amount-=absorbed;purse.bonus-=absorbed;
@@ -1359,7 +1399,8 @@ export class Game {
     const suited=this.expedition?.relics.has('thermo');
     if(suited)this.suitHeat=exposed ? Math.min(1,this.suitHeat+STEP/(this.expedition!.relics.has('lining') ? 14 : 9)) :
       Math.max(0,this.suitHeat-STEP*(wet ? 1 : this.grounded ? .35 : 0));
-    this.onFire=!(suited && exposed && this.suitHeat<1) && !wet &&
+    // The suit sheds burning residue as soon as it can cool on solid ground.
+    this.onFire=!(suited && (exposed ? this.suitHeat<1 : this.grounded)) && !wet &&
       this.fastFireTicks<FIRE_EXTINGUISH_TICKS && (exposed || this.onFire);
     if(!this.onFire) this.fireTicks=0;
     else this.fireTicks+=this.inLava ? LAVA_DAMAGE_RATE : 1;
@@ -1481,6 +1522,13 @@ export class Game {
     if(monster.kind==='crocodile' && distance<=CROC_WIDTH) return;
     if(monster.kind==='crab' && distance<=CRAB_SHELL.halfWidth && foot>=monster.y+CRAB_SHELL.height-.09) return;
     if(monster.fish && (!this.cave.isWaterAt(monster.x,monster.y+.1) || !this.inWater)) return;
+    // The two-paw blow hits the floor on both sides. A jump or retreat
+    // evades it, and the bowed head stays open even from the front.
+    if(monster.pawSlam && monster.attackTime!==null){
+      if(!this.attackRecovery && distance<4.2 && foot<monster.y+.85 && p.y>monster.y && monster.strike())
+        this.knockBack('club',Math.sign(p.x-monster.x)||monster.facing);
+      return;
+    }
     // A normal jump peaks at 1.67 tiles. Both bosses lower their heads
     // during the rush, so the player can dodge before earning Spin Jump.
     const lowCharge=(monster.boss==='bear' || (this.expedition && (monster.charging || monster.boss==='serpent'))) && monster.attackTime!==null &&
@@ -1489,7 +1537,7 @@ export class Game {
     // A swimming bite can carry the fish's center past the swimmer before
     // its jaws shut. Keep the attack direction while their bodies overlap.
     const away=monster.fish && distance<.43 ? monster.facing : Math.sign(startX-monster.x) || -monster.facing;
-    if(contact && distance<=contact) {
+    if(contact && distance<=contact && !(this.mauled && monster.boss==='bear')) {
       const gap=contact-(p.x-monster.x)*away;
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchProbe : this.stepProbe;
       const obstruction=this.physics.castShape(p,0,{x:away,y:0},shape,0,gap,false,RAPIER.QueryFilterFlags.ONLY_FIXED);
@@ -1497,7 +1545,10 @@ export class Game {
       if(v.x*away<0) this.player.setLinvel({x:0,y:v.y},true);
     }
 
-    if((!monster.ready && monster.boss!=='bear') || this.attackRecovery || monster.cannon || monster.kind==='archer' || monster.kind==='webSpider' || monster.kind==='wizard') return;
+    const committed=monster.boss==='bear' ||
+      this.expedition && monster.attackTime!==null && (monster.bossId || monster.blackKnight);
+    if((!monster.ready && !committed) || this.attackRecovery || monster.cannon ||
+      monster.kind==='archer' || monster.kind==='webSpider' || monster.kind==='wizard')return;
     const club=monster.kind==='troll';
     if(monster.boss!=='bear' && this.physics.castRay(new RAPIER.Ray({x:monster.x,y:monster.y+height*.55},{x:away,y:0}),
       distance,true,RAPIER.QueryFilterFlags.ONLY_FIXED)) return;
@@ -1506,7 +1557,7 @@ export class Game {
       return;
     }
     // The thrust passes at chest height. Duck under it or jump clear.
-    if(monster.sabre?.move==='stab' && p.y+this.footOffset<=monster.y+1) return;
+    if(monster.sabre?.move==='stab' && p.y+this.footOffset<=monster.y+1.32) return;
     if(distance>reach || foot>=monster.y+attackHeight || monster.facing!==away || !monster.strike()) return;
     if(monster.boss==='bear') {
       this.knockBack('bite',away,true);
@@ -1547,7 +1598,7 @@ export class Game {
         this.jumpBuffer=this.swimStrokeTicks=0;
         this.spinning=this.jetting=this.drilling=this.rollFlight=this.rollLatched=false;
       }
-      const push=maul ? 15.5 : cause==='snowball' || cause==='grenade' || cause==='ram' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
+      const push=maul ? (this.expedition ? 7.5 : 15.5) : cause==='snowball' || cause==='grenade' || cause==='ram' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
       const lift=maul ? 5.2 : cause==='grenade' ? 6.5 : cause==='sabre' ? 4.6 : cause==='stab' ? 1.65 : club ? 3.8 : 3.4;
       this.player.setLinvel({x:away*push,y:lift},true);
       this.grounded=false;
@@ -1651,9 +1702,18 @@ export class Game {
     if(vertical!==this.releasedLadder?.vertical) this.releasedLadder=undefined;
     const p=this.player.translation(),foot=p.y-this.footOffset;
     if(this.alpine?.id===124 && this.ladder && !this.alpine.solidFall(this.ladder))this.ladder=undefined;
+    // Swim and jump share a button. A stroke just after taking a submerged
+    // rung must not lock out that ladder for the rest of a held ascent.
+    if(this.ladder && this.inWater && !this.weighted && vertical>0 && !axis)this.jumpBuffer=0;
     const jumping=!!this.ladder && this.jumpBuffer>0;
     if(jumping) this.grace=.09;
-    const steppingOff=this.ladder && axis && (!vertical || vertical>0 && foot>=this.ladder.top+.08);
+    // Finish the last rung when the player switches from Up to sideways.
+    // Use normal climbing motion, and leave low ceilings and mid-shaft exits alone.
+    const finishRung=this.expedition && this.ladder && axis && !vertical &&
+      foot>=this.ladder.top-.38 && foot<this.ladder.top+.08 &&
+      !this.physics.castShape({x:p.x,y:p.y+this.headCenterOffset},0,{x:0,y:1},this.capsuleEnd,0,
+        this.ladder.top+.14-foot,true,RAPIER.QueryFilterFlags.ONLY_FIXED,undefined,undefined,this.player);
+    const steppingOff=this.ladder && axis && (!vertical && !finishRung || vertical>0 && foot>=this.ladder.top+.08);
     if(!free || jumping || steppingOff || this.attackRecovery>ATTACK_RECOVERY_TICKS-12) {
       if(this.ladder && vertical) this.releasedLadder={rung:this.ladder,vertical};
       this.ladder=undefined;
@@ -1674,6 +1734,27 @@ export class Game {
   }
 
   step(axis: number, input: AbilityInput = {}) {
+    // Give the revealed item its own beat. Holding movement must never let
+    // someone walk past a pickup while collection is still suspended.
+    if(this.rewardReveal){
+      if((this.rewardReveal.age+=STEP)>=revealSeconds)this.rewardReveal=undefined;
+      return;
+    }
+    // A real simulation pause, including for a kill between physics ticks.
+    // No boss loot exists until the last spark has reached the pedestal.
+    const ending=this.bossEnding;
+    if(ending){
+      this.pickedUp.length=0;
+      if(ending.advance(STEP)){
+        this.bossEnding=undefined;
+        const {arena,boss}=ending;
+        if(this.castle && boss===this.duel?.boss && this.king)this.advanceThrone(this.player.translation());
+        if(ending.hasDrop)this.rewardReveal={...ending.destination,age:0};
+        if(arena)this.expedition!.victory(this,arena);
+        this.releaseLoot(boss);
+      }
+      return;
+    }
     if(this.machinery.busy){this.machinery.tick(this);return;}
     // Let water and the hoist keep moving during the cutaway without
     // spending oxygen or letting held drill input carry the miner away.
@@ -1927,7 +2008,7 @@ export class Game {
       this.grace=this.jumpBuffer=0;
     } else if(this.ladder) {
       const {x,top}=this.ladder;
-      const vertical=input.vertical ?? 0;
+      const vertical=input.vertical || (axis ? 1 : 0);
       vx=Math.max(-5,Math.min(5,(x-start.x)/STEP));
       // Move clear of the top lip before starting down the side of the bank.
       vy=vertical<0 && start.x>x+.25 ? 0 : Math.min(vertical*4.6,(top+.14+this.footOffset-start.y)/STEP);
@@ -2011,17 +2092,6 @@ export class Game {
     this.player.setLinvel(incoming,true);
     this.crates.step(this.player,time);
     this.updateCrateGate();
-    if(this.army.length && this.worldBoss?.boss==='pharaoh') {
-      if(!this.worldBoss.hearts) {
-        for(const soldier of this.army) soldier.hearts=0;
-      } else if((!this.fires.length || this.combatStarted) && start.x>=(this.worldBoss.attackFromX ?? -Infinity) && this.summoned<this.army.length &&
-          // In the longer tomb fight, wake one sarcophagus per quarter.
-          (!this.expedition || this.worldBoss.hearts/this.worldBoss.rules.hearts<=1-this.summoned/this.army.length) &&
-          (this.waveTime-=STEP)<=0) {
-        this.army[this.summoned++].setSummoned(true);
-        this.waveTime=this.summoned%2 ? .55 : 3.2;
-      }
-    }
     for(const log of this.driftwood) {
       if(this.flood?.kind==='water') {
         // Buoyant timber rises with the river, unlike sinking island logs.
@@ -2055,6 +2125,20 @@ export class Game {
     for(const monster of this.monsters) {
       if(!this.inRange(monster,start)) continue;
       monster.step(this.physics,STEP,this.cave,this.brew==='ghost' ? undefined : start);
+    }
+    if(this.army.length && this.worldBoss?.boss==='pharaoh') {
+      if(!this.worldBoss.hearts) {
+        for(const soldier of this.army) soldier.hearts=0;
+      } else if((!this.fires.length || this.combatStarted) && start.x>=(this.worldBoss.attackFromX ?? -Infinity) && this.summoned<this.army.length &&
+          // In the longer tomb fight, wake one sarcophagus per quarter.
+          (!this.expedition || (this.worldBoss.attackTime===null && !this.army.some(m=>m.hearts) &&
+            this.worldBoss.hearts/this.worldBoss.rules.hearts<=1-this.summoned/this.army.length)) &&
+          (this.expedition || (this.waveTime-=STEP)<=0)) {
+        this.army[this.summoned++].setSummoned(true);
+        this.waveTime=this.summoned%2 ? .55 : 3.2;
+      }
+      // Levitate above the raised guard until it falls.
+      this.worldBoss.commanding=!!this.expedition && this.army.some(m=>m.hearts>0);
     }
     this.updateSnowballs();
     let p=this.player.translation(), v=this.player.linvel();
@@ -2200,7 +2284,7 @@ export class Game {
       if(this.yeti.grabbing || this.yeti.thrown) this.grounded=false;
       if(this.yeti.event==='hit' && !this.attackRecovery) this.knockBack('snowball',-1);
     }
-    if(!this.dead && this.castle && this.duel && this.king)this.advanceThrone(p);
+    if(!this.dead && !this.bossEnding && this.castle && this.duel && this.king)this.advanceThrone(p);
     if(!this.dead && this.duel && (!this.castle || !this.duel.boss.hearts || !this.protectedAtFire(p)) && (!this.expedition || this.expedition.active===this.duel.boss)) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       const away=this.duel.step(this.physics,p,shape,STEP);

@@ -17,14 +17,16 @@ const upperBolts=[
   {id:'camp',x:149.55,y:94,inside:-1},
   {id:'timber',x:228.5,y:91,inside:1},
   {id:'roots',x:158.5,y:56,inside:1},
-  royalBolt
+  royalBolt,
+  {id:'strand',x:96.5,y:81,inside:-1},
+  {id:'sea',x:31.5,y:95,inside:-1,height:8},
 ] as const;
 // The socket names and the two landing IDs are stable save keys. Neither end
 // is inside a boss arena, beyond the vault door or on a ladder.
-export const bolts=[...upperBolts.map(raised),...deepBolts,tombBolt,...passageBolts];
+export const bolts=[...upperBolts.map(raised),...deepBolts,tombBolt,...passageBolts].map(b=>({height:3,...b}));
 export const classicPortals=[
   ...pair('amber','#ffb54d',{id:'camp',name:'Forest camp',x:139,y:93,shortcut:true},{id:'keep',name:'Castle dungeons',x:272,y:66}),
-  ...pair('bell','#51f0cf',{id:'shore',name:'Beach',x:71,y:88,shortcut:true},{id:'marsh',name:'Jungle',x:420,y:97}),
+  ...pair('bell','#51f0cf',{id:'shore',name:'Beach',x:71,y:88},{id:'marsh',name:'Jungle',x:420,y:97}),
   ...pair('plume','#87cfff',{id:'timber',name:'East forest',x:233,y:91,shortcut:true},{id:'ridge',name:'Mountains',x:525,y:113}),
   ...pair('mill','#e6a3ff',{id:'crypt',name:'Castle crypt',x:300,y:13},{id:'frost',name:'Frost Chimney',x:581,y:40}),
   ...pair('runner','#ff8a75',{id:royalBolt.id,name:'Castle stairs',...stairRoom,shortcut:true},{id:'sky',name:'Sky ledges',...skyArch})

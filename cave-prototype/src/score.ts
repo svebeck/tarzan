@@ -1,13 +1,18 @@
+import {encounter} from './boss-intro.ts';
 import {emberSceneFor,type EmberScene,type StoryChapter} from './story.ts';
 import type {Game} from './game.ts';
 import {locationAt,surfaceRegion} from './open-world.ts';
 
-export type Theme=EmberScene|'flooded'|'molten'|'ship'|'captain';
+export type Theme=EmberScene|'flooded'|'molten'|'ship'|'captain'|'guardian'|'usurper';
+export const battleMusic=(theme?:Theme)=>theme==='captain' || theme==='guardian' || theme==='usurper';
 export type Score=Exclude<Theme,'cave'>; // The original cave recording plays unaltered.
 
 export function gameplayTheme(game:Game,chapter:StoryChapter|null,x:number,y:number):Theme{
-  const boss=game.activeBoss;
-  if(boss?.boss==='captain' && boss.hearts && !game.dead)return 'captain';
+  const id=game.bossEnding?.id ?? encounter(game);
+  if(id && !game.dead){
+    if(id==='captain')return 'captain';
+    return id==='guards' || id==='king' || id==='demon' || id==='wizard' ? 'usurper' : 'guardian';
+  }
   if(game.surface)return expeditionTheme(game.surface,x,y);
   if(game.worldBoss?.boss==='captain')return 'ship';
   return emberSceneFor(chapter);
@@ -37,6 +42,7 @@ type Song={
   bpm:number;root:number;scale:number[];lead:Voice;pluck:Voice;bed:Voice;
   chords:string;melody:string[];arp:string;bass:string;drums:string;swing:number;
   shanty?:'deck'|'battle';
+  combat?:boolean;
 };
 const major=[0,2,4,5,7,9,11],minor=[0,2,3,5,7,8,10],dorian=[0,2,3,5,7,9,10];
 
@@ -54,6 +60,19 @@ const blackGale={
 // Each character is an eighth note. Melody and harmony use scale degrees.
 // A dash sustains a note. Dots leave space for the answering instrument.
 export const scores:Record<Score,Song>={
+  // Three short calls over a galloping low string pulse. The back half
+  // answers in the upper register, then leaves a beat for the downbeat.
+  guardian:{combat:true,bpm:142,root:62,scale:dorian,lead:'strings',pluck:'wood',bed:'reed',
+    chords:'1167452114632751',swing:0,arp:'131.2312',bass:'1..11.3.',drums:'k.sk.ks.',
+    melody:[
+      '1.135--4','3--.2.1.','6.658--7','5--4.32.','4.465--3','2.355-78','6-4-3-2-','1---.5.4',
+      '8-85.353','6--.4-56','8.986-58','7-5-3-..','2.246-54','7-54.2.3','5.435-72','1-----..']},
+  // The royal court trades the gallop for a heavy organ march.
+  usurper:{combat:true,bpm:124,root:60,scale:minor,lead:'organ',pluck:'strings',bed:'bell',
+    chords:'1561417216614571',swing:0,arp:'1.323.12',bass:'1.1..31.',drums:'k.s.kks.',
+    melody:[
+      '1--.5.4.','2--3.5.7','6---8.65','3--.21..','4-4.684-','3-5-81..','7-76.452','2---.321',
+      '8--58.9.','6-86.345','6-356-8-','5---3.21','4.46.854','5-27.532','7-42.72-','1-----..']},
   ship:{...blackGale,shanty:'deck',bpm:144,lead:'fiddle',pluck:'harp',bed:'strings',
     arp:'1..2.31..2.3',bass:'1.....3.....',drums:'k..r.sk..r..'},
   captain:{...blackGale,shanty:'battle',bpm:192,lead:'fiddle',pluck:'accordion',bed:'strings',
@@ -120,7 +139,7 @@ export function barSeconds(song:Song){return song.arp.length*30/song.bpm;}
 // across the loop so a long stay in a region has quiet stretches too.
 export function scoreBar(song:Song,bar:number){
   const section=Math.floor(bar/8)%4;
-  const battle=song.shanty==='battle';
+  const battle=song.combat || song.shanty==='battle';
   const index=(section===1 || section===2 ? 8 : 0)+bar%8;
   const degree=Number(song.chords[index]);
   const steps=song.arp.length,notes:Note[]=[];
@@ -153,7 +172,7 @@ export function scoreBar(song:Song,bar:number){
     if(section===2 && bar%2===0 && !battle)return;
     const lead=song.shanty && !battle && bar%4>=2 ? 'accordion' : section===2 ? song.pluck : song.lead;
     note(lead,d,0,i,n*.94,.75,.07);
-    if(battle && (i%3===0 || n>=3))note('fiddle',d,1,i,n*.81,.32,-.34);
+    if(battle && (i%(song.combat ? 4 : 3)===0 || n>=3))note('fiddle',d,1,i,n*.81,.32,-.34);
     if(song.lead==='bell' && section!==2)note('bell',d,1,i,n,.29,-.25);
     if(section===3 && n>1)note('harp',d,1,i,n,.2,-.3);
   });

@@ -190,7 +190,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     patrol('bandit',30,34,33);
     fill(34,66,26,31,M.Air);
     shaft(36,33,31);
-    // A one-tile foxhole lets a rolling or crouched miner slip beneath
+    // A one-tile foxhole lets a rolling miner slip beneath
     // the first sentry from the ladder, landing beside the drill.
     fill(22,35,30,31,M.Air);
     fill(33,36,26,30,M.Air);

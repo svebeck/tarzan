@@ -1,3 +1,4 @@
+import type {BossIntro} from './boss-intro.ts';
 import {beastPart,PHARAOH_SCALE} from './beast-sprites.ts';
 import * as T from 'three';
 import { pixelRig } from './forest-enemies.ts';
@@ -120,7 +121,7 @@ function mummy({piece,body,materials}:Rig,pharaoh:boolean) {
     const bob=Math.sin(time*3.1)*.025;
     body.rotation.z=-.065+bob+.19*wind-.29*hit+.065*enemy.collapse+.14*reach;
     head.rotation.z=(pharaoh ? .03 : -.14)+step*.08+.18*wind-.13*brace;
-    head.position.y=((pharaoh ? 25 : 24)+.42*Math.sin(time*3.1)+wind-hit)/22;
+    head.position.y=((pharaoh ? (enemy.opening ? 23 : 25) : 24)+.42*Math.sin(time*3.1)+wind-hit)/22;
     strip.rotation.z=.18*Math.sin(time*6)+.28*hit;
     for(let i=0;i<2;i++) {
       const side=i ? -1 : 1;
@@ -130,7 +131,7 @@ function mummy({piece,body,materials}:Rig,pharaoh:boolean) {
       arms[i].rotation.z=1.28+side*(.21+step*.1)+bob+1.01*wind+.51*hit+.82*brace-.86*enemy.collapse;
       if(pharaoh){
         // Draw both hands overhead, then reach with the near hand first.
-        arms[i].rotation.z+=side*(.41+.24*wind)-.34*hit+.54*reach;
+        arms[i].rotation.z+=side*(.41+.24*wind)-.34*hit+.54*reach-(enemy.opening ? .88 : 0);
         arms[i].material.color.r+=reach*2;
         arms[i].material.color.g+=reach*.75;
         arms[i].position.y=(21+1.8*wind+side*Math.sin(time*3.1))/22;
@@ -203,7 +204,7 @@ export function desertEnemy(kind:'cactus'|'mummy'|'scorpion',pharaoh=false) {
   const {group,materials}=rig;
   const pose=kind==='scorpion' ? scorpion(rig) : kind==='cactus' ? cactus(rig) : mummy(rig,pharaoh);
   const finish=deathFinish(group);
-  return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
+  return {group,update(enemy:PatrolMonster|null,time:number,acc:number,intro?:BossIntro) {
     group.visible=!!enemy?.visible;
     if(!enemy?.visible) return;
     const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;
@@ -211,7 +212,7 @@ export function desertEnemy(kind:'cactus'|'mummy'|'scorpion',pharaoh=false) {
     const thrust=T.MathUtils.smoothstep(t,impact-.15,impact);
     const wind=T.MathUtils.smoothstep(t,0,impact-.15)-thrust;
     const hit=thrust*(1-T.MathUtils.smoothstep(t,impact+.1,impact+.48));
-    group.position.set(enemy.x,enemy.y,1.04);
+    group.position.set(enemy.x,enemy.y+(intro ? .86*intro.pose : 0),1.04);
     const size=pharaoh ? PHARAOH_SCALE : 1;
     group.scale.set(enemy.facing*size,size,1);
     group.rotation.z=enemy.facing*enemy.stagger*.65;
@@ -220,7 +221,7 @@ export function desertEnemy(kind:'cactus'|'mummy'|'scorpion',pharaoh=false) {
       else topple(group,enemy,.76,.38);
     }
     for(const material of materials) material.color.setScalar(1+enemy.hitFlash*5);
-    pose(enemy,time,wind,hit);
+    pose(enemy,time,intro?.pose ?? wind,hit);
     finish.enemy(enemy);
   }};
 }

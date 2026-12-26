@@ -2,11 +2,13 @@ import { patrol, type PatrolKind } from './enemy-catalog.ts';
 import type {AuthoredLevel} from './game.ts';
 import {Material as M,ridge} from './generator.ts';
 import {depth,raised,deepBolts,deepCamps} from './world-depth.ts';
+import {seaCurrent} from './coastal-pass.ts';
 import {siphons} from './gear-routes.ts';
 
 // Entries are the continuous upwellings, not whole pools. Keep the visual
 // bubble curtains and the force in exactly the same columns.
 export const vents=[
+  seaCurrent,
   {x:38,bottom:29,top:51,width:5},{x:58,bottom:28,top:55,width:4},
   ...siphons
 ];
@@ -45,8 +47,8 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
       water.fill(0,i,i+w);lava.fill(0,i,i+w);swamp.fill(0,i,i+w);
     }
   }
-  function ladder(x:number,y:number,top:number){
-    box(x,y,2,top-y+2);ladders.push({x:x+1,bottom:y,top});
+  function ladder(x:number,y:number,top:number,landing=false){
+    box(x,y,2,top-y+2);ladders.push({x:x+1,bottom:y,top,landing});
   }
   function tunnel(points:[number,number][],clearance:number){
     ridge(points,(x,y)=>box(x,y,1,clearance+Math.round(1+Math.cos(x*.55))));
@@ -278,8 +280,10 @@ export function expandWorld(level:AuthoredLevel,seed:number,floors:Uint8Array[],
   box(301,8,15,99,M.Bedrock);
   box(297,98,13,1,M.Bedrock);
   box(298,99,12,3);
-  ladder(299,79,99);
-  ladder(301,99,109);
+  // Once the boards are mined, keep the camp approach walkable.
+  // A step off the upper ladder must not drop through the lower shaft.
+  ladder(299,79,99,true);
+  ladder(301,99,109,true);
   box(301,108,2,1,M.Wood);
   box(303,108,7,1,M.Foundation);
   // Molten Abyss. The last two submerged siphons are roofed with

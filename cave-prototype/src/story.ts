@@ -625,8 +625,8 @@ function tollworks(startingGear:readonly Upgrade[],introPending:boolean):StoryCh
   rect(4,32,33,39,Material.Air);
   rect(32,32,50,49,Material.Air);
   rect(4,35,12,39,Material.Stone);
-  // The floor holds the two layers of sand, and the stone lip stays above the crawlway.
-  rect(10,32,11,34,Material.Sand);
+  // Leave headroom for the return trip with the crate before Ball is available.
+  rect(10,32,11,33,Material.Sand);
   rect(10,34,11,35,Material.Stone);
   rect(31,32,32,39,Material.Bedrock);
   // An open runway lets the ball build speed. The pool catches short launches

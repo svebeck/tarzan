@@ -199,18 +199,20 @@ test('giant spider webs reach the far edge of hook range but respect solid cover
   }
 });
 
-test('the giant spider retaliates with a web after blocking',()=>{
-  const game=guardEncounter('webSpider');
-  try {
-    assert.ok(game.strikeMonster({x:1,y:0},'pickaxe',true));
-    assert.equal(game.monster.hearts,4.5);
-    let shots=0;
-    for(let i=0;i<30;i++) {
-      game.step(0);
-      if(game.webs.fired) shots++;
-    }
-    assert.equal(shots,1);
-  } finally { game.dispose(); }
+test('the Queen finishes a cast through melee pressure without adding a counter',t=>{
+  const game=new Game(undefined,{...arena(),webSpider:{...patrol,left:8,right:18,dropSpots:[]}});
+  t.after(()=>game.dispose());
+  game.step(0);
+  moveTo(game,game.monster.x-1.10,4.81);
+  let shots=0;
+  for(let i=0;i<55;i++){
+    if(i===0 || i===23)assert.ok(game.strikeMonster({x:1,y:0},'pickaxe',true));
+    game.step(0);
+    if(game.webs.fired)shots++;
+    assert.ok(!game.monster.countering && !game.monster.guarding);
+  }
+  assert.equal(shots,1);
+  assert.equal(game.monster.hearts,4);
 });
 
 test('a flying hook hurts only the nearest enemy once and returns without pulling the player',()=>{

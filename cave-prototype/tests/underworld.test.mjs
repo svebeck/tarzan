@@ -53,11 +53,34 @@ function visit(x,y,gear,run,seed=1479){
   try{step(0,{},6);run(g,step,pos);}finally{g.dispose();}
 }
 
+test('Amber Roots has the same one-tile clearance under dug clay and natural bedrock',()=>{
+  visit(166.2,56,['shovel','roll'],(g,step,pos)=>{
+    const {solid,width}=g.cave;
+    const floor=Math.floor(pos().y);
+    const target=g.digTarget(1,0,'shovel',true);
+    assert.deepEqual(target,{x:167,y:floor});
+    assert.ok(g.dig(target.x,target.y,'shovel',{x:1,y:0},true));
+    assert.equal(solid[167+(floor+1)*width],M.Clay);
+    assert.equal(solid[169+(floor+1)*width],M.Bedrock);
+    step(1,{vertical:-1},60);
+    assert.ok(g.crouching && pos().x<167.5);
+    g.requestStance('roll');
+    for(let i=0;i<60 && pos().x<168.35;i++)step(1);
+    assert.ok(g.rolling && pos().x>=168.35);
+    g.requestStance('stand');
+    step(1,{vertical:-1},60);
+    assert.ok(g.crouching && pos().x>168 && pos().x<169.5);
+    g.requestStance('roll');
+    step(1,{},24);
+    assert.ok(g.rolling && pos().x>170);
+  });
+});
+
 test('roll out of the nest, uncover the spool, install it and return through the forest arch',()=>{
   visit(183,56,['roll','pickaxe'],(g,step,pos)=>{
     const e=g.expedition;
     g.requestStance('roll');
-    for(let i=0;i<180 && pos().x>171;i++)step(-1);
+    for(let i=0;i<180 && pos().x>168.4;i++)step(-1);
     step(0,{},22);
     assert.ok(e.relics.has('amber') && !e.relics.has('spool'));
     g.requestStance('stand');step(0,{},12);

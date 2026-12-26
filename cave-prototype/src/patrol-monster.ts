@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import type { Pickup } from './upgrades.ts';
 import { Material, type Cave } from './cave.ts';
+import type { NestPhase } from './spider-web.ts';
 import { RoyalSlam } from './royal-slam.ts';
 import { Cannon } from './cannon.ts';
 import { CaptainArsenal } from './captain.ts';
@@ -37,6 +38,16 @@ export type MonsterAttack = keyof typeof KNOCKBACK;
 export type MonsterWeapon = Exclude<MonsterAttack,'snowball'|'grapple'>;
 
 export class PatrolMonster {
+  nest?:NestPhase;
+  silkTip=0;
+  inverted=false;
+  get restingSpider(){return this.nest==='rest' || this.nest==='land';}
+  finishWebCast(){
+    this.attackElapsed=null;
+    this.counter=this.attackSpent=false;
+    this.guardTimer=0;
+    this.vx=this.vy=0;
+  }
   crawler?:SurfaceCrawl;
   private orbit?:LavaOrbit;
   gargoyle?:Gargoyle;
@@ -60,9 +71,35 @@ export class PatrolMonster {
   get bossPhase(){return this.bossId && this.hearts*2<=this.rules.hearts ? 2 : 1;}
   attackPhase=1;
   private comboOpener=false;
+  commanding=false;
+  private rise=0;
+  pawSlam=false;
+  get slamOpening(){
+    return this.pawSlam && this.attackElapsed!==null && this.attackElapsed>=this.rules.windup+.18;
+  }
+  // Recovery belongs to the committed move. A hit here never cancels the
+  // pause or turns it into a faster counterattack.
+  get opening(){
+    if(this.arsenal?.resting || this.slamOpening || this.restingSpider || this.exposed)return true;
+    if(this.attackElapsed===null || !this.expedition)return false;
+    const after=this.attackElapsed-this.rules.windup;
+    if(this.boss==='captain')return after>.25 && !this.arsenal?.holdingGround;
+    if(this.boss==='pharaoh' || this.blackKnight)return after>this.rush+.18;
+    if(this.king || this.kind==='wizard')return after>.45;
+    return false;
+  }
   get attackDuration(){
+    if(this.expedition){
+      const late=this.attackPhase===2;
+      if(this.boss==='serpent')return late ? 3.15 : 3.5;
+      if(this.boss==='pharaoh')return late ? 3.2 : 3.6;
+      if(this.boss==='captain')return late ? 3.25 : 3.65;
+      if(this.kind==='wizard')return late ? 3.45 : 3.9;
+      if(this.king)return late ? 3.6 : 4;
+      if(this.blackKnight)return this.charging ? 3.45 : 2.6;
+    }
     if(this.comboOpener){
-      if(this.boss==='bear')return this.rules.windup+this.rush+.8;
+      if(this.boss==='bear')return this.rules.windup+this.rush+1.62;
       // Hook counters already accelerate the cast. Stacking both bonuses
       // would make the second web arrive during damage immunity.
       if(this.kind==='webSpider' && !this.countering)return 1.15;
@@ -102,10 +139,11 @@ export class PatrolMonster {
   get eliteId() {return this.area.eliteId;}
   get arenaLeft() {return this.area.left;}
   private get rushSpeed() {
-    if(this.boss==='bear')return this.attackPhase===1 ? 10 : 14;
+    if(this.boss==='bear')return this.expedition ? (this.attackPhase===1 ? 8 : 12) : this.attackPhase===1 ? 10 : 14;
     return this.charging ? 15 : 11;
   }
   get rush() {
+    if(this.pawSlam)return 0;
     if(this.charging)return .69;
     // Keep a dodged lunge within running distance of the exposed head.
     // Movement, pose, contact and the weak spot all use the same clock.
@@ -123,6 +161,7 @@ export class PatrolMonster {
   // must keep the same health cap without changing shared Story stats.
   setExpeditionHealth(hearts:number){
     this.expedition=true;
+    if(this.arsenal)this.arsenal.expedition=true;
     // Veteran melee patrols close distance faster and leave less time
     // between attacks. Preserve the warning before each strike.
     const veteran=!this.bossId && !this.blackKnight && hearts>=6 &&
@@ -134,7 +173,12 @@ export class PatrolMonster {
     if(this.boss==='pharaoh')this.standard.attackHeight=1.35;
     // The wider Expedition nest also has to cover the 22-tile cable.
     if(this.kind==='webSpider')this.standard.trigger=24;
+    if(this.boss==='bear')this.standard.duration=4.65;
     if(this.thrust)this.thrust={...this.thrust,hearts};
+    if(this.boss==='captain' && this.thrust){
+      this.standard.windup=.95;
+      this.thrust.windup=.75;
+    }
     if(this.hearts)this.hearts=hearts;
   }
   readonly caveTroll:boolean;
@@ -210,20 +254,27 @@ export class PatrolMonster {
   get center() { return {x:this.x,y:this.y+this.rules.centerY}; }
   get fish() { return this.kind==='piranha' || this.kind==='shark' || this.kind==='eel'; }
   get ready() { return this.hearts>0 && this.stagger===0; }
-  get guarding() { return this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
-  get canAttack() { return !this.contactOnly && this.ready && !this.guardTimer && this.attackElapsed===null && !this.arsenal?.aiming; }
+  get guarding() { return this.commanding || this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
+  get canAttack() { return !this.rise && !this.commanding && !this.contactOnly && this.ready && !this.guardTimer && this.attackElapsed===null && !this.arsenal?.holdingGround; }
   get countering() { return this.counter && this.attackElapsed!==null; }
   get blockFlash() { return Math.min(1,this.blockedTime/.13); }
   get guardPose() {
+    if(this.commanding)return 1;
     if(!this.guarding) return this.blockFlash;
     return Math.min(1,(GUARD_SECONDS-this.guardTimer)/.07,this.guardTimer/.07);
   }
   get attackRate() {
-    if(!this.countering || this.kind==='spider')return 1;
+    if(!this.countering || this.kind==='spider' || (this.expedition && this.kind!=='webSpider' && (this.bossId || this.blackKnight)))return 1;
     // Keep consecutive volleys just outside the player's damage grace period.
     return this.kind==='webSpider' ? 1.45 : 1.65;
   }
   get attackTime() { return this.attackElapsed; }
+  // Hold the final hit, then let the existing fallen pose dissolve into light.
+  poseDefeat(age:number,burst:number,dt:number){
+    this.stagger=Math.max(0,this.stagger-dt);
+    this.defeatTime=Math.max(0,age-.24)*.46;
+    this.defeat=Math.min(1,age/burst);
+  }
   get visible() { return this.hearts>0 || this.defeat<1; }
   get collapse() { return Math.min(1,this.defeatTime/.30); }
   get fade() {
@@ -244,9 +295,15 @@ export class PatrolMonster {
 
   resetBoss() {
     this.arsenal?.clear();
+    this.nest=undefined;
+    this.silkTip=0;
+    this.inverted=false;
     // Only unfinished fights reset.
     if(!this.hearts) return;
     this.hearts=this.rules.hearts;
+    this.commanding=false;
+    this.rise=0;
+    this.pawSlam=false;
     this.charging=this.comboOpener=this.nextStab=false;
     this.attackPhase=1;
     this.drillHits=this.dive=0;
@@ -325,6 +382,21 @@ export class PatrolMonster {
   hit(direction:number,weapon:MonsterAttack,enhanced=false) {
     if(!this.hearts || this.concealed || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
     const damage=this.damage(weapon,enhanced);
+    // The Queen's shell deflects frontal blows while spinning silk.
+    // Once her legs fold she cannot parry, retaliate or lose her place in the volley.
+    if(this.nest){
+      if(!this.ready)return false;
+      const braced=!this.restingSpider && this.expedition;
+      if(braced)this.blockedTime=.16;
+      this.hearts=Math.max(0,this.hearts-(braced ? Math.min(.5,damage) : damage));
+      if(!this.hearts)this.finishWebCast();
+      else if(weapon==='grapple' && this.nest==='ground' && this.attackElapsed!==null)this.counter=true;
+      // Give the hook time to recoil between hits on the folded shell.
+      const recovery=weapon==='grapple' ? (this.restingSpider ? .9 : .4) :
+        this.expedition && this.restingSpider ? .45 : STAGGER_SECONDS;
+      this.startStagger(recovery);
+      return true;
+    }
     // A hook provokes return fire. Speed up an existing windup or recovery
     // in place so another hook can't restart it.
     if(this.kind==='webSpider' && weapon==='grapple'){
@@ -333,6 +405,20 @@ export class PatrolMonster {
       else if(this.attackElapsed===null)this.beginAttack(-direction,true);
       else this.counter=true;
       this.startStagger(HIT_FLASH_SECONDS);
+      return true;
+    }
+    const duelist=this.boss==='pharaoh' || this.boss==='captain' ||
+      this.kind==='wizard' || this.blackKnight || this.king;
+    if(this.expedition && duelist && (this.commanding || this.rise || this.attackElapsed!==null || this.arsenal?.holdingGround)){
+      if(!this.ready)return false;
+      const open=this.opening || (this.rise>0 && !this.commanding);
+      if(!open)this.blockedTime=.16;
+      this.hearts=Math.max(0,this.hearts-(open ? damage : Math.min(.5,damage)));
+      this.startStagger(this.boss==='captain' ? .56 : open || this.commanding ? .45 : .3);
+      if(!this.hearts){
+        this.attackElapsed=null;
+        this.arsenal?.clear();
+      }
       return true;
     }
     if(this.demon || this.charging || this.king && this.expedition && weapon==='grapple'){
@@ -356,14 +442,14 @@ export class PatrolMonster {
     }
     if(this.boss==='bear') {
       // Neither a blocked hit nor a rear hit turns the bear mid-charge.
-      if(direction!==this.facing) {
+      if(direction!==this.facing && !this.slamOpening) {
         this.blockedTime=.16;
         return true;
       }
       if(!this.ready) return false;
       this.blockedTime=0;
       this.hearts=Math.max(0,this.hearts-damage);
-      this.startStagger();
+      this.startStagger(this.expedition ? .42 : STAGGER_SECONDS);
       if(!this.hearts) this.attackElapsed=null;
       return true;
     }
@@ -456,6 +542,8 @@ export class PatrolMonster {
     // their own windup, and a web must leave the field before the next cast.
     this.comboOpener=this.attackPhase===2 && !this.comboOpener &&
       (this.boss==='bear' || this.kind==='webSpider' || this.boss==='serpent');
+    // The second roar in a late pair plants both paws instead of charging.
+    this.pawSlam=this.boss==='bear' && this.attackPhase===2 && !this.comboOpener;
     // Commit at windup so the animation and hit test always use the same move.
     if(this.kind==='pirate') {
       this.sabreMove=counter || this.nextStab ? stab : overhead;
@@ -556,7 +644,17 @@ export class PatrolMonster {
       this.attackElapsed+=dt*this.attackRate;
       // Avoid delaying a throw by a tick when 90 steps add up to 1.4999999999999996.
       if(Math.abs(this.attackElapsed-this.rules.windup)<1e-10)this.attackElapsed=this.rules.windup;
-      if(this.attackElapsed>=this.attackDuration && !this.leap?.airborne){this.attackElapsed=null;this.charging=false;}
+      if(this.attackElapsed>=this.attackDuration && !this.leap?.airborne){this.attackElapsed=null;this.charging=this.pawSlam=false;}
+    }
+    // The silk owns vertical motion, including the inverted stance on the roof.
+    if(this.nest && this.hearts)return;
+    // Rise out of the guard's path, leaving the full floor for the duel.
+    // The descent is also the warning before the next sweep.
+    if(this.hearts && (this.commanding || this.rise)){
+      this.rise=Math.max(0,Math.min(1,this.rise+dt*(this.commanding ? 1.8 : -1.35)));
+      this.y=this.area.y+2.65*this.rise*this.rise*(3-2*this.rise);
+      this.vx=this.vy=0;
+      return;
     }
     if(player && this.hearts && (this.blackKnight || this.king && this.expedition)){
       const dx=player.x-this.x;
@@ -564,7 +662,7 @@ export class PatrolMonster {
       if(this.blackKnight && this.canAttack && Math.abs(dx)>=3.7 && Math.abs(dx)<13)
         this.beginAttack(Math.sign(dx),false,Math.abs(dx));
     }
-    // Stay out of the blast, but keep the sabre available if rushed.
+    // Hold position through the shot, parrot dive and subsequent rest.
     if(this.arsenal?.holdingGround && this.attackElapsed===null) {
       this.vx=0;
     } else if((this.kind==='cactus' || this.kind==='gnome') && this.hearts) {
@@ -585,6 +683,8 @@ export class PatrolMonster {
         this.vx=(this.leap.target-this.x)/(2*this.vy/22-dt);
       }
       if(!this.leap.airborne)this.vx=0;
+    } else if(this.pawSlam && this.attackElapsed!==null) {
+      this.vx=0;
     } else if(this.rush && this.attackElapsed!==null) {
       const t=this.attackElapsed-this.rules.windup;
       this.vx=t>=0 && t<this.rush ? this.facing*this.rushSpeed : 0;
@@ -604,6 +704,12 @@ export class PatrolMonster {
         this.kind==='webSpider' ? .16 : this.kind==='wolf' ? 1.58 : this.kind==='mummy' ? .82 : this.kind==='piranha' ? .68 :
         this.kind==='shark' ? this.biteTravel : this.sabre ? this.sabre.travel : this.countering ? (this.kind==='spider' ? 1.06 : .68) : .37;
       this.vx=phase>0 && phase<1 ? this.facing*travel*this.attackRate*Math.sin(phase*Math.PI)*Math.PI/(2*duration) : 0;
+      // After a cut, step back onto the deck. Repeated lunges shouldn't
+      // force a player who dodges every swing over the boarding ladder.
+      if(this.expedition && this.arsenal && this.sabre){
+        const recoil=(this.attackElapsed-this.rules.windup-.2)/.52;
+        if(recoil>0 && recoil<1)this.vx=-this.facing*this.sabre.travel*Math.sin(Math.PI*recoil)*Math.PI/1.04;
+      }
       if(this.vx) {
         const ahead=this.x+this.vx*dt;
         // Allow one sword lunge beyond the patrol, but never over a ledge.

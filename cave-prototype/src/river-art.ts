@@ -2,7 +2,7 @@ import * as T from 'three';
 import {LIQUID_FRONT} from './art.ts';
 import {stormFlash} from './storm-art.ts';
 import {panel} from './woodland-art.ts';
-import {type RiverTrial,jaws,jawGap,briars,rootTop} from './river-trial.ts';
+import {type RiverTrial,jaws,jawGap,briars,briarTip,rootTop} from './river-trial.ts';
 
 type Brush=ReturnType<typeof panel>['rect'];
 const ink='#20182c',bronze='#99441f',gold='#ffad25',shine='#fff3a1';
@@ -170,7 +170,7 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
   }
   if(id===142) {
     for(const x of briars) {
-      const {rect:r}=image(x+1.5,27.18,3,1.3);
+      const {rect:r}=image(x+1.5,briarTip,3,1.3);
       r(0,12,48,7,ink);r(0,15,48,3,'#93202c');
       for(let i=4;i<48;i+=8)for(let k=0;k<5;k++) {
         r(i-k,k*3,2*k+1,4,ink);r(i-k+1,k*3+1,k*2,3,k<2?shine:'#ff493d');

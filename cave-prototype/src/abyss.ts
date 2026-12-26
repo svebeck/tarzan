@@ -75,6 +75,13 @@ export class Abyss {
   clock=0;
   round=0;
   enraged=false;
+  get resting(){
+    switch(this.round%3){
+      case 0:return this.clock>demonTiming.land+.68;
+      case 1:return this.clock>this.volleyTimes[this.volleyTimes.length-1]+.65;
+      default:return this.clock>demonTiming.extinguish;
+    }
+  }
   get volleyTimes(){return this.enraged ? demonTiming.fury : demonTiming.volley;}
   launch=0;
   target=0;
@@ -139,13 +146,15 @@ export class Abyss {
     this.clock+=dt;
     this.blast=Math.max(0,this.blast-dt);
     if(m.king){
-      if(this.clock>=2.25 && Math.abs(m.x-p.x)>5){
-        this.volley+=dt;
-        if(this.volley>=.64){
-          this.volley=0;this.clock=0;
-          this.volleyAt(m,p,0,8);
-        }
-      }else this.volley=0;
+      // Fire along with a distant windup. A volley cannot start halfway
+      // through the opening left by a missed slam.
+      const swing=m.attackTime;
+      if(swing!==null && swing<m.rules.windup && (this.volley || Math.abs(m.x-p.x)>5)){
+        this.volley=swing+dt;
+      }else{
+        if(this.volley && swing!==null && swing>=m.rules.windup)this.volleyAt(m,p,0,8);
+        this.volley=0;
+      }
     }else{
       const t=this.clock;
       if(t<demonTiming.leap && !this.aim){
@@ -185,7 +194,7 @@ export class Abyss {
           }
           break;
       }
-      if(t>(this.enraged?2.68:3.18)+(this.round%3===0?1:0)){
+      if(t>(this.enraged?4.15:4.65)+(this.round%3===0?1:0)){
         this.clock=0;this.round++;this.wave=-1;this.marks.length=0;this.aim=undefined;
       }
     }

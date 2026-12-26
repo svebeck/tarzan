@@ -95,8 +95,8 @@ function sealPage(game:Game):Page{
     let unclaimed:string|undefined;
     const reward=a.reward;
     if(earned && reward && reward!=='key' && reward!=='crown'){
-      if(reward==='tank'){
-        if(!e.relics.has(reward))unclaimed='Air tank';
+      if(reward==='tank' || reward==='bearskin'){
+        if(!e.relics.has(reward))unclaimed=reward==='tank' ? 'Air tank' : 'Bearskin Armour';
       }else if(!game.owned.has(reward))unclaimed=upgrades[reward].name;
     }
     const lead=!earned ? {text:s.route,focus:surveyed(game,a.x,a.y+1)?{x:a.x,y:a.y+1}:undefined} :

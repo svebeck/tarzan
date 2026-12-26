@@ -38,7 +38,7 @@ export class WizardDuel {
     this.blinks=0;
   }
 
-  private clearMagic() {
+  clearMagic() {
     this.bolts.length=0;
     this.aim=null;
     this.fired=false;
@@ -69,7 +69,7 @@ export class WizardDuel {
       else bolt.position=ray.pointAt(length);
     }
 
-    if(boss.hearts*3<=boss.rules.hearts*(2-this.blinks)) {
+    if(boss.attackTime===null && boss.hearts*3<=boss.rules.hearts*(2-this.blinks)) {
       this.blinks++;
       const {east,west}=this.arena;
       boss.x=player.x<(east+west)/2 ? east : west;

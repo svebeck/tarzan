@@ -14,10 +14,11 @@ import {kingRig} from './royal-court.ts';
 import {topple,deathFinish} from './death-art.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 import type {Game} from './game.ts';
-import {camps,treasures} from './exploration.ts';
+import {arenas,camps,treasures} from './exploration.ts';
 import {seals,sealFlightTime} from './royal-seals.ts';
 
-const icons={...enhancements,
+import {bearskinPixels} from './bearskin.ts';
+const icons={...enhancements,bearskin:bearskinPixels,
   spool:[
     '..kkkkkkkkk..','.kywwyyyyygk.','.kggggggccck.','..kWlllTaak..',
     '..kllTWLLTk..','..kTWLLTaak..','..kLLTaalTk..','..kTaalLTak..',
@@ -146,8 +147,8 @@ export function explorationArt(texture:T.Texture){
   const group=new T.Group();
   const vaultTrim=royalSockets(),depths=depthArt(group);
   group.add(vaultTrim.group);
-  const shutters=bolts.map(({x,y,inside})=>{
-    const lift=liftingGateArt(group,{x,bottom:y,top:y+3,width:.84});
+  const shutters=bolts.map(({x,y,inside,height})=>{
+    const lift=liftingGateArt(group,{x,bottom:y,top:y+height,width:.84});
     const latch=pixelRig();
     latch.piece([
       '...........kkk....','..kkk.....kyhok...','..kgk.....kyok....',
@@ -184,9 +185,11 @@ export function explorationArt(texture:T.Texture){
   const items=treasures.map(t=>{
     const rig=pixelRig('rows' in t ? {k:'#27142e',W:'#fffbdc',[t.ink]:t.color} : undefined);
     const rows=treasurePixels(t);
-    if('rows' in t){
-      // Emissive runes remain visible beyond the hero's lamp.
-      const halo=glow(texture,Number('0x'+t.color.slice(1)),1.75,1.75,0,0,-.02,.82);
+    const prize=arenas.some(a=>a.reward===t.id);
+    if('rows' in t || prize){
+      // Runes and boss prizes remain visible beyond the hero's lamp.
+      const color='rows' in t ? Number('0x'+t.color.slice(1)) : 0xffb534;
+      const halo=glow(texture,color,1.75,1.75,0,0,-.02,.82);
       halo.renderOrder=9;
       rig.group.add(halo);
     }
@@ -196,7 +199,7 @@ export function explorationArt(texture:T.Texture){
       rig.piece(rows,0,0,.03,rows[0].length/2,rows.length/2);
     }else {
       const item=rig.piece(rows,0,0,0,Math.floor(rows[0].length/2),5);
-      if('rows' in t){
+      if('rows' in t || prize){
         item.material.transparent=true;
         item.renderOrder=10;
       }
@@ -335,11 +338,11 @@ export function usurper(){
   ],side*13,8,.06,6));
   const {group}=king,death=deathFinish(group);
   alignActorSprites(group);
-  return {group,update(m:PatrolMonster,time:number,seated=false,age=-1,volley=0){
+  return {group,update(m:PatrolMonster,time:number,seated=false,age=-1,volley=0,salute=0){
     group.visible=m.visible;if(!m.visible)return;
     const t=m.attackTime ?? -1,hit=m.rules.windup;
     const strike=T.MathUtils.smoothstep(t,hit-.2,hit)-T.MathUtils.smoothstep(t,hit+.17,hit+.7);
-    const wind=T.MathUtils.smoothstep(t,0,hit-.2)-T.MathUtils.smoothstep(t,hit-.2,hit);
+    const wind=salute || T.MathUtils.smoothstep(t,0,hit-.2)-T.MathUtils.smoothstep(t,hit-.2,hit);
     const collapse=age<0?0:T.MathUtils.smoothstep(age,1.47,2.1);
     group.scale.set(-m.facing,1,1);
     group.position.set(m.x,m.y,1.12);
@@ -348,10 +351,10 @@ export function usurper(){
     for(const boot of boots)boot.visible=seated;
     king.body.position.y=seated ? .15 : .075*Math.abs(Math.sin(m.stride));
     const brace=m.guardPose,charge=T.MathUtils.smoothstep(volley,0,.64);
-    const heavy=m.attackPhase===2 ? wind : 0;
-    mace.position.y=(22+Math.round(9*heavy))/22;
+    const heavy=salute || (m.attackPhase===2 ? wind : 0);
+    mace.position.y=(22+Math.round(9*heavy)-(m.opening?7:0))/22;
     king.body.position.x=Math.round(-4*strike+3*wind-2*brace+2*charge)/22;
-    king.body.position.y+=Math.round(-3*strike-2*brace-3*charge)/22;
+    king.body.position.y+=Math.round(-3*strike-2*brace-3*charge-(m.opening?2:0))/22;
     crown.rotation.z=age>=0 ? -.23 : 0;
     crown.position.y=(age>=0 ? 31 : 34+Math.round(Math.sin(time*4)+m.hitFlash*3))/22;
     mace.rotation.z=seated?-.36:.46-.93*wind+1.62*strike+collapse-.92*brace+.72*charge;

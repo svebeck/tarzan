@@ -1,10 +1,38 @@
 import type { Character } from './emberdeep.ts';
+import type { Game } from './game.ts';
+import { forestSpin } from './forest-canopy.ts';
+import { depth } from './world-depth.ts';
 import { AMBUSH_CHAPTER, FIRST_MOUNTAIN_CHAPTER, LAST_CHAPTER } from './story.ts';
 import { ENTRY, THRONE } from './upper-castle.ts';
 
 // The miner knows the pits and misses home. The climber reads the trail.
 // The inventor built the family's gadgets and can't leave a puzzle alone.
 const lines={
+  oldMine:{
+    hearthkeeper:"Dad left his shovel by that tree.",
+    wayfarer:"Fresh tracks. Right past that shovel.",
+    tinkerer:"I know that bent shovel!"
+  },
+  fork:{
+    hearthkeeper:"I could roll through those roots now.",
+    wayfarer:"A low trail east, under the roots.",
+    tinkerer:"That gap's just my size. Rolled up."
+  },
+  highTrail:{
+    hearthkeeper:"Bear tracks east. Salt air from the west.",
+    wayfarer:"East for the den. West for the coast.",
+    tinkerer:"I could spin up that beach ledge now."
+  },
+  cove:{
+    hearthkeeper:"Heavy boots. I'll walk under the tide.",
+    wayfarer:"A trail under the waves. Boots on.",
+    tinkerer:"Let's put some weight on those boots."
+  },
+  glowcaps:{
+    hearthkeeper:"Someone tended these caps. A camp!",
+    wayfarer:"Glowcaps all the way down to the fire.",
+    tinkerer:"Living lamps. No fuel needed."
+  },
   morning:{
     hearthkeeper:"No mine shift. Just us three.",
     wayfarer:"Best view on any trail.",
@@ -177,6 +205,20 @@ export class HeroDialogue {
   }
 
   get morning() { return lines.morning[this.character]; }
+
+  observeExpedition(game:Game,{x,y}:{x:number;y:number}) {
+    const e=game.expedition;
+    if(!e || game.dead || game.activeBoss) { this.dismiss();return; }
+    if(this.cue || !game.grounded || game.rolling || game.climbing)return;
+    const gear=game.owned;
+    const height=y-depth;
+    if(x>139 && x<145 && height>98 && height<101 && !gear.has('shovel'))this.say('oldMine');
+    else if(x>138 && x<149 && height>98 && height<102 && gear.has('roll') && !gear.has('spin'))this.say('fork');
+    else if(Math.abs(x-forestSpin.x)<4 && Math.abs(height-forestSpin.y)<2 &&
+      gear.has('spin') && !e.won.has('bear') && !e.won.has('captain'))this.say('highTrail');
+    else if(x>38 && x<45 && height>94 && gear.has('gravityBoots') && !e.won.has('captain'))this.say('cove');
+    else if(Math.hypot(x-530,y-27)<2)this.say('glowcaps');
+  }
 
   get text() {
     return this.cue ? lines[this.cue][this.character].replace('{item}',this.item) : '';
