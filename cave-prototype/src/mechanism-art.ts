@@ -3,7 +3,8 @@ import type {Game} from './game.ts';
 import {panel} from './woodland-art.ts';
 import {hearth,tongues} from './exploration-art.ts';
 import {spriteMap,spritePart} from './pixel-sheet.ts';
-import {leverStroke} from './mechanisms.ts';
+import {leverStroke,liftsBars} from './mechanisms.ts';
+import {enhancements} from './depths-art.ts';
 
 const ink='#201326',iron='#584052',light='#b09385',oak='#7b3826',rim='#ce7040',gold='#ffb137',glint='#fff1ab';
 export function mechanismArt(scene:T.Scene,g:Game){
@@ -74,6 +75,21 @@ export function mechanismArt(scene:T.Scene,g:Game){
     }
     for(const s of stations){
       if(control==='plate')continue;
+      if(control==='kick'){
+        const side=Math.sign(x-s.x);
+        const pad=plate(s.x+side*.08,s.y,10,44,.78);
+        pad.r(0,0,10,44,ink);pad.r(1,2,8,40,rim);pad.r(3,3,4,38,gold);
+        for(const y of [5,13,21,29,37])pad.r(2,y,6,2,glint);
+        const badge=spritePart([enhancements.wallJump,15,12,7,6]);
+        badge.position.set(s.x-side*.47,s.y+1,.82);
+        badge.scale.x=-side;
+        root.add(badge);
+        updates.push(()=>{
+          pad.mesh.position.x=s.x+side*(.08-.22*d.progress);
+          badge.material.color.setScalar(d.used ? .45 : 1);
+        });
+        continue;
+      }
       // A hanging target can be seen from the takeoff ledge.
       if(control==='button'){
         const anchor=id==='bell'?39:98;
@@ -150,9 +166,10 @@ export function mechanismArt(scene:T.Scene,g:Game){
           rope.position.y=38.5-len/2;
         });
       }
-    }else if(id==='balance'||id==='bars'){
+    }else if(liftsBars(d)){
       const a=stations[0],u=x+w/2,top=y+travel;
-      chain(a.x,a.y,top-a.y);
+      if(control==='kick')chain(a.x,a.y+2,top-a.y-2,false,.65);
+      else chain(a.x,a.y,top-a.y);
       chain((a.x+u)/2,top,Math.abs(a.x-u),true,.65);
       pulley(a.x,top,.72);pulley(u,top,1.12);
       if(id==='balance'){

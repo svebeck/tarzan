@@ -10,6 +10,7 @@ import type {AuthoredLevel} from './game.ts';
 import type {Ladder} from './woodlands.ts';
 import {carveUnderworld,carveSilkHollow,carveEchoLoft,galleryName,silkCamp} from './underworld.ts';
 import {carveDepths} from './forgotten-depths.ts';
+import {carveSecrets} from './secret-rooms.ts';
 import {connectDepths} from './deep-passages.ts';
 import {carveGearRoutes,carveCampDescent} from './gear-routes.ts';
 import {carveSettlements,settlementAt} from './lost-settlements.ts';
@@ -96,8 +97,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32;
-export const worldVersion=32;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33;
+export const worldVersion=33;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -652,6 +653,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(version>=23)populateCaverns(level,floors);
     if(version>=27)carveSettlements(level);
     if(version>=32)carveCampDescent(level);
+    if(version>=33)carveSecrets(level);
     // Mark structural tiles after all carving. The other bosses stand on
     // bedrock, including the court floor opened by the scripted breach.
     const {layout}=level;

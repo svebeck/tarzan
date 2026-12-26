@@ -8,7 +8,7 @@ import { Cave, SPAWN, Material, HAND_REACH, inPickaxeReach, MATERIAL_HARDNESS, d
 import { lavaDepthAt } from './fluid-surface.ts';
 import { CRATE_HALF, Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
-import { readAmmo,starterAmmo,usesAmmo,type Ammo,type AmmoType,FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
+import { capacity,readAmmo,starterAmmo,usesAmmo,type Ammo,type AmmoType,FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
 import { OilFire } from './oil-fire.ts';
 import type {Flood} from './flood.ts';
@@ -116,6 +116,7 @@ export type AuthoredLevel = EnemyPlan & {
   crates:readonly RAPIER.Vector[];
   startingGear:readonly Upgrade[];
   startingAmmo?:Ammo;
+  startingPurse?:import('./mora.ts').Purse;
   keyDoor?:RAPIER.Vector;
   storySled?:boolean;
   leftBoundary?:number;
@@ -241,6 +242,7 @@ export class Game {
   private readonly storyBoss?:PatrolMonster;
   get worldBoss() {return this.expedition?.active ?? this.storyBoss;}
   get maxHearts() {return this.expedition?.maxHearts ?? MAX_HEARTS;}
+  get maxAmmo(){return this.expedition?.purse.maxAmmo ?? capacity;}
   get maxOxygen() {return (this.expedition?.relics.has('tank') ? 2*OXYGEN_SECONDS : OXYGEN_SECONDS)+(this.expedition?.relics.has('mask') ? 6 : 0);}
   get maxFuel(){return this.expedition?.relics.has('twin') ? 4.5 : FUEL_SECONDS;}
   get brew(){return this.expedition?.purse.active;}
@@ -444,6 +446,8 @@ export class Game {
   }
   private grace = 0;
   private jumpBuffer = 0;
+  private lastWall = 0;
+  private kickTicks = 0;
   private grappleJumpPending = false;
   jumped = false;
   landingSpeed = 0;
@@ -562,7 +566,8 @@ export class Game {
       return hit.elapsed;
     });
     if(this.nextWheel) this.facing=this.nextWheel.direction;
-    this.ammo=readAmmo(level?.startingGear ?? [],level?.startingAmmo);
+    if(level?.startingPurse)this.expedition?.purse.restore(level.startingPurse);
+    this.ammo=readAmmo(level?.startingGear ?? [],level?.startingAmmo,this.maxAmmo);
     this.pickups=level ? [...level.pickups] : placePickups(this.cave);
     for(const upgrade of level?.startingGear ?? []) this.owned.add(upgrade);
     this.physics.timestep = STEP;
@@ -1292,6 +1297,7 @@ export class Game {
     this.grapple.release();
     this.grappleImpact=null;
     this.grappleJumpPending=false;
+    this.lastWall=this.kickTicks=0;
     this.player.setLinvel({x:0,y:0},true);
     this.holdingSnowball=false;
     this.missiles.length=this.blasts.length=this.shotDelay=0;
@@ -2005,7 +2011,29 @@ export class Game {
       !this.ladder && !this.grounded && !this.rolling && !this.drilling && !this.jetting && !this.grapple.deployed &&
       !grappleJump && !inWater && !this.stunned && this.attackRecovery<ATTACK_RECOVERY_TICKS-10,STEP,wind);
     const fast=this.rolling || this.rollFlight;
-    const jumping=grappleJump || (this.grace>0 && this.jumpBuffer>0 && !waterDrag && !this.drilling && !this.jetting);
+    let kick=0;
+    if(this.grounded || this.ladder || inWater)this.lastWall=this.kickTicks=0;
+    if(this.kickTicks>0)this.kickTicks--;
+    if(this.jumpBuffer>0 && !this.grace && !this.grounded && !this.ladder && !grappleJump &&
+       !this.grapple.deployed && !this.rolling && !this.crouching && !this.crates.carried &&
+       !this.stunned && !this.jetting && !this.drilling && !inWater && !this.inLava &&
+       this.expedition?.relics.has('wallJump')){
+      // Check the actual collision face, even when the player is already
+      // steering away. Require the opposite wall or a landing to reset.
+      const side=Math.sign(axis) || this.facing;
+      for(const dir of [side,-side]){
+        if(dir===this.lastWall)continue;
+        const hit=this.physics.castRayAndGetNormal(new RAPIER.Ray(start,{x:dir,y:0}),
+          PLAYER_RADIUS+.16,true,RAPIER.QueryFilterFlags.ONLY_FIXED,undefined,undefined,this.player);
+        if(!hit || dir*hit.normal.x>-.92)continue;
+        this.lastWall=dir;
+        this.kickTicks=10;
+        kick=-dir;
+        this.machinery.kick(this,{x:start.x+dir*hit.timeOfImpact,y:start.y});
+        break;
+      }
+    }
+    const jumping=!!kick || grappleJump || (this.grace>0 && this.jumpBuffer>0 && !waterDrag && !this.drilling && !this.jetting);
     const swimming=(waterDrag || lavaDrag) && !jumping;
     const wasGrounded=this.grounded;
     const walking=!this.ladder && !this.rolling && !jumping && !swimming && !this.drilling && !this.jetting;
@@ -2044,7 +2072,7 @@ export class Game {
     }
     if(this.grove?.kind==='logs' && this.riding) target-=1.25;
     const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
-    const change=(this.mauled && !this.grounded) || grappleJump || (this.transferTarget && axis>0) || this.yeti?.thrown || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
+    const change=this.kickTicks>0 || (this.mauled && !this.grounded) || grappleJump || (this.transferTarget && axis>0) || this.yeti?.thrown || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
       ? 0 : acceleration*STEP*traction*(waterDrag ? .72 : 1)*(this.brew==='frog' && !wasGrounded ? .55 : 1);
     const grip=current ? Math.min(change,STEP*(17+9*Math.max(0,-axis*downhill))) : change;
     let vx=velocity.x + Math.max(-grip,Math.min(grip,target-velocity.x));
@@ -2069,6 +2097,11 @@ export class Game {
       vy = this.rollFlight ? Math.max(9.2,Math.abs(vx)*.72) : 9.2;
       if(this.brew==='frog' && !this.rollFlight)vy*=1.24;
       if(grappleJump) vy=Math.max(vy,velocity.y);
+      if(kick){
+        vx=kick*7.5;
+        vy=11.4;
+        this.spinning=false;
+      }
       this.jumpBuffer = this.grace = 0;
       this.airborne = true;
     }

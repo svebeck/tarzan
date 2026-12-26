@@ -5,9 +5,11 @@ import {buildTransit} from './deep-transit.ts';
 import {mineGold} from './shovel-mine.ts';
 import {routeGold} from './gear-routes.ts';
 import {settlementGold} from './lost-settlements.ts';
+import {secretGold} from './secret-rooms.ts';
 import type {StockId} from './mora.ts';
 
 export const chambers=[
+  {name:'King’s Descent',entry:[263,99],id:'wallJump',x:263,y:99.8,label:'Wall Jump · Jump again against a wall to kick away. Alternate walls to climb.'},
   {name:'Buried Workshop',entry:[197,69],id:'spade',x:215,y:74.8,label:'Gravedigger · Faster, stronger swings stun foes'},
   {name:'Bell Foundry',entry:[264,49],id:'hammer',x:230,y:48.8,label:'Stonebreaker · Double damage and one-hit mining on stone'},
   {name:'Spider Nursery',entry:[154,92],id:'cable',x:112,y:91.8,label:'Longshot · 22 m reach and harder hits'},
@@ -39,7 +41,7 @@ export const caches=[
   ['belfry',11,86,6],['hut',171,65,4],['loft',203,69,5],['forge',252,48,8],
   ['silk',129,90,7],['frost',617,75,9],['coals',136,26,8],['apse',103,19,6],
   ['jail',322,68,5],['prism',519,100,9],['landing',483,66,4],['roots',160,48,5],
-  ...routeGold,...settlementGold
+  ...routeGold,...settlementGold,...secretGold
 ] as const;
 
 export function carveDepths(level:AuthoredLevel) {

@@ -22,11 +22,11 @@ export const capacity:Ammo={bow:30,bombs:10};
 export const starterAmmo:Ammo={bow:10,bombs:3};
 export const ammoBundle:Ammo={bow:4,bombs:2};
 export function usesAmmo(kind:unknown):kind is AmmoType {return kind==='bow' || kind==='bombs';}
-export function readAmmo(gear:readonly Upgrade[],saved?:Partial<Ammo>):Ammo{
+export function readAmmo(gear:readonly Upgrade[],saved?:Partial<Ammo>,limits=capacity):Ammo{
   const result={bow:0,bombs:0};
   for(const kind of ammoTypes)if(gear.includes(kind)){
     const count=saved?.[kind];
-    result[kind]=typeof count==='number' && Number.isInteger(count) ? Math.min(capacity[kind],Math.max(0,count)) : starterAmmo[kind];
+    result[kind]=typeof count==='number' && Number.isInteger(count) ? Math.min(limits[kind],Math.max(0,count)) : starterAmmo[kind];
   }
   return result;
 }

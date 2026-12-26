@@ -1047,7 +1047,7 @@ play('an early vault visit has a return climb through the bell shaft without fli
 
 play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids and permanent upgrades',(g,e,step,place)=>{
   for(const t of treasures.filter(t=>t.id.startsWith('heart') || ['map','glider','echo'].includes(t.id)))place(t.x,t.y);
-  assert.equal(g.maxHearts,13);
+  assert.equal(g.maxHearts,15);
   place(226,217.8);g.activeBoss.hearts=0;step();
   assert.ok(!g.owned.has('spin'));
   place(222,194.8);
@@ -1055,7 +1055,7 @@ play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids a
   const save=structuredClone(snapshot(g,1479,38,'hands'));
   const r=resumeWorld(1479,save).game;
   try{
-    assert.equal(r.hearts,13);
+    assert.equal(r.hearts,15);
     assert.equal(r.player.translation().x,222);
     assert.deepEqual(r.expedition.chart,e.chart);
     assert.deepEqual(r.expedition.pins,e.pins);

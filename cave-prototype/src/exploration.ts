@@ -49,6 +49,8 @@ export const treasures=[...([
   {id:'heart4',x:31,y:34.8,label:'Heart container'},
   {id:'heart5',x:597,y:94.8,label:'Heart container'},
   ...chambers,glassHeart,
+  {id:'heart11',x:293,y:83.8,label:'Heart container'},
+  {id:'heart12',x:495.5,y:89.8,label:'Heart container'},
   {id:'crown',x:260,y:3.8,label:'The crown is yours · Keep exploring!'}
 ] as const;
 export type Relic=typeof treasures[number]['id'];
@@ -366,6 +368,12 @@ export class Expedition {
     }
   }
   hint(game:Game,p:Point) {
+    if((p.x>=283 && p.x<295 && p.y>=79 && p.y<88) || (p.x>=491 && p.x<506 && p.y>=81 && p.y<94)){
+      const gate=game.machinery.devices.find(m=>m.id===(p.x<300?'cryptLoft':'iceSpire'));
+      if(gate?.used)return gate.id==='iceSpire' ? 'Alternate walls to climb. Snow cushions the drop.' : 'The loft is open.';
+      if(gate)return this.relics.has('wallJump') ?
+        'Jump against the brass boot plate to kick the bars open.' : 'The boot on this plate matches a treasure beneath the rune vault.';
+    }
     if(atTomb(p.x,p.y))return this.tomb.hint(game);
     const gate=portalAt(p);
     if(gate && game.grounded)return this.portalHint(game,gate);

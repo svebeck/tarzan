@@ -78,6 +78,7 @@ export function resumeWorld(seed:number,save?:WorldSave) {
       save={...save,chart,pins:save.pins.map(p=>({...p,y:p.y+shift}))};
     }else Object.assign(level.layout,{solid,water,swamp,lava});
     level.startingAmmo=save.ammo;
+    level.startingPurse=save.purse;
     level.startingGear=save.gear.filter(k=>Object.hasOwn(upgrades,k));
     const camp=camps[save.camp];
     if(camp)level.spawn={x:camp.x,y:camp.y+.9};
@@ -131,7 +132,6 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     for(const [boss,a] of e.bosses)if(e.won.has(a.id))boss.setSummoned(false);
     for(const m of game.monsters)if(m.eliteId && save.clearedElites?.includes(m.eliteId))m.setSummoned(false);
     game.restoreVault(e.relics.has('key'),save.opened);
-    if(save.purse)e.purse.restore(save.purse);
     if(e.relics.has('cable'))game.grapple.range=22;
     game.fuel=game.maxFuel;
     game.hearts=game.maxHearts;

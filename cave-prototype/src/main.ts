@@ -1109,7 +1109,7 @@ async function start() {
       if(usesAmmo(kind)){
         button.hidden=button.disabled;
         button.dataset.ammo=String(game.ammo[kind]);
-        button.setAttribute('aria-label',upgrades[kind].name+' · '+game.ammo[kind]+' remaining');
+        button.setAttribute('aria-label',upgrades[kind].name+' · '+game.ammo[kind]+' of '+game.maxAmmo[kind]+' remaining');
       }
       button.setAttribute('aria-pressed',String(kind===tool));
     }
@@ -1126,7 +1126,8 @@ async function start() {
     updateToolAction();
   }
   function updateHookTip() {
-    for(const kind of ['bow','bombs'] as const)pickupSlots[kind].dataset.tip=upgrades[kind].name+' · '+pickupHint(kind,hintInput());
+    const limits=game.maxAmmo;
+    for(const kind of ['bow','bombs'] as const)pickupSlots[kind].dataset.tip=upgrades[kind].name+' · '+game.ammo[kind]+'/'+limits[kind]+' · '+pickupHint(kind,hintInput());
     grappleButton.dataset.tip=grappleButton.disabled ? 'Find the grappling hook pickup to unlock' :
       'Grappling hook (4) · '+pickupHint('grapple',hintInput())+' · Up Down Reel';
   }

@@ -1,5 +1,7 @@
 import type {Game} from './game.ts';
 import {caches,stalls} from './forgotten-depths.ts';
+import {supplies} from './secret-rooms.ts';
+import {ammoBundle,capacity} from './upgrades.ts';
 
 export const sealGold=3;
 export const wares=[
@@ -36,8 +38,15 @@ function dry(g:Game,x:number,y:number){
 export function stallStanding(g:Game,stall:Footing){
   return dry(g,Math.floor(stall.x)+.5,stall.y);
 }
+const extraSlots=5;
 export class Purveyor {
   taken=new Set<string>();
+  // The claimed bundles are the source of truth, including in older saves.
+  get maxAmmo(){
+    const limits={...capacity};
+    for(const {id,kind} of supplies)if(this.taken.has(id))limits[kind]+=extraSlots;
+    return limits;
+  }
   upgrades=new Set<Upgrade>();
   coins=0;
   lost?:Backpack;
@@ -161,6 +170,15 @@ export class Purveyor {
       if(Math.abs(x-p.x)>1 || Math.abs(y+.75-p.y)>1 || this.taken.has(id))continue;
       this.taken.add(id);this.coins+=n;
       e.notice='+'+n+' gold · '+this.coins+' in purse';e.revision++;
+    }
+    for(const {id,x,y,kind} of supplies){
+      if(Math.abs(x-p.x)>.8 || Math.abs(y+.6-p.y)>.9 || this.taken.has(id) || !g.owned.has(kind))continue;
+      this.taken.add(id);
+      const max=this.maxAmmo[kind];
+      g.ammo[kind]=Math.min(max,g.ammo[kind]+ammoBundle[kind]);
+      g.rewards.onAmmo?.({x,y:y+.4},kind);
+      e.notice=(kind==='bow'?'Arrow':'Bomb')+' capacity +'+extraSlots+' · '+g.ammo[kind]+'/'+max;
+      e.revision++;
     }
     this.lock=Math.max(0,this.lock-dt);
     this.hiccup=Math.max(0,this.hiccup-dt);

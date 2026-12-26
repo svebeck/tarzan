@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier2d-compat';
-import {ammoTypes,ammoBundle,capacity,type AmmoType} from './upgrades.ts';
+import {ammoTypes,ammoBundle,type AmmoType} from './upgrades.ts';
 import type {Game} from './game.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 
@@ -54,6 +54,7 @@ export class CombatRewards {
       else if(wildlife.has(m.kind))this.returning.set(m,game.simulationTime+180);
     }
     // Roll separately from healing, only for owned weapons with room in the pack.
+    const capacity=game.maxAmmo;
     const eligible=ammoTypes.filter(kind=>game.owned.has(kind) && game.ammo[kind]<capacity[kind]);
     if(eligible.length && this.random()<.3){
       const ammo=eligible.length===1 ? eligible[0] : eligible[this.random()<.5 ? 0 : 1];
@@ -87,13 +88,14 @@ export class CombatRewards {
         this.drops.splice(i,1);
         continue;
       }
-      const needed=d.ammo ? game.ammo[d.ammo]<capacity[d.ammo] : game.hearts<game.maxHearts;
+      const limit=d.ammo ? game.maxAmmo[d.ammo] : game.maxHearts;
+      const needed=(d.ammo ? game.ammo[d.ammo] : game.hearts)<limit;
       if(d.age>=.28 && needed && r<2.35 &&
         (r<.01 || !game.physics.castRay(new RAPIER.Ray(d,{x:dx,y:dy}),1,true,fixed))){
         if(r<.52){
           this.drops.splice(i,1);
           if(d.ammo){
-            game.ammo[d.ammo]=Math.min(capacity[d.ammo],game.ammo[d.ammo]+ammoBundle[d.ammo]);
+            game.ammo[d.ammo]=Math.min(limit,game.ammo[d.ammo]+ammoBundle[d.ammo]);
             this.onAmmo?.(d,d.ammo);
           }else{
             game.hearts=Math.min(game.maxHearts,game.hearts+.5);

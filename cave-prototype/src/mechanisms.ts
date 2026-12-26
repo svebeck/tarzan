@@ -3,13 +3,16 @@ import {Material as M} from './generator.ts';
 
 type Point={x:number;y:number};
 export type Machine={
-  id:'coal'|'bell'|'balance'|'chute'|'toolGate'|'timber'|'bars';
-  control:'lever'|'button'|'plate'|'piston'|'pull';
+  id:'coal'|'bell'|'balance'|'chute'|'toolGate'|'timber'|'bars'|'cryptLoft'|'iceSpire'|'hoistStore';
+  control:'lever'|'button'|'plate'|'piston'|'pull'|'kick';
   stations:Point[]; // feet of the operator
   target:Point; // deck centre or foot of gate
   width:number;
   travel:number;
 };
+export function liftsBars(m:Machine){
+  return m.id==='bars' || m.id==='balance' || m.id==='hoistStore' || m.control==='kick';
+}
 function mechanism(m:Machine){
   return {...m,progress:0,extension:0,used:false,latched:false,deck:{...m.target,hearts:m.id==='coal'?1:0}};
 }
@@ -31,7 +34,7 @@ export class Machinery {
     const {device:m,tick,duration,delay,near,rider}=this.motion;
     const t=(tick-delay)/duration;
     const pan=ease(t/.29)*ease((1-t)/.26);
-    const offset=m.id==='coal'?1.7:m.id==='bars'||m.id==='balance'||m.id==='toolGate'?m.travel/2:0;
+    const offset=m.id==='coal'?1.7:liftsBars(m)||m.id==='toolGate'?m.travel/2:0;
     // Keep the descending bell in view until it meets the rising bridge.
     const x=m.target.x+(m.id==='chute'?m.width/2:m.id==='bell'?1.5:0);
     const y=m.id==='bell'?32-6*m.progress:m.deck.y+offset;
@@ -47,7 +50,7 @@ export class Machinery {
     if(!this.devices.length || this.busy || g.dead || g.stunned)return;
     const p=g.player.translation();
     for(const m of this.devices){
-      if(m.control==='plate'||!this.available(g,m))continue;
+      if(m.control==='plate'||m.control==='kick'||!this.available(g,m))continue;
       for(const s of m.stations){
         if(m.id==='toolGate'){
           if(g.facing>0 && p.x>=s.x-1.85 && p.x<s.x+.5 && Math.abs(p.y-g.footOffset-s.y)<.2)return {m,s};
@@ -63,6 +66,13 @@ export class Machinery {
     if(!hit)return false;
     this.start(g,hit.m);
     return true;
+  }
+  kick(g:Game,wall:Point){
+    for(const m of this.devices){
+      if(m.control!=='kick' || m.used)continue;
+      const s=m.stations[0];
+      if(Math.abs(wall.x-s.x)<.22 && Math.abs(wall.y-s.y-1)<1.15)this.start(g,m);
+    }
   }
   trace(from:Point,dir:Point,limit:number){
     for(const m of this.devices){
@@ -108,7 +118,7 @@ export class Machinery {
         g.player.setTranslation({x:p.x,y:p.y+m.deck.y-prev},true);
       }
     }
-    if(m.id==='bars'||m.id==='balance'){
+    if(liftsBars(m)){
       const bottom=Math.floor(m.travel*oldProgress),lift=Math.floor(m.travel*m.progress)-bottom;
       if(lift>0)for(let i=0;i<m.width;i++)g.cave.openGate(m.target.x+i,m.target.y+bottom,lift);
     }
@@ -137,7 +147,7 @@ export class Machinery {
       m.extension=1;
       g.cave.openGate(x,y,m.travel);
     }
-    if(m.id==='bars'||m.id==='balance'){
+    if(liftsBars(m)){
       for(let i=0;i<m.width;i++)g.cave.openGate(x+i,y,m.travel);
       if(m.id==='balance')g.sealOpen=true;
     }

@@ -4,8 +4,16 @@ import {caches,stalls} from './forgotten-depths.ts';
 import {stallStanding} from './mora.ts';
 import type {Game} from './game.ts';
 import type {Track} from './deep-transit.ts';
+import {supplies} from './secret-rooms.ts';
+import {arrowBundle,bombPixels} from './ranged-art.ts';
 
 export const enhancements={
+ wallJump:[
+   '............kkk','....kkk.....kyk','...kLalk....kgk',
+   '..kLaaTk..w.kyk','..kLkkTk.wy.kgk','...kgygkk...kyk',
+   'k..kTTaalhk.kgk','kLkkhhLLLlk.kyk','.kLkkggyyyk.kgk',
+   '..kLkkkkkk..kyk','k..kLk......kgk','.kk.k.......kkk'
+ ],
  spade:['.........kyykk','........kywwgk','........kgyyk.','.......kckkk..','......kyk.....','..kk.kck......','.kLlkck.......','kLllcgk.......','kLlaTgk.......','kllTTk........','kaaok.........','kkk...........'],
  hammer:['...kkkk.......','..kshhhkk.....','..kkgyyhhkk...','....kcgkygwk..','.....kkBkyywk.','.....kykkmkMk.','....kyk..kMk..','...kgk...kMk..','..kck.....kk..','.kyk..........','kgk...........','kk............'],
  cable:['......kk...kk.','.....kwhkkkMk.','....khmwyhhk..','....kMkwygk...','....kkkkykk...','......kgkkhk..','.....klk.khMk.','....klk...kk..','...kgk........','..kLk.........','.kgk..........','kk............'],
@@ -124,6 +132,7 @@ export function depthArt(parent:T.Group){
     return {g,pot,steam};
   });
   const gold=caches.map(([,x,y])=>piece(parent,chest,x,y,.5,1.32));
+  const bundles=supplies.map(({kind,x,y})=>piece(parent,kind==='bow' ? arrowBundle : bombPixels,x,y,.65));
   const pack=piece(parent,backpack,0,0,.62);
   const glint=piece(parent,['..y..','..w..','ywwwy','..w..','..y..'],0,0,.64);
   let last:Game|undefined;
@@ -154,6 +163,10 @@ export function depthArt(parent:T.Group){
       pot.material.color.setScalar(.9+.1*Math.sin(time*6));
     });
     const {lost,taken}=g.expedition!.purse;
+    bundles.forEach((mesh,i)=>{
+      const s=supplies[i];
+      mesh.visible=g.owned.has(s.kind) && !taken.has(s.id) && Math.abs(s.x-x)<32 && Math.abs(s.y-y)<22;
+    });
     gold.forEach((m,i)=>m.visible=!taken.has(caches[i][0]) && Math.abs(m.position.x-x)<32 && Math.abs(m.position.y-y)<22);
     pack.visible=!!lost;
     glint.visible=!!lost && time%1.2<.45;
