@@ -334,7 +334,7 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
     profile(solid,35,27,[1,1,2,2,2,1,1],M.Bedrock);
     profile(solid,58,35,[-1,-2,-2,-3,-3,-3],M.Stone);
     level.ladders=[7.4,47.6].map(x=>({x,bottom:27,top:39}));
-    level.roosts=[{kind:'bat',x:38.5,roof:35}];
+    level.roosts=[{kind:'bat',x:39.5,roof:43}];
     item('pickaxe',15,39);
   } else if(trial.kind==='bell'){
     spawn.y=38.81;portal.x=49;portal.y=38.88;

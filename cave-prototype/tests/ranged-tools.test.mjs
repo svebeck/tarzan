@@ -27,7 +27,7 @@ function room(t,gear=[],enemies=[16],wall=0,pickups=[],wallMaterial=Material.Bed
 function advance(g,frames){for(let i=0;i<frames;i++)g.step(0);}
 
 test('weapon caches in both modes are in clear standing space, with solid footing',()=>{
-  for(const id of [6,16,100,19,20,220,222,0]){
+  for(const id of [6,8,16,100,19,23,220,221,0]){
     const level=id ? storyChapter(id).level : openWorld(1479).level;
     const {solid,width=WIDTH,water,lava}=level.layout;
     const items=level.pickups.filter(p=>ammoTypes.includes(p.kind));
@@ -35,7 +35,11 @@ test('weapon caches in both modes are in clear standing space, with solid footin
     for(const {kind,x,y} of items){
       const i=Math.floor(x)+Math.floor(y)*width;
       assert.ok(solid[i-width]&&!solid[i]&&!solid[i+width]&&!water[i]&&!lava[i],id+' '+kind);
-      if(id)assert.ok(!storyChapter(id,[kind]).level.pickups.some(p=>p.kind===kind));
+      if(id){
+        assert.ok(!storyChapter(id,[kind]).level.pickups.some(p=>p.kind===kind));
+        for(const guard of level.patrols ?? [])
+          assert.ok(Math.hypot(x-guard.x,y-guard.y)>5,id+' '+guard.kind);
+      }
     }
   }
 });
@@ -123,6 +127,48 @@ test('blasts respect protected floors, closed gates, special seams and the radiu
   expected[center-1]=Material.Air;
   cave.blast(10.5,10.5);
   assert.deepEqual(cave.solid,expected);
+});
+
+test('the first bomb opens the Long Seam on foot without digging',t=>{
+  const {level}=storyChapter(6,['pickaxe','shovel']);
+  const g=new Game(1479,level);
+  t.after(()=>g.dispose());
+  for(let f=0;f<120 && !g.owned.has('bombs');f++)g.step(1);
+  assert.ok(g.fireWeapon('bombs',right));
+  advance(g,65);
+  assert.equal(g.cave.mined,0);
+  advance(g,20);
+  for(const x of [26,27]){
+    assert.ok(g.cave.solid[x+29*WIDTH]);
+    for(const y of [30,31])assert.equal(g.cave.solid[x+y*WIDTH],Material.Air);
+  }
+  for(let f=0;f<85 && g.player.translation().x<29;f++)g.step(1);
+  assert.ok(g.player.translation().x>=29);
+  assert.equal(g.ammo.bombs,2);
+});
+
+test('the Ember Crossing bow can shoot the lava fly from the bank',t=>{
+  const {level}=storyChapter(8,['pickaxe','shovel','bombs']);
+  const g=new Game(1479,level);
+  t.after(()=>g.dispose());
+  for(let f=0;f<80 && !g.owned.has('bow');f++)g.step(1);
+  assert.equal(g.monster.kind,'lavaFly');
+  assert.ok(g.fireWeapon('bow',right));
+  advance(g,60);
+  assert.equal(g.monster.hearts,0);
+  assert.ok(g.grounded);
+});
+
+test('a thrown bomb can release the Twin Sluices water and cool the entire first crossing',t=>{
+  const {level}=storyChapter(16,['shovel','roll']);
+  const g=new Game(1479,level);
+  t.after(()=>g.dispose());
+  for(let f=0;f<100 && !g.owned.has('bombs');f++)g.step(1);
+  assert.ok(g.grounded && !g.inWater);
+  assert.ok(g.fireWeapon('bombs',right));
+  advance(g,400);
+  assert.equal(g.cave.cooled,12);
+  assert.equal(g.cave.solid[20+34*WIDTH],Material.Air);
 });
 
 test('a missed bomb waits for the fuse and a checkpoint clears live projectiles',t=>{

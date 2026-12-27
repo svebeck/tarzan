@@ -157,7 +157,7 @@ export function expedition(route:Route,gear:readonly Upgrade[]):StoryChapter {
     edge=end;height=target;
   }
   item('pickaxe',11);
-  chapter.objective='Find the brass key and unlock the stair gate. Strike cracked bricks with the pickaxe.';
+  chapter.objective='Find the brass key and unlock the stair gate. Blast or mine cracked bricks.';
   let key={x:84.5,y:base+.86};
   let wall:NonNullable<AuthoredLevel['upper']>['crackedWall'];
   const lights:[number,number][]=[[10,base+4]];
