@@ -2,38 +2,60 @@ import type {Game} from './game.ts';
 import {Pad} from './controller.ts';
 import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './exploration.ts';
 import {Material as M} from './generator.ts';
+import {mapGlowcap as glowcap,mapAcid,mapQuicksand} from './survey.ts';
 import {glowcaps} from './deep-materials.ts';
 import {portals,socketFor} from './relic-portals.ts';
 import {treasurePixels} from './exploration-art.ts';
 import {caches,chambers,stalls} from './forgotten-depths.ts';
 import {stallStanding,upgradesForSale} from './mora.ts';
 import {settlements} from './lost-settlements.ts';
-import {backpack,enhancements} from './depths-art.ts';
+import {bagPixels} from './mine-bags.ts';
+import {backpack,chest,enhancements} from './depths-art.ts';
 import {depth} from './world-depth.ts';
 import {finds} from './underworld.ts';
 import {locationAt} from './open-world.ts';
 import {upgrades} from './upgrades.ts';
 import {pixels} from './pixel-sheet.ts';
+import {bandHeight,liftX,type Goldshaft} from './goldshaft.ts';
 import {center,floor} from './tomb.ts';
 import {seals} from './royal-seals.ts';
 import {archState,fieldJournal,knownArch,surveyed,type Page} from './field-journal.ts';
 import './explorer-map.css';
 
-const glowcap=245;
+
 // Use the very same swatches to paint the survey and the legend.
 const materials:[number,string,string][]=[
   [M.Stone,'Stone','#79657d'],[M.Bedrock,'Bedrock','#46384f'],[M.Foundation,'Masonry','#9c849b'],
   [M.Obsidian,'Obsidian','#54247a'],[M.Tungsten,'Tungsten','#21b6a4'],
   [M.Dirt,'Dirt','#995338'],[M.Clay,'Clay','#db7c48'],[M.Sand,'Sand','#f4c578'],
+  [M.Granite,'Granite','#b37e78'],[M.DenseObsidian,'Dense obsidian','#862de0'],[M.Starstone,'Starstone','#ffcb50'],
   [M.Gravel,'Gravel','#afa494'],[M.OilShale,'Oil shale','#41398a'],
   [M.Wood,'Wood','#bd904e'],[M.Grass,'Grass','#8dbc41'],[glowcap,'Glowcaps','#74ffbf'],
   [M.Crystal,'Crystal','#cb8aff'],[M.Glass,'Glass','#a4f6db'],[M.Snow,'Snow','#eff7ff'],
   [M.Ice,'Ice','#78e5ff'],[mapWater,'Water','#257ab2'],[mapMud,'Mud','#845a33'],
-  [mapMarsh,'Swamp','#246851'],[mapLava,'Lava','#ff5521']
+  [mapMarsh,'Swamp','#246851'],[mapLava,'Lava','#ff5521'],
+  [mapAcid,'Acid','#baff32'],[mapQuicksand,'Quicksand','#cc7125']
 ];
 const palette:string[]=[];
 palette[0]='#100b1b';palette[mapAir]='#302239';
 for(const [id,,color] of materials)palette[id]=color;
+
+// Fixed screen pixels keep the lift symbols readable even at one pixel per metre.
+function liftBadge(connected:boolean){
+  const badge=document.createElement('canvas');
+  badge.width=badge.height=22;
+  const pen=badge.getContext('2d')!;
+  pen.fillStyle='#100b1b';pen.fillRect(0,0,22,22);
+  pen.fillStyle=connected?'#74ffcf':'#ffc557';pen.fillRect(2,2,18,18);
+  pen.fillStyle='#100b1b';
+  const rows=connected ?
+    ['..#..','.###.','#####','.....','#####','.###.','..#..'] :
+    ['.....','..#..','..#..','#####','..#..','..#..','.....'];
+  rows.forEach((row,y)=>[...row].forEach((cell,x)=>{
+    if(cell==='#')pen.fillRect(6+x*2,4+y*2,2,2);
+  }));
+  return badge;
+}
 
 export function explorerMap(stage:HTMLElement,onClose:()=>void){
   const button=document.createElement('button');
@@ -47,7 +69,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     <section class="royal-journal" aria-label="Expedition progress">
       <div class="pages"></div><div class="badges"></div><output></output>
     </section>
-    <div class="chart-key"><b></b> You　 ▲ Camp　 ◆ Find　 ♛ Boss　 ◎ Portal　 × Pin　 <span></span></div>
+    <div class="chart-key"><b></b> You　 <span class="world-key">▲ Camp　 ◆ Find　 ♛ Boss　 ◎ Portal　 × Pin　 <span></span></span><span class="mine-key"><span>⌂ Lodge</span><em> Lift</em><em> Install</em><span class="victory-key"> Guardian defeated</span><span>✦ Torch</span><span class="ore-key" hidden>✧ Ore</span><span>× Pin</span></span></div>
     <section id="equipment" aria-label="Equipment and portal artifacts" hidden></section>
     <section id="material-legend" aria-label="Material legend" hidden></section>
     <footer><button data-act="out">−</button><button data-act="in">+</button>
@@ -58,12 +80,25 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   stage.append(button,dialog);
   const canvas=dialog.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
   const land=document.createElement('canvas'),ink=land.getContext('2d')!;
-  const pack=pixels(backpack);
+  const pack=pixels(backpack),pouch=pixels(bagPixels);
+  const online=liftBadge(true),offline=liftBadge(false);
+  const loot=pixels(chest),victory=pixels([
+    'kkkkkkkkkkk','kyyyyyyyyyk','kGqqqqqqqGk','kGqqqqqwwGk',
+    'kGqqqqwwqGk','kGwwqwwqqGk','kGqwwwqqqGk','kGqqwqqqqGk',
+    'kGqqqqqqqGk','.kGGGGGGGk.','..kkGGGkk..','....kkk....'
+  ]);
+  dialog.querySelector('.victory-key')!.prepend(victory);
+  const liftKeys=dialog.querySelectorAll('.mine-key em');
+  liftKeys[0].prepend(online);liftKeys[1].prepend(offline);
+  const mineBands=new Map<number,HTMLCanvasElement>();
   const journal=dialog.querySelector<HTMLElement>('.royal-journal')!;
   const legend=dialog.querySelector<HTMLElement>('#material-legend')!;
   const toggle=dialog.querySelector<HTMLButtonElement>('[data-act=legend]')!;
-  for(const [,name,color] of materials){
+  const outsideMine:number[]=[mapMud,mapMarsh];
+  for(const [id,name,color] of materials){
     const swatch=document.createElement('span');
+    if(id===M.Granite || id===M.DenseObsidian || id===M.Starstone || id===mapAcid || id===mapQuicksand)swatch.className='mine-only';
+    if(outsideMine.includes(id))swatch.className='world-only';
     swatch.style.setProperty('--swatch',color);
     swatch.textContent=name;
     legend.append(swatch);
@@ -125,12 +160,131 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     inspect(i,dir>0?0:entries[i].leads.length-1);
   }
   let game:Game,hero:HTMLCanvasElement,cx=0,cy=0,zoom=4,drag:number|undefined,lastX=0,lastY=0;
+  let mineZoom=6,worldZoom=4;
   function home(){
     const p=game.player.translation();cx=p.x;cy=p.y;draw();
   }
+  function drawMine(mine:Goldshaft,x0:number,y0:number){
+    const w=game.cave.width,centerDepth=mine.surface-cy;
+    const top=Math.max(-80,Math.floor(centerDepth-y0/zoom));
+    const bottom=Math.min(mine.best+13,Math.ceil(centerDepth+y0/zoom));
+    const screenY=(d:number)=>Math.round(y0+(d-centerDepth)*zoom);
+    // Only rasterize the bands in view. The map can extend far beyond the
+    // current physics window, including stops thousands of metres apart.
+    for(let b=Math.floor(top/bandHeight);b<=Math.floor(bottom/bandHeight);b++){
+      if(!mine.chart.has(b) && !mine.cuts.has(b))continue;
+      let tile=mineBands.get(b);
+      if(!tile){
+        tile=document.createElement('canvas');
+        tile.width=w;tile.height=bandHeight;
+        const pen=tile.getContext('2d')!;
+        for(let row=0;row<bandHeight;row++)for(let x=0;x<w;x++){
+          const d=b*bandHeight+row,cell=mine.mapped(x,d);
+          if(!cell)continue;
+          pen.fillStyle=d<0 && cell===mapAir ? '#345266' : palette[cell];
+          pen.fillRect(x,row,1,1);
+        }
+        mineBands.set(b,tile);
+      }
+      ctx.drawImage(tile,Math.round(x0-cx*zoom),screenY(b*bandHeight),w*zoom,bandHeight*zoom);
+    }
+    ctx.save();
+    ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#100b1b';
+    const label=(x:number,y:number,text:string,color:string)=>{
+      ctx.strokeText(text,x,y);ctx.fillStyle=color;ctx.fillText(text,x,y);
+    };
+    ctx.font='bold 12px monospace';ctx.textAlign='left';
+    const interval=zoom>=4 ? 10 : zoom>=2 ? 25 : 50;
+    for(let d=Math.max(0,Math.ceil(top/interval)*interval);d<=bottom;d+=interval){
+      label(8,screenY(d),d+' m','#d6ae88');
+    }
+    const screenX=(x:number)=>Math.round(x0+(x-cx)*zoom);
+    const mark=(x:number,d:number,text:string,color:string)=>label(screenX(x),screenY(d),text,color);
+    ctx.textAlign='center';
+    label(screenX(97),screenY(-1)-24,'⌂ Lodge','#ffcb69');
+    const x=screenX(liftX),start=screenY(-1);
+    if(mine.lineDepth){
+      ctx.fillStyle='#100b1b';ctx.fillRect(x-3,start,7,mine.lineDepth*zoom);
+      ctx.fillStyle='#74ffcf';ctx.fillRect(x-1,start,3,mine.lineDepth*zoom);
+    }
+    const p=game.player.translation(),heroX=screenX(p.x),heroY=screenY(mine.surface-p.y);
+    for(const ore of mine.scannedOre(p)){
+      const x=screenX(ore.x),y=screenY(ore.d);
+      ctx.fillStyle='#653624';ctx.fillRect(x-1,y-1,3,3);
+      ctx.fillStyle='#ffe688';ctx.fillRect(x-1,y,3,1);ctx.fillRect(x,y-1,1,3);
+    }
+    const victories=[...mine.victories(top+1,bottom+1)];
+    ctx.font='bold 14px monospace';
+    const landing=(d:number,active:boolean)=>{
+      const x=screenX(mine.landingX(d)),y=screenY(d-1);
+      const shaft=screenX(liftX);
+      if(active && x!==shaft){
+        ctx.fillStyle='#100b1b';ctx.fillRect(shaft,y-3,x-shaft,7);
+        ctx.fillStyle='#74ffcf';ctx.fillRect(shaft,y-1,x-shaft,3);
+      }
+      if(x<0 || x>=canvas.width || y<0 || y>=canvas.height)return;
+      const text=d+' m'+(active?'':' · '+mine.stopPrice(d)+' G');
+      const width=Math.ceil(ctx.measureText(text).width)+34;
+      const color=active?'#74ffcf':'#ffc557';
+      // Point back to the exact stop, leaving the shaft and player unobscured.
+      const badgeY=Math.max(11,Math.min(canvas.height-11,y));
+      const near=Math.abs(badgeY-heroY)<32 && Math.abs(heroX-x)<width+36;
+      const rightFits=x+width+22<=canvas.width;
+      const leftFits=x-width-22>=0;
+      const room=victories.find(t=>Math.abs(t.depth-d)*zoom<25);
+      const right=!leftFits || (rightFits && (room ? room.side<0 : !(near && heroX>x)));
+      const gap=near && (right?heroX-x:x-heroX)>0 ? Math.max(22,Math.abs(heroX-x)+19) : 22;
+      const left=right?Math.min(canvas.width-width,x+gap):Math.max(0,x-gap-width);
+      const icon=right?left:left+width-22;
+      ctx.fillStyle='#100b1b';ctx.fillRect(x-6,y-6,13,13);
+      ctx.fillRect(x,y-3,icon+11-x,7);
+      ctx.fillStyle=color;ctx.fillRect(x-4,y-4,9,9);
+      ctx.fillRect(x,y-1,icon+11-x,3);
+      ctx.fillStyle='#100b1b';ctx.fillRect(left,badgeY-11,width,22);
+      ctx.drawImage(active?online:offline,icon,badgeY-11);
+      ctx.fillStyle=color;ctx.textAlign='left';
+      ctx.fillText(text,left+(right?25:8),badgeY+1);
+    };
+    if(mine.lineDepth)landing(0,true);
+    for(const d of mine.stopsBetween(top+1,bottom+1)){
+      const active=mine.stations.has(d);
+      if(!active && !mine.mapped(Math.floor(mine.landingX(d)),d-1))continue;
+      landing(d,active);
+    }
+    ctx.font='bold 18px monospace';ctx.textAlign='center';
+    for(const t of game.torches.placed)mark(t.x,mine.surface-mine.offset-t.y,'✦','#ffac45');
+    for(const pin of mine.pins)mark(pin.x,mine.surface-mine.offset-pin.y,'×','#ed9afd');
+    for(const t of victories){
+      const px=screenX(t.x),y=screenY(t.depth-1);
+      if(px<0 || px>canvas.width)continue;
+      const near=Math.abs(y-heroY)<32 && Math.abs(px-heroX)<32;
+      const width=t.gold?52:24;
+      const anchor=near ? heroX+t.side*25 : px;
+      const left=Math.max(0,Math.min(canvas.width-width,anchor-(t.side>0?12:width-12)));
+      const icon=t.side>0?left:left+width-24;
+      ctx.fillStyle='#100b1b';
+      ctx.fillRect(left,y-12,width,24);
+      ctx.drawImage(victory,icon+1,y-12,22,24);
+      if(t.gold)ctx.drawImage(loot,t.side>0?left+23:left,y-10,30,20);
+    }
+    for(const bag of mine.bags){
+      const x=screenX(bag.x),y=screenY(bag.depth-.5);
+      if(x<0 || x>canvas.width || y<0 || y>canvas.height)continue;
+      ctx.shadowColor='#ffbf38';ctx.shadowBlur=6;
+      ctx.drawImage(pouch,x-12,y-12,24,24);
+      ctx.shadowBlur=0;
+      label(x,y-20,bag.gold+' G','#ffdb71');
+    }
+    ctx.restore();
+    const d=mine.depth(cy),cell=mine.mapped(Math.floor(cx),mine.surface-1-Math.floor(cy));
+    const material=legend.hidden ? undefined : materials.find(([id])=>id===cell)?.[1];
+    const area=material ?? (!cell ? 'Uncharted' : !d ? 'Surface' : mine.title(d));
+    dialog.querySelector('header span')!.textContent=area+' · '+d+' m';
+  }
   function draw(){
-    const {width:w,height:h}=game.cave,e=game.expedition!;
-    cx=Math.min(w,Math.max(0,cx));cy=Math.min(h,Math.max(0,cy));
+    const {width:w,height:h}=game.cave,mine=game.goldshaft;
+    cx=Math.min(mine ? w-1 : w,Math.max(0,cx));
+    cy=mine ? Math.min(mine.surface+80,Math.max(mine.surface-mine.best-12,cy)) : Math.min(h,Math.max(0,cy));
     canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;
     const x0=canvas.width/2,y0=canvas.height/2;
     ctx.imageSmoothingEnabled=false;
@@ -139,6 +293,21 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     const spacing=zoom*Math.max(5,Math.round(60/zoom));
     for(let i=(x0-cx*zoom)%spacing;i<canvas.width;i+=spacing)
       for(let j=(y0+cy*zoom)%spacing;j<canvas.height;j+=spacing)ctx.fillRect(i,j,2,2);
+    if(mine)drawMine(mine,x0,y0);
+    else drawWorld(x0,y0);
+    const p=game.player.translation();
+    ctx.fillStyle='#ffebae';
+    for(const d of [-11,8]){ctx.fillRect(x0+d,y0,4,1);ctx.fillRect(x0,y0+d,1,4);}
+    // Keep the hero legible at survey scale and place the boots on the floor up close.
+    const size=Math.max(32,zoom*2);
+    ctx.save();
+    ctx.shadowColor='#7effed';
+    ctx.shadowBlur=5;
+    ctx.drawImage(hero,Math.round(x0+(p.x-cx)*zoom-size/2),Math.round(y0+(cy-p.y)*zoom-size/2),size,size);
+    ctx.restore();
+  }
+  function drawWorld(x0:number,y0:number){
+    const {width:w,height:h}=game.cave,e=game.expedition!;
     ctx.drawImage(land,Math.round(x0-cx*zoom),Math.round(y0-(h-cy)*zoom),w*zoom,h*zoom);
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 17px monospace';
     const mark=(x:number,y:number,glyph:string,color:string,known=false)=>{
@@ -217,16 +386,6 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       ctx.restore();
       if(Math.hypot(dx,dy)<35)notes.unshift('Lost backpack · '+lost.coins+' gold');
     }
-    const p=game.player.translation();
-    ctx.fillStyle='#ffebae';
-    for(const d of [-11,8]){ctx.fillRect(x0+d,y0,4,1);ctx.fillRect(x0,y0+d,1,4);}
-    // Keep the hero legible at survey scale and place the boots on the floor up close.
-    const size=Math.max(32,zoom*2);
-    ctx.save();
-    ctx.shadowColor='#7effed';
-    ctx.shadowBlur=5;
-    ctx.drawImage(hero,Math.round(x0+(p.x-cx)*zoom-size/2),Math.round(y0+(cy-p.y)*zoom-size/2),size,size);
-    ctx.restore();
     const col=Math.floor(cx),row=Math.floor(cy);
     const explored=col<w && row<h ? e.chart[col+w*row] : 0;
     const cell=explored===mapAir && isGlowcap(col,row) ? glowcap : explored;
@@ -241,18 +400,23 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   function action(name:string){
     if(name==='close'){dialog.close();return;}
     if(name==='home'){home();return;}
-    if(name==='gear'){showLegend(false);showGear(gear.hidden);}
+    if(name==='gear' && !game.goldshaft){showLegend(false);showGear(gear.hidden);}
     if(name==='legend')showLegend(legend.hidden);
     if(name==='in')zoom=Math.min(24,zoom*2);
     if(name==='out')zoom=Math.max(1,Math.floor(zoom/2));
     if(name==='pin'){
-      const e=game.expedition!,i=e.pins.findIndex(p=>Math.hypot(p.x-cx,p.y-cy)<Math.max(1,9/zoom));
-      if(i<0)e.pins.push({x:cx,y:cy});else e.pins.splice(i,1);
-      e.revision++;
+      const pins=game.goldshaft?.pins ?? game.expedition!.pins,y=cy-(game.goldshaft?.offset ?? 0);
+      const i=pins.findIndex(p=>Math.hypot(p.x-cx,p.y-y)<Math.max(1,9/zoom));
+      if(i<0)pins.push({x:cx,y});else pins.splice(i,1);
+      if(game.expedition)game.expedition.revision++;
     }
     draw();
   }
-  dialog.onclose=()=>{drag=undefined;onClose();};
+  dialog.onclose=()=>{
+    drag=undefined;mineBands.clear();
+    if(game.goldshaft)mineZoom=zoom;else worldZoom=zoom;
+    onClose();
+  };
   dialog.onclick=event=>{const act=(event.target as HTMLElement).dataset.act;if(act)action(act);};
   canvas.onpointerdown=ev=>{drag=ev.pointerId;canvas.setPointerCapture(drag);lastX=ev.clientX;lastY=ev.clientY;};
   canvas.onpointermove=ev=>{
@@ -268,8 +432,21 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       game=g;
       hero=marker;
       dialog.querySelector('.chart-key b')!.replaceChildren(hero);
-      showGear(false);
+      showGear(false);showLegend(false);
       gear.replaceChildren();
+      const mine=g.goldshaft;
+      zoom=mine ? mineZoom : worldZoom;
+      dialog.classList.toggle('mine-map',!!mine);
+      dialog.querySelector<HTMLElement>('.ore-key')!.hidden=!mine?.hasScanner;
+      dialog.setAttribute('aria-label',mine?'Mine map':'Field journal');
+      dialog.querySelector('header strong')!.textContent=mine?'MINE MAP':'FIELD JOURNAL';
+      gearToggle.hidden=!!mine;
+      toggle.textContent=pad?'Materials (X)':'Materials (L)';
+      if(mine){
+        mine.survey(g.cave,g.player.translation());
+        dialog.querySelector('small')!.textContent=pad?'LB/RB zoom · A pin · Y center':'Drag to pan · P pin · Scroll to zoom';
+        dialog.showModal();home();return;
+      }
       const {width,height}=g.cave,e=g.expedition!;
       e.survey(g,g.player.translation());
       for(const item of upgradesForSale)if(e.purse.upgrades.has(item.id)){
@@ -307,7 +484,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
         return tab;
       }));
       showPage(journalState.initial);
-      dialog.querySelector('.chart-key span')!.textContent=(e.purse.upgrades.has('lens')?'G Gold　 ':'')+e.findsCount+'/'+finds.length+' relics';
+      dialog.querySelector('.world-key span')!.textContent=(e.purse.upgrades.has('lens')?'G Gold　 ':'')+e.findsCount+'/'+finds.length+' relics';
       land.width=width;land.height=height;
       for(let i=0;i<e.chart.length;i++){
         const cell=e.chart[i];if(!cell)continue;
@@ -316,18 +493,18 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       for(const [x,y] of glowcaps)if(e.chart[x+y*width]===mapAir && isGlowcap(x,y)){
         ink.fillStyle=palette[glowcap];ink.fillRect(x,height-1-y,1,1);
       }
-      toggle.textContent=pad?'Materials (X)':'Materials (L)';
       dialog.querySelector('small')!.textContent=pad?'R3 page · LT/RT clues · LB/RB zoom · A pin · Y center':'Tab page · 1–8 clues · P pin · Scroll to zoom';
       dialog.showModal();home();
     },
     key(ev:KeyboardEvent){
+      if(game.goldshaft && (ev.code==='Tab' || ev.code==='Enter' || ev.code==='Space'))return;
       ev.preventDefault();
       if(!gear.hidden && gear.scrollHeight>gear.clientHeight && (ev.code==='ArrowUp' || ev.code==='ArrowDown')){
         gear.scrollTop+=ev.code==='ArrowDown' ? 36 : -36;
         return;
       }
       if(ev.code==='Tab'){if(!ev.repeat)showPage((page+(ev.shiftKey?-1:1)+pages.length)%pages.length);return;}
-      if(/^Digit[1-8]$/.test(ev.code)){if(!ev.repeat)inspect(Number(ev.code.slice(-1))-1);return;}
+      if(!game.goldshaft && /^Digit[1-8]$/.test(ev.code)){if(!ev.repeat)inspect(Number(ev.code.slice(-1))-1);return;}
       const names:Record<string,string>={Escape:'close',KeyM:'close',KeyP:'pin',KeyL:'legend',KeyG:'gear',Home:'home',Equal:'in',Minus:'out'};
       if(names[ev.code]){if(!ev.repeat)action(names[ev.code]);return;}
       cx+=24/zoom*(Number(ev.code==='ArrowRight')-Number(ev.code==='ArrowLeft'));
@@ -337,9 +514,9 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       if(press&(Pad.map|Pad.menu|Pad.crouch))action('close');
       else if(press&Pad.roll)action('legend');
       else if(press&Pad.boots)action('gear');
-      else if(press&Pad.targets)showPage((page+1)%pages.length);
-      else if(press&Pad.use)browse(1);
-      else if(press&Pad.jet)browse(-1);
+      else if(!game.goldshaft && press&Pad.targets)showPage((page+1)%pages.length);
+      else if(!game.goldshaft && press&Pad.use)browse(1);
+      else if(!game.goldshaft && press&Pad.jet)browse(-1);
       else if(press&Pad.jump)action('pin');
       else if(press&Pad.hints)home();
       else if(press&Pad.previous)action('out');

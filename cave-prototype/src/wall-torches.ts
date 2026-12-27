@@ -2,6 +2,7 @@ import {camps} from './exploration.ts';
 import type {Game} from './game.ts';
 
 export type Torch={x:number;y:number};
+export const handTorchRadius=6.5,fixtureRadius=4.7;
 export function inTorchRange(game:Game){
   if(!game.expedition && !game.goldshaft)return false;
   const p=game.player.translation();
@@ -31,6 +32,23 @@ export class WallTorches {
     return this.fixed;
   }
 
+  lightsAt(game:Game,x:number,y:number){
+    const {cave}=game;
+    const reaches=(t:Torch,offset:number,radius:number)=>{
+      const ty=t.y+offset,dx=x-t.x,dy=y-ty;
+      if(dx*dx+dy*dy>radius*radius)return false;
+      const i=Math.floor(ty)*cave.width+Math.floor(t.x);
+      if(cave.water[i]>.1 || cave.lava[i]>.1)return false;
+      const steps=Math.ceil(Math.hypot(dx,dy)*2);
+      for(let j=0;j<steps;j++){
+        if(cave.solid[Math.floor(ty+dy*j/steps)*cave.width+Math.floor(t.x+dx*j/steps)])return false;
+      }
+      return true;
+    };
+    return this.placed.some(t=>reaches(t,game.goldshaft?.offset ?? 0,handTorchRadius)) ||
+      this.fixtures(game).some(t=>reaches(t,0,fixtureRadius));
+  }
+
   private landings(game:Game){
     const lights:Torch[]=[];
     if(!game.expedition || !game.surface)return lights;
@@ -55,8 +73,10 @@ export class WallTorches {
     const nearby=this.placed.findIndex(t=>Math.hypot(t.x-p.x,t.y+offset-p.y-.35)<1.65);
     if(nearby>=0){
       this.placed.splice(nearby,1);
+      if(game.goldshaft)game.goldshaft.torchStock++;
       return 'Torch removed';
     }
+    if(game.goldshaft && !game.goldshaft.torchStock)return 'Out of torches · Buy more at the lodge';
     if(game.inWater || game.inLava)return 'Find a dry wall';
     const {cave}=game;
     for(const x of [column+game.facing,column]){
@@ -64,6 +84,7 @@ export class WallTorches {
       if(cave.solid[i] || cave.water[i]>.1 || cave.lava[i]>.1)continue;
       if(this.fixtures(game).some(t=>t.x===x+.5 && t.y===row+.5))continue;
       this.placed.push({x:x+.5,y:row+.5-offset});
+      if(game.goldshaft)game.goldshaft.torchStock--;
       return 'Torch placed';
     }
     return 'Find a dry wall';

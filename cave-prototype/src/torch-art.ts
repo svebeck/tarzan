@@ -3,6 +3,7 @@ import type {Game} from './game.ts';
 import type {LightField} from './light-field.ts';
 import {spriteMap} from './pixel-sheet.ts';
 import {ART_PIXELS} from './render-scale.ts';
+import {handTorchRadius,fixtureRadius} from './wall-torches.ts';
 
 const bracket=[
   '..kggggggk..','..khMMMmmk..','...kkBBkk...','....kcbk....',
@@ -45,8 +46,8 @@ export function torchArt(){
       mesh.material=frames[Math.floor(time*9+x)%frames.length];
       mesh.position.set(x,y-5.5/ART_PIXELS,-.14);
     }
-    for(const torch of game.torches.fixtures(game))draw(torch.x,torch.y,4.7);
-    for(const torch of game.torches.placed)draw(torch.x,torch.y+offset,6.5);
+    for(const torch of game.torches.fixtures(game))draw(torch.x,torch.y,fixtureRadius);
+    for(const torch of game.torches.placed)draw(torch.x,torch.y+offset,handTorchRadius);
     for(let i=used;i<sprites.length;i++)sprites[i].visible=false;
   }};
 }

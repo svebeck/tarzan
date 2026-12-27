@@ -12,6 +12,17 @@ const kit={shovel:'spade',pickaxe:'hammer',drill:'cooler',grapple:'cable',jet:'t
 export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,pause:()=>void,resume:()=>void){
   const button=document.createElement('button'),hud=document.createElement('div'),dialog=document.createElement('dialog');
   button.id='mora-talk';hud.id='purse';dialog.id='mora';
+  const coin=pixels([
+    '...kkkkk...','..kgwwwyk..','.kywygggyk.','kgwyBccygyk','kgyccyggygk',
+    'kgycyygyygk','kggcyygycgk','kcgygggccck','.kcgyggcck.','..kccccck..','...kkkkk...'
+  ]);
+  const balance=document.createElement('span');
+  const mineBalance=document.createElement('div'),depths=document.createElement('div');
+  mineBalance.className='mine-balance';
+  mineBalance.append(coin,balance);
+  depths.className='mine-depths';
+  depths.innerHTML='<span>Depth</span><strong></strong><span>Best</span><strong></strong>';
+  const [currentDepth,bestDepth]=depths.querySelectorAll('strong');
   dialog.setAttribute('aria-label','Mora’s shop');
   hud.hidden=button.hidden=true;
   dialog.innerHTML=`
@@ -131,12 +142,12 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     gamepad=pad;
     const g=current(),e=g.expedition,p=e?.purse;
     const mine=g.goldshaft;
-    const currentRevision=mine ? mine.tanks+mine.pickLevel+Number(mine.cooled) : e?.revision ?? -1;
+    const currentRevision=mine ? mine.tanks+mine.pickLevel+mine.drillLevel : e?.revision ?? -1;
     if(g!==prior || revision!==currentRevision){
       for(const {slot,id,icon,title} of badges){
         const label=mine && (id==='twin' && mine.tanks ? 'Jet pack · '+mine.fuelLimit+' seconds of thrust' :
-          id==='hammer' && mine.pickLevel ? (mine.pickLevel===2?'Stonebreaker':'Steel pick') :
-          id==='cooler' && mine.cooled ? 'Cooled drill' : undefined);
+          id==='hammer' && mine.pickLevel ? mine.pickName :
+          id==='cooler' && mine.cooled ? mine.drillName : undefined);
         const improved=!!label || !!e?.relics.has(id);
         if(improved)slot.title=label ?? title;
         if(improved && !slot.contains(icon)){
@@ -147,11 +158,26 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
       }
       revision=currentRevision;prior=g;
     }
-    hud.hidden=!p || blocked || (!p.upgrades.size && !p.taken.size && !p.active && !p.lock && !p.lost && !p.coins);
+    hud.toggleAttribute('data-mine',!!mine);
+    const showPurse=p && (p.upgrades.size || p.taken.size || p.active || p.lock || p.lost || p.coins);
+    hud.hidden=blocked || (!mine && !showPurse);
     button.hidden=blocked || !p?.near(g);
     const action=pad?'↑  Trade with Mora':'Trade with Mora  ↑';
     if(!button.hidden && button.textContent!==action)button.textContent=action;
-    if(!p || hud.hidden)return;
+    if(hud.hidden)return;
+    if(mine){
+      if(mineBalance.parentNode!==hud)hud.replaceChildren(mineBalance,depths);
+      const depth=mine.depth(g.player.translation().y)+' m',best=mine.best+' m';
+      if(currentDepth.textContent!==depth)currentDepth.textContent=depth;
+      if(bestDepth.textContent!==best)bestDepth.textContent=best;
+      const bag=mine.bags.at(-1);
+      const text=mine.gold+' G'+(mine.cores?' · '+mine.cores+' core'+(mine.cores>1?'s':''):'')+
+        (mine.shieldLimit?'\nArmour '+mine.shield+' / '+mine.shieldLimit:'')+
+        (bag?'\nBag '+bag.gold+' G · '+bag.depth+' m':'');
+      if(balance.textContent!==text)balance.textContent=text;
+      return;
+    }
+    if(!p)return;
     const effect=wares.find(w=>w.id===p.active);
     const bearing=p.bearing(g.player.translation());
     const text='◆ '+p.coins+' G'+(p.lock?' · Cooling '+Math.ceil(p.lock)+'s':p.bonus?' · ♥ +'+p.bonus:
@@ -159,7 +185,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
       (bearing?'\n'+bearing:'');
     if(hud.textContent!==text)hud.textContent=text;
   }
-  return {dialog,open,update,
+  return {dialog,open,update,hud,mineBalance,
     rewardSlot(id:string){return badges.find(b=>b.id===id)?.slot;},
     pad(press:number){
       if(press && !gamepad){gamepad=true;instructions();}

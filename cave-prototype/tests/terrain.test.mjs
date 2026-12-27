@@ -133,8 +133,8 @@ test('tool thoughts match the blocked surface and equipment, and stay quiet whil
     [Obsidian,'shovel',['pickaxe'],'pickaxe'],
     [Obsidian,'pickaxe',['drill'],undefined],
     [Tungsten,'pickaxe',['drill'],'drill'],
-    [Tungsten,'shovel',['pickaxe'],undefined],
-    [Bedrock,'shovel',['pickaxe','drill'],undefined],
+    [Tungsten,'shovel',['pickaxe'],'drill'],
+    [Bedrock,'shovel',['pickaxe','drill'],'bedrock'],
   ]){
     const solid=new Uint8Array(WIDTH*HEIGHT);
     solid.fill(Bedrock,0,20*WIDTH);
@@ -610,4 +610,62 @@ test('the sandbox materials can be reached from spawn and the swamp can be swum 
     assert.ok(reachedSwamp);
     assert.ok(game.player.translation().x>=58 && game.respawns===0);
   } finally { game.dispose(); }
+});
+
+test('every solid has a tool or obstruction thought from above and below, even without gear',()=>{
+  const answers={
+    Bedrock:'bedrock',Clay:'shovel',Obsidian:'pickaxe',Stone:'pickaxe',Grass:'shovel',
+    Dirt:'shovel',Sand:'shovel',Snow:'shovel',Foundation:'pickaxe',Ice:'pickaxe',
+    Wood:'pickaxe',Gravel:'shovel',Tungsten:'drill',Crystal:'pickaxe',OilShale:'pickaxe',
+    Glass:'pickaxe',Granite:'steel',DenseObsidian:'diamond',Starstone:'plasma'
+  };
+  const solid=new Uint8Array(WIDTH*HEIGHT),p={x:20.5,y:20.8};
+  solid.fill(Material.Stone,19*WIDTH,20*WIDTH);
+  solid.fill(Material.Stone,21*WIDTH,22*WIDTH);
+  const game=new Game(5,{layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)},
+    spawn:p,pickups:[],crates:[],startingGear:[]});
+  try{
+    for(const [name,material] of Object.entries(Material)){
+      if(material===Material.Air)continue;
+      assert.ok(answers[name],name);
+      for(const y of [-1,1]){
+        const direction={x:0,y},tile={x:20,y:20+y};
+        game.cave.solid[tile.x+tile.y*WIDTH]=material;
+        for(const keyboard of [true,false]){
+          const hints=new DigHints(),hit={tile,material,x:p.x,y:tile.y+.5};
+          const tool=['Sand','Snow'].includes(name)?'shovel':'hands';
+          for(const t of [0,.5])hints.blocked(game,tool,{keyboard,direction},hit,t);
+          assert.equal(hints.current(p,.5),game.cave.mineable(tile.x+tile.y*WIDTH,tool)?undefined:answers[name],name);
+        }
+      }
+    }
+  }finally{game.dispose();}
+});
+
+test('blocked drills explain the missing tier and protected tiles without suggesting unusable tools',()=>{
+  const solid=new Uint8Array(WIDTH*HEIGHT),spawn={x:20.5,y:20.81};
+  const i=21+20*WIDTH,reinforced=new Map(),miningGear={pickLevel:0,drillLevel:0};
+  solid.fill(Material.Stone,0,20*WIDTH);
+  solid[i]=solid[i+WIDTH]=Material.DenseObsidian;
+  const game=new Game(5,{layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length),reinforced,miningGear},
+    spawn,pickups:[],crates:[],startingGear:['drill']});
+  const aim={keyboard:true,direction:{x:1,y:0}},hints=new DigHints();
+  function use(){
+    game.step(0,{drill:true,drillAim:aim.direction});
+    assert.ok(game.drillImpact?.tile);
+    hints.blocked(game,'drill',aim,game.drillImpact,0);
+    return hints.current(game.player.translation(),0);
+  }
+  try{
+    game.step(0);
+    assert.equal(use(),'diamond');
+    miningGear.drillLevel=1;
+    assert.equal(use(),'diamond');
+    reinforced.set(i,Material.DenseObsidian);
+    assert.equal(use(),'reinforced');
+    reinforced.clear();
+    miningGear.drillLevel=2;
+    assert.equal(use(),undefined);
+    assert.equal(game.cave.solid[i],Material.Air);
+  }finally{game.dispose();}
 });

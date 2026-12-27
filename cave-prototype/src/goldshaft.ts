@@ -1,3 +1,6 @@
+import {bagSite,safeFooting,type GoldBag} from './mine-bags.ts';
+import {carveCrossing,crossing,seamThickness,firstFold,foldGap,lowerWalk} from './mine-crossings.ts';
+import {arenas,arenaTile,vault} from './mine-arenas.ts';
 import type {AuthoredLevel,Game} from './game.ts';
 import {Material as M} from './generator.ts';
 import type {Cave} from './cave.ts';
@@ -5,68 +8,147 @@ import {bossPatrol,type Patrol,type PatrolKind} from './enemy-catalog.ts';
 import {spawnEnemies} from './enemy-roster.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 import type {Upgrade} from './upgrades.ts';
+import {mapAir,mapWater,mapMud,mapMarsh,mapAcid,mapGlowcap,mapQuicksand,surveyTiles} from './survey.ts';
+import {branch,carveBranch,caps,type Branch} from './mine-depths.ts';
 
 export const mineWidth=240, bandHeight=64, mineHeight=4*bandHeight;
 // Leave enough sky for a full 7.5 s flight at 8 tiles per second,
 // even when launching from the highest hill.
 const surface=mineHeight-80, center=mineWidth/2, size=mineWidth*mineHeight;
-// Put each landing on a ledge one plug above the next mineral seam.
-export const liftX=115.5,firstStop=32,stopSpacing=42;
-export function stopPrice(depth:number){
-  return Math.min(30,6+4*((depth-firstStop)/stopSpacing));
-}
+export const liftX=115.5,firstStop=32,minStopGap=42;
+// Leave a full tile of daylight on both sides of the six-tile cottage.
+export const cottageX=88.5,anvilX=94;
+export const repairKitPrice=12;
+const miningTools=['shovel','pickaxe','drill'] as const;
+export type MiningTool=typeof miningTools[number];
+const maintenance={
+  shovel:{name:'Shovel',life:240,price:3},
+  pickaxe:{name:'Pickaxe',life:160,price:5},
+  drill:{name:'Drill',life:48,price:8}
+};
 export const counter=[
+  {x:77,kind:'torch',stock:[
+    {name:'4 torches',price:5,depth:0,benefit:'Light a tunnel to keep new enemies away.'}
+  ]},
+  {x:80,kind:'spin',stock:[
+    {name:'Spin Jump',price:18,depth:32,benefit:'Jump while moving to spin and stay airborne longer.'},
+    {name:'High spin',price:48,depth:102,benefit:'Launch 12% faster on a spin jump.'},
+    {name:'Sky spin',price:115,depth:228,benefit:'Launch 24% faster on a spin jump.'}
+  ]},
+  {x:83,kind:'shovel',stock:[
+    {name:'Iron shovel',price:8,depth:6,benefit:'Dig 30% faster. Lasts 300 digs.'},
+    {name:'Steel shovel',price:24,depth:46,benefit:'Dig 60% faster. Stun foes longer. Lasts 360 digs.'},
+    {name:'Sun spade',price:70,depth:144,benefit:'Double digging speed. Lasts 420 digs.'}
+  ]},
+  {x:97,kind:'map',stock:[
+    {name:'Mine map',price:8,depth:0,benefit:'Chart tunnels, mark routes and find lifts.'},
+    {name:'Ore scanner',price:38,depth:74,benefit:'Show buried valuables within 16 m on the map.'}
+  ]},
+  {x:100,kind:'heart',stock:[
+    {name:'Fourth heart',price:24,depth:15,benefit:'Permanently gain one heart.'},
+    {name:'Fifth heart',price:55,depth:76,benefit:'Permanently gain one heart.'},
+    {name:'Sixth heart',price:110,depth:198,benefit:'Permanently gain one heart.'},
+    {name:'Seventh heart',price:190,depth:370,benefit:'Permanently gain one heart.'},
+    {name:'Eighth heart',price:320,depth:570,benefit:'Permanently gain one heart.'}
+  ]},
   {x:103,kind:'protection',stock:[
     {name:'Scuba tank',price:16,depth:46,benefit:'Double your air for flooded passages.'},
-    {name:'Thermo Suit',price:32,depth:88,benefit:'Swim in lava for 9 s. Cool on land.'}
+    {name:'Thermo Suit',price:32,depth:88,benefit:'Swim in lava for 9 s. Cool on land.'},
+    {name:'Core armour I',price:85,depth:144,cores:1,benefit:'Absorb one heart of enemy damage per trip.'},
+    {name:'Core armour II',price:175,depth:312,cores:2,benefit:'Absorb two hearts per trip.'},
+    {name:'Core armour III',price:300,depth:564,cores:3,benefit:'Absorb three hearts per trip.'}
   ]},
   {x:106,kind:'drill',stock:[
     {name:'Drill',price:40,depth:76,benefit:'Bore through tungsten and hard rock.'},
-    {name:'Cooled drill',price:65,depth:172,benefit:'Generate 35% less heat while drilling.'}
+    {name:'Cooled drill',price:65,depth:172,benefit:'Generate 35% less heat while drilling.'},
+    {name:'Diamond drill',price:125,depth:282,benefit:'Cut dense obsidian. Drill 22% faster with 50% less heat.'},
+    {name:'Plasma drill',price:260,depth:522,benefit:'Cut starstone. Drill 44% faster with 65% less heat.'}
   ]},
   {x:109,kind:'jet',stock:[
     {name:'Twin tank',price:14,depth:15,benefit:'Fly for 4.5 s. Carry 9 s of reserve fuel.'},
     {name:'Long-range tank',price:28,depth:76,benefit:'Fly for 6 s. Carry 18 s of reserve fuel.'},
-    {name:'Deep tank',price:42,depth:118,benefit:'Fly for 7.5 s. Carry 30 s of reserve fuel.'}
+    {name:'Deep tank',price:42,depth:118,benefit:'Fly for 7.5 s. Carry 30 s of reserve fuel.'},
+    {name:'Pressure tank',price:95,depth:214,benefit:'45 s reserve. Refuel 50% faster.'},
+    {name:'Rescue tank',price:180,depth:354,benefit:'60 s reserve. One emergency refill underground.'},
+    {name:'Abyss tank',price:350,depth:648,benefit:'90 s reserve. Two emergency refills per trip.'}
   ]},
   {x:112,kind:'pickaxe',stock:[
     {name:'Pickaxe',price:6,depth:0,benefit:'Dig through stone.'},
-    {name:'Steel pick',price:20,depth:34,benefit:'Swing the pickaxe 30% faster.'},
-    {name:'Stonebreaker',price:52,depth:118,benefit:'Break ordinary stone in one swing.'}
+    {name:'Steel pick',price:20,depth:34,benefit:'Break granite. Swing 30% faster.'},
+    {name:'Stonebreaker',price:52,depth:118,benefit:'Break ordinary stone in one swing.'},
+    {name:'Cobalt pick',price:105,depth:256,benefit:'Swing 55% faster than the basic pick.'},
+    {name:'Sunforge pick',price:220,depth:438,benefit:'Swing 80% faster than the basic pick.'}
   ]}
 ] as const;
+const marketEdge=counter[0].x-2;
 type Stall=typeof counter[number];
-const reserves=[4.5,9,18,30];
+const reserves=[4.5,9,18,30,45,60,90];
+const heatFactors=[1,.65,.5,.35],pickRates=[1,1.3,1.3,1.55,1.8];
 const guardians=[
-  {kind:'pharaoh',name:'The Gilded Warden',title:'Keeper of the Royal Mint',hint:'Jump the sweep. Strike while he recovers.'},
-  {kind:'bear',name:'Ironhide',title:'The Vault Breaker',hint:'Fly over the charge. Strike from behind.'},
-  {kind:'serpent',name:'The Burrower',title:'Terror of the Deep Veins',hint:'Dodge the lunge. Strike the exposed head.'}
+  {kind:'pharaoh',style:'knocker',name:'The Knocker',title:'The Last Tap in the Dark',hint:'Bait a leap off the timber steps. Jump the sweep.'},
+  {kind:'bear',style:'hart',name:'The Cairn Hart',title:'Spirit of the Buried Mountain',hint:'Leap the icy ridges. Strike the glowing heart.'},
+  {kind:'serpent',style:'wyrm',name:'The Hollow Wyrm',title:'Devourer of the Roots',hint:'Watch the channels bubble. Dodge, then strike the head.'},
+  {kind:'captain',style:'spore',name:'The Dreamer Below',title:'Voice of the Sunken Stars',hint:'Dodge the spores. Jet up and strike the eye.'},
+  {kind:'pharaoh',style:'bell',name:'The Tolling Shade',title:'The Bell That Rings Beneath the Earth',hint:'Watch where the bell returns. Jump the shockwave.'},
+  {kind:'bear',style:'beetle',name:'Emberhorn',title:'The Furnace Scarab',hint:'Dodge the vents and the charge. Strike the eye.'},
+  {kind:'pharaoh',style:'toad',name:'Lantern Maw',title:'Keeper of the Drowned Lamps',hint:'Dodge the magic. Strike the glowing lantern.'},
+  {kind:'pharaoh',style:'moth',name:'The Vesper Moth',title:'Watcher of the Starless Sky',hint:'Dodge the shards. Strike either glowing wing eye.'},
+  {kind:'pharaoh',style:'elder',name:'The Root King',title:'The Forest That Sank',hint:'Dodge the roots. Strike the mask when he bows.'}
 ] as const;
-// The value doubles as an ore sprite key. Common veins never pay over 9.
+// Rare payouts start above the largest ordinary tungsten rib (13 G).
 export const rareVeins=[
   {gem:'Star quartz',value:16},
   {gem:'Glacier pearl',value:20},
-  {gem:'Sunstone',value:24}
+  {gem:'Sunstone',value:24},
+  {gem:'Tide emerald',value:30},
+  {gem:'Star iron',value:38},
+  {gem:'Dawn diamond',value:46}
 ] as const;
 const firstPocket=46,pocketSpacing=42;
+const frontier=202;
 const firstLair=60,lairSpacing=84;
-type Cache=Position & {id:string;gold:number};
+// Extra patrols use the shared enemy catalogue and the local seam's ecology.
+const caveWildlife:readonly (readonly PatrolKind[])[]=[
+  ['spider','spider','snake','thornBeetle','caveHopper'],
+  ['spider','eyeSpawn','crystalSlime','thornBeetle','caveHopper'],
+  ['spider','spider','wolf','graveSnail','eyeSpawn'],
+  ['imp','vaultFiend','scorpion','graveSnail','eyeSpawn'],
+  ['snake','dartFrog','spider','wispToad','eyeSpawn'],
+  ['swordsman','axeman','spider','graveSnail','wispToad'],
+  ['mummy','scorpion','spider','eyeSpawn','graveSnail']
+];
+type Cache=Position & {id:string;gold:number;supplies?:boolean};
+type Trophy=Position & {depth:number;side:number;flagX:number;gold:number};
 const seams=[
   {name:'Root beds',gem:'Gold',value:2,rock:M.Clay,guard:'spider',alternate:'caveHopper'},
   {name:'Amethyst halls',gem:'Amethyst',value:3,rock:M.Crystal,guard:'crystalSlime',alternate:'caveHopper'},
   {name:'Frost veins',gem:'Frost opal',value:4,rock:M.Ice,guard:'spider',alternate:'troll'},
-  {name:'Ember vaults',gem:'Fire ruby',value:5,rock:M.Obsidian,guard:'imp',alternate:'vaultFiend'}
+  {name:'Ember vaults',gem:'Fire ruby',value:5,rock:M.Obsidian,guard:'imp',alternate:'vaultFiend'},
+  {name:'Verdigris Lake',gem:'Malachite',value:6,rock:M.Crystal,guard:'crystalSlime',alternate:'caveHopper'},
+  {name:'Silent Foundry',gem:'Cobalt',value:7,rock:M.Obsidian,guard:'axeman',alternate:'troll'},
+  {name:'Buried Sun Court',gem:'Heliodor',value:9,rock:M.Foundation,guard:'swordsman',alternate:'knight'}
 ] as const;
 type Position={x:number;y:number};
+type LooseOre=Position & {vx:number;vy:number;age:number;depth:number;gem:number;gold:number};
 export type MineSave={
+  branchesFrom?:number;basins?:[number,BasinChange[]][];
+  torchStock?:number;shovelLevel?:number;spinLevel?:number;
+  legacyStops?:number;unclaimed?:number[];
+  wear?:Record<MiningTool,number>;
+  repairKit?:boolean;
+  foldsFrom?:number;hasScanner?:boolean;hasMap?:boolean;pins?:Position[];
   seed:number;gold:number;best:number;tanks:number;pickaxe:boolean;drill:boolean;
   legacyUntil?:number;cleared?:string[];
+  bags?:GoldBag[];
+  looseOre?:LooseOre[];
+  extraHearts?:number;shield?:number;drillLevel?:number;emergency?:number;
   pickLevel?:number;cooled?:boolean;reserve?:number;sample?:number;stations?:number[];
   torches?:import('./wall-torches.ts').Torch[];
-  pocketsFrom?:number;protection?:number;encountersFrom?:number;opened?:string[];
+  shuffled?:boolean;arenasFrom?:number;deepCycle?:number;largeLairsFrom?:number;frontierFrom?:number;pocketsFrom?:number;protection?:number;encountersFrom?:number;opened?:string[];
   offset:number;position:Position;fuel:number;hearts:number;oxygen?:number;suitHeat?:number;
 };
 export type Excavations=Map<number,Set<number>>;
+type BasinChange=[cell:number,material:number,water:number,lava:number,acid:number];
 
 // Sample by absolute depth. A neighbouring band needs neither a random
 // stream from its predecessor nor a hand-carved seam to line up with it.
@@ -85,29 +167,165 @@ function noise(seed:number,x:number,d:number){
 }
 
 export class Goldshaft {
+  torchStock=3;
+  shovelLevel=0;
+  spinLevel=0;
+  get shovelRate(){return [1,1.3,1.6,2][this.shovelLevel];}
+  readonly wear={shovel:0,pickaxe:0,drill:0};
+  repairKit=false;
+  get repairTip(){return this.repairKit ? 'Use your repair kit' : 'Repair at the lodge anvil';}
+  private lifetime(tool:MiningTool){
+    return maintenance[tool].life+(tool==='pickaxe' ? this.pickLevel*20 : tool==='drill' ? this.drillLevel*8 : this.shovelLevel*60);
+  }
+  condition(tool:MiningTool){
+    const life=this.lifetime(tool);
+    return Math.max(0,Math.ceil(100*(life-this.wear[tool])/life));
+  }
+  get drillBroken(){return this.wear.drill>=this.lifetime('drill');}
+  // Charge one hand-tool stroke or the actual number of blocks bored.
+  wearTool(tool:MiningTool,amount=1){
+    const before=this.condition(tool);
+    if(!before || !amount)return;
+    this.wear[tool]=Math.min(this.lifetime(tool),this.wear[tool]+amount);
+    const after=this.condition(tool),name=maintenance[tool].name;
+    if(!after)this.notice=name+(tool==='drill' ? ' stopped' : ' dull · Half speed')+' · '+this.repairTip;
+    else if(before>20 && after<=20)this.notice=name+' at '+after+'% · '+this.repairTip;
+  }
+  atAnvil(game:Game){
+    const p=game.player.translation();
+    return game.grounded && Math.abs(p.x-anvilX)<1.25 && Math.abs(p.y-this.surface-.8)<.45;
+  }
+  buyRepairKit(game:Game){
+    if(this.repairKit || this.gold<repairKitPrice || !this.atAnvil(game) || game.dead || game.stunned)return false;
+    this.gold-=repairKitPrice;
+    this.repairKit=true;
+    this.notice='Repair kit packed · −'+repairKitPrice+' G';
+    return true;
+  }
+  useRepairKit(game:Game,tool:MiningTool){
+    if(!this.repairKit || game.dead || game.stunned || !game.owned.has(tool) || !this.wear[tool])return false;
+    this.wear[tool]=0;
+    this.repairKit=false;
+    this.notice=maintenance[tool].name+' restored · Kit used';
+    return true;
+  }
+  repairQuote(selected:MiningTool|'hands'|'all'){
+    const all=selected==='all' || selected==='hands';
+    const tools=miningTools.filter(t=>this.wear[t] && (all || t===selected));
+    const price=tools.reduce((sum,t)=>sum+Math.ceil(this.wear[t]*maintenance[t].price/this.lifetime(t)),0);
+    const label=all ? 'All tools' : tools.length ? maintenance[tools[0]].name : 'Tool';
+    return {tools,price,label};
+  }
+  repair(game:Game,selected:MiningTool|'hands'|'all'){
+    if(!this.atAnvil(game) || game.dead || game.stunned)return false;
+    const {tools,price,label}=this.repairQuote(selected);
+    if(!price){this.notice='No repair needed';return false;}
+    if(this.gold<price){this.notice='Need '+(price-this.gold)+' more gold';return false;}
+    this.gold-=price;
+    for(const t of tools)this.wear[t]=0;
+    this.notice=label+' repaired · −'+price+' G';
+    return true;
+  }
+  readonly foldsFrom:number;
+  readonly branchesFrom:number;
+  branches:Branch[]=[];
+  growths:ReturnType<typeof caps>=[];
+  private readonly basins=new Map<number,BasinChange[]>();
+  hasScanner=false;
+  hasMap=false;
+  readonly pins:Position[]=[];
+  readonly chart:Map<number,Uint8Array>;
+  readonly chartDirty=new Set<number>();
+  private surveyTick=0;
   readonly seed:number;
   readonly ore=new Uint8Array(size);
+  readonly looseOre:LooseOre[]=[];
+  onTreasure?:(p:Position,gem:number)=>void;
   private readonly legacyUntil:number;
   private readonly cleared=new Set<string>();
+  private encounterTime=0;
+  private encounterRoll=0;
   private readonly pocketsFrom:number;
   protection=0;
+  extraHearts=0;
+  shield=0;
+  private guardiansCleared=0;
+  private readonly unclaimed=new Set<number>();
+  trophies:Trophy[]=[];
+  get shieldLimit(){return Math.max(0,this.protection-2);}
+  get cores(){
+    // Successive armour ranks cost one, two, then three guardian cores.
+    return this.guardiansCleared-this.shieldLimit*(this.shieldLimit+1)/2;
+  }
   get scuba(){return this.protection>=1;}
   get thermo(){return this.protection>=2;}
   private readonly encountersFrom:number;
+  private readonly largeLairsFrom:number;
+  private readonly deepCycle:number;
+  private readonly arenasFrom:number;
+  private armour=new Map<number,number>();
+  private readonly frontierFrom:number;
+  private readonly shuffled:boolean;
   private readonly opened=new Set<string>();
   caches:Cache[]=[];
   readonly dirty=new Set<number>();
   readonly cuts:Excavations;
   readonly stations=new Set<number>([0]);
+  private readonly legacyStops:number;
+  // Preserve old 42 m landings in explored bands. Start the new sequence
+  // on the same pair of shelves in the repeating 84 m arena layout.
+  stopDepth(index:number){
+    const n=Math.max(0,index-this.legacyStops);
+    const d=firstStop+index*minStopGap+21*n*(n-1)/2;
+    // The shelf just above a guardian can cut its vault. Take the shelf
+    // below instead. The 14 m offset still leaves every gap increasing.
+    return (d-firstLair+7)%lairSpacing===0 ? d+14 : d;
+  }
+  private stopIndex(depth:number){
+    const anchor=this.stopDepth(this.legacyStops);
+    if(depth<anchor)return Math.max(0,Math.floor((depth-firstStop)/minStopGap));
+    // Invert the triangular spacing directly for long express rides.
+    const n=Math.floor((Math.sqrt(9+8*(depth-anchor)/21)-3)/2);
+    const i=this.legacyStops+n;
+    return this.stopDepth(i)>depth ? i-1 : i;
+  }
+  stopPrice(depth:number){
+    // Longer spans cost progressively more, regardless of purchase order.
+    // The first increase is 10 G, then each increase grows by 4 G.
+    const i=this.stopIndex(depth);
+    return Math.min(500,6+10*i+2*i*(i-1));
+  }
+  *stopsBetween(top:number,bottom:number){
+    for(let i=this.stopIndex(top);;i++){
+      const d=this.stopDepth(i);
+      if(d>bottom)return;
+      if(d>=top)yield d;
+    }
+  }
+  lineDepth=0;
+  private connect(depth:number){
+    this.stations.add(depth);
+    this.lineDepth=Math.max(this.lineDepth,depth);
+  }
   offset=0;
   gold=0;
   best=0;
   tanks=0;
   pickLevel=0;
-  cooled=false;
+  drillLevel=0;
+  get cooled(){return this.drillLevel>0;}
+  get drillHeatFactor(){return heatFactors[this.drillLevel];}
+  get drillSpeed(){return 9+2*Math.max(0,this.drillLevel-1);}
+  get pickName(){return counter.find(s=>s.kind==='pickaxe')!.stock[this.pickLevel].name;}
+  get drillName(){return counter.find(s=>s.kind==='drill')!.stock[this.drillLevel].name;}
+  get pickRate(){return pickRates[this.pickLevel];}
+  emergency=0;
+  get emergencyLimit(){return Math.max(0,this.tanks-4);}
   reserve=reserves[0];
   sample=0;
   lostBonus=0;
+  readonly bags:GoldBag[]=[];
+  dropped?:GoldBag;
   deposited=false;
   get reserveLimit(){return reserves[this.tanks];}
   get bonus(){
@@ -120,34 +338,99 @@ export class Goldshaft {
   }
   notice='';
   get surface(){return surface+this.offset;}
-  get fuelLimit(){return 3+this.tanks*1.5;}
+  get fuelLimit(){return 3+Math.min(3,this.tanks)*1.5;}
   depth(y:number){return Math.max(0,Math.round(this.surface+.8-y));}
-  constructor(seed:number,save?:MineSave,cuts:Excavations=new Map()){
+  constructor(seed:number,save?:MineSave,cuts:Excavations=new Map(),chart=new Map<number,Uint8Array>()){
     this.seed=seed;
+    let explored=(save?.best ?? 0)+14;
+    for(const d of save?.stations ?? [])explored=Math.max(explored,d);
+    this.foldsFrom=save ? save.foldsFrom ?? explored+6 : 0;
+    this.branchesFrom=save ? save.branchesFrom ?? explored+20 : 0;
+    for(const [d,changes] of save?.basins ?? [])this.basins.set(d,changes);
+    this.hasScanner=!!save?.hasScanner;
+    const lastOldStop=Math.floor((explored-firstStop)/minStopGap);
+    this.legacyStops=save?.legacyStops ?? Math.max(0,2*Math.floor(lastOldStop/2));
+    this.chart=chart;
+    this.hasMap=!!save?.hasMap;
+    for(const pin of save?.pins ?? [])this.pins.push({...pin});
+    // Previously saved mines retain the same strata and lair sequence.
+    this.shuffled=save ? !!save.shuffled : true;
     this.cuts=cuts;
     // Keep previously explored terrain intact when continuing a prototype save.
     this.legacyUntil=save ? save.legacyUntil ?? save.best+12 : 0;
     // Never build a new boss floor across an existing player's tunnels.
     // Allow for digging below the miner's feet in pre-pocket saves.
     this.pocketsFrom=save ? save.pocketsFrom ?? save.best+4 : 0;
+    // Migrate on a seam boundary below all visited rooms, including the
+    // roofs and side excavations that extend beyond the recorded best.
+    this.frontierFrom=save?.frontierFrom ?? frontier+(save ?
+      Math.max(0,Math.ceil((save.best+14-frontier)/pocketSpacing))*pocketSpacing : 0);
     this.protection=save?.protection ?? 0;
     this.encountersFrom=save ? save.encountersFrom ?? save.best+12 : 0;
-    for(const id of save?.cleared ?? [])this.cleared.add(id);
+    // A taller roof or wider back wall must never seal a previously dug tunnel.
+    // Finish the old five-room rotation before inserting the four new encounters.
+    this.deepCycle=save?.deepCycle ?? 5*Math.max(1,Math.ceil(((save?.best ?? 0)+12-firstLair)/lairSpacing/5));
+    this.largeLairsFrom=save ? save.largeLairsFrom ?? save.best+12 : 0;
+    this.arenasFrom=Math.max(this.largeLairsFrom,save ? save.arenasFrom ?? save.best+15 : 0);
+    // Credit existing mines too. Ordinary patrols never award cores.
+    for(const id of new Set(save?.cleared)){
+      this.cleared.add(id);
+      const [x,d]=id.split('/').map(Number),index=(d-firstLair)/lairSpacing;
+      if(index>=0 && Number.isInteger(index) && this.lair(index).x===x)this.guardiansCleared++;
+    }
     for(const id of save?.opened ?? [])this.opened.add(id);
+    // Older saves already received the gold directly on victory.
+    for(const d of save?.unclaimed ?? [])this.unclaimed.add(d);
     if(save){
       this.gold=save.gold;this.best=save.best;this.tanks=save.tanks;
-      this.offset=save.offset;
+      if(save.wear)Object.assign(this.wear,save.wear);
+      this.repairKit=save.repairKit===true;
+      this.offset=save.offset ?? 0;
+      for(const bag of save.bags ?? [])this.bags.push({...bag});
+      for(const drop of save.looseOre ?? [])this.looseOre.push({...drop});
       this.pickLevel=save.pickLevel ?? 0;
-      this.cooled=save.cooled ?? false;
+      this.shovelLevel=save.shovelLevel ?? 0;
+      this.spinLevel=save.spinLevel ?? 0;
+      this.torchStock=save.torchStock ?? 3;
+      this.drillLevel=save.drillLevel ?? Number(!!save.cooled);
+      this.extraHearts=save.extraHearts ?? 0;
+      this.shield=save.shield ?? this.shieldLimit;
+      this.emergency=save.emergency ?? this.emergencyLimit;
       this.reserve=save.reserve ?? this.reserveLimit;
       this.sample=save.sample ?? 0;
-      for(const d of save.stations ?? [])if(d>=firstStop && (d-firstStop)%stopSpacing===0)this.stations.add(d);
+      for(const d of save.stations ?? [])if(d===this.stopDepth(this.stopIndex(d)))this.connect(d);
     }
+  }
+
+  // Random access to a shuffled group of three, independent of which
+  // bands have been visited. Six possible orders, no duplicate members.
+  private trio(salt:number,index:number){
+    const roll=Math.floor(hash(this.seed+salt,0,Math.floor(index/3))*6);
+    return (roll+(roll<3 ? 1 : 2)*(index%3))%3;
   }
 
   region(d:number){
     if(d<34)return 0;
-    const zone=Math.floor((d-34)/42);
+    if(d>=this.frontierFrom){
+      const step=Math.floor((d-this.frontierFrom)/pocketSpacing);
+      // Introduce each discovery once, then interleave familiar seams and
+      // frontier regions. Adjacent pockets always have different routes.
+      if(this.shuffled){
+        if(step<3)return 4+this.trio(85,step);
+        // Alternate shallow and deep discoveries, drawing each set
+        // without replacement before shuffling the next set.
+        return step%2 ? 1+this.trio(86,(step-3)/2) : 4+this.trio(85,3+(step-4)/2);
+      }
+      if(step<3)return 4+step;
+      return (step%2 ? 1 : 4)+Math.floor(3*hash(this.seed+85,step,0));
+    }
+    const zone=Math.floor((d-34)/pocketSpacing);
+    if(this.shuffled){
+      // Gear is available before the first hot swim. The fourth seam
+      // offers a second cold route before reaching the deep frontier.
+      if(zone===2)return 3;
+      return 1+((zone+Math.floor(hash(this.seed+84,0,0)*2))%2);
+    }
     // Keep a geode between groups. Shuffle the next pair without
     // running two identical seams together across the boundary.
     if(zone<3 || zone%3===0)return zone%3+1;
@@ -165,16 +448,59 @@ export class Goldshaft {
   private lair(index:number){
     const d=firstLair+index*lairSpacing;
     const side=hash(this.seed+21,2,2+index*4)<.5 ? 1 : -1;
-    const guardian=guardians[index%guardians.length];
+    const cycle=index-this.deepCycle;
+    const slot=cycle<0 ? index%5 : (cycle+5)%guardians.length;
+    const pack=cycle<0 ? Math.floor(index/5) : this.deepCycle/5+Math.floor(cycle/guardians.length);
+    let pick:number;
+    if(slot>=5){
+      // A seeded permutation per group. Streaming back up must give the same order.
+      const options=[5,6,7,8];
+      for(let j=0;j<slot-5;j++)options.splice(Math.floor(hash(this.seed+89,j,pack)*options.length),1);
+      pick=options[Math.floor(hash(this.seed+89,slot-5,pack)*options.length)];
+    }else if(!this.shuffled)pick=d<this.frontierFrom ? index%3 : slot;
+    else pick=slot<3 ? this.trio(87,pack*3+slot) : hash(this.seed+88,0,pack)<.5 ? slot : 7-slot;
+    const guardian=guardians[pick];
     return {d,side,guardian,x:center+side*16,floor:this.surface-d};
   }
   private *lairs(begin:number,end:number){
     const first=Math.max(0,Math.ceil((this.surface-end-firstLair)/lairSpacing));
     for(let i=first;;i++){
       const room=this.lair(i);
-      if(room.floor+10<begin)return;
+      if(room.floor+11<begin)return;
       if(room.d-10>=this.encountersFrom)yield room;
     }
+  }
+  // Keep the entire three-tile chest on solid ground between the channels.
+  private chestX(room:ReturnType<Goldshaft['lair']>){
+    const shift=room.guardian.style==='wyrm' && room.d>=this.arenasFrom ? room.side : 0;
+    return room.x+.5-shift;
+  }
+  chestPosition(m:PatrolMonster){
+    const {y}=m.spawnPoint;
+    const room=this.lair((this.surface-y-firstLair)/lairSpacing);
+    return {x:this.chestX(room),y:y+1};
+  }
+  *victories(top:number,bottom:number){
+    for(const room of this.lairs(this.surface-bottom,this.surface-top)){
+      if(room.d>bottom || !this.cleared.has(room.x+'/'+room.d))continue;
+      const gold=this.unclaimed.has(room.d) ? 18+6*Math.min(15,(room.d-firstLair)/lairSpacing) : 0;
+      yield {x:this.chestX(room),y:room.floor,depth:room.d,side:room.side,flagX:center+.5+room.side*5,gold};
+    }
+  }
+  private refreshTrophies(){
+    this.trophies=[...this.victories(this.surface-mineHeight,this.surface+3)];
+  }
+  chestAt(p:Position,includeEmpty=false){
+    // Allow a step beyond either end and the one-tile channel beside the plinth.
+    return this.trophies.find(t=>(includeEmpty || t.gold) && Math.abs(p.x-t.x)<=2.5 && p.y>=t.y-.65 && p.y<t.y+2.35);
+  }
+  openChest(p:Position){
+    const chest=this.chestAt(p);
+    if(!chest || !this.unclaimed.delete(chest.depth))return false;
+    this.award('Guardian chest',chest.gold);
+    chest.gold=0;
+    this.onTreasure?.({x:chest.x,y:chest.y+1.35},0);
+    return true;
   }
   landmark(p:Position){
     const d=this.depth(p.y),i=Math.round((d-firstLair)/lairSpacing);
@@ -182,31 +508,78 @@ export class Goldshaft {
     const room=this.lair(i);
     if(room.d-10>=this.encountersFrom && !this.cleared.has(room.x+'/'+room.d))return room;
   }
-  guardian(m:PatrolMonster){
-    return guardians.find(g=>g.kind===m.boss)!;
+  arenaTint(x:number,y:number){
+    const d=this.surface-y,i=Math.round((d-firstLair)/lairSpacing);
+    if(i<0 || Math.abs(d-firstLair-i*lairSpacing)>12)return;
+    const {side,guardian,d:depth}=this.lair(i);
+    const t=(x-center-.5)*side;
+    if(depth<this.arenasFrom || t<=2 || t>arenas[guardian.style].wall+4)return;
+    return {zone:arenas[guardian.style].tint,t,dy:d-depth,wall:arenas[guardian.style].wall};
   }
-  private clearance(kind:PatrolMonster['boss'],t:number){
-    if(t<5)return 3;
+  guardian(m:PatrolMonster){
+    const guardian=guardians.find(g=>g.style===m.spawnPoint.warden)!;
+    if(m.spawnPoint.arenaSide)return guardian;
+    // Explored rooms in older saves retain their flat floors.
+    const hint=({knocker:'Jump the sweep. Strike while he recovers.',hart:'Fly over the charge. Strike the glowing heart.',
+      wyrm:'Dodge the lunge. Strike the exposed head.',
+      bell:'Jump the ground wave. Strike during his recovery.'} as Partial<Record<typeof guardian.style,string>>)[guardian.style];
+    return hint ? {...guardian,hint} : guardian;
+  }
+  private clearance(kind:PatrolMonster['boss'],t:number,style:Patrol['warden'],depth:number){
+    if(style && depth>=this.arenasFrom)return t<4 ? 3 : vault(style,t);
+    if(style==='elder' || style==='moth' || style==='beetle' || style==='toad'){
+      if(t<4)return 3;
+      const roof=style==='elder' || style==='moth' ? 9 : 7;
+      return roof-(Math.abs(t-14)>8 ? 1 : 0);
+    }
+    if(depth<this.largeLairsFrom){
+      if(t<5)return 3;
+      if(style==='bell')return 9-Math.floor(Math.abs(14-t)/3);
+    }else{
+      if(t<4)return 3;
+      if(style==='hart' || style==='bell')return Math.abs(t-14)<7 ? 9 : 8;
+      if(style==='wyrm')return 7+Math.round(1.4*Math.cos(t*.66));
+    }
+    if(style==='spore')return t<8 || t>20 ? 6 : 8;
     const crown=kind==='pharaoh' ? 8-Math.floor(Math.abs(t-14)/4) :
       kind==='bear' ? 9-Math.floor((t-14)**2/23) : 6+Math.round(1.7*Math.cos(t*.66));
     return Math.max(4,crown);
   }
   fighting(m:PatrolMonster,p:Position){
-    const {left,right,y}=m.spawnPoint;
+    const {left,right,y,arenaSide,warden}=m.spawnPoint;
+    const t=Math.floor(p.x)-center;
+    if(arenaSide && warden){
+      const col=t*arenaSide;
+      return col>=4 && col<arenas[warden].wall && p.y>=y-1 && p.y<y+vault(warden,col);
+    }
     return p.x>=left-1 && p.x<=right+1 && p.y>=y &&
-      p.y<y+this.clearance(m.boss,Math.abs(Math.floor(p.x)-center));
+      p.y<y+this.clearance(m.boss,Math.abs(t),warden,this.surface-y);
   }
-  private carveLairs(solid:Uint8Array,begin:number,end:number){
-    for(const {side,floor,guardian} of this.lairs(begin,end)){
-      for(let t=2;t<=24;t++){
+  private carveLairs(solid:Uint8Array,water:Float32Array,lava:Float32Array,begin:number,end:number){
+    for(const {side,floor,guardian,d} of this.lairs(begin,end)){
+      // Keep space beyond the turn for a trailing robe or coiled tail.
+      const style=guardian.style,custom=d>=this.arenasFrom;
+      const wall=custom ? arenas[style].wall : d<this.largeLairsFrom ? 24 : guardian.style==='wyrm' || guardian.style==='moth' ? 29
+        : ['hart','elder','toad','beetle'].includes(guardian.style) ? 28 : 26;
+      for(let t=2;t<=wall;t++){
         const x=center+side*t;
-        const height=this.clearance(guardian.kind,t);
-        for(let j=t<4 ? 0 : -1;j<=height;j++){
+        const height=this.clearance(guardian.kind,t,guardian.style,d);
+        for(let j=t<4 ? 0 : custom ? -2 : -1;j<=height;j++){
           const y=floor+j;
           if(y<begin || y>=end)continue;
           const i=y*mineWidth+x;
           if(j===height && t<4)continue;
-          solid[i]=j===-1 || t===24 || j===height ? M.Bedrock : M.Air;
+          if(custom && t>=4){
+            water[i]=lava[i]=0;
+            const material=t===wall || j===height ? M.Bedrock : arenaTile(style,t,j);
+            solid[i]=material;
+            if(material>M.Bedrock)this.armour.set(i,material);
+            if(!material && j===-1){
+              if(style==='beetle')lava[i]=.6;
+              else water[i]=style==='wyrm' ? .85 : .73;
+            }
+            if(style==='elder' && !material && j===0 && t>7 && t<20)water[i]=.49;
+          }else solid[i]=j===-1 || t===wall || j===height ? M.Bedrock : M.Air;
           this.ore[i]=0;
         }
       }
@@ -214,6 +587,62 @@ export class Goldshaft {
   }
   // Each room is defined in absolute coordinates. The same room can be
   // carved in two independent strips when it crosses a stream boundary.
+  crossingAt(depth:number){
+    const i=Math.round((depth-firstFold)/foldGap),d=firstFold+i*foldGap;
+    if(i<0 || d<this.foldsFrom || depth<d-4 || depth>d+9)return;
+    return crossing(i,this.region(d),stream=>hash(this.seed+140,stream,i));
+  }
+  *crossings(begin=0,end=mineHeight){
+    const first=Math.max(0,Math.ceil((this.surface-end-9-firstFold)/foldGap));
+    for(let i=first;;i++){
+      const d=firstFold+i*foldGap;
+      if(this.surface-d+4<begin)return;
+      const c=this.crossingAt(d);
+      if(c)yield c;
+    }
+  }
+  landingX(d:number){
+    const c=this.crossingAt(d);
+    if(!c || d<=firstStop || (d!==c.d && d!==c.d+lowerWalk))return liftX;
+    return center+.5+c.side*(c.turn-4);
+  }
+  private loadBranches(){
+    this.branches=[];
+    for(const c of this.crossings(-18,mineHeight+18)){
+      if(!c.index || c.d<this.branchesFrom)continue;
+      this.branches.push(branch(c,center,this.surface,n=>hash(this.seed+205,n,n<10 ? Math.floor((c.index-1)/9) : c.index)));
+    }
+    this.growths=this.branches.flatMap(caps);
+  }
+  branchAt(p:Position){
+    return this.branches.find(b=>p.y>b.bottom && p.y<b.top && p.x>=b.left && p.x<b.right+1);
+  }
+  // Only fully loaded reservoirs simulate. Persist changed cells in absolute
+  // coordinates so a drained pool stays drained after a lift ride or reload.
+  private captureBasins(cave:Cave){
+    for(const b of this.branches){
+      if(b.bottom<1 || b.top>mineHeight)continue;
+      const changes:BasinChange[]=[];
+      carveBranch(b,(x,y,m,_gold,w,l,a)=>{
+        const i=x+y*mineWidth;
+        if(cave.solid[i]===m && Math.abs(cave.water[i]-w)<1e-6 &&
+          Math.abs(cave.lava[i]-l)<1e-6 && Math.abs(cave.swamp[i]-a)<1e-6)return;
+        changes.push([i-b.floor*mineWidth,cave.solid[i],cave.water[i],cave.lava[i],cave.swamp[i]]);
+      });
+      if(changes.length)this.basins.set(b.d,changes);
+      else this.basins.delete(b.d);
+    }
+  }
+  *scannedOre(p:Position){
+    if(!this.hasScanner)return;
+    for(let y=Math.max(0,Math.floor(p.y-16));y<=Math.min(mineHeight-1,p.y+16);y++){
+      for(let x=Math.max(0,Math.floor(p.x-16));x<=Math.min(mineWidth-1,p.x+16);x++){
+        if(this.ore[x+y*mineWidth] && (x+.5-p.x)**2+(y+.5-p.y)**2<=256)
+          yield {x:x+.5,d:this.surface-y-.5};
+      }
+    }
+  }
+
   private *rooms(begin:number,end:number){
     const first=Math.max(0,Math.floor((this.surface-end-25)/21));
     for(let n=first;18+n*21<=this.surface-begin+10;n++){
@@ -225,8 +654,13 @@ export class Goldshaft {
         const side=hash(this.seed+21,lane,n)<.5 ? -1 : 1;
         const reach=6+Math.floor(hash(this.seed+22,lane,n)*5);
         const x=24+lane*48+side*reach;
+        if(this.branches.some(b=>floor-b.floor>=-20 && floor-b.floor<=22 &&
+          (x-center)*b.side>=b.start+b.mouth-16 && (x-center)*b.side<=b.start+b.width+16))continue;
+        if(Math.abs(x-center)<80 && this.crossingAt(d)?.d===d)continue;
         const veteran=d>=118 && hash(this.seed+41,lane,n)<.32;
+        const pool=caveWildlife[zone];
         const kind:PatrolKind=veteran ? (zone===3?'axeman':zone===2?'ram':'swordsman') :
+          n && hash(this.seed+105,lane,n)<.3 ? pool[Math.floor(hash(this.seed+106,lane,n)*pool.length)] :
           ((!n && lane===2) || hash(this.seed+23,lane,n)<.6) ? seam.guard : seam.alternate;
         const radius=zone===1 ? 6 : zone===2 ? 8 : 5;
         const treasure=d-8>=this.encountersFrom && n>0 && reach+radius<=16 &&
@@ -238,9 +672,27 @@ export class Goldshaft {
 
   galleryTorches(){
     const lights=[];
+    for(const b of this.branches){
+      lights.push({x:b.x(b.mouth)+.5,y:b.floor+1.9});
+      if(b.kind==='keep')for(const [u,h] of [[4,3],[15,7],[b.mid+4,10],[b.width-6,10]])
+        lights.push({x:b.x(u)+.5,y:b.floor+h});
+    }
+    for(const c of this.crossings()){
+      const y=this.surface-c.d;
+      for(let t=4;t<c.turn;t+=10){
+        const x=center+.5+c.side*t;
+        if(c.kind!==1 || t<c.pool || t>=c.pool+c.span)lights.push({x,y:y+2.25});
+        if(t>4)lights.push({x,y:y-lowerWalk+1.6});
+      }
+      lights.push({x:center+.5+c.side*(c.turn+6),y:y-lowerWalk+2});
+    }
     for(const {floor,x,side,d} of this.rooms(0,mineHeight)){
       if(floor>0 && floor<mineHeight-2 && hash(this.seed+81,x,d)<.24)
         lights.push({x:x-2*side+.5,y:floor+1.5});
+    }
+    for(const {zone,side,floor} of this.frontierRooms()){
+      if(zone===5)lights.push({x:center+side*8+.5,y:floor+2.5});
+      if(zone===6)lights.push({x:center+side*9+.5,y:floor+3.5},{x:center+side*16+.5,y:floor+5.5});
     }
     return lights;
   }
@@ -252,7 +704,9 @@ export class Goldshaft {
         // A low clay drift, a vaulted geode, an ice shelf and a basalt
         // chimney all have a clear route back to the central landing.
         const h=zone===0 ? 3 : zone===1 ? 7-Math.floor(t*t/8) :
-          zone===2 ? 4+Math.floor(t/4) : 8-Math.abs(t-1)*2;
+          zone===2 ? 4+Math.floor(t/4) : zone===4 ? 5-Math.floor(t*t/12) :
+          zone===5 ? 4+(Math.abs(t)%4===0 ? 2 : 0) : zone===6 ? 6-Math.floor(Math.abs(t)/2) :
+          8-Math.abs(t-1)*2;
         const roof=Math.max(3,h)+Math.floor(hash(this.seed+24,column,d)*2);
         for(let j=-2;j<=roof+1;j++){
           const y=floor+j-1;
@@ -287,7 +741,25 @@ export class Goldshaft {
 
   private patrols(cave:{solid:Uint8Array}){
     const patrols:Patrol[]=[];
+    this.refreshTrophies();
     this.caches=[];
+    for(const b of this.branches){
+      const id='deep/'+b.d,y=b.floor+b.cache;
+      if(y<1 || y>=mineHeight-3)continue;
+      if(!this.opened.has(id))this.caches.push({x:b.x(b.width-3)+.5,y,id,gold:18+Math.min(60,Math.floor(b.d/18)),supplies:true});
+      const local=b.kind==='acid' || b.kind==='lake' ? 'wispToad' : b.kind==='snow' ? 'spider' :
+        b.kind==='vents' ? 'graveSnail' : b.kind==='caldera' ? 'imp' : undefined;
+      const ledge=b.x(b.width-4);
+      if(local && b.d>=180 && !this.cleared.has(ledge+'/'+(this.surface-y)) && cave.solid[ledge+(y-1)*mineWidth])
+        patrols.push({kind:local,x:ledge+.5,y,left:ledge-1,right:ledge+2,icy:b.kind==='snow'});
+      if(b.kind==='keep'){
+        for(const [u,h,kind] of [[16,5,'swordsman'],[b.width-14,8,'archer']] as const){
+          const x=b.x(u),floor=b.floor+h;
+          if(floor>0 && !this.cleared.has(x+'/'+(this.surface-floor)) && cave.solid[x+(floor-1)*mineWidth])
+            patrols.push({x:x+.5,y:floor,kind,left:x-2,right:x+3});
+        }
+      }
+    }
     for(const {floor:y,x,zone,kind,d,treasure,radius,side} of this.rooms(0,mineHeight)){
       const id=x+'/'+d;
       if(treasure && !this.opened.has(id))this.caches.push({x:x+side*(radius+4)+.5,y,id,gold:10+Math.min(24,Math.floor(d/30)*2)});
@@ -295,10 +767,21 @@ export class Goldshaft {
       if(!cave.solid[(y-1)*mineWidth+x] || cave.solid[y*mineWidth+x])continue;
       patrols.push({kind,x:x+.5,y,left:x-2,right:x+3,icy:zone===2,caveTroll:kind==='troll'});
     }
+    for(const c of this.crossings()){
+      const id='fold/'+c.d,y=this.surface-c.d-lowerWalk;
+      if(y>0 && y<mineHeight && !this.opened.has(id))this.caches.push({
+        x:center+.5+c.side*(c.turn+6),y,id,supplies:c.kind===0 || c.kind===5,
+        gold:5+Math.min(35,c.index*2)
+      });
+    }
     for(const {x,d,floor:y,side,guardian} of this.lairs(0,mineHeight)){
       if(y<4 || y>=mineHeight-10 || this.cleared.has(x+'/'+d))continue;
       const mid=center+side*14+.5;
-      patrols.push(bossPatrol(guardian.kind,{x:x+.5,y,left:mid-9,right:mid+9,burrows:guardian.kind==='serpent'}));
+      const outer=center+side*(arenas[guardian.style].wall-1)+.5;
+      const shockBounds=d>=this.arenasFrom && guardian.style==='bell' ?
+        {left:Math.min(outer,mid-10)-.5,right:Math.max(outer,mid+10)+.5} : undefined;
+      patrols.push(bossPatrol(guardian.kind,{x:x+.5,y,left:mid-9,right:mid+9,shockBounds,burrows:guardian.kind==='serpent',
+        warden:guardian.style,arenaSide:d>=this.arenasFrom ? side : undefined}));
     }
     return patrols;
   }
@@ -307,7 +790,12 @@ export class Goldshaft {
     if(i<0)return;
     const [cache]=this.caches.splice(i,1);
     this.opened.add(cache.id);
-    this.award('Hidden cache',cache.gold);
+    if(cache.supplies){
+      this.reserve=this.reserveLimit;
+      this.torchStock+=2;
+    }
+    this.award(cache.supplies ? 'Reserve full · +2 torches' : 'Hidden cache',cache.gold);
+    this.onTreasure?.({x:cache.x,y:cache.y+.5},0);
   }
   private award(label:string,gold:number){
     this.gold+=gold;
@@ -317,15 +805,77 @@ export class Goldshaft {
   prepare(monsters:readonly PatrolMonster[]){
     for(const m of monsters){
       const d=this.surface-m.spawnPoint.y;
-      if(m.boss)m.setExpeditionHealth(12+4*Math.min(6,(d-firstLair)/lairSpacing));
+      if(m.boss){
+        const tier=(d-firstLair)/lairSpacing;
+        m.setExpeditionHealth(12+5*Math.min(6,tier)+Math.max(0,tier-6));
+      }
       else if(d>=76)m.setExpeditionHealth(m.hearts+Math.min(5,1+Math.floor((d-76)/84)));
     }
   }
   defeated(m:PatrolMonster){
+    if(m.spawnPoint.wanderer)return;
     const d=this.surface-m.spawnPoint.y,id=Math.floor(m.spawnPoint.x)+'/'+d;
     if(this.cleared.has(id))return;
     this.cleared.add(id);
-    if(m.boss)this.award(this.guardian(m).name,18+6*Math.min(5,(d-firstLair)/lairSpacing));
+    if(m.boss){
+      this.guardiansCleared++;
+      this.unclaimed.add(d);
+      this.refreshTrophies();
+      this.notice=this.guardian(m).name+' · +1 core';
+      this.deposited=true;
+    }
+  }
+  // Extra patrols need a connected, dry, unlit ledge outside the miner's reach.
+  wander(game:Game,dt:number){
+    const p=game.player.translation(),d=this.depth(p.y);
+    if(d<18){this.encounterTime=0;return;}
+    const tier=Math.min(5,Math.floor(d/84));
+    this.encounterTime+=dt;
+    const delay=30-4*tier;
+    if(this.encounterTime<delay)return;
+    this.encounterTime=delay-3;
+    const near=game.monsters.filter(m=>!m.spawnPoint.wanderer ||
+      (m.visible && Math.abs(m.x-p.x)<30 && Math.abs(m.y-p.y)<24));
+    if(near.length!==game.monsters.length)game.monsters=near;
+    if(game.activeBoss || game.inWater || game.inLava || game.torches.lightsAt(game,p.x,p.y))return;
+    const protectedArea=(x:number,y:number)=>{
+      const depth=this.surface-y;
+      const stop=this.nearestStop(y+.8);
+      if(Math.abs(stop-depth)<3 && Math.abs(x-this.landingX(stop))<2)return true;
+      const i=Math.round((depth-firstLair)/lairSpacing);
+      if(i<0 || Math.abs(depth-firstLair-i*lairSpacing)>12)return false;
+      const room=this.lair(i),t=(x-center)*room.side;
+      return t>=2 && t<=arenas[room.guardian.style].wall && depth<=room.d+2;
+    };
+    if(protectedArea(p.x,p.y))return;
+    const local=near.filter(m=>m.hearts && !m.boss && Math.hypot(m.x-p.x,m.y-p.y)<13);
+    if(local.length>=2+Math.floor(tier/2))return;
+    const {solid,water,lava,width:w}=game.cave;
+    const start=Math.floor(p.x)+w*Math.floor(p.y);
+    if(solid[start] || water[start] || lava[start])return;
+    const seen=new Set([start]),queue=[start],sites:number[]=[];
+    for(let n=0;n<queue.length;n++){
+      const cell=queue[n],x=cell%w,y=Math.floor(cell/w);
+      const distance=Math.hypot(x+.5-p.x,y+.5-p.y);
+      if(distance>=5.5 && solid[cell-w] && (solid[cell-w-1] || solid[cell-w+1]) && !solid[cell+w] && !solid[cell+2*w] &&
+         !solid[cell-1] && !solid[cell+1] && !water[cell+w] && !lava[cell+w] &&
+         !protectedArea(x+.5,y) && !game.torches.lightsAt(game,x+.5,y+.5) &&
+         !local.some(m=>Math.hypot(m.x-x-.5,m.y-y)<3))sites.push(cell);
+      if(distance>=10)continue;
+      for(const next of [cell-1,cell+1,cell-w,cell+w]){
+        if(next<0 || next>=solid.length || seen.has(next) || solid[next] || water[next] || lava[next])continue;
+        seen.add(next);queue.push(next);
+      }
+    }
+    if(!sites.length)return;
+    const roll=++this.encounterRoll;
+    const cell=sites[Math.floor(hash(this.seed+102,d,roll)*sites.length)];
+    const x=cell%w+.5,y=Math.floor(cell/w),zone=this.region(this.surface-y);
+    const pool=caveWildlife[zone],kind=pool[Math.floor(hash(this.seed+103,d,roll)*pool.length)];
+    const arrivals=spawnEnemies({patrols:[{kind,x,y,left:x-5,right:x+5,icy:zone===2,wanderer:true}]}).monsters;
+    this.prepare(arrivals);
+    game.monsters=near.concat(arrivals);
+    this.encounterTime=0;
   }
   // Only walking and hopping enemies live here. Their vertical coordinates
   // are the feet and home ledge. Preserve live fights across a window shift.
@@ -334,9 +884,11 @@ export class Goldshaft {
     const occupied=new Set<number>();
     for(const m of previous){
       m.y+=dy;m.spawnPoint.y+=dy;
+      if(m.slam)m.slam.floor+=dy;
+      if(m.arsenal?.shot)m.arsenal.shot.position.y+=dy;
       if(m.y<2 || m.y>=mineHeight-2)continue;
       keep.push(m);
-      occupied.add(m.spawnPoint.y*mineWidth+m.spawnPoint.x);
+      if(!m.spawnPoint.wanderer)occupied.add(m.spawnPoint.y*mineWidth+m.spawnPoint.x);
     }
     const entering=this.patrols(cave).filter(p=>!occupied.has(p.y*mineWidth+p.x));
     const arrivals=spawnEnemies({patrols:entering}).monsters;
@@ -345,42 +897,135 @@ export class Goldshaft {
   }
 
   // The unused side of every other landing faces away from the patrol.
-  // Limit the footprint to [-3,8] vertically so the next lair stays intact.
   private pocket(index:number){
     const d=firstPocket+index*pocketSpacing;
     const side=hash(this.seed+21,2,2*index+1)<.5 ? 1 : -1;
     const zone=this.region(d);
-    return {d,side,zone,vein:rareVeins[zone-1]};
+    const prizeY=zone===1 ? 5 : zone===4 ? -2 : zone===5 ? -1 : zone===6 ? 6 : 2;
+    return {d,side,zone,prizeY,vein:rareVeins[zone-1]};
   }
   prospect(p:Position){
+    const b=this.branchAt(p);
+    if(b)return this.opened.has('deep/'+b.d) ? 'Cache collected.' :
+      b.kind==='acid' ? 'Acid eats clay. Keep to the glass.' :
+      b.kind==='sand' ? 'Hold Up to escape quicksand.' :
+      b.kind==='vents' ? 'Cool the lava with the water overhead.' :
+      b.kind==='snow' ? 'Shovel through the drifts.' : 'Cache '+(b.side>0?'east':'west')+'.';
+    const c=this.crossingAt(this.depth(p.y));
+    if(c){
+      const t=c.side*(p.x-center-.5),east=c.side>0?'east':'west',west=c.side>0?'west':'east';
+      const below=this.depth(p.y)>=c.d+4;
+      if(c.gate && t<=-3 && t>=-c.seam-3.5){
+        // Read the saved excavation, even when approaching from below.
+        // Once a column is clear, the shortcut needs no more equipment.
+        const open=[-1,0,1].some(dx=>{
+          const x=center+c.side*(dx-c.seam);
+          const bottom=c.d+seamThickness(c,dx-c.seam);
+          for(let d=c.d;d<bottom;d++){
+            if(!this.cuts.get(Math.floor(d/bandHeight))?.has((d%bandHeight)*mineWidth+x))return false;
+          }
+          return true;
+        });
+        if(open)return c.name+' · Shortcut open '+(below?'above':'below')+'.';
+        return c.gate.name+(below?' above':' below')+' · '+c.gate.tool+(below?' · Shaft ':' · Open route ')+east+'.';
+      }
+      if(below){
+        const deep=this.branches.find(b=>b.d===c.d);
+        if(deep && t>c.turn+5 && !this.opened.has('deep/'+deep.d))return deep.name+' · '+east+' beyond the cache.';
+        if(t>c.turn-3 && !this.opened.has('fold/'+c.d))return c.name+' · Cache '+east+'.';
+        return c.name+' · '+(Math.abs(t)<2 ? 'Dig down here.' : 'Return '+(t>0?west:east)+' to the main shaft.');
+      }
+      if(c.kind===1 && t>=c.pool-4 && t<c.pool+5)return 'Dive under the arch to the '+east+'.';
+      return c.name+' · '+(t>=c.turn-2 ? 'Drop down to the lower walk.' : 'Follow the lights '+east+'.');
+    }
     const depth=this.depth(p.y),index=Math.round((depth-firstPocket)/pocketSpacing);
     if(index<0)return;
-    const {d,side,zone,vein}=this.pocket(index);
+    const {d,side,zone,prizeY,vein}=this.pocket(index);
     const reach=side*(p.x-center-.5);
-    if(d-9<this.pocketsFrom || Math.abs(d-depth)>(zone===1 ? 5 : 3) || reach< -2 || reach>21)return;
-    const x=center+side*21,y=this.surface-d+(zone===1 ? 5 : 2);
+    if(d-9<this.pocketsFrom || Math.abs(d-depth)>(zone>=4 ? 7 : zone===1 ? 5 : 3) || reach< -2 || reach>21)return;
+    const x=center+side*21,y=this.surface-d+prizeY;
     if(!this.ore[x+y*mineWidth])return;
-    if(reach>=17)return vein.gem+' · '+vein.value+' G · '+(zone===1 ? 'Drill the tungsten.' : 'Mine the wall.');
-    const hint=zone===1 ? 'Tungsten needs a drill.' : zone===2 ? 'Dive under the ice.' :
+    if(reach>=17)return vein.gem+' · '+vein.value+' G · '+(zone===1 || zone===5 ? 'Drill the tungsten.' : 'Mine the wall.');
+    const hint=zone===4 ? 'Dive under the arches. Breathe in the middle.' :
+      zone===5 ? 'Drill down beside the wheel, then under the press.' :
+      zone===6 ? 'Fly between the broken pillars.' :
+      zone===1 ? 'Tungsten needs a drill.' : zone===2 ? 'Dive under the ice.' :
       this.thermo ? 'Cool the suit before swimming back.' : 'Bring a Thermo Suit from the lodge.';
     return vein.gem+' '+(side>0?'east':'west')+' · '+hint;
   }
+  // The deepest bed is five rows below the landing and the highest vault
+  // nine rows above it. A streaming strip can contain only the bed or roof.
+  private *pocketsIn(begin:number,end:number){
+    const start=Math.max(0,Math.ceil((this.surface-end+1-5-firstPocket)/pocketSpacing));
+    for(let i=start;;i++){
+      const room=this.pocket(i),floor=this.surface-room.d;
+      if(floor+9<begin)return;
+      if(room.d-9>=this.pocketsFrom)yield {...room,floor,n:i};
+    }
+  }
+  *frontierRooms(){
+    for(const room of this.pocketsIn(0,mineHeight))if(room.zone>=4)yield room;
+  }
+
+  // Local coordinates run away from the central shaft. Keep the floor
+  // above the next guardian's ceiling, even when both branches face west.
+  private carveFrontier(room:ReturnType<Goldshaft['pocket']>,solid:Uint8Array,water:Float32Array,begin:number,end:number){
+    const {d,side,zone,vein,prizeY}=room,floor=this.surface-d;
+    for(let t=2;t<=22;t++){
+      const x=center+side*t;
+      const roof=t<5 ? 4 : zone===4 ? 6-Math.floor(Math.abs(t-13)/4) :
+        zone===5 ? 6 : Math.min(9,4+Math.floor(t/3));
+      for(let j=t<4 ? 0 : -5;j<=roof;j++){
+        const y=floor+j;
+        if(y<begin || y>=end)continue;
+        const i=y*mineWidth+x,depth=d-j-1,band=Math.floor(depth/bandHeight);
+        if(this.cuts.get(band)?.has((depth-band*bandHeight)*mineWidth+x))continue;
+        const prize=t===21 && j===prizeY;
+        let rock:number=M.Air;
+        if(j===roof || t===22 || j===-5)rock=M.Bedrock;
+        else if(zone===4){
+          // Two drowned arches with a dry breathing chamber between.
+          const bed=t<5 ? 0 : t===5 ? -1 : t<8 || t>=20 ? -3 : -4;
+          if(j<bed || t===21)rock=M.Bedrock;
+          else if((t===9 || t===16) && j>=-1)rock=M.Bedrock;
+          else if(j<0)water[i]=j===-1 ? .78 : 1;
+        }else if(zone===5){
+          // A jammed press is fixed to the roof. Bore through the iron
+          // apron into the crawlway and come back up on the other side.
+          if(j< -3 || t<7 && j<0)rock=M.Bedrock;
+          else if(t<=10 && j<0)rock=M.Tungsten;
+          else if(t>=11 && t<=15 && j>=0)rock=M.Bedrock;
+          else if(t===21 || t>=18 && j< -2)rock=M.Tungsten;
+        }else{
+          // The fallen nave is a walkable recovery route under the steps.
+          const top=t<=5 ? 0 : t<=7 ? -1 : t<=10 ? 2 : t<=14 ? -3 :
+            t<=17 ? 4 : t<=18 ? -2 : 5;
+          if(j<top || t===21)rock=j< -3 || t===21 ? M.Foundation : M.Bedrock;
+        }
+        solid[i]=prize ? (zone===4 ? M.Crystal : zone===5 ? M.Tungsten : M.Foundation) : rock;
+        this.ore[i]=prize ? vein.value : 0;
+      }
+    }
+  }
+
   private pockets(solid:Uint8Array,water:Float32Array,lava:Float32Array,begin:number,end:number){
-    const first=Math.max(0,Math.ceil((this.surface-end-2-firstPocket)/pocketSpacing));
-    for(let n=first;;n++){
-      const {d,side,zone,vein}=this.pocket(n),floor=this.surface-d;
-      if(floor+8<begin)return;
-      if(d-9<this.pocketsFrom)continue;
+    for(const room of this.pocketsIn(begin,end)){
+      const {n,d,side,zone,vein,floor}=room;
+      if(zone>=4){
+        this.carveFrontier(room,solid,water,begin,end);
+        continue;
+      }
       const crystal=zone===1,hot=zone===3;
       const farBank=hot ? 17 : 19;
-      const start=hot ? 10 : 9;
-      const endArch=hot ? 13 : 16;
+      const drift=this.shuffled ? Math.floor(hash(this.seed+95,n,0)*3)-1 : 0;
+      const start=(hot ? 10 : 9)+drift;
+      const endArch=(hot ? 13 : 16)+drift;
       const rock=seams[zone].rock;
       for(let t=2;t<=22;t++){
         const x=center+side*t;
         const pool=!crystal && t>=6 && t<farBank;
         const arch=pool && t>=start && t<endArch;
-        const rise=crystal ? (t>=17 ? 4 : t>=12 ? 2 : 0) : (t>=5 ? 1 : 0);
+        const rise=crystal ? (t>=17+drift ? 4 : t>=12-drift ? 2 : 0) : (t>=5 ? 1 : 0);
         const roof=crystal ? Math.min(8,3+Math.floor((t-2)/2)) :
           Math.max(4,4+Math.round(1.5*Math.sin((t-3)*.51)+hash(this.seed+73,t,n)));
         const base=t<4 ? 0 : !crystal && t>=5 && t<=farBank ? -3 : -1;
@@ -405,7 +1050,8 @@ export class Goldshaft {
     }
   }
 
-  private generate(solid:Uint8Array,water:Float32Array,lava:Float32Array,begin:number,end:number){
+  private generate(solid:Uint8Array,water:Float32Array,lava:Float32Array,swamp:Float32Array,begin:number,end:number){
+    this.loadBranches();
     const seed=this.seed,w=mineWidth;
     for(let y=begin;y<end;y++){
       const d=this.surface-y-1,band=Math.floor(d/bandHeight),start=y*w;
@@ -418,6 +1064,11 @@ export class Goldshaft {
       const left=3+Math.floor(hash(seed+8,1,shelf)*10);
       const right=3+Math.floor(hash(seed+8,2,shelf)*10);
       const roof=hash(seed+9,0,shelf)<.5 ? 0 : 1;
+      // Some side drifts curl into larger chambers or drop into the next
+      // shelf. Leave the starting ore and the central refill ledges intact.
+      const bend=this.shuffled && shelf>=1 ? hash(seed+90,0,shelf) : 0;
+      const branchSide=hash(seed+91,0,shelf)<.5 ? -1 : 1;
+      const branchCenter=7+Math.floor(hash(seed+92,0,shelf)*6);
       // Beyond the first three seams a short tungsten rib interrupts the
       // main cut. A pickaxe can still reach the next room around either end.
       const ribGroup=Math.floor(shelf/6);
@@ -428,9 +1079,9 @@ export class Goldshaft {
         const i=start+x,r=x-center;
         let material:number=M.Air,ore=0;
         if(x<2 || x>=w-2)material=M.Bedrock;
-        else if(r>=-24 && r<=-4 && d>=0 && d<2)material=M.Bedrock;
+        else if(x>=marketEdge && r<=-4 && d>=0 && d<2)material=M.Bedrock;
         else if(d<34){
-          const hill=Math.min(1,Math.max(0,(Math.abs(r)-(r<0?24:7))/12));
+          const hill=Math.min(1,Math.max(0,(Math.abs(r)-(r<0?center-marketEdge:7))/12));
           const depth=d+Math.round(hill*(noise(seed,x/12,0)*11-4));
           if(depth>=0)material=depth===0 ? M.Grass : M.Dirt;
         }else material=M.Stone;
@@ -446,6 +1097,9 @@ export class Goldshaft {
             if(zone===1 && hollow>.53)material=M.Crystal;
             if(zone===2 && noise(seed+17,x/14,d/4)>.36)material=M.Ice;
             if(zone===3 && noise(seed+18,x/4,d/14)>.48)material=M.Obsidian;
+            if(zone===4)material=ridge>.52 ? M.Crystal : hollow<.37 ? M.Clay : M.Stone;
+            if(zone===5)material=ridge>.76 ? M.Tungsten : hollow>.47 ? M.Obsidian : M.Stone;
+            if(zone===6)material=ridge>.49 ? M.Foundation : hollow>.53 ? M.Crystal : M.Gravel;
           }
           if(material && noise(seed+5,x/3,d/2)>(zone ? .84 : .78) && d>1)
             ore=zone ? seam.value-1+Math.min(3,Math.floor(d/175)) : 1+Math.min(4,Math.floor(d/100));
@@ -463,24 +1117,58 @@ export class Goldshaft {
           material=zone ? seam.rock : d<34?M.Dirt:M.Stone;
           if(r===(left>right?-3:3))ore=2+Math.min(4,Math.floor(d/100));
         }
+        if(bend>.32 && r*branchSide>=4 && Math.abs(r)<22){
+          const u=Math.abs(r)-branchCenter;
+          const roofLine=1+Math.floor(noise(seed+93,x/4,shelf)*3);
+          const drop=bend>.68 && Math.abs(u)<=1;
+          if(drop || row>=1 && row<=roofLine && (u<=0 || u<7-row) ||
+             u*u+2*(row-3)**2<12) {material=M.Air;ore=0;}
+        }
         if(rib && r>=-west && r<=east && (row===4 || row===5 && Math.abs(r)<2)){
           material=M.Tungsten;
           ore=row===4 && r===0 ? seam.value+4 : 0;
         }
-        if(edits?.has((d-band*bandHeight)*w+x)){material=M.Air;ore=0;}
+        if(material!==M.Bedrock && edits?.has((d-band*bandHeight)*w+x)){material=M.Air;ore=0;}
         solid[i]=material;this.ore[i]=ore;
       }
     }
     this.galleries(solid,begin,end);
     this.pockets(solid,water,lava,begin,end);
-    this.carveLairs(solid,begin,end);
+    this.carveLairs(solid,water,lava,begin,end);
+    for(const c of this.crossings(begin,end)){
+      carveCrossing(c,(t,h,material,gold=0,liquid=0)=>{
+        const y=this.surface-c.d+h;
+        if(y<begin || y>=end)return;
+        const x=center+c.side*t,i=y*w+x,depth=c.d-h-1,band=Math.floor(depth/bandHeight);
+        const mined=this.cuts.get(band)?.has((depth-band*bandHeight)*w+x);
+        solid[i]=mined ? M.Air : material;
+        this.ore[i]=mined ? 0 : gold;
+        water[i]=Math.max(0,liquid);
+        lava[i]=Math.max(0,-liquid);
+      });
+    }
+    for(const b of this.branches){
+      if(b.bottom>=end || b.top<=begin)continue;
+      carveBranch(b,(x,y,m,gold,wet,hot,acid)=>{
+        if(y<begin || y>=end)return;
+        const depth=this.surface-y-1,i=x+y*w;
+        const mined=this.cuts.get(Math.floor(depth/bandHeight))?.has(depth%bandHeight*w+x);
+        solid[i]=mined ? M.Air : m;
+        this.ore[i]=mined ? 0 : gold;
+        water[i]=wet;lava[i]=hot;swamp[i]=acid;
+      });
+      for(const [cell,m,wet,hot,acid] of this.basins.get(b.d) ?? []){
+        const i=b.floor*w+cell;
+        if(i<begin*w || i>=end*w)continue;
+        solid[i]=m;water[i]=wet;lava[i]=hot;swamp[i]=acid;
+      }
+    }
     // Clip to the incoming strip, including when a station straddles a
-    // stream boundary. Leave the two-column central bore completely free.
-    const first=Math.max(0,Math.ceil((this.surface-end-firstStop)/stopSpacing));
-    for(let d=firstStop+first*stopSpacing;this.surface-d+3>=begin;d+=stopSpacing){
-      const floor=this.surface-d;
+    // stream boundary. The pad must not obstruct either walk.
+    for(const d of this.stopsBetween(this.surface-end,this.surface-begin+3)){
+      const floor=this.surface-d,pad=Math.floor(this.landingX(d));
       for(let y=Math.max(begin,floor-1);y<Math.min(end,floor+4);y++){
-        for(let x=114;x<(y<floor ? 117 : 119);x++){
+        for(let x=pad-1;x<=pad+(y>=floor && pad===115 ? 3 : 1);x++){
           const i=y*w+x;
           solid[i]=y<floor ? M.Bedrock : M.Air;
           this.ore[i]=0;
@@ -490,18 +1178,24 @@ export class Goldshaft {
   }
   level(save?:MineSave):AuthoredLevel{
     const solid=new Uint8Array(size),water=new Float32Array(size),lava=new Float32Array(size);
-    this.generate(solid,water,lava,0,mineHeight);
+    this.armour=new Map();
+    const swamp=new Float32Array(size);
+    this.generate(solid,water,lava,swamp,0,mineHeight);
     const startingGear:Upgrade[]=['shovel','jet'];
+    if(this.spinLevel)startingGear.push('spin');
     if(save?.pickaxe)startingGear.push('pickaxe');
     if(save?.drill)startingGear.push('drill');
     let spawn=save?.position ?? this.home();
     // Older runs may have stopped inside a newly reinforced platform.
+    if(save && spawn.x>=marketEdge-12 && spawn.x<anvilX &&
+       spawn.y>this.surface-8 && spawn.y<this.surface+.8 &&
+       solid[Math.floor(spawn.y-.75)*mineWidth+Math.floor(spawn.x)])spawn=this.home();
     if(save && !save.stations && Math.abs(spawn.x-liftX)<1.9){
       const d=this.nearestStop(spawn.y),floor=this.surface-d;
       if(d && spawn.y>floor-1.85 && spawn.y<floor+.8)spawn={x:liftX,y:floor+.81};
     }
     return {goldshaft:this,torches:save?.torches,patrols:this.patrols({solid}),spawn,startingGear,pickups:[],crates:[],
-      layout:{width:mineWidth,height:mineHeight,solid,water,lava}};
+      layout:{width:mineWidth,height:mineHeight,solid,water,lava,swamp,reinforced:this.armour,miningGear:this}};
   }
   excavate(x:number,y:number){
     const d=this.surface-y-1,band=Math.floor(d/bandHeight),i=x+y*mineWidth;
@@ -510,13 +1204,56 @@ export class Goldshaft {
     seen.add((d-band*bandHeight)*mineWidth+x);
     this.dirty.add(band);
     if(this.ore[i]){
-      // Ore sales are guaranteed. Only the deepest sample of each trip
-      // earns a delivery bonus, and re-mining a cleared tile yields nothing.
-      this.gold+=this.ore[i];
-      if(d>=15)this.sample=Math.max(this.sample,d);
-      const mineral=rareVeins.find(v=>v.value===this.ore[i]) ?? seams[this.gem(d)];
-      this.notice=(mineral!==seams[0] ? mineral.gem+' ' : '')+'+'+this.ore[i]+' gold';
+      const gem=this.oreGem(this.ore[i],d);
+      const gold=this.ore[i]+(gem>=seams.length ? 0 : Math.min(8,Math.max(0,Math.floor((d-214)/84))));
+      const vx=(hash(this.seed+172,x,d)<.5 ? -1 : 1)*1.7;
+      this.looseOre.push({x:x+.5,y:y+.5,vx,vy:4.7,age:0,depth:d,gem,gold});
       this.ore[i]=0;
+    }
+  }
+  oreGem(value:number,depth:number){
+    return value<rareVeins[0].value ? this.gem(depth) : seams.length+rareVeins.findIndex(v=>v.value===value);
+  }
+  stepOre(cave:Cave,p:Position,dt:number){
+    if(!this.looseOre.length)return;
+    const solid=(x:number,y:number)=>cave.solid[Math.floor(x)+Math.floor(y)*mineWidth];
+    // Integrate in the same fixed steps as the miner. Cap the fall speed so
+    // even a long shaft cannot carry a gem through a one-tile floor.
+    const r=.22;
+    for(let i=this.looseOre.length-1;i>=0;i--){
+      const drop=this.looseOre[i];
+      if(Math.abs(drop.y-p.y)>36 || Math.abs(drop.x-p.x)>48)continue;
+      drop.age+=dt;
+      drop.vy=Math.max(-12,drop.vy-21*dt);
+      const x=drop.x+drop.vx*dt,y=drop.y+drop.vy*dt;
+      const edge=x+Math.sign(drop.vx)*r;
+      if(solid(edge,drop.y-r+.01) || solid(edge,drop.y+r-.01))drop.vx*=-.4;
+      else drop.x=x;
+      const foot=y+Math.sign(drop.vy)*r;
+      if(solid(drop.x-r+.01,foot) || solid(drop.x+r-.01,foot)){
+        if(drop.vy<0){
+          drop.y=Math.floor(foot)+1+r;
+          drop.vy=drop.vy< -2 ? -drop.vy*.28 : 0;
+          drop.vx*=.55;
+        }else{
+          drop.y=Math.floor(foot)-r;
+          drop.vy*=-.35;
+        }
+      }else drop.y=y;
+      // Let the fragment clear the debris, then collect within reach.
+      const dx=p.x-drop.x,dy=p.y-drop.y;
+      if(drop.age<.15 || dx*dx+dy*dy>1.45**2)continue;
+      let blocked=false;
+      for(let n=1;n<5;n++){
+        if(solid(drop.x+dx*n/5,drop.y+dy*n/5)){blocked=true;break;}
+      }
+      if(blocked)continue;
+      this.looseOre.splice(i,1);
+      const mineral=seams[drop.gem] ?? rareVeins[drop.gem-seams.length];
+      this.gold+=drop.gold;
+      if(drop.depth>=15)this.sample=Math.max(this.sample,drop.depth);
+      this.notice=(drop.gem ? mineral.gem+' ' : '')+'+'+drop.gold+' gold';
+      this.onTreasure?.(drop,drop.gem);
     }
   }
   // Keep the physics origin close to the player. Only the incoming strip
@@ -524,46 +1261,87 @@ export class Goldshaft {
   shift(cave:Cave,offset:number){
     const dy=offset-this.offset;
     if(!dy)return;
+    this.captureBasins(cave);
     this.offset=offset;
+    for(const drop of this.looseOre)drop.y+=dy;
     const rows=Math.min(mineHeight,Math.abs(dy));
     const from=dy>0 ? 0 : rows,to=dy>0 ? rows : 0;
     cave.slideTerrain(dy);
+    // Cave holds this map by reference. Move protected ice and masonry
+    // with the active physics window, then paint only the incoming strip.
+    const retained=[...this.armour];
+    this.armour.clear();
+    for(const [index,material] of retained){
+      const next=index+dy*mineWidth;
+      if(next>=0 && next<size)this.armour.set(next,material);
+    }
     this.ore.copyWithin(to*mineWidth,from*mineWidth,(mineHeight-to)*mineWidth);
     const first=dy>0 ? 0 : mineHeight-rows;
-    this.generate(cave.solid,cave.water,cave.lava,first,first+rows);
+    this.generate(cave.solid,cave.water,cave.lava,cave.swamp,first,first+rows);
   }
   private moveWindow(game:Game,offset:number){
     const dy=offset-this.offset;
     if(!dy)return;
     this.shift(game.cave,offset);
+    game.oil.reindex(dy);
     game.monsters=this.residents(game.cave,game.monsters,dy);
     for(const drop of game.rewards.drops)drop.y+=dy;
   }
   follow(game:Game,p:Position){
     this.best=Math.max(this.best,this.depth(p.y));
+    if(this.surveyTick++%8===0)this.survey(game.cave,p);
     const dy=p.y<64 ? bandHeight : p.y>160 && this.offset ? -bandHeight : 0;
     if(dy)this.moveWindow(game,this.offset+dy);
     return dy;
+  }
+  // Use the excavation bands' absolute depth coordinates, even before buying
+  // the map. A lift ride can unload the entire window around the miner.
+  survey(cave:Cave,p:Position){
+    const pit=this.branches.find(b=>b.pit && Math.abs(p.y-b.floor)<17)?.pit;
+    surveyTiles(cave,p,false,(x,y,cell)=>{
+      if(cell===mapMud || cell===mapMarsh){
+        const k=x+y*mineWidth;
+        cell=cave.swamp[k]>.3*cave.water[k]?mapAcid:mapWater;
+      }else if(cell===mapAir){
+        if(pit && x>=pit.left && x<pit.right && y<pit.y && y>=pit.y-4)cell=mapQuicksand;
+        else if(cave.solid[x+(y-1)*mineWidth] && this.growths.some(g=>g.x===x+.5 && g.y===y))cell=mapGlowcap;
+      }
+      const d=this.surface-1-y,band=Math.floor(d/bandHeight);
+      let tiles=this.chart.get(band);
+      if(!tiles)this.chart.set(band,tiles=new Uint8Array(mineWidth*bandHeight));
+      const i=(d-band*bandHeight)*mineWidth+x;
+      if(tiles[i]!==cell){
+        tiles[i]=cell;
+        this.chartDirty.add(band);
+      }
+    });
+  }
+  mapped(x:number,d:number){
+    const band=Math.floor(d/bandHeight),i=(d-band*bandHeight)*mineWidth+x;
+    // Older runs have excavations but no survey history.
+    return this.chart.get(band)?.[i] || (this.cuts.get(band)?.has(i) ? mapAir : 0);
   }
   stall(p:Position){
     if(Math.abs(p.y-this.surface-.8)<.45)return counter.find(s=>Math.abs(p.x-s.x)<1.25);
   }
   private nearestStop(y:number){
     const d=this.depth(y);
-    return d<firstStop/2 ? 0 : firstStop+Math.round((d-firstStop)/stopSpacing)*stopSpacing;
+    if(d<firstStop/2)return 0;
+    const i=this.stopIndex(d),upper=this.stopDepth(i),lower=this.stopDepth(i+1);
+    return d-upper<=lower-d ? upper : lower;
   }
   station(game:Game){
     if(!game.grounded || game.dead || game.stunned)return;
     const p=game.player.translation(),d=this.nearestStop(p.y);
     if(!d && this.stations.size===1)return;
-    if(Math.abs(p.x-liftX)<1.2 && Math.abs(p.y-game.footOffset-this.surface+d)<.2)return d;
+    if(Math.abs(p.x-this.landingX(d))<1.2 && Math.abs(p.y-game.footOffset-this.surface+d)<.2)return d;
   }
   install(game:Game){
     const d=this.station(game);
-    if(!d || this.stations.has(d) || this.gold<stopPrice(d))return false;
-    this.gold-=stopPrice(d);
-    this.stations.add(d);
-    this.notice=d+' m lift connected';
+    if(!d || this.stations.has(d) || this.gold<this.stopPrice(d))return false;
+    this.gold-=this.stopPrice(d);
+    this.connect(d);
+    this.notice=d+' m lift installed · −'+this.stopPrice(d)+' G';
     return true;
   }
   ride(game:Game,to:number){
@@ -571,8 +1349,10 @@ export class Goldshaft {
     if(from===undefined || from===to || !this.stations.has(from) || !this.stations.has(to))return false;
     // Load only the destination window even on a trip of thousands of metres.
     const offset=Math.max(0,Math.floor((to-16)/bandHeight)*bandHeight);
+    this.encounterTime=0;
+    game.monsters=game.monsters.filter(m=>!m.spawnPoint.wanderer);
     this.moveWindow(game,offset);
-    const target={x:liftX,y:this.surface-to+game.footOffset+.01};
+    const target={x:this.landingX(to),y:this.surface-to+game.footOffset+.01};
     game.player.setTranslation(target,true);
     game.player.setLinvel({x:0,y:0},true);
     game.cave.focus(target);
@@ -580,30 +1360,47 @@ export class Goldshaft {
     return true;
   }
   next(game:Game,stall:Stall){
-    const tier=stall.kind==='protection' ? this.protection : stall.kind==='jet' ? this.tanks : !game.owned.has(stall.kind) ? 0 :
-      stall.kind==='pickaxe' ? 1+this.pickLevel : this.cooled ? 2 : 1;
-    return stall.stock[tier];
+    switch(stall.kind){
+      case 'torch':return stall.stock[0];
+      case 'spin':return stall.stock[this.spinLevel];
+      case 'shovel':return stall.stock[this.shovelLevel];
+      case 'map':return this.hasScanner ? undefined : stall.stock[Number(this.hasMap)];
+      case 'heart':return stall.stock[this.extraHearts];
+      case 'protection':return stall.stock[this.protection];
+      case 'jet':return stall.stock[this.tanks];
+      case 'pickaxe':return stall.stock[game.owned.has('pickaxe') ? 1+this.pickLevel : 0];
+      case 'drill':return stall.stock[game.owned.has('drill') ? 1+this.drillLevel : 0];
+    }
   }
   restriction(game:Game,stall:Stall){
     const item=this.next(game,stall);
-    if(!item)return 'Fully upgraded';
+    if(!item)return stall.kind==='map' ? 'Ore scanner already owned' : 'Fully upgraded';
     if(stall.kind!=='pickaxe' && !game.owned.has('pickaxe'))return 'Buy the pickaxe first';
     if(this.best<item.depth)return 'Reach '+item.depth+' m to unlock';
+    if('cores' in item && this.cores<item.cores)return 'Defeat guardians for cores';
     if(this.gold<item.price)return 'Need '+(item.price-this.gold)+' more gold';
     return '';
   }
-  // Recover on any ledge even with an empty reserve. The lodge restores
-  // both tanks, so a failed return can never leave a miner stranded.
+  emergencyRefill(y:number){
+    if(!this.emergency || this.depth(y)<12)return 0;
+    this.emergency--;
+    this.notice='Emergency tank engaged';
+    return this.fuelLimit;
+  }
+  // Recover on any ledge even with an empty reserve.
   refill(fuel:number,dt:number){
     const missing=Math.max(0,this.fuelLimit-fuel);
-    const fast=Math.min(this.reserve,missing,dt*3);
+    const rate=this.tanks>=4 ? 4.5 : 3;
+    const fast=Math.min(this.reserve,missing,dt*rate);
     this.reserve-=fast;
-    return Math.min(this.fuelLimit,fuel+fast+Math.max(0,dt-fast/3)*.65);
+    return Math.min(this.fuelLimit,fuel+fast+Math.max(0,dt-fast/rate)*.65);
   }
   visitLodge(game:Game,p:Position){
-    if(!game.grounded || p.x<96 || p.x>=117 || Math.abs(p.y-this.surface-.8)>.45)return;
+    if(!game.grounded || p.x<marketEdge || p.x>=117 || Math.abs(p.y-this.surface-.8)>.45)return;
     game.fuel=this.fuelLimit;
     game.hearts=game.maxHearts;
+    this.shield=this.shieldLimit;
+    this.emergency=this.emergencyLimit;
     this.reserve=this.reserveLimit;
     if(!this.sample)return;
     const bonus=this.bonus;
@@ -612,8 +1409,47 @@ export class Goldshaft {
     this.sample=0;
     this.deposited=true;
   }
+  dropGold(game:Game){
+    this.dropped=undefined;
+    const gold=Math.floor(this.gold/10);
+    if(!gold)return;
+    const site=bagSite(game,game.player.translation());
+    if(!site)return;
+    this.gold-=gold;
+    const i=this.bags.findIndex(b=>b.depth===site.depth && b.x===site.x);
+    const previous=i<0 ? 0 : this.bags.splice(i,1)[0].gold;
+    this.dropped={...site,gold};
+    this.bags.push({...site,gold:gold+previous});
+    this.deposited=true;
+  }
+  recoverGold(game:Game,p:Position){
+    for(let i=this.bags.length-1;i>=0;i--){
+      const bag=this.bags[i],y=this.surface-bag.depth;
+      if(Math.abs(y-p.y)>24 || Math.abs(bag.x-p.x)>32)continue;
+      // The player can dig away the ledge or flood it on the return trip.
+      if(!safeFooting(game.cave,bag.x,y)){
+        const site=bagSite(game,{x:bag.x,y:y+.8});
+        if(site){
+          Object.assign(bag,site);
+          this.deposited=true;
+          continue;
+        }
+        // Never leave gold trapped in a sealed or completely flooded room.
+        this.bags.splice(i,1);
+        this.award('Bag returned',bag.gold);
+        continue;
+      }
+      if(Math.abs(bag.x-p.x)>.95 || p.y<y || p.y>y+1.85)continue;
+      this.bags.splice(i,1);
+      this.award('Bag recovered',bag.gold);
+      this.onTreasure?.({x:bag.x,y:y+.4},0);
+    }
+  }
   rescue(){
+    this.encounterTime=0;
     this.lostBonus=this.bonus;
+    this.shield=this.shieldLimit;
+    this.emergency=this.emergencyLimit;
     this.sample=0;
     this.reserve=this.reserveLimit;
     this.notice='';
@@ -624,22 +1460,44 @@ export class Goldshaft {
     const item=this.next(game,stall);
     if(!item || this.restriction(game,stall))return false;
     this.gold-=item.price;
-    if(stall.kind==='protection'){
+    if(stall.kind==='torch'){
+      this.torchStock+=4;
+    }else if(stall.kind==='spin'){
+      this.spinLevel++;game.owned.add('spin');
+    }else if(stall.kind==='shovel'){
+      this.shovelLevel++;this.wear.shovel=0;
+    }else if(stall.kind==='map'){
+      if(this.hasMap)this.hasScanner=true;
+      else this.hasMap=true;
+    }else if(stall.kind==='heart'){
+      this.extraHearts++;
+      game.hearts=game.maxHearts;
+    }else if(stall.kind==='protection'){
       this.protection++;
+      this.shield=this.shieldLimit;
       game.oxygen=game.maxOxygen;
     }else if(stall.kind==='jet'){
-      this.tanks++;game.fuel=this.fuelLimit;this.reserve=this.reserveLimit;
+      this.tanks++;this.emergency=this.emergencyLimit;game.fuel=this.fuelLimit;this.reserve=this.reserveLimit;
     }else if(!game.owned.has(stall.kind))game.owned.add(stall.kind);
     else if(stall.kind==='pickaxe')this.pickLevel++;
-    else this.cooled=true;
+    else this.drillLevel++;
+    if(stall.kind==='pickaxe' || stall.kind==='drill')this.wear[stall.kind]=0;
     this.notice=item.name+' purchased';
     return true;
   }
   save(game:Game):MineSave{
+    this.captureBasins(game.cave);
     const {x,y}=game.player.translation();
     return {seed:this.seed,legacyUntil:this.legacyUntil,cleared:[...this.cleared],gold:this.gold,best:this.best,tanks:this.tanks,
+      legacyStops:this.legacyStops,unclaimed:[...this.unclaimed],
+      torchStock:this.torchStock,repairKit:this.repairKit,shovelLevel:this.shovelLevel,spinLevel:this.spinLevel,
+      branchesFrom:this.branchesFrom,basins:[...this.basins],
+      foldsFrom:this.foldsFrom,hasScanner:this.hasScanner,hasMap:this.hasMap,pins:this.pins.map(pin=>({...pin})),wear:{...this.wear},
       torches:game.torches.placed.slice(),pocketsFrom:this.pocketsFrom,protection:this.protection,
-      encountersFrom:this.encountersFrom,opened:[...this.opened],
+      shuffled:this.shuffled,arenasFrom:this.arenasFrom,deepCycle:this.deepCycle,largeLairsFrom:this.largeLairsFrom,frontierFrom:this.frontierFrom,encountersFrom:this.encountersFrom,opened:[...this.opened],
+      bags:this.bags.map(bag=>({...bag})),
+      looseOre:this.looseOre.map(drop=>({...drop})),
+      extraHearts:this.extraHearts,drillLevel:this.drillLevel,shield:game.dead?this.shieldLimit:this.shield,emergency:game.dead?this.emergencyLimit:this.emergency,
       stations:[...this.stations],pickLevel:this.pickLevel,cooled:this.cooled,reserve:game.dead?this.reserveLimit:this.reserve,
       sample:game.dead?0:this.sample,
       oxygen:game.dead?game.maxOxygen:game.oxygen,suitHeat:game.dead?0:game.suitHeat,

@@ -1,3 +1,5 @@
+import {spellContact} from './guardian-attacks.ts';
+import {deepContact} from './deep-attacks.ts';
 import {WallTorches,type Torch} from './wall-torches.ts';
 import {Car,moveCars,type Track} from './deep-transit.ts';
 import {portalAt,safeLanding,type Passage} from './relic-portals.ts';
@@ -247,14 +249,17 @@ export class Game {
   readonly king?:PatrolMonster;
   private readonly storyBoss?:PatrolMonster;
   get worldBoss() {return this.expedition?.active ?? this.storyBoss;}
-  get maxHearts() {return this.expedition?.maxHearts ?? MAX_HEARTS;}
+  get maxHearts() {return this.expedition?.maxHearts ?? MAX_HEARTS+(this.goldshaft?.extraHearts ?? 0);}
   get maxAmmo(){return this.expedition?.purse.maxAmmo ?? capacity;}
   get heatProtected(){return this.goldshaft?.thermo || !!this.expedition?.relics.has('thermo');}
   get maxOxygen() {return (this.goldshaft?.scuba || this.expedition?.relics.has('tank') ? 2*OXYGEN_SECONDS : OXYGEN_SECONDS)+(this.expedition?.relics.has('mask') ? 6 : 0);}
   get maxFuel(){return this.goldshaft?.fuelLimit ?? (this.expedition?.relics.has('twin') ? 4.5 : FUEL_SECONDS);}
   get brew(){return this.expedition?.purse.active;}
   swingRate(tool:string){
-    if(tool==='pickaxe' && this.goldshaft?.pickLevel)return 1.3;
+    if(this.goldshaft && (tool==='pickaxe' || tool==='shovel')){
+      const rate=tool==='pickaxe' ? this.goldshaft.pickRate : this.goldshaft.shovelRate;
+      return this.goldshaft.condition(tool) ? rate : rate*.5;
+    }
     return (tool==='shovel' && this.expedition?.relics.has('spade') ? 1.3 : 1)*(this.brew==='mad' && tool!=='hands' ? 2 : 1);
   }
   readonly driftwood:Driftwood[]=[];
@@ -424,6 +429,7 @@ export class Game {
   private soak(p:RAPIER.Vector) {
     this.dampUntil=this.frame+DAMP_TICKS;
     if(this.mountain || this.surface && alpineAt(p.x,p.y)) this.chilledUntil=this.frame+WATER_EFFECT_TICKS;
+    if(this.goldshaft)return 0;
     const mud=this.cave.swampAt(p.x,p.y-this.bodyWaterOffset);
     if(mud>.3) this.muddyUntil=this.frame+WATER_EFFECT_TICKS;
     return mud;
@@ -431,7 +437,7 @@ export class Game {
   private swimStrokeTicks=0;
   get swimStrokeProgress() { return this.swimStrokeTicks ? 1-this.swimStrokeTicks/SWIM_STROKE_TICKS : null; }
   drillDirection: {x:number;y:number} | null = null;
-  drillImpact: TerrainImpact | null = null;
+  drillImpact: TerrainImpact & {tile?:TerrainContact['tile']} | null = null;
   drillHeat = 0;
   private drillCooldownTicks = 0;
   get drillCoolingDown() { return this.drillCooldownTicks>0; }
@@ -539,6 +545,7 @@ export class Game {
     this.mountain=level?.mountain;
     this.cave=new Cave(seed,level?.layout);
     this.goldshaft=level?.goldshaft;
+    if(this.goldshaft)this.hearts=this.maxHearts;
     this.torches=new WallTorches(level?.torches,seed);
     this.cave.onTileBroken=(x,y,m)=>{
       this.goldshaft?.excavate(x,y);
@@ -904,8 +911,9 @@ export class Game {
     const tool=digTool(mode);
     if(this.dead || this.stunned || this.digCooldown>0 || (tool!=='hands' && !this.owned.has(tool))) return false;
     const p = this.player.translation();
-    if(!this.cave.dig(x,y,p.x,p.y,tool,direction,keyboard,p.y+this.headCenterOffset,tool==='pickaxe' && (this.goldshaft?.pickLevel===2 || this.expedition?.relics.has('hammer')))) return false;
+    if(!this.cave.dig(x,y,p.x,p.y,tool,direction,keyboard,p.y+this.headCenterOffset,tool==='pickaxe' && ((this.goldshaft?.pickLevel ?? 0)>=2 || this.expedition?.relics.has('hammer')))) return false;
     this.digCooldown = tool==='hands' ? .65 : .16/this.swingRate(tool);
+    if(tool!=='hands')this.goldshaft?.wearTool(tool);
     return true;
   }
 
@@ -1009,7 +1017,8 @@ export class Game {
     if(this.goldshaft && monster.boss && this.activeBoss!==monster)return false;
     if(monster.vulnerableFromX!==undefined && this.player.translation().x<monster.vulnerableFromX) return false;
     const relics=this.expedition?.relics;
-    const enhanced=attack==='pickaxe' && this.goldshaft?.pickLevel===2 || !!relics && (attack==='pickaxe' && relics.has('hammer') || attack==='shovel' && relics.has('spade') ||
+    const enhanced=attack==='shovel' && (this.goldshaft?.shovelLevel ?? 0)>=2 ||
+      attack==='pickaxe' && (this.goldshaft?.pickLevel ?? 0)>=2 || !!relics && (attack==='pickaxe' && relics.has('hammer') || attack==='shovel' && relics.has('spade') ||
       attack==='drill' && relics.has('cooler') || attack==='grapple' && relics.has('cable'));
     this.expedition?.purse.breakVeil();
     if(!monster.hit(away,attack,enhanced)) return false;
@@ -1019,7 +1028,8 @@ export class Game {
     const id=monster.bossId;
     // The Expedition king already has a longer, playable transformation scene.
     if(id && !(fight && monster.king)){
-      const drop=fight?.reward ? treasures.find(t=>t.id===fight.reward) ?? {x:fight.x,y:fight.y+.8} :
+      const drop=this.goldshaft && monster.spawnPoint.warden ? this.goldshaft.chestPosition(monster) :
+        fight?.reward ? treasures.find(t=>t.id===fight.reward) ?? {x:fight.x,y:fight.y+.8} :
         monster.carriedPickup ?? (id==='wizard' && this.castle && this.key ? {x:monster.x,y:this.key.y} : undefined);
       if(monster===this.webSpider)this.webs?.clear();
       if(monster===this.yeti?.boss)this.yeti.clear();
@@ -1104,9 +1114,12 @@ export class Game {
     this.blasts.push({x:p.x,y:p.y,age:0});
     for(const enemy of this.monsters){
       if(!enemy.hearts || enemy.dive || enemy.concealed)continue;
-      const dx=enemy.x-p.x,dy=enemy.center.y-p.y;
-      if(Math.hypot(dx,dy)>3 || this.physics.castRay(new RAPIER.Ray(p,{x:dx,y:dy}),1,true,RAPIER.QueryFilterFlags.ONLY_FIXED))continue;
-      this.damageMonster(enemy,Math.sign(dx) || this.facing,'bombs');
+      for(const target of enemy.damageCentersFrom(p.x)){
+        const dx=target.x-p.x,dy=target.y-p.y;
+        if(Math.hypot(dx,dy)>3 || this.physics.castRay(new RAPIER.Ray(p,{x:dx,y:dy}),1,true,RAPIER.QueryFilterFlags.ONLY_FIXED))continue;
+        this.damageMonster(enemy,Math.sign(dx) || this.facing,'bombs');
+        break; // One blast can reach both eyes, but only deals damage once.
+      }
     }
   }
 
@@ -1204,7 +1217,7 @@ export class Game {
 
   private readonly heatDrill=(material:number)=>{
     const hardness=MATERIAL_HARDNESS[material];
-    const heatFactor=this.goldshaft?.cooled || this.expedition?.relics.has('cooler') ? .65 : 1;
+    const heatFactor=this.goldshaft?.drillHeatFactor ?? (this.expedition?.relics.has('cooler') ? .65 : 1);
     const firstContactHeat=heatFactor*.76*hardness/MATERIAL_HARDNESS[Material.Obsidian];
     this.drillHeat=Math.max(firstContactHeat,this.drillHeat+hardness*DRILL_HEAT_PER_HARDNESS*heatFactor);
   };
@@ -1213,7 +1226,7 @@ export class Game {
     const wasDrilling=this.drilling;
     this.drilling=false;
     this.drillImpact=null;
-    const activated=held && this.owned.has('drill');
+    const activated=held && this.owned.has('drill') && !this.goldshaft?.drillBroken;
     if(!activated && this.drillHeat===0) {
       this.drillDirection=null;
       this.drillCoast=0;
@@ -1250,6 +1263,7 @@ export class Game {
       if(!submerged) this.heatDrill(material);
       if(!submerged && material===Material.OilShale && this.drillHeatFraction>=.7)this.oil.drill(i);
     });
+    if(removed)this.goldshaft?.wearTool('drill',removed);
     this.drillImpact=face ?? (removed ? {x:p.x+dir.x*1.05,y:p.y+dir.y*1.05,material:cutMaterial} : null);
     // Bridge the small spaces between terrain samples, then release the
     // thrust at a cavern opening so the cut ends cleanly.
@@ -1371,8 +1385,11 @@ export class Game {
       this.stolenPickup=null;
       this.pickedUp.length=0;
     }else if(this.goldshaft){
+      if(!this.deathCause)this.goldshaft.dropGold(this);
       this.goldshaft.rescue();
+      const shift=-this.goldshaft.offset;
       this.goldshaft.shift(this.cave,0);
+      this.oil.reindex(shift);
       this.monsters=this.goldshaft.residents(this.cave,[],0);
       this.pickedUp.length=0;
     }else this.restoreStoryProgress();
@@ -1412,11 +1429,12 @@ export class Game {
     if(this.dead || this.bossEnding) return;
     const purse=this.expedition?.purse;
     const e=this.expedition;
-    if(e?.bearskin && !['sand','oxygen','hazard','lava','fall','avalanche','thorns','spikes','maiden','pendulum'].includes(cause)){
-      const absorbed=Math.min(e.bearskin,amount);
-      e.bearskin-=absorbed;
+    const armour=e?.bearskin ?? this.goldshaft?.shield;
+    if(armour && !['sand','oxygen','hazard','lava','fall','avalanche','thorns','spikes','maiden','pendulum'].includes(cause)){
+      const absorbed=Math.min(armour,amount);
+      if(e){e.bearskin-=absorbed;e.revision++;}
+      else if(this.goldshaft)this.goldshaft.shield-=absorbed;
       amount-=absorbed;
-      e.revision++;
     }
     if(purse?.bonus){
       const absorbed=Math.min(purse.bonus,amount);
@@ -1430,6 +1448,7 @@ export class Game {
     if(this.hearts) return;
 
     this.expedition?.onDeath(this);
+    this.goldshaft?.dropGold(this);
     this.deathCause=cause;
     this.deathTicks=DEATH_TICKS;
     this.fallingTicks=0;
@@ -1478,10 +1497,19 @@ export class Game {
     }
   }
 
+  private quicksand(x:number,foot:number){
+    const sand=this.desert?.sand.find(b=>within(b,x,foot,4,.03));
+    if(sand)return sand;
+    const pit=this.goldshaft?.branchAt({x,y:foot})?.pit;
+    return pit && within(pit,x,foot,4,.03) ? pit : undefined;
+  }
   private updateHazards(p:RAPIER.Vector,v:RAPIER.Vector,headUnderwater:boolean,lavaDepth:number|null,startX:number) {
     this.inLava=lavaDepth!==null;
     const foot=p.y-this.footOffset,desert=this.desert;
-    const buried=desert?.sand.some(b=>within(b,p.x,foot,4) && p.y+this.headCenterOffset<b.y);
+    const pit=this.quicksand(p.x,foot);
+    const buried=pit && p.y+this.headCenterOffset<pit.y;
+    if(this.goldshaft && !this.hurtTicks && Math.max(this.cave.swampAt(p.x,foot+.1),this.cave.swampAt(p.x,p.y))>.3)
+      this.takeDamage(1,'poison');
     const outOfAir=(headUnderwater || buried) && this.oxygen===0;
     this.oxygen=headUnderwater || buried ? Math.max(0,this.oxygen-STEP) : Math.min(this.maxOxygen,this.oxygen+STEP*5);
     const wet=this.inWater || this.cave.isWaterAt(p.x,p.y-this.footOffset+.03);
@@ -1548,14 +1576,54 @@ export class Game {
     return !this.cave.streamed || Math.abs(monster.x-p.x)<=26 && Math.abs(monster.y-p.y)<=24;
   }
 
+  private separatePlayer(p:RAPIER.Vector,v:RAPIER.Vector,away:number,gap:number){
+    const shape=this.rolling ? this.ball : this.crouching ? this.crouchProbe : this.stepProbe;
+    const obstruction=this.physics.castShape(p,0,{x:away,y:0},shape,0,gap,false,RAPIER.QueryFilterFlags.ONLY_FIXED);
+    this.player.setTranslation({x:p.x+away*(obstruction?.time_of_impact ?? gap),y:p.y},true);
+    if(v.x*away<0)this.player.setLinvel({x:0,y:v.y},true);
+  }
+
   private updateMonsterContact(monster:PatrolMonster,p:RAPIER.Vector,v:RAPIER.Vector,startX:number) {
-    if(monster.demon || monster.kind==='yeti') return;
+    if(monster.demon || monster.kind==='yeti' || monster.travel?.moving) return;
     if(monster.cannon && !this.dead) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       const away=monster.cannon.step(this.physics,this.cave,monster,p,shape,STEP);
       if(away && !this.attackRecovery) this.knockBack('cannon',away);
     }
     if(!monster.hearts || monster.dive || this.dead) return;
+    if(monster.caster==='toad'){
+      const away=Math.sign(startX-monster.x)||monster.facing;
+      const edge=monster.mawEdge(away,p.y-this.footOffset,p.y+this.footOffset);
+      const gap=edge+.3-(p.x-monster.x)*away;
+      // Slide clear of a landing without snapping across the bank.
+      if(edge && gap>0)this.separatePlayer(p,v,away,Math.min(.16,gap));
+    }
+    if(monster.preparingSpell)monster.beginSpell(p);
+    if(monster.spell && (monster.boss==='bear' || monster.boss==='serpent') &&
+      p.y-this.footOffset<monster.y+monster.rules.height && p.y+this.footOffset>monster.y){
+      const away=Math.sign(startX-monster.x)||monster.facing;
+      const gap=monster.rules.contact-(p.x-monster.x)*away;
+      if(gap>0)this.separatePlayer(p,v,away,gap);
+    }
+    if(monster.spell){
+      const away=spellContact(monster,p,this.footOffset);
+      if(away && !this.attackRecovery){
+        const cause=monster.spell==='elder' || monster.spell==='hart' ? 'spikes' :
+          monster.spell==='knocker' ? 'club' : 'magic';
+        this.knockBack(cause,away);
+      }
+      return;
+    }
+    if(monster.caster){
+      const away=deepContact(monster,p,this.footOffset);
+      if(away && !this.attackRecovery)this.knockBack(monster.caster==='elder' ? 'spikes' : 'bite',away);
+      return;
+    }
+    if(monster.spawnPoint.warden==='bell' && monster.slam){
+      const away=monster.slam.step(monster,p.x,p.y-this.footOffset,STEP);
+      if(away && !this.attackRecovery)this.knockBack('knight',away);
+      if(this.dead)return;
+    }
     if(monster.arsenal) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       const hit=monster.arsenal.step(this.physics,monster,p,shape,STEP);
@@ -1643,10 +1711,7 @@ export class Game {
     const away=monster.fish && distance<.43 ? monster.facing : Math.sign(startX-monster.x) || -monster.facing;
     if(contact && distance<=contact && !(this.mauled && monster.boss==='bear')) {
       const gap=contact-(p.x-monster.x)*away;
-      const shape=this.rolling ? this.ball : this.crouching ? this.crouchProbe : this.stepProbe;
-      const obstruction=this.physics.castShape(p,0,{x:away,y:0},shape,0,gap,false,RAPIER.QueryFilterFlags.ONLY_FIXED);
-      this.player.setTranslation({x:p.x+away*(obstruction?.time_of_impact ?? gap),y:p.y},true);
-      if(v.x*away<0) this.player.setLinvel({x:0,y:v.y},true);
+      this.separatePlayer(p,v,away,gap);
     }
 
     const committed=monster.boss==='bear' ||
@@ -1664,7 +1729,7 @@ export class Game {
     if(monster.sabre?.move==='stab' && p.y+this.footOffset<=monster.y+1.32) return;
     if(distance>reach || foot>=monster.y+attackHeight || monster.facing!==away || !monster.strike()) return;
     if(monster.boss==='bear') {
-      this.knockBack('bite',away,true);
+      this.knockBack('bite',away,!monster.spawnPoint.arenaSide && monster.spawnPoint.warden!=='beetle');
       return;
     }
     if(monster.kind==='vampire') {
@@ -1930,9 +1995,10 @@ export class Game {
     if(this.flood?.kind==='lava' && (input.vertical ?? 0)>0 && this.keyTarget()?.kind==='cistern')this.useKey();
     if (this.frame % 2 === 0) {
       if(!this.dead)this.flood?.rise(this.cave,2*STEP);
-      // Goldshaft pools have permanent rock linings and can straddle the
-      // streaming boundary. Never simulate a partially loaded reservoir.
-      if(!this.goldshaft)this.cave.flow(this.player.translation(),this.tileOccupied);
+      const listener=this.player.translation(),b=this.goldshaft?.branchAt(listener);
+      if(!this.goldshaft || b && b.bottom>=1 && b.top<=this.cave.height)
+        this.cave.flow(listener,this.tileOccupied,b);
+      else this.cave.nearbyFlow.water=this.cave.nearbyFlow.lava=this.cave.nearbySand=0;
       this.flood?.checkCooling(this.cave);
       if(this.flood?.kind==='lava') {
         for(const guard of this.monsters) {
@@ -2027,7 +2093,7 @@ export class Game {
     const heatSwim=this.inLava && this.heatProtected;
     const boots=this.weighted && !heatSwim;
     const waterDrag=inWater && !boots;
-    const mud=boots ? 0 : Math.max(bodyMud,this.cave.swampAt(start.x,start.y-this.footOffset+.1));
+    const mud=boots || this.goldshaft ? 0 : Math.max(bodyMud,this.cave.swampAt(start.x,start.y-this.footOffset+.1));
     const lavaDrag=this.inLava && !boots;
     const canStroke=!boots && !this.drilling && !this.jetting && !this.rolling && !grappleJump && !this.grapple.attached;
     this.swimStrokeTicks=canStroke && (inWater || !this.grounded) ? Math.max(0,this.swimStrokeTicks-1) : 0;
@@ -2076,7 +2142,7 @@ export class Game {
     const walking=!this.ladder && !this.rolling && !jumping && !swimming && !this.drilling && !this.jetting;
     const followingGround=this.grounded && walking && !fast && !this.grapple.attached;
     const footY=start.y-this.footOffset;
-    const quicksand=this.desert?.sand.find(b=>within(b,start.x,footY,4,.03));
+    const quicksand=this.quicksand(start.x,footY);
     const slick=this.desert?.oil.some(b=>within(b,start.x,footY,0,.24));
     const onIce=wasGrounded && (this.groundMaterial===Material.Ice || this.groundMaterial===Material.OilShale || !!slick);
     const onGravel=wasGrounded && this.groundMaterial===Material.Gravel;
@@ -2132,6 +2198,7 @@ export class Game {
       this.rollFlight=this.rolling && this.ballBoost && Math.abs(vx)>9;
       this.spinning=!!axis && this.owned.has('spin') && (!this.rolling || this.ballBoost);
       vy = this.rollFlight ? Math.max(9.2,Math.abs(vx)*.72) : 9.2;
+      if(this.spinning && this.goldshaft)vy*=1+.12*Math.max(0,this.goldshaft.spinLevel-1);
       if(this.brew==='frog' && !this.rollFlight)vy*=1.24;
       if(grappleJump) vy=Math.max(vy,velocity.y);
       if(kick){
@@ -2155,12 +2222,14 @@ export class Game {
       vy=vertical<0 && start.x>x+.25 ? 0 : Math.min(vertical*4.6,(top+.14+this.footOffset-start.y)/STEP);
       this.spinning=this.rollFlight=false;
     } else if (this.drilling && this.drillDirection) {
-      vx=this.drillDirection.x*9;
-      vy=this.drillDirection.y*9;
+      const speed=this.goldshaft?.drillSpeed ?? 9;
+      vx=this.drillDirection.x*speed;
+      vy=this.drillDirection.y*speed;
       this.spinning=this.rollFlight=false;
     } else if (this.jetting) {
       vy=Math.min(8,vy+34*STEP);
       if(this.brew!=='storm')this.fuel=Math.max(0,this.fuel-STEP);
+      if(!this.fuel && this.goldshaft)this.fuel=this.goldshaft.emergencyRefill(start.y);
       this.spinning=this.rollFlight=false;
     } else if (swimming) {
       const rising=stroke!==null || input.swim || (input.vertical ?? 0)>0 || this.jumpBuffer>0;
@@ -2182,7 +2251,7 @@ export class Game {
         else if(rising)vy=Math.min(6,vy+2.6);
       }
     }
-    if(this.desert && !this.jetting && !this.drilling && !this.ladder && !this.grapple.attached) {
+    if((this.desert || quicksand) && !this.jetting && !this.drilling && !this.ladder && !this.grapple.attached) {
       if(quicksand) {
         // Resist entry without cancelling the upward impulse as the feet clear the sand.
         const rising=(input.vertical ?? 0)>0 || input.swim || input.stroke || this.jumpBuffer>0;
@@ -2191,7 +2260,7 @@ export class Game {
         if(this.jumpBuffer>0) {this.jumpBuffer=0;vy=8.6;this.jumped=true;}
         this.spinning=this.rollFlight=false;
       }
-      for(const w of this.desert.winds) {
+      for(const w of this.desert?.winds ?? []) {
         const offset=windCenter(w,time)-start.x;
         if(Math.abs(offset)>1.65 || footY<w.y-.3 || footY>w.y+w.height) continue;
         vy=Math.min(9,Math.max(-2,vy)+STEP*54);
@@ -2446,8 +2515,11 @@ export class Game {
     this.updateIcicles(p);
     if(!this.dead)this.rewards.step(this,p,STEP);
     if(!this.dead && this.goldshaft){
+      this.goldshaft.stepOre(this.cave,p,STEP);
       this.goldshaft.collect(p);
+      this.goldshaft.recoverGold(this,p);
       this.goldshaft.visitLodge(this,p);
+      this.goldshaft.wander(this,STEP);
     }
     if(this.expedition && !this.dead && this.grounded && !this.riding && !this.inWater && !this.inLava && !this.onFire)
       this.expedition.purse.rememberGround(this,p.x,foot.y);

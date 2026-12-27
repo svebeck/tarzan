@@ -12,6 +12,7 @@ export async function mineStorage(){
     req.onblocked=()=>reject(Error('Mine storage blocked'));
   });
   const cuts:Excavations=new Map();
+  const chart=new Map<number,Uint8Array>();
   let save:MineSave|undefined;
   await new Promise<void>((resolve,reject)=>{
     const tx=db.transaction('mine');
@@ -21,12 +22,13 @@ export async function mineStorage(){
       if(!cursor)return;
       if(cursor.key==='run')save=cursor.value;
       else if(typeof cursor.key==='number')cuts.set(cursor.key,new Set<number>(cursor.value));
+      else if(typeof cursor.key==='string' && cursor.key.startsWith('chart:'))chart.set(Number(cursor.key.slice(6)),cursor.value);
       cursor.continue();
     };
     tx.oncomplete=()=>resolve();
     tx.onabort=()=>reject(tx.error);
   });
-  return {save,cuts,write(game:Game,replace=false){
+  return {save,cuts,chart,write(game:Game,replace=false){
     return new Promise<void>((resolve,reject)=>{
       const mine=game.goldshaft!;
       const tx=db.transaction('mine','readwrite'),store=tx.objectStore('mine');
@@ -34,6 +36,8 @@ export async function mineStorage(){
       store.put(mine.save(game),'run');
       for(const band of mine.dirty)store.put(Uint16Array.from(mine.cuts.get(band)!),band);
       mine.dirty.clear();
+      for(const band of mine.chartDirty)store.put(mine.chart.get(band)!,'chart:'+band);
+      mine.chartDirty.clear();
       tx.oncomplete=()=>resolve();
       tx.onabort=()=>reject(tx.error);
     });

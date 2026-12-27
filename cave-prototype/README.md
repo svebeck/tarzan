@@ -126,17 +126,61 @@ The world covers 640 × 256 tiles. Distant terrain keeps its edits while physics
 
 ### Goldshaft
 
-Dig into the earth east of the lodge. Gold from ore goes straight into your purse. Fly home to trade at the stalls, refill your reserve fuel and collect a bonus for the deepest sample of the trip. Death sends you home with your gear and gold but costs the sample bonus. The mine and its excavations are saved locally in this browser.
+Each new mine rolls a fresh seed for tunnels, mineral regions, treasure and guardian order. Continue and respawning preserve that world. To start over, choose **New mine** and confirm **Replace mine**. This replaces your tunnels, gold and gear.
 
-The first lift landing is 32 m down. Stand on the pad and use your tool to pay for a connection. Travel between connected stops is free. Look for side passages near the shaft for guarded caches and rare deposits.
+Dig into the earth east of the lodge. Watch for glints in the rock. Mined nuggets and gems bounce free. Move close to collect them and send them to the gold counter. Loose valuables stay in the mine, even after reloading. Fly home to trade at the stalls, refill your reserve fuel and collect a bonus for the deepest sample of the trip. Death sends you home with your gear and costs the sample bonus. You drop 10% of your gold, rounded down, on nearby dry ground. Walk over the glowing bag to recover it. The HUD shows the latest bag's depth and the mine map marks each bag. Earlier bags survive another death. The mine and its excavations are saved locally in this browser.
 
-| Deposit | First landing in a new mine | Payout | Equipment |
+At **25 m** bedrock interrupts the shaft. Follow the torchlight to a drop, look past it for supplies, then double back on the lower walk. Deeper crossings include flooded arches, lava pools and crystal steps. The other end of the shelf can offer a shortcut. Use the steel pick or a drill on granite, any drill on tungsten, a diamond or plasma drill on dense obsidian, and a plasma drill on starstone. Bedrock stays solid. In an existing mine the crossings start below the area you already explored.
+
+At **74 m** in a fresh mine, follow the lower passage past the supplies to the **Sunken Reservoir**. Dive beneath the rock fin to reach the far bank. Each deeper crossing has a side cavern with a cache of gold, fuel and torches. Watch for glowcaps, crystal spires, snowdrifts, quicksand, a buried dungeon and lakes of acid or lava. Later groups shuffle the nine cavern types. Existing saves gain these branches below explored ground.
+
+Use the shovel on snow, sand and clay. Hold Up to escape quicksand. At the Pitch Kilns, release water over lava to form obsidian. Lava can glaze sand into glass. A hot drill or jet exhaust can ignite exposed oil shale. Water douses it. In the Vitriol Baths, acid eats through clay and hurts on contact. Fresh water can dilute it. Reactions and drained pools are saved when you leave.
+
+Gold is always shown beside the player HUD. The sample bonus is separate until you land at the lodge. In a new mine the first lift landings are at 32, 74, 151 and 235 m. Each trip to the next landing is longer. Older mines keep their explored landings. Stand on the striped landing and use your tool to check the price and remaining gold. Confirm **Install lift** to pay for that stop. Some landings sit along the side passages. Rails extend from the lodge to the deepest installed stop. A passed station still needs its own connection. The first four installations cost 6, 16, 30 and 48 G in depth order. Each price increase grows by 4 G until the installation price reaches 500 G. Choose any connected stop for a free ride.
+
+Each stall's sign shows the next item, its price and any depth requirement. Green depth numbers mean you've reached that depth. Buy the pickaxe first. Reach the required depth and return with enough gold to buy higher tiers.
+
+The stall immediately right of the anvil sells a **Mine map** for **8 G** after you own the pickaxe. Press **M**, use **View** on a controller or tap **Map** under the depth counter. The map remembers explored tunnels, including those visited before purchase. Follow the green line to connected lifts, check the material legend, and pin a route to explore later. The map and pins stay with this mine after death or quitting. After reaching 74 m, buy the **Ore scanner** at the same stall for **38 G**. Gold sparks reveal valuables within 16 m on the map without charting unseen tunnels.
+
+From 18 m down, extra creatures can appear on nearby ledges in dark tunnels. They arrive more often at greater depths. Light your route with torches to keep new arrivals away. Existing patrols can still walk into the light.
+
+Buy a **repair kit** for **12 G** at the lodge anvil, even when your tools are in perfect condition. Carry one at a time. Press **K**, click the left stick (**L3**) or tap **Repair kit** to choose a worn shovel, pickaxe or drill. The kit restores that tool to 100%. Closing the menu keeps the kit.
+
+The bars beneath your mining tools show their condition. At the **anvil just left of the map stall**, choose **Repair All** or repair any worn tool individually, regardless of what you have equipped. The anvil shows your gold and each price before you pay. The price depends on wear. The shovel lasts 240 successful digs and costs up to 3 G to repair. The pickaxe lasts 160 successful digs and costs up to 5 G. Dull hand tools work at half speed. The drill stops after cutting 48 blocks and costs up to 8 G to repair. Cooling the drill only removes heat. Upgrading a pickaxe or drill restores its condition and adds 20 digs or 8 blocks to its lifespan per tier.
+
+| Stall | Later upgrades |
+| --- | --- |
+| Torches | The far left stall sells four reusable wall torches for 5 G. Start with three. |
+| Spin Jump | Jump while moving to spin. Unlock at 32 m for 18 G. High spin at 102 m and Sky spin at 228 m add 12% and 24% launch speed for 48 and 115 G. |
+| Shovel | Iron, Steel and Sun spade cost 8, 24 and 70 G at 6, 46 and 144 m. They dig 30%, 60% and 100% faster. Each tier restores condition and adds 60 digs. Steel and above also stun regular enemies longer and hit harder against deep patrols from 76 m. |
+| Hearts | Buy up to five extra hearts for 24, 55, 110, 190 and 320 G. They unlock at 15, 76, 198, 370 and 570 m. |
+| Protection | After the scuba tank and Thermo Suit, three armour ranks cost gold plus 1, 2 and 3 guardian cores. Each rank absorbs one heart of enemy damage per trip. Return to the lodge to recharge. |
+| Drill | Diamond and plasma drills cut faster and produce less heat. |
+| Jetpack | Pressure, rescue and abyss tanks improve reserve capacity and refill speed. The last two carry one and two automatic emergency refills respectively, available from 12 m down. |
+| Pickaxe | The cobalt and sunforge picks keep Stonebreaker's one-hit mining and swing 55% and 80% faster than the basic pickaxe. |
+
+Guardians start at 12 HP, gain 5 HP per encounter up to 42 HP, then gain 1 HP per deeper lair. Defeating one gives you a core and marks the entrance and map with a green victory banner. Use any tool beside the large chest or tap **Open** to collect the gold. The lid stays open after you leave or reload. The chest marker disappears from the map once looted. Guardian fights are optional for reaching deeper crossings. Ordinary ore gains a depth premium starting at 298 m. Look for side passages near the shaft for guarded caches and rare deposits.
+
+| Deposit | Possible first landings | Payout | Equipment |
 | --- | --- | --- | --- |
-| Star quartz | 46 m | 16 G | Return with a drill to mine the tungsten. |
-| Glacier pearl | 88 m | 20 G | Dive under the ice. A scuba tank doubles your air. |
+| Star quartz | 46 or 88 m | 16 G | Return with a drill to mine the tungsten. |
+| Glacier pearl | 46 or 88 m | 20 G | Dive under the ice. A scuba tank doubles your air. |
 | Sunstone | 130 m | 24 G | Use the Thermo Suit, swim down and cool off on the far bank. |
+| Tide emerald | 214, 256 or 298 m | 30 G | Swim under the arches in Verdigris Lake. Surface between them for air. |
+| Star iron | 214, 256 or 298 m | 38 G | Drill through the tungsten beside the wheel in the Silent Foundry and cross beneath the press. |
+| Dawn diamond | 214, 256 or 298 m | 46 G | Jump between the broken pillars of the Buried Sun Court. Use the jetpack to recover from a fall. |
 
-Older mines keep their explored tunnels. New mineral pockets appear deeper down.
+Beyond 200 m, look for malachite, cobalt and heliodor in ordinary seams.
+
+The first three side lairs at 60, 144 and 228 m hold the Knocker, the Cairn Hart and the Hollow Wyrm in random order. Jump the Knocker’s pick, strike the Hart’s glowing chest crystal, and watch for loose stones before the Wyrm bursts out.
+
+At 312 and 396 m, encounter the Dreamer Below and the Tolling Shade in either order. The Dreamer throws glowing spores in pairs at half health. Jump the Shade’s ground wave and strike while it recovers.
+
+From 480 through 732 m the next four chambers hold Emberhorn, Lantern Maw, the Vesper Moth and the Root King in seeded order. Emberhorn wakes the lava vents before charging. Lantern Maw alternates bouncing pearls with magic from its lure. The Moth follows its fan of shards with falling scales. The Root King sinks through the soil and reappears to cast thorn pods between outbreaks of roots. Each guardian pauses after attacking. The full nine then rotate again, with each group reshuffled.
+
+Guardian chambers branch off the main shaft. The Knocker shakes rocks loose above the timber steps. The Hart sends ice ridges racing across the floor between charges. The Wyrm spits venom and leaves a bubbling wake as it dives between channels. Chase the Dreamer between perches and dodge the Shade’s converging echoes between shockwaves. Emberhorn spans lava vents, Lantern Maw jumps between dry banks, the Moth fires down from crystal spires and the Root King crosses a flooded grove. The arena floors are protected against drilling. Retreat through the entrance to leave the fight.
+
+These depths describe a fresh mine. Older saves keep explored tunnels and introduce the new regions farther down.
 
 ### Underground lighting
 

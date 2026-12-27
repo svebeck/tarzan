@@ -1,49 +1,78 @@
 import {Material, type DigTool} from './cave.ts';
 import type {Game} from './game.ts';
+import {seamFor,seams} from './mining-requirements.ts';
 import {pickaxeAim, type ToolAim} from './tool-aim.ts';
 
-type Suggestion='shovel'|'pickaxe'|'drill';
+export const thoughts={
+  shovel:{icon:'shovel',label:'Shovel'},
+  pickaxe:{icon:'pickaxe',label:'Pickaxe'},
+  drill:{icon:'drill',label:'Drill'},
+  steel:{icon:'pickaxe',label:seams[0].tool},
+  diamond:{icon:'drill',label:seams[2].tool},
+  plasma:{icon:'drill',label:seams[3].tool},
+  repair:{icon:'drill',label:'Repair drill'},
+  bedrock:{icon:null,label:'Bedrock'},
+  reinforced:{icon:null,label:'Reinforced'}
+} as const;
+type Suggestion=keyof typeof thoughts;
 type Contact=ReturnType<Game['terrainImpact']>;
+type Tool=DigTool|'drill';
 
-// Use the same aim and material rules as a real swing, including diagonal
-// corners and low ceilings where the centre ray can miss the obstruction.
-function alternative(game:Game,tool:DigTool,{direction,keyboard}:ToolAim,hit:Contact){
-  if(hit?.material===Material.Bedrock)return;
-  const {cave,owned}=game,p=game.player.translation();
-  // Prefer a ready drill on obsidian, but never interrupt a pickaxe that
-  // is already chipping away at it. Tungsten can only be bored.
-  if(hit && cave.canDig(hit.tile.x,hit.tile.y,p.x,p.y,tool))return;
-  const drill=hit && owned.has('drill') && !game.drillCoolingDown &&
-    cave.drillTiles(p.x,p.y,direction.x,direction.y).includes(hit.tile.x+hit.tile.y*cave.width)
-    ? {tool:'drill' as const,x:hit.tile.x+.5,y:hit.tile.y+.5} : undefined;
-  if(drill && hit?.material===Material.Obsidian)return drill;
-  for(const next of ['shovel','pickaxe'] as const){
-    if(tool===next || !owned.has(next))continue;
-    const target=game.digTarget(direction.x,direction.y,next,keyboard);
-    if(!target)continue;
-    const aim=pickaxeAim(direction,keyboard);
-    const tiles=next==='pickaxe' && aim.x && aim.y
-      ? game.diagonalDigHits(target.x,target.y,aim,p).map(h=>h.tile)
-      : [target.x+target.y*cave.width];
-    for(const tile of tiles){
-      const x=tile%cave.width,y=Math.floor(tile/cave.width);
-      if(hit && (x!==hit.tile.x || y!==hit.tile.y))continue;
-      if(!cave.canDig(x,y,p.x,p.y,tool))return {tool:next,x:x+.5,y:y+.5};
+function requirement(game:Game,tool:Tool,i:number):Suggestion|undefined{
+  const {cave,owned,goldshaft}=game,material=cave.solid[i];
+  if(!material)return;
+  if(material===Material.Bedrock)return 'bedrock';
+  if(cave.isReinforced(i))return 'reinforced';
+  const broken=goldshaft?.drillBroken;
+  if(cave.mineable(i,tool))return tool==='drill' && broken ? 'repair' : undefined;
+
+  const ready=owned.has('drill') && !broken && !game.drillCoolingDown && cave.mineable(i,'drill');
+  const seam=seamFor[material];
+  if(seam){
+    if(material===Material.Granite){
+      if(ready && !cave.mineable(i,'pickaxe'))return 'drill';
+      return 'steel';
     }
+    return broken && cave.mineable(i,'drill') ? 'repair' : seam.hint;
   }
-  return drill;
+  if(material===Material.Obsidian && ready)return 'drill';
+  // Prefer a suitable tool already in the pack. If it hasn't been found
+  // yet, show the first tool that would work instead of staying silent.
+  const shovel=cave.mineable(i,'shovel');
+  if(shovel && owned.has('shovel'))return 'shovel';
+  if(owned.has('pickaxe') && cave.mineable(i,'pickaxe'))return 'pickaxe';
+  if(ready)return 'drill';
+  return shovel ? 'shovel' : 'pickaxe';
 }
 
 export class DigHints {
   private last?:{tool:Suggestion;x:number;y:number;at:number;until:number};
   clear(){this.last=undefined;}
 
-  blocked(game:Game,tool:DigTool,aim:ToolAim,hit:Contact,time:number){
-    const next=alternative(game,tool,aim,hit);
-    if(!next){this.clear();return;}
-    const prev=this.last;
-    if(!prev || prev.tool!==next.tool || time-prev.at>4 || Math.hypot(next.x-prev.x,next.y-prev.y)>1.5){
-      this.last={...next,at:time,until:0};
+  blocked(game:Game,tool:Tool,{direction,keyboard}:ToolAim,hit:Contact,time:number){
+    const {cave}=game;
+    let tile=hit?.tile;
+    // At a shallow corner the centre ray may miss the scoop or upper pick hit.
+    if(!tile && tool!=='drill'){
+      for(const other of ['shovel','pickaxe'] as const){
+        if(other===tool)continue;
+        const target=game.digTarget(direction.x,direction.y,other,keyboard);
+        if(!target)continue;
+        const aim=pickaxeAim(direction,keyboard);
+        const i=other==='pickaxe' && aim.x && aim.y ?
+          game.diagonalDigHits(target.x,target.y,aim)[0]?.tile : target.x+target.y*cave.width;
+        if(i!==undefined && !cave.mineable(i,tool)){
+          tile={x:i%cave.width,y:Math.floor(i/cave.width)};
+          break;
+        }
+      }
+    }
+    const next=tile && requirement(game,tool,tile.x+tile.y*cave.width);
+    if(!tile || !next){this.clear();return;}
+    const x=tile.x+.5,y=tile.y+.5,prev=this.last;
+    if(!prev || prev.tool!==next || time-prev.at>4 || Math.hypot(x-prev.x,y-prev.y)>1.5){
+      const immediate=tool==='drill' || next==='steel' || next==='diamond' || next==='plasma' || next==='repair';
+      this.last={tool:next,x,y,at:time,until:immediate ? time+2.6 : 0};
       return;
     }
     // One thought per attempt, even if the player holds the swing button.

@@ -36,6 +36,11 @@
   min-width:0;
   padding:5px 8px 6px;
 }
+#speech-bubble[data-thought] span {
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
 #speech-bubble[data-thought] canvas {
   display:block;
   width:28px;
@@ -83,14 +88,34 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   image-rendering:pixelated;
 }
 [data-mouse-button="right"] {transform:scaleX(-1)}
-#wall-torch:not([hidden]) {
+:is(#wall-torch,#repair-kit):not([hidden]) {
   display:flex;align-items:center;justify-content:center;gap:7px;pointer-events:auto;
   color:#ffe7aa;background:#301c22;border:1px solid #aa7041;padding:3px 8px;cursor:pointer;
   font:inherit;min-height:32px;width:100%
 }
 #wall-torch canvas {width:14px;height:auto;image-rendering:pixelated}
-#wall-torch kbd:not(:empty) {background:#ffc25b;color:#271320;padding:1px 5px}
-#wall-torch:hover {border-color:#ffe080}
+:is(#wall-torch,#repair-kit) kbd:not(:empty) {background:#ffc25b;color:#271320;padding:1px 5px}
+:is(#wall-torch,#repair-kit):hover {border-color:#ffe080}
+#guardian-open {
+  position:absolute;transform:translate(-50%,-100%);white-space:nowrap;min-height:40px;
+  padding:6px 12px;color:#ffe8b5;background:#261326;border:2px solid #e39749;
+  box-shadow:0 0 0 2px #10091c;font:bold clamp(14px,1.3vw,18px) monospace;
+}
+#guardian-open:is(:hover,:focus-visible) {background:#53292e;border-color:#fff397}
+#guardian-open kbd {background:#ffc25b;color:#271320;padding:1px 5px}
+.mine-market {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.mine-market div {
+  position:absolute;box-sizing:border-box;text-align:center;padding:5px 3px;
+  font:bold 13px/1.2 Consolas,monospace;color:#fff4d4;background:#271425;
+  border:2px solid #b87340;box-shadow:0 0 0 2px #170914,inset 0 2px #5f3028;
+}
+.mine-market strong {display:block;text-wrap:balance}
+.mine-market span {color:#8df4ce}
+.mine-market .locked span {color:#ff977c}
+.mine-market span:not(:empty)::after {content:' · ';color:#ac7660}
+.mine-market b {color:#ffd05c;white-space:nowrap}
+.mine-market .selected {border-color:#ffdf75;background:#482328}
+.mine-market .sold,.mine-market .sold b {color:#cebbc5}
 #mine-supplies {font-variant-numeric:tabular-nums;line-height:1.55;color:#9be5f3}
 #mine-reserve[data-empty],#mine-bonus {color:#ffd275}
 #fuel [data-mouse-button] {width:15px;height:20px}
@@ -291,6 +316,17 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 [data-emberdeep] .tools button { width:var(--unit,38px);height:var(--unit,38px) }
 [data-emberdeep] #tool-select button:disabled { opacity:1;filter:grayscale(1) brightness(.66) }
 [data-emberdeep] #tool-select button:disabled canvas { opacity:.7 }
+[data-emberdeep] #tool-select button[data-condition]::before {
+  content:'';position:absolute;left:1px;right:1px;top:calc(100% + 5px);height:4px;
+  background:linear-gradient(to right,var(--bar,#70e8ad) var(--condition),#3b2736 var(--condition));
+  box-shadow:0 0 0 1px #100a18;pointer-events:none;
+}
+#tool-select [data-condition=used] {--bar:#ffca53}
+#tool-select [data-condition=low] {--bar:#ff7045}
+[data-emberdeep] #tool-select button[data-condition=empty]::before {
+  background:repeating-linear-gradient(135deg,#ff5342 0 4px,#521c28 4px 8px);
+}
+[data-emberdeep] #tool-select button[data-condition=empty] canvas {filter:grayscale(1)}
 [data-emberdeep] #tool-select button canvas { width:74%;height:auto;max-height:78%;pointer-events:none }
 [data-emberdeep] #tool-select button[aria-pressed=true] {
   --tool-size-boost:2px;

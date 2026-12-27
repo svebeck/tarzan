@@ -1,10 +1,16 @@
 import * as T from 'three';
-import {spritePart,spriteMap} from './pixel-sheet.ts';
+import {bagPixels} from './mine-bags.ts';
+import {panel} from './woodland-art.ts';
+import {cart,millWheel,mineFrame,mushroom} from './underworld-art.ts';
+import {quicksandArt} from './desert-art.ts';
+import {spritePart,spriteMap,recolor} from './pixel-sheet.ts';
 import {enhancements,chest} from './depths-art.ts';
 import {pickupPixels} from './pickup-pixels.ts';
-import {safetyPixels} from './exploration-art.ts';
-import {rareVeins,counter,mineWidth,mineHeight,firstStop,liftX,stopSpacing} from './goldshaft.ts';
+import {heartPixels,mapPixels,safetyPixels} from './exploration-art.ts';
+import {torchIcon} from './torch-art.ts';
+import {anvilX,cottageX,rareVeins,counter,mineWidth,mineHeight,liftX,minStopGap,repairKitPrice} from './goldshaft.ts';
 import type {Game} from './game.ts';
+import type {Goldshaft} from './goldshaft.ts';
 
 const vein=[
   '..............','.........bbb..','..bb....bywgb.','.bgyb...bggcb.',
@@ -14,7 +20,7 @@ const vein=[
 ];
 // The same 14-pixel footprint reads as nuggets, crystal points, a pale
 // concentric opal and an angular ruby even outside the miner's lamp.
-const deposits=[vein,[
+const baseDeposits=[vein,[
   '..............','.......kk.....','......kWQk....','..k...khQUk...',
   '.kQk..kQQUk.k.','.kWUk.kQUukkQk','..kQUkkQUukQUk','..kQUUkUukQUk.',
   '...kQUkUukUuk.','..kkUUuUuUuk..','.kQUkUuuukk...','..kk.kkkk.uk..',
@@ -45,6 +51,66 @@ const deposits=[vein,[
   '.kgYggOOOeegk.','..kggOOeeerk..','...kgOeeerk...','..krkrerrkrk..',
   '..kk.krrk.kk..','......kk......'
 ]];
+// Ordinary matrix, then cut stones in the same order as rareVeins.
+const deposits=[
+  ...baseDeposits.slice(0,4),
+  recolor(baseDeposits[2],{t:'q',T:'G',a:'A',l:'l',L:'L'}),
+  recolor(baseDeposits[1],{u:'N',U:'Z',Q:'X',h:'l'}),
+  recolor(baseDeposits[3],{R:'b',r:'c',e:'g',Y:'y',p:'w'}),
+  ...baseDeposits.slice(4),
+  recolor(baseDeposits[4],{t:'q',T:'G',a:'A',l:'L',L:'W'}),
+  recolor(baseDeposits[6],{R:'N',r:'Z',e:'X',Y:'M',g:'a',O:'i',y:'l',w:'h'}),
+  recolor(baseDeposits[4],{T:'U',t:'u',a:'Q',l:'n',L:'w',h:'W'})
+];
+// Colour and upper facet in each 14-pixel mineral cutout.
+const facets:[string,number,number][]=[
+  ['#ffb32c',3,4],['#de87ff',6,2],['#89f6ff',6,3],['#ff6a30',8,3],
+  ['#32ffac',6,3],['#599eff',6,2],['#ffe068',8,3],
+  ['#a1faff',5,3],['#c4caff',6,3],['#ff9229',6,4],
+  ['#67ffc1',5,3],['#82bdff',6,4],['#fff2b0',5,3]
+];
+const glint=[
+  '....W....','....W....','....W....','...hWh...','WWWWWWWWW',
+  '...hWh...','....W....','....W....','....W....'
+];
+const coreArmour=[
+  '..kkk....kkk..','.kLLLkkkkLLLk.','kLlhMmhhMmhlLk','klhMmhWWhmMhlk',
+  'kmmkLhLLhLkmmk','.kkkMhllhMkkk.','...kmMLLMmk...','...kmMhhMmk...',
+  '...kmmMMmmk...','...kgcyycgk...','....kkkkkk....'
+];
+// Steel anvil on a banded stump, with a brass-handled smith's hammer.
+const forge=[
+  '....................kkk.......',
+  '...................kywgk......',
+  '..................kygBk.......',
+  '..........kk.....kygBk........',
+  '.........khhk...kygBk.........',
+  '........khhMMkkkygBk..........',
+  '.......khhMMmmkygBk...........',
+  '........kMMmmmdgBk............',
+  '.........kmmddmmk.............',
+  '..........kdkmMMhk............',
+  '...........kkMMhhhk...........',
+  '............khhhhk............',
+  '.............kkkk.............',
+  '..kkkkkkkkkkkkkkkkkkkkkkkkkk..',
+  '..kWWhhhhhhhWWWWWhhhhhhhhhhk..',
+  '...khMMMMMMmmMMMMMMMMMMMMMmk..',
+  '....kkmMmmmdmMMmmmmmmmmmmmdk..',
+  '......kkmmmdmmmmdddddddddkk...',
+  '........kkkddmmdvddddkkkk.....',
+  '............kmdvvvddk.........',
+  '...........kMmdvvvdddk........',
+  '.........kkMMmmdvddddmkk......',
+  '........khMMMMmmmmmmmmdk......',
+  '.......kkkddddddddddddkk......',
+  '......kgccccccBBBBBBBBbbk.....',
+  '......kBcbBBcBBbBBbBbbbbk.....',
+  '......kmhmmmmmmhmmmmmmhmk.....',
+  '......kbcbBBcBBbBBbBbbbbk.....',
+  '.....kBccbbbBbbbbbBbbbbbbk....',
+  '.....kkkkkkkkkkkkkkkkkkkkk....'
+];
 const counterArt=[
   '..kk......................kk..','..kgkkkkkkkkkkkkkkkkkkkkkkgk..',
   '.kgyyyyyyyyyyyyyyyyyyyyyyyygk.','.kBBcBBBBBBBBBBBBBBBBBBBBcBBk.',
@@ -91,19 +157,26 @@ function cage(lit:boolean){
     'kkmdkbBBbkdmkk','.kMmdkkkkdmMk.','.kkMmddddmmkk.',
     '..kkmMMMMmkk..','....kkkkkk....'
   ];
-  const rows=wheel.map(row=>'.'.repeat(16)+row+'..'+[...row].reverse().join('')+'.'.repeat(16));
-  rows.push(...crown.map(row=>row.padStart(49,'.').padEnd(62,'.')));
+  const rows:string[]=[];
+  if(lit){
+    rows.push(...wheel.map(row=>'.'.repeat(16)+row+'..'+[...row].reverse().join('')+'.'.repeat(16)));
+    rows.push(...crown.map(row=>row.padStart(49,'.').padEnd(62,'.')));
+  }
   rows.push('k'.repeat(62),'k'+'h'.repeat(60)+'k');
   for(let i=0;i<54;i++){
     const side=rail[i%12];
     let middle=i<6?'m'.repeat(44):i<9?'d'.repeat(44):'vddv'.repeat(11);
-    if(i>10 && i<51){
+    if(!lit){
+      // Only the guide posts and striped lintel exist before installation.
+      const stripes='gggggkkkkkk'.repeat(5);
+      middle=i===0?'M'.repeat(44):i<=6?stripes.slice(i,i+44):i===7?'k'.repeat(44):'.'.repeat(44);
+    }else if(i>10 && i<51){
       const gap=Math.min(19,Math.abs(i-31));
       const brace='kmi';
       middle=middle.slice(0,19-gap)+brace+middle.slice(22-gap,22+gap)+brace+middle.slice(25+gap);
     }
-    if(i<light.length){
-      const lamp=light[i].replace('......',lit?'lWLLLl':'gyyygc');
+    if(lit && i<light.length){
+      const lamp=light[i].replace('......','lWLLLl');
       middle=middle.slice(0,15)+lamp+middle.slice(29);
     }
     rows.push(side+middle+[...side].reverse().join(''));
@@ -122,14 +195,244 @@ const standard=[
   '..kbcgRRRRRgcbk..','...kbcgRRRgcbk...','....kbcgRgcbk....',
   '.....kbcgcbk.....','......kbcbk......','.......kbk.......'
 ];
+// Gold trim and a turquoise check replace the red skull at a cleared gate.
+const wonStandard=[
+  ...standard.slice(0,3),
+  '..kgGGGGGGGGGgk..','..kcGqqqqqqqGck..','..kcGqqqqqqwGck..',
+  '..kcGqqqqqwwGck..','..kcGwqqqwwqGck..','..kcGwwqwwqqGck..',
+  '..kcGqwwwqqqGck..','..kcGqqwqqqqGck..','..kcGqqqqqqqGck..',
+  '..kcGGGGGGGGGck..','..kcGGGGGGGGGck..','..kcgGGGGGGGgck..',
+  '...kbcgGGGggcbk..','....kbcgGgcbk....','.....kbcgcbk.....','......kbcbk......','.......kbk.......',
+  '.......kgk.......','.......kck.......','.......kck.......','.......kck.......',
+  '.......kck.......','.......kck.......','......kgggk......','.....kMMMMMk.....',
+  '....khhmmmdmk....','...kMMmmmmdddk...','..kkkkkkkkkkkkk..'
+];
 
-export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T.Texture;basalt:T.Texture}){
+function guardianChest(frame:number){
+  const group=new T.Group();
+  const {rect:r}=panel(group,0,0,-.16,3,3,22);
+  const ink='#140e21',edge='#71311f',amber='#d07322',gold='#ffb92c',sun='#fff194';
+  // The brass rim stays put. The lid tilts back to expose the velvet
+  // lining and a deep, empty tray. Each pose lands on the native pixel grid.
+  const rise=[0,3,7,11,14,13][frame];
+  const base=20+rise;
+  if(frame){
+    for(let i=0;i<rise+3;i++){
+      const inset=1+Math.floor(i/4);
+      r(inset,20+i,66-2*inset,1,ink);
+      r(inset+2,20+i,62-2*inset,1,i<3?gold:amber);
+      r(inset+6,20+i,54-2*inset,1,i<rise-3?'#10091c':'#3e1836');
+    }
+  }
+  for(let i=0;i<22;i++){
+    const inset=i<13?2:i<17?4:i<20?7:11;
+    r(inset,base+i,66-2*inset,1,ink);
+    if(i>19)continue;
+    r(inset+2,base+i,62-2*inset,1,i>=18?sun:i>=15?gold:amber);
+    r(inset+5,base+i,56-2*inset,1,frame?'#371333':i>15?'#d44833':i>10?'#ae2434':'#641933');
+  }
+  if(frame){
+    r(8,base+1,50,12,'#632043');r(11,base+3,44,12,'#8e2d4d');
+    r(14,base+5,38,10,'#541632');r(18,base+15,30,2,'#ad3d50');
+    for(const x of [10,49]){
+      r(x-1,base-2,8,6,ink);r(x,base,6,3,amber);r(x+1,base+2,4,1,sun);
+    }
+    // Raised hasp with an empty slot, clear of the front plate.
+    r(27,base+18,12,11,ink);r(29,base+19,8,9,gold);r(30,base+27,6,1,sun);
+    r(31,base+22,4,4,ink);
+  }else{
+    for(const y of [26,32]){r(8,y,50,1,'#48122a');r(8,y+1,50,1,'#e94e33');}
+    for(const x of [10,49]){
+      r(x-1,22,9,16,edge);r(x,22,6,16,gold);r(x+1,24,2,14,sun);
+      r(x+2,28,3,3,edge);r(x+2,30,2,1,sun);
+    }
+  }
+  // Heavy brass corners, feet and alternating planks.
+  r(0,2,66,21,ink);r(2,4,62,17,amber);r(3,5,60,15,gold);
+  r(6,7,54,10,edge);
+  for(let x=7;x<60;x+=9){
+    r(x,8,7,8,'#982338');r(x,14,7,2,'#ce3c33');r(x,9,1,5,'#c13437');
+  }
+  for(const x of [3,53]){
+    r(x,0,10,19,ink);r(x+1,2,8,16,amber);r(x+1,5,6,13,gold);
+    r(x+1,6,2,12,sun);r(x+3,10,4,4,edge);r(x+3,12,3,2,sun);
+  }
+  r(2,18,62,3,gold);r(3,20,60,1,sun);r(14,6,38,1,sun);
+  if(frame){
+    r(28,14,10,7,ink);r(29,15,8,5,amber);r(31,17,4,3,sun);
+    r(32,16,3,2,edge);
+    return group;
+  }
+  const y=20;
+  for(let j=-10;j<=10;j++){
+    const span=11-Math.abs(j);
+    r(33-span,y+j,2*span,1,ink);
+    if(span>2)r(35-span,y+j,2*span-4,1,j>1?sun:amber);
+    if(span>4)r(37-span,y+j,2*span-8,1,j>0?'#075858':'#042034');
+    if(span>5)r(38-span,y+j,2*span-10,1,j>0?'#84fff2':'#19a1af');
+  }
+  r(30,21,3,3,'#ffffff');
+  return group;
+}
+
+// Draw each masonry course at the same pixel pitch as the miner. The
+// aqueduct and court share construction but have different stone and inlay.
+function arcade(root:T.Group,x:number,y:number,width:number,height:number,sun=false){
+  const {rect}=panel(root,x,y,-.8,width,height,22);
+  const mid=width*11,top=height*22-mid;
+  const [ink,shade,stone,rim,edge,metal,glint]=sun ?
+    ['#221322','#472234','#73403e','#a56448','#d49359','#d5731c','#ffda74'] :
+    ['#0d1325','#1a263e','#31425a','#506481','#7895a2','#187f82','#6aeecf'];
+  for(const side of [-1,1]){
+    const left=side<0 ? 1 : 2*mid-17;
+    for(let i=0;i<top;i+=16){
+      rect(left,i,16,16,ink);rect(left+1,i+1,14,14,shade);
+      rect(left+3,i+2,10,13,stone);rect(left+4,i+14,9,1,rim);
+      rect(left+5,i+2,1,11,shade);rect(left+9,i+4,2,9,rim);
+    }
+    for(const z of [0,top-12]){
+      rect(left-2,z,20,12,ink);rect(left-1,z+1,18,10,shade);
+      rect(left-1,z+8,18,3,rim);rect(left,z+10,16,1,edge);
+      rect(left,z+4,16,2,metal);rect(left+3,z+5,6,1,glint);
+    }
+  }
+  for(let u=-mid;u<mid;u++)for(let v=0;v<mid;v++){
+    const r=mid-Math.round(Math.hypot(u,v));
+    if(r<0 || r>17)continue;
+    const seam=Math.abs(Math.cos(Math.atan2(v,u)*15));
+    const key=Math.abs(u)<9-r*.2;
+    const tone=r===0 || r===17 || seam<.14 && !key ? ink :
+      r===2 || r===14 ? edge : r<4 || r>13 ? shade :
+      key ? metal : seam<.36 ? shade : v>u ? rim : stone;
+    rect(mid+u,top+v,1,1,tone);
+  }
+  for(let i=-6;i<=6;i++){
+    const w=6-Math.abs(i);
+    rect(mid-w,22*height-10+i,2*w+1,1,ink);
+    if(w>1)rect(mid-w+1,22*height-10+i,2*w-1,1,i>0 ? glint : metal);
+  }
+}
+
+// The last alcove beyond each drop is six tiles wide. Its floor and
+// backstop are solid, so the landmark remains after taking the supplies.
+function alcove(kind:number){
+  const group=new T.Group();
+  if(kind===1 || kind===5)arcade(group,0,0,6,kind===5?6:5,kind===5);
+  else if(kind===0 || kind===3){
+    mineFrame(group,6,5,.64).position.set(0,2.5,-.87);
+    if(kind===3)millWheel(group,0,2.4,3.8,.72);
+    else {
+      const wagon=spritePart([cart,55,Math.round(55*cart.length/cart[0].length),28,Math.round(55*cart.length/cart[0].length)]);
+      wagon.position.set(1.45,0,-.55);
+      group.add(wagon);
+    }
+  }else{
+    const {rect:r}=panel(group,0,0,-.6,6,5,22);
+    for(const [x,h,w] of [[21,63,14],[110,42,12],[114,20,7],[37,29,9],[9,17,6]]){
+      if(kind===2){
+        for(let i=0;i<h;i++){
+          const u=x+Math.round(3*Math.sin(i*.1));
+          r(u-4,i,8,1,'#130f27');r(u-3,i,6,1,'#39506a');r(u-2,i,2,1,'#699397');
+        }
+        const mid=x+Math.round(3*Math.sin(h*.1));
+        for(let i=-w;i<=w;i++){
+          const y=Math.round(Math.sqrt(w*w-i*i)*.8);
+          r(mid+i,h-3,1,y+5,'#14152b');r(mid+i,h-2,1,y+2,'#126072');
+          r(mid+i,h+y-3,1,3,'#40dcb9');r(mid+i,h+y,1,1,'#a5ffe9');
+          if(i%4===0)r(mid+i,h-2,1,3,'#61b7b0');
+        }
+      }else{
+        for(let i=0;i<h;i++){
+          const u=x+Math.round(i*(x<60?-.15:.17)),v=Math.min(Math.floor(w*.6),h-i);
+          r(u-v-1,i,2*v+3,1,'#1c1738');r(u-v,i,v,1,'#9555c8');r(u,i,v+1,1,'#493073');
+          if(v>=2)r(u-v+1,i,1,1,'#dfa8ff');
+          if(i>h-w*.6)r(u,i,v,1,'#bc82f0');
+        }
+      }
+    }
+  }
+  return group;
+}
+
+// A continuous pair of guide rails bolted to the rock face. The timber
+// lining sits behind terrain, so the lift never disguises a diggable tile.
+function liftLine(root:T.Group){
+  const lining=panel(root,0,0,-.55,3,2,22);
+  const rail=panel(root,0,0,.82,3,2,22);
+  const back=lining.rect,r=rail.rect;
+  back(4,0,58,44,'#191224');
+  for(let y=0;y<44;y+=11){
+    back(5,y+1,56,10,'#2d1f2c');
+    back(5,y+9,56,2,'#483039');
+  }
+  back(1,14,64,9,'#120e1c');back(1,16,64,6,'#603732');back(1,20,64,2,'#996043');
+  for(const x of [3,56]){
+    r(x,0,7,44,'#170f1f');r(x+1,0,5,44,'#625262');
+    r(x+1,0,1,44,'#b19180');r(x+3,0,2,44,'#352f44');
+    r(x-2,14,11,9,'#1c1120');r(x-1,15,9,7,'#724634');r(x-1,20,9,2,'#d58c45');
+    r(x+2,16,3,3,'#f3bb62');r(x+2,18,2,1,'#fff2bb');
+  }
+  // Haul cables line up with the two crown pulleys at every landing.
+  for(const x of [23,39]){
+    r(x,0,4,44,'#211624');r(x+1,0,2,44,'#935733');
+    for(let i=0;i<44;i+=4){
+      r(x+1,i+1,2,2,'#c2874f');
+      r(x+1,i+2,1,1,'#ffd486');
+    }
+  }
+  // Repeat only the portion crossing the streamed window, even kilometres down.
+  const parts=[lining,rail];
+  for(const part of parts)part.mesh.material.map!.wrapT=T.RepeatWrapping;
+  return (surface:number,end:number)=>{
+    const top=Math.min(mineHeight,surface),bottom=Math.max(0,surface-end);
+    for(const {mesh} of parts){
+      mesh.visible=top>bottom;
+      if(!mesh.visible)continue;
+      mesh.position.x=liftX;
+      mesh.position.y=(top+bottom)/2+mesh.position.z/7;
+      mesh.scale.y=mesh.material.map!.repeat.y=(top-bottom)/2;
+    }
+  };
+}
+
+// The jammed shoe covers the five solid columns above the drill passage.
+function orePress(root:T.Group){
+  const {rect:r}=panel(root,13,0,.84,5,6,22);
+  const ink='#170f1d',shadow='#302035',iron='#574150',rim='#997266',gold='#e89b41';
+  function plate(x:number,y:number,w:number,h:number){
+    r(x,y,w,h,ink);r(x+1,y+2,w-2,h-3,shadow);r(x+2,y+4,w-4,h-6,iron);
+    r(x+2,y+h-3,w-4,2,rim);
+    for(const u of [x+4,x+w-9]){
+      r(u,y+4,5,5,ink);r(u+1,y+5,3,3,'#9b5631');r(u+1,y+7,2,1,gold);
+    }
+  }
+  for(const x of [6,88]){
+    r(x,16,16,116,ink);r(x+2,16,12,116,iron);r(x+4,16,3,116,rim);
+    for(let y=34;y<122;y+=26)plate(x-4,y,24,12);
+  }
+  r(34,24,42,90,ink);r(36,24,38,90,shadow);r(40,24,26,90,rim);
+  r(45,24,6,90,'#e1ae80');r(53,24,2,90,'#ffe2a2');
+  r(26,68,58,64,ink);r(28,68,54,64,'#6d3329');r(33,68,36,64,'#a24e28');
+  r(39,68,8,64,gold);r(48,68,2,64,'#ffcb71');
+  for(const y of [65,85,110])plate(23,y,64,14);
+  plate(12,21,86,13);plate(0,0,110,23);
+  r(12,6,86,11,ink);
+  for(let i=0;i<10;i++)for(let x=14;x<90;x+=15)r(x+i,6+i,6,1,i<3?'#ac5725':gold);
+}
+
+export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T.Texture;basalt:T.Texture},glow:T.Texture){
   const root=new T.Group(),base=new T.Group();
   const sky=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:valley,transparent:true,depthWrite:false}));
   // A cool rock backdrop replaces the distant lava in cold galleries.
   const lining=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:basalt,transparent:true,depthWrite:false}));
-  const tint=[0x86583f,0x995bdd,0x55bef5,0xff653b].map(c=>new T.Color(c));
-  const opacity=[.73,.80,.97,0];
+  // The basalt tile has a translucent outer pixel. Fade the entire wall
+  // by depth, so the sky behind it never leaks through the repeat seams.
+  lining.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+      '#include <map_fragment>\ndiffuseColor.a=opacity;');
+  };
+  const tint=[0x86583f,0x995bdd,0x55bef5,0xff653b,0x2baf9c,0xa75536,0xd99042].map(c=>new T.Color(c));
+  const opacity=[.73,.80,.97,0,.98,.69,.92];
   root.add(lining);
   const ground={value:0};
   sky.material.onBeforeCompile=shader=>{
@@ -140,19 +443,32 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
       'diffuseColor.a*=smoothstep(-2.,.25,altitude-groundY);\n#include <opaque_fragment>');
   };
   const lodge=new T.Mesh(new T.PlaneGeometry(6,5.25),new T.MeshBasicMaterial({map:cottage,alphaTest:.5}));
-  lodge.position.set(98,2.55,-.6);
+  lodge.position.set(cottageX,2.55,-.6);
   base.add(lodge);
-  const landings=Array.from({length:Math.ceil(mineHeight/stopSpacing)+1},()=>[unpowered,cabin].map(rows=>{
+  const anvil=spritePart([forge,54,54,27,54]);
+  anvil.position.set(anvilX,0,-.3);
+  base.add(anvil);
+  const line=liftLine(root);
+  const landings=Array.from({length:Math.ceil(mineHeight/minStopGap)+1},()=>[unpowered,cabin].map(rows=>{
     const part=spritePart([rows,62,rows.length,31,rows.length]);
     root.add(part);
     return part;
   }));
+  const spurs=landings.map(()=>{
+    const {mesh,rect:r}=panel(root,0,0,-.35,1,1,22);
+    r(0,7,22,8,'#180f1d');r(0,8,22,6,'#744632');r(0,13,22,1,'#cc8247');
+    r(7,5,8,12,'#201726');r(8,6,6,10,'#615668');r(9,12,3,3,'#eabb74');
+    mesh.material.map!.wrapS=T.RepeatWrapping;
+    return mesh;
+  });
   const items=counter.map(s=>{
     const stand=spritePart([counterArt,60,50,30,50]);
     stand.position.set(s.x,0,-.35);
     base.add(stand);
-    const upgraded=enhancements[s.kind==='jet'?'twin':s.kind==='drill'?'cooler':'hammer'];
-    const stock=s.kind==='protection' ? safetyPixels : [pickupPixels[s.kind],upgraded];
+    const upgraded=enhancements[s.kind==='jet'?'twin':s.kind==='drill'?'cooler':s.kind==='shovel'?'spade':'hammer'];
+    const stock=s.kind==='protection' ? [...safetyPixels,coreArmour] :
+      s.kind==='torch' ? [torchIcon] : s.kind==='spin' ? [pickupPixels.spin] :
+      s.kind==='heart' ? [heartPixels] : s.kind==='map' ? [mapPixels] : [pickupPixels[s.kind],upgraded];
     return stock.map(rows=>{
       const item=spritePart([rows,rows[0].length*1.35,rows.length*1.35,rows[0].length*.675,rows.length*1.35]);
       item.position.set(s.x,.88,-.15);
@@ -167,27 +483,239 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     new T.MeshBasicMaterial({map:spriteMap(standard),alphaTest:.5}),8);
   treasure.frustumCulled=banners.frustumCulled=false;
   root.add(treasure,banners);
+  const trophyArt=Array.from({length:6},(_,i)=>guardianChest(i));
+  const awards=Array.from({length:5},()=>{
+    const height=wonStandard.length*2;
+    const flag=spritePart([wonStandard,34,height,17,height]);
+    const poses=trophyArt.map(group=>group.clone());
+    root.add(flag,...poses);
+    return {flag,poses,previous:undefined as Goldshaft['trophies'][number]|undefined,wasClosed:false,openedAt:-Infinity};
+  });
   const ores=deposits.map(rows=>{
     const mesh=new T.InstancedMesh(shape,new T.MeshBasicMaterial({map:spriteMap(rows),alphaTest:.5}),1024);
     mesh.frustumCulled=false;
     return mesh;
   });
   root.add(sky,base,...ores);
+  const icons=ores.map((ore,i)=>({sprite:ore.material.map!.image as HTMLCanvasElement,glow:facets[i][0]}));
+  const colours=facets.map(([hex])=>new T.Color(hex));
+  // One glow batch and one sparkle batch, independent of the number of
+  // rock faces in the streamed world. The ore itself remains pixel sharp.
+  const quad=new T.PlaneGeometry(1,1);
+  function lightBatch(map:T.Texture){
+    const material=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,blending:T.AdditiveBlending});
+    const mesh=new T.InstancedMesh(quad,material,768);
+    mesh.frustumCulled=false;
+    root.add(mesh);
+    return mesh;
+  }
+  const halos=lightBatch(glow),stars=lightBatch(spriteMap(glint));
+  const light=new T.Color(),spriteMatrix=new T.Matrix4();
+  const pouch=spritePart([bagPixels,16,16,8,16]);
+  const pouches:typeof pouch[]=[];
+  const fragments:T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>[]=[];
+  const embedded:{x:number;y:number;gem:number;phase:number;flip:number}[]=[];
+  function shine(x:number,y:number,gem:number,phase:number,flip:number,time:number,age?:number){
+    if(halos.count>=halos.instanceMatrix.count)return;
+    const free=age!==undefined,rare=gem>=deposits.length-rareVeins.length;
+    const pulse=.5+.5*Math.sin(time*3+phase);
+    const flash=free ? Math.max(0,1-age*4) : 0;
+    const radius=(free ? 1.65 : rare ? 1.35 : .95)+pulse*.14+flash*.65;
+    const strength=(free ? .68 : rare ? .36 : .16)+.09*pulse+flash*.8;
+    const z=free ? 1.43 : .91;
+    halos.setColorAt(halos.count,light.copy(colours[gem]).multiplyScalar(strength));
+    halos.setMatrixAt(halos.count++,spriteMatrix.makeScale(radius,radius,1).setPosition(x,y,z));
+    const sweep=(time*(free ? 1.15 : .37)+phase)%1;
+    const flare=Math.max(flash,1-Math.abs(sweep-.115)/.115);
+    if(flare<=0)return;
+    const [,u,v]=facets[gem];
+    const side=(3+2*Math.round(flare*(free || rare ? 5 : 3)))/22;
+    stars.setColorAt(stars.count,light.setScalar(.45+flare*1.6));
+    stars.setMatrixAt(stars.count++,spriteMatrix.makeScale(side,side,1)
+      .setPosition(x+flip*(u-6.5)/22,y+flip*(6.5-v)/22,z+.01));
+  }
+  function sparkle(game:Game,cx:number,cy:number,hw:number,hh:number,time:number){
+    const mine=game.goldshaft!;
+    stars.count=halos.count=0;
+    awards.forEach((award,i)=>{
+      const {flag,poses}=award,t=mine.trophies[i];
+      // Only animate the chest that was just looted. A reloaded or streamed
+      // chest is already in its final pose, even if it reuses this slot.
+      if(t!==award.previous)award.openedAt=-Infinity;
+      else if(award.wasClosed && !t?.gold)award.openedAt=time;
+      award.previous=t;
+      award.wasClosed=!!t?.gold;
+      const elapsed=time-award.openedAt;
+      const frame=!t ? -1 : t.gold ? 0 : Math.min(5,1+Math.floor(elapsed*12));
+      poses.forEach((pose,j)=>pose.visible=j===frame);
+      flag.visible=!!t;
+      if(!t)return;
+      flag.position.set(t.flagX,t.y,-.12);
+      poses[frame].position.set(t.x,t.y,0);
+      if(elapsed<.55){
+        for(let j=-2;j<=2;j++){
+          const f=elapsed/.55;
+          shine(t.x+j*(.34+.42*f),t.y+1.24+(2.6-Math.abs(j)*.52)*f,0,j*.22,1,time,elapsed);
+        }
+      }
+      if(t.gold){
+        shine(t.x,t.y+.93,0,0,1,time,1);
+        shine(t.x-.96,t.y+1.64,0,.4,1,time);
+        shine(t.x+.93,t.y+1.64,0,.7,-1,time);
+      }
+    });
+    let shown=0;
+    for(const bag of mine.bags){
+      const y=mine.surface-bag.depth;
+      if(Math.abs(cx-bag.x)>hw+1 || Math.abs(cy-y)>hh+1)continue;
+      if(!pouches[shown]){
+        const mesh=pouch.clone();
+        pouches.push(mesh);
+        root.add(mesh);
+      }
+      const mesh=pouches[shown++];
+      mesh.visible=true;
+      mesh.position.set(bag.x,y,1.42);
+      shine(bag.x,y+.52,0,bag.depth*.37,1,time);
+    }
+    for(let i=shown;i<pouches.length;i++)pouches[i].visible=false;
+    let count=0;
+    for(const drop of mine.looseOre){
+      if(Math.abs(cx-drop.x)>hw+1 || Math.abs(cy-drop.y)>hh+1)continue;
+      if(!fragments[count]){
+        const fragment=new T.Mesh(shape,ores[drop.gem].material);
+        fragments.push(fragment);
+        root.add(fragment);
+      }
+      const part=fragments[count++];
+      part.visible=true;
+      part.material=ores[drop.gem].material;
+      const x=Math.round(drop.x*22)/22,y=Math.round(drop.y*22)/22;
+      part.position.set(x,y,1.42);
+      shine(x,y,drop.gem,drop.depth*.37,1,time,drop.age);
+    }
+    for(let i=count;i<fragments.length;i++)fragments[i].visible=false;
+    for(const p of embedded){
+      if(Math.abs(cx-p.x)>hw+1 || Math.abs(cy-p.y)>hh+1)continue;
+      shine(p.x,p.y,p.gem,p.phase,p.flip,time);
+    }
+    for(const batch of [halos,stars])if(batch.count){
+      batch.instanceMatrix.needsUpdate=true;
+      batch.instanceColor!.needsUpdate=true;
+    }
+  }
+  // Reuse the Expedition mine timbers, ore cart and drowned aqueduct.
+  // Clone only the transform for repeated rooms in the current window.
+  const scenery=new Map<number,T.Group[]>();
+  // Give the tallest caps their own full-resolution gills and stalk.
+  const clump=new T.Group(),tall=new T.Group();
+  clump.add(spritePart([mushroom,22,22,11,22]));
+  const {rect:cap}=panel(tall,0,0,0,3.8,3.8,22);
+  for(let y=0;y<58;y++){
+    const u=42+Math.round(Math.sin(y*.092)*4),r=5+Math.round(6*Math.exp(-y*.16));
+    cap(u-r,y,r*2,1,'#0e162a');cap(u-r+1,y,r*2-2,1,'#154350');
+    cap(u-r+2,y,3,1,'#287977');cap(u+1,y,2,1,'#2ea190');
+    if(y>42)cap(u-r+1,y,r*2-2,1,'#153343');
+  }
+  for(let x=-37;x<=37;x++){
+    const u=x+42,a=Math.sqrt(1-(x/38)**2),y=51+Math.round(a*a*26);
+    const base=51-Math.round(8*a);
+    cap(u,base,1,y-base+2,'#0e1929');
+    cap(u,base+2,1,51-base,x%5===0?'#9bffcf':'#27ad99');
+    cap(u,52,1,y-50,'#0e1929');
+    cap(u,53,1,y-52,'#105261');
+    cap(u,54,1,Math.max(1,y-55),'#167e79');
+    cap(u,y,1,2,x<14?'#67f6c2':'#23b49e');
+    if(x%7===0)cap(u,50,1,3,'#e1ffe9');
+  }
+  for(const [x,y,r] of [[22,64,3],[32,71,4],[53,63,2],[43,67,2],[63,61,3],[14,58,1],[27,58,2]]){
+    cap(x-r,y-1,r*2,3,'#5ffabd');cap(x-r+1,y,r*2-1,2,'#d7ffe4');
+  }
+  const fungi:T.Group[]=[];
+  const sink=new T.Group();
+  root.add(sink);
+  const sand=quicksandArt(sink,-4.5,4.5,0);
+  let sandTick=-1;
+  function buildRoom(zone:number){
+    const group=new T.Group();
+    function relic(rows:string[],x:number,y:number,width:number,shade:number){
+      const h=width*rows.length/rows[0].length;
+      const mesh=spritePart([rows,width*22,h*22,width*11,h*22]);
+      mesh.material.color.setScalar(shade);
+      mesh.position.set(x,y,-.8);
+      group.add(mesh);
+    }
+    if(zone===7){
+      for(const x of [4,11,18,25,32])arcade(group,x,0,7,12);
+    }else if(zone===4){
+      for(const x of [6.5,12.5,18.5])arcade(group,x,-4,7,8);
+    }else if(zone===5){
+      mineFrame(group,5,4,.65).position.set(4.5,2,-.87);
+      millWheel(group,5,.45,3,.8);
+      mineFrame(group,5,7,.5).position.set(18,.5,-.87);
+      millWheel(group,18,.3,2.4,.61);
+      relic(cart,3.35,0,2.4,.82);
+      orePress(group);
+    }else{
+      arcade(group,6,0,5,5,true);
+      arcade(group,12.5,-3,9,10,true);
+      arcade(group,18,4,4,4,true);
+    }
+    return group;
+  }
   const matrix=new T.Matrix4();
-  let last:Game|undefined,revision=-1,ox=0,oy=0,cacheCount=-1;
-  function update(game:Game,cx:number,cy:number,hw:number,hh:number){
+  let last:Game|undefined,lastFloor=-1,revision=-1,ox=0,oy=0,cacheCount=-1;
+  function update(game:Game,cx:number,cy:number,hw:number,hh:number,time:number){
     const mine=game.goldshaft;
     root.visible=!!mine;
     if(!mine)return;
     const floor=mine.surface;
-    const first=Math.max(0,Math.ceil((floor-mineHeight-firstStop)/stopSpacing));
+    let count=0;
+    for(const g of mine.growths){
+      if(Math.abs(g.x-cx)>hw+3 || Math.abs(g.y-cy)>hh+5)continue;
+      const i=Math.floor(g.x)+g.y*mineWidth;
+      if(!game.cave.solid[i-mineWidth] || game.cave.solid[i])continue;
+      if(!fungi[count]){
+        const group=new T.Group();
+        group.add(clump.clone(),tall.clone());
+        fungi[count]=group;
+        root.add(fungi[count]);
+      }
+      const mesh=fungi[count++];
+      mesh.visible=true;
+      mesh.children[0].visible=g.size<3;
+      mesh.children[1].visible=g.size>=3;
+      const scale=g.size>=3 ? 1 : g.size;
+      mesh.scale.set(scale*(i%2?-1:1),scale,1);
+      mesh.position.set(g.x,g.y-.1,-.72);
+    }
+    for(let i=count;i<fungi.length;i++)fungi[i].visible=false;
+    const pit=mine.branches.find(b=>b.pit && Math.abs(cy-b.floor)<hh+5)?.pit;
+    sink.visible=!!pit && cx>pit.left-hw && cx<pit.right+hw;
+    if(pit && sink.visible){
+      sink.position.set((pit.left+pit.right)/2,pit.y,0);
+      if(sandTick!==Math.floor(time*18)){sandTick=Math.floor(time*18);sand.paint(time);}
+    }
+    const stops=mine.stopsBetween(floor-mineHeight,floor+4);
+    line(floor,mine.lineDepth);
     landings.forEach(([off,on],i)=>{
-      const d=i===0 ? 0 : firstStop+(first+i-1)*stopSpacing;
+      const d=i===0 ? 0 : stops.next().value;
+      const spur=spurs[i];
+      spur.visible=false;
+      if(d===undefined){off.visible=on.visible=false;return;}
       const live=d===0 ? mine.stations.size>1 : mine.stations.has(d);
       const visible=Math.abs(floor-d-cy)<hh+4;
       off.visible=visible && !live;
       on.visible=visible && live;
-      if(visible)(live ? on : off).position.set(liftX,floor-d,-.24);
+      if(visible){
+        const x=mine.landingX(d);
+        (live ? on : off).position.set(x,floor-d+.86/7,.86);
+        if(live && x!==liftX){
+          spur.visible=true;
+          spur.position.set((x+liftX)/2,floor-d+2.35,-.35);
+          spur.scale.x=spur.material.map!.repeat.x=Math.abs(x-liftX);
+        }
+      }
     });
     const d=floor-cy;
     const from=mine.gem(d-5),to=mine.gem(d+5);
@@ -199,6 +727,20 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     }
     lining.material.color.lerpColors(tint[from],tint[to],mix);
     lining.material.opacity=T.MathUtils.lerp(opacity[from],opacity[to],mix);
+    const near=mine.branchAt({x:cx,y:cy});
+    if(near){
+      const fade=T.MathUtils.smoothstep(Math.min(cx-near.left,near.right+1-cx,cy-near.bottom,near.top-cy),0,6);
+      const shade={grove:4,vents:5,sand:6,snow:2,lake:4,keep:6,acid:4,caldera:3,vault:1}[near.kind];
+      lining.material.color.lerp(tint[shade],fade);
+      lining.material.opacity=T.MathUtils.lerp(lining.material.opacity,opacity[shade],fade);
+    }
+    const lair=mine.arenaTint(cx,cy);
+    if(lair){
+      const fade=T.MathUtils.smoothstep(lair.t,2,8)*(1-T.MathUtils.smoothstep(lair.t,lair.wall,lair.wall+4))*
+        (1-T.MathUtils.smoothstep(Math.abs(lair.dy+3),5,8));
+      lining.material.color.lerp(tint[lair.zone],fade);
+      lining.material.opacity=T.MathUtils.lerp(lining.material.opacity,opacity[lair.zone],fade);
+    }
     lining.visible=lining.material.opacity>0;
     lining.scale.set(hw*2+1,hh*2+1,1);
     lining.position.set(cx,cy-4/7,-4);
@@ -212,14 +754,38 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     sky.material.map!.offset.x=(cx-115)*.001;
     base.visible=floor-cy<hh+1;
     base.position.y=floor;
-    if(base.visible)items.forEach(([original,upgrade],i)=>{
+    if(base.visible)items.forEach((icons,i)=>{
       const stall=counter[i],stocked=!!mine.next(game,stall);
-      original.visible=stocked && (stall.kind==='protection' ? !mine.scuba : !game.owned.has(stall.kind));
-      upgrade.visible=stocked && !original.visible;
+      const slot=stall.kind==='protection' ? Math.min(2,mine.protection) :
+        stall.kind==='jet' || stall.kind==='shovel' || stall.kind==='pickaxe' || stall.kind==='drill' ?
+        Number(game.owned.has(stall.kind)) : 0;
+      icons.forEach((icon,index)=>icon.visible=stocked && index===slot);
     });
     const {x,y}=game.player.translation();
     if(last===game && revision===game.cave.revision && cacheCount===mine.caches.length &&
-       Math.abs(x-ox)<12 && Math.abs(y-oy)<12 && !game.bossEnding)return;
+       Math.abs(x-ox)<12 && Math.abs(y-oy)<12 && !game.bossEnding)return sparkle(game,cx,cy,hw,hh,time);
+    if(last!==game || floor!==lastFloor){
+      lastFloor=floor;
+      for(const pool of scenery.values())for(const group of pool)group.visible=false;
+      function place(zone:number,side:number,x:number,y:number){
+        let pool=scenery.get(zone);
+        if(!pool)scenery.set(zone,pool=[]);
+        let group=pool.find(g=>!g.visible);
+        if(!group){
+          group=pool[0]?.clone() ?? (zone<10 ? buildRoom(zone) : alcove(zone-10));
+          pool.push(group);
+          root.add(group);
+        }
+        group.visible=true;
+        group.scale.x=side;
+        group.position.set(x,y,0);
+      }
+      for(const room of mine.frontierRooms())place(room.zone,room.side,mineWidth/2+.5,room.floor);
+      for(const b of mine.branches)if(b.kind==='keep')place(7,b.side,b.x(0)+.5,b.floor);
+      for(const c of mine.crossings()){
+        place(10+c.kind,c.side,mineWidth/2+c.side*(c.turn+5.5)+.5,floor-c.d-7);
+      }
+    }
     cacheCount=mine.caches.length;
     treasure.count=banners.count=0;
     for(const c of mine.caches){
@@ -233,19 +799,68 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     treasure.instanceMatrix.needsUpdate=banners.instanceMatrix.needsUpdate=true;
     ox=x;oy=y;
     last=game;revision=game.cave.revision;
+    embedded.length=0;
     for(const gems of ores)gems.count=0;
     for(let j=Math.max(0,Math.floor(y)-36);j<Math.min(mineHeight,y+36);j++){
-      const ordinary=ores[mine.gem(floor-j-1)];
+      const depth=floor-j-1;
       for(let i=Math.max(0,Math.floor(x)-48);i<Math.min(mineWidth,x+48);i++){
         const n=mine.ore[i+j*mineWidth];
         if(!n)continue;
-        const gems=n<rareVeins[0].value ? ordinary : ores[4+rareVeins.findIndex(v=>v.value===n)];
+        const gem=mine.oreGem(n,depth),gems=ores[gem];
         if(gems.count>=gems.instanceMatrix.count)continue;
-        matrix.makeRotationZ((i+j)%2?Math.PI:0).setPosition(i+.5,j+.5,.88);
+        const flip=(i+j)%2 ? -1 : 1;
+        const phase=((Math.imul(i,73856093)^Math.imul(depth,19349663))>>>0)%997/997;
+        embedded.push({x:i+.5,y:j+.5,gem,phase,flip});
+        matrix.makeRotationZ(flip<0?Math.PI:0).setPosition(i+.5,j+.5,.88);
         gems.setMatrixAt(gems.count++,matrix);
       }
     }
     for(const gems of ores)if(gems.count)gems.instanceMatrix.needsUpdate=true;
+    sparkle(game,cx,cy,hw,hh,time);
   }
-  return {root,update};
+  return {root,update,treasureIcon:(gem:number)=>icons[gem]};
+}
+
+// Project the signs at the canopy, but typeset them at HUD resolution.
+export function marketSigns(stage:HTMLElement){
+  const layer=document.createElement('div');
+  layer.className='mine-market';
+  stage.append(layer);
+  const signs=[...counter,{x:anvilX,kind:'repair'} as const].map(stall=>{
+    const board=document.createElement('div');
+    board.innerHTML='<strong></strong><span></span><b></b>';
+    layer.append(board);
+    return {board,stall};
+  });
+  const point=new T.Vector3();
+  return (game:Game,camera:T.OrthographicCamera,width:number,height:number)=>{
+    const mine=game.goldshaft;
+    layer.hidden=!mine || mine.surface-camera.position.y>4;
+    if(!mine || layer.hidden)return;
+    const tile=width/(camera.right-camera.left);
+    const player=game.player.translation();
+    signs.forEach(({board,stall})=>{
+      const repair=stall.kind==='repair';
+      point.set(stall.x,mine.surface+(repair?2.58:2.32),-.35).project(camera);
+      const distance=Math.abs(player.x-stall.x);
+      board.hidden=Math.abs(point.x)>1.3 || Math.abs(point.y)>1.3 || (tile<30 && distance>1.5);
+      if(board.hidden)return;
+      const item=repair ? undefined : mine.next(game,stall);
+      const name=repair ? 'Repair' : item?.name ?? stall.stock[stall.stock.length-1].name;
+      const total=repair ? mine.repairQuote('all').price : 0;
+      const price=repair ? (total ? 'All · '+total+' G' : mine.repairKit ? 'Kit packed' : 'Kit · '+repairKitPrice+' G') :
+        item ? item.price+' G'+('cores' in item?' + '+item.cores+' core'+(item.cores>1?'s':''):'') : 'Owned';
+      const depth=item?.depth ? item.depth+' m' : '';
+      const active=distance<1.25 && Math.abs(player.y-mine.surface-.8)<.45;
+      board.classList.toggle('selected',active);
+      board.classList.toggle('sold',!repair && !item);
+      board.classList.toggle('locked',!!item && item.depth>mine.best);
+      for(const [j,text] of [name,depth,price].entries()){
+        if(board.children[j].textContent!==text)board.children[j].textContent=text;
+      }
+      board.style.width=Math.max(90,Math.min(168,Math.floor(tile*2.85)))+'px';
+      board.style.fontSize=Math.max(11,Math.min(16,Math.floor(tile*.34)))+'px';
+      board.style.transform='translate('+Math.round((1+point.x)*width/2)+'px,'+Math.round((1-point.y)*height/2)+'px) translate(-50%,-100%)';
+    });
+  };
 }

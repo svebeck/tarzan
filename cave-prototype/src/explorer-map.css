@@ -3,6 +3,15 @@
   font:700 14px monospace;padding:6px 12px;cursor:pointer;pointer-events:auto;
 }
 #chart-button{position:absolute;left:2%;top:clamp(92px,17%,138px);z-index:5}
+#purse[data-mine] #chart-button{position:static;width:100%;margin-top:6px;padding:5px;font:inherit}
+#explorer-map.mine-map :is(.royal-journal,.world-key),#explorer-map:not(.mine-map) .mine-key{display:none}
+#explorer-map .mine-key{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px clamp(6px,2vw,24px);vertical-align:middle}
+#explorer-map .mine-key em{font-style:normal;color:#74ffcf;white-space:nowrap}
+#explorer-map .mine-key em:last-of-type{color:#ffc557}
+#explorer-map .chart-key :is(.mine-key,.world-key){white-space:normal}
+#explorer-map:not(.mine-map) #material-legend .mine-only,
+#explorer-map.mine-map #material-legend .world-only{display:none}
+#explorer-map.mine-map footer{grid-row:5}
 #explorer-map[open]{
   display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto;grid-template-columns:minmax(0,1fr);
   width:min(94vw,1200px);height:88dvh;max-height:92dvh;
