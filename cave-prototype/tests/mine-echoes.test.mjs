@@ -4,7 +4,8 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import {Goldshaft,mineWidth as w} from '../src/goldshaft.ts';
 import {Game,STEP} from '../src/game.ts';
 import {mapShell,mapMaw,mapAir} from '../src/survey.ts';
-import {fossils,mawPoses} from '../src/mine-echo-art.ts';
+import {fossils,gazeFrames,mawPoses} from '../src/mine-echo-art.ts';
+import {palette} from '../src/pixel-palette.ts';
 await RAPIER.init();
 
 function visit(t,seed=97,offset=768,x=83,y=121){
@@ -27,6 +28,25 @@ test('shells keep their tile size and the wider jaws open from a fixed crown',()
   for(const rows of mawPoses){
     assert.ok(rows.length===32 && rows.every(row=>row.length===44));
     assert.deepEqual(rows.slice(0,12),mawPoses[0].slice(0,12));
+  }
+});
+
+test('the shell lights in place and the Sleeper uncovers a fixed iris',()=>{
+  const mask=rows=>rows.join('').replace(/[^.]/g,'#');
+  assert.equal(mask(fossils[0]),mask(fossils[1]));
+  assert.notDeepEqual(fossils[0],fossils[1]);
+  for(const rows of [...fossils,...gazeFrames]){
+    for(const key of new Set(rows.join('')))assert.ok(key==='.' || palette[key],key);
+  }
+  const open=gazeFrames.at(-1).join('');
+  assert.doesNotMatch(gazeFrames[0].join(''),/[YgywW]/);
+  assert.match(open,/[YgywW]/);
+  for(const frame of gazeFrames){
+    assert.ok(frame.length===44 && frame.every(row=>row.length===104));
+    const pixels=frame.join('');
+    for(let i=0;i<pixels.length;i++){
+      if(/[YgywW]/.test(pixels[i]))assert.equal(pixels[i],open[i]);
+    }
   }
 });
 

@@ -2,30 +2,32 @@ import type * as T from 'three';
 import {spritePart,recolor} from './pixel-sheet.ts';
 import type {MineEchoes} from './mine-echoes.ts';
 
+// Choir shell, hand-plotted from concepts/emberdeep/choir-shell.png.
 const shell=[
-  '......kk...k.....kk...',
-  '.....kak..kTk...kak...',
-  '...kkTakkkakk..katk...',
-  '..kaktTaaaaakkkTtk....',
-  '..ktkaLLlllllaakkkk...',
-  '.kkaLhWWcccccllTaak...',
-  '.kaLwccBbkkkbBcaTtkk..',
-  '.klwcBkkTaaaTkbclaktk.',
-  'ktLwBktalLLLlakBcaTk..',
-  'kaLcBkatLbBBwltkcaTkk.',
-  'kalcBktlBkywclakcaTtak',
-  'kTlcBktlBkBBblakcatkk.',
-  'kTalcBktlLLLLakBcaTk..',
-  '.ktalcBkkTTTkkBcaTk...',
-  'kkTtalcBBBBBBccaTtkk..',
-  'kattTaallllllaTtkTak..',
-  '.kkkTTTTaaTTtktk.ktk..',
-  '...ktakkttkTk.ktk.k...',
-  '..kTtk.ktk.ktk.ktk....',
-  '..kkk..ktk..kk..kk....',
-  '.......kk.............',
-  '......................'
+  '.........Sk..kSS...kEE',
+  '.....SkkSEmkkESk.kSSk.',
+  '....kSmSmqqmSqkkmSk...',
+  '..k.mSdmGqqmkkmMmmk.SS',
+  '..SkkSmGqGAqqmSqkmSSk.',
+  '.kSSqmGAlllllAqmmSkk..',
+  '.kmSSqAlmqkqmllqkmkk..',
+  'kmqkmGlSGqqGkmklqmSSk.',
+  'SmmGAlqGAlllGkSklGqmk.',
+  'kSSmqlSqlqqAlqGqlqmmSk',
+  'kmqqGlGqlLqqlqSklmSSmk',
+  'SkmGAlqmGllqlqGqlqqmk.',
+  'kSSmqqllmGqGlqSAlmGmk.',
+  'kmqGAmkAllllGSGlqmSSk.',
+  '.kmmSkGmqqGmGqlGmSkmk.',
+  '.kkSSqAmSGqGAlqSSSmSk.',
+  '..kSkGmSqGmlGmSqGGqmmS',
+  '..kmqSkGmSqmESkqAAGGqS',
+  '...kmkGmSkmESqGqAlGAAk',
+  '.....kmkkGSSkqGAlLAlk.',
+  '.......kkmSkqASllLlk..',
+  '..........k..k.SkSkS..',
 ];
+const singingShell=recolor(shell,{G:'A',A:'l',l:'L',L:'W',E:'w'});
 // Hand-plotted from concepts/emberdeep/ceiling-maw.png. The stone plates
 // stay anchored while the fangs part around the strand at (22,22).
 const crown=[
@@ -105,7 +107,7 @@ export const mawPoses=[clenched,parting,open].map(jaw=>{
   while(rows.length<32)rows.push('.'.repeat(44));
   return rows;
 });
-export const fossils=[shell,recolor(shell,{T:'a',a:'l',l:'L',L:'W',B:'g',c:'y',b:'c'}),...mawPoses];
+export const fossils=[shell,singingShell,...mawPoses];
 const barb=[
   '.....kVVPHVk....',
   '....kVPPPVVk....',
@@ -157,35 +159,106 @@ const rightBend=[
   '.....kVPVPVk....'
 ];
 
-// The far eye looks through gaps in the rock. Paint stepped lids at native
-// resolution once, so blinking never squashes the iris or distorts the pupil.
-function sleeperFrame(open:number){
-  const half=[47,46,45,43,42,41,39,38,36,34,32,30,27,24,21,18,14,10,5];
-  const rows:string[]=[];
-  for(let y=-22;y<22;y++){
-    let row='';
-    for(let x=-52;x<52;x++){
-      const v=Math.floor(Math.abs(y+.5)),u=Math.floor(Math.abs(x+.5));
-      const lid=half[v+18-open] ?? -8;
-      const rim=u-lid;
-      const dist=Math.floor(Math.hypot(x,y));
-      const vein=(u+v*3+Math.floor(u/6))%13;
-      let c='.';
-      if(rim<=0){
-        const spoke=Math.floor(Math.atan2(y,x)*14);
-        c=dist>19 ? (vein<2?'T':rim>-5?'q':'G') : dist>17?'k':dist>15?'R':
-          u<1+Math.floor((19-v)/5)?'k':dist>12?(spoke%3?'O':'r'):dist>9?(spoke%4?'Y':'g'):'y';
-        if(x>=-10 && x<=-6 && y>=-9 && y<=-5 && dist<13 || x===-4 && y===-4)c='W';
-        if(y<0 && rim>-7)c=dist>17?'q':dist>11?'R':'k';
-      }else if(rim<=6)c=rim<=2?'k':rim<=4?'U':'v';
-      else if(v<22 && u<56-v)c=vein===0 || vein===1?'u':'v';
-      row+=c;
-    }
-    rows.push(row);
-  }
-  return rows;
-}
-const gazeFrames=[1,3,6,9,13,16,18].map(sleeperFrame);
+// The Sleeper, hand-plotted from concepts/emberdeep/sleeper-eye.png.
+const iris=[
+  '..............................kkkkkkkkkkkkKKKKKKKKKKKKKKKKkkkkkkkkkkkkkkkk..............................',
+  '..............................kkkkkkkkkkkkkkkbbkkkKKKkkkbbbbkkkKKKKkkkkkkk..............................',
+  '.......................kkkKKKKkkkkkbbkkkbbkkbbkkbbkkKkbkbkbbbkkkbbkkkkkkkkkkKKKKK.......................',
+  '......................kkqkkkKKkkbkbbbkkbbbkbBbkbbkbKKbbbkbBbbbbbbkkbbkkkkkkqkkvkkKKK....................',
+  '....................kkkqkkqkkkkbbbbBbbbbbBbBBbbBbBbKKBbBbbBBbBBBbBbbbbkkbkkqqkvkkqkkkKK.................',
+  '..................kkkqkqkkqqkkkkkbbBBbbBbbBcBBbBcBkKKKbBBcBbcBcbbSwwEbbbkkqGqkVkkqkqkkkKK...............',
+  '................kkkvkqqqqkkqkkqkkBbBcBBbbBccBcBcBBKKKKBcBcBccBBEwWWEBBbbkkqGqvkkqqqkkqkkkKK.............',
+  '..............kkqqkvkkGqqqkqqkqkkccBBBBcBBcccgBcgcKKKKcgccccBEwWwhScBbbBkkqGqvkkqGqkqqkqkkkKK...........',
+  '.............kkkqqkvvkqGqqkGqkkkbBBcccBcgcggcggggcKKKKgcgggccgwEccBBccBBkkqGqvkqGqkvvkqGqkkkkKK.........',
+  '...........kkkvkqqqkvkqGGqkGGqkbBBBccggccgggYggYYgKKKKYggYgcccgccBcBBBcBBkqGkvqGqvVkqqGqkkqqkkkK........',
+  '.........kkkqqkvkkqqvkqAGqkqGqkbbcccgccggYgYYYYyyKKKKKKYYggYgggcggcccBBbbkGGvVqGvkkqGGkkqqGGqkkK........',
+  '........kkkqqqqkVvkkkvqqGGqkqqkbBBcccggggYYYYyyyyKKKKKKyyYYYgggcccggccBbbkGqVqGvkkqGqkkqGGqkkkKK........',
+  '........KkkkkqqqkkVVVvkkqGqkqqkbbBBcggcggYyyyywyyKKKKKKyyyyYYYggggccccBBbkGvVqVkkqGqkqGGqkkkKKK.........',
+  '........KKkkqkkkkkkkkVvkqAGqkqkbccgcccgggYgYYyywwKKKKKKwwyyyyYYYYgggcBBBbkqVPVkkGGkkqAqkkqkkKK..........',
+  '.........KKkkqqqqGGGqkVvkqAGqkkbBBcccgggggYYYywywKKKKKKwyyyYYggggccccccBbkvPVkqGGkkGGkvvkkkKK...........',
+  '...........KkkqqqkkqGqkVvkqAGqkbbBBcgcggYgYyywyygyKKKKyyYyyyYggggcggccBbbkPVkqGAqqGqvVkqkkKK............',
+  '.............kkkqqqkqGqkVvkqAGkkbBccgggggYYYYyYyYyKKKKyyYYyYYYgggcccBBBbkkVkqAAqqGvVkqqkkKK.............',
+  '...............KkkqGqqGqkVvkqAqkkBcBggcggYYYyYyyYgKKKKygYYyYgYYggggccBBkkqkqAGqqGvkkqkkKK...............',
+  '.................KkkGqqGqkVvkqGqkkBccgggYggyygYyyYKKKKYyYgYYygYggcggcBkkqGqAGqqvVqqqkkK.................',
+  '...................kkGqqGqkVvkAGqkkccgcYggYygYYyyYgKKYyygYYgYgYYggcBBkkqGGAGqqvVqqkkk...................',
+  '....................kkkqqGqkkVqAGqkkcgggcYggYgyyyYgKKYyygYgYYgggcgcBkkqGAqGqvvqqkkk.....................',
+  '......................kkqqGqkkqqAGqkkcggggYgYYgYyyYKKgYyygYgYgcgccBkkqGAqqqvqqkkk.......................',
+  '.......................kkkqGqkGqqAGqkkcgYggYgYYgYyygYyyYggYggggccBkkqGAqqGqqkkk.........................',
+  '..........................kkkkqGGqqGqkkccgYgYYgYggYgYYgggYgYggcBBkkqGAqqGGkkk...........................',
+];
+const upperLid=[
+  '.....................................kkdmmk..............kdk....kdddk...................................',
+  '...............k.....kdkk........kkddmmmkk.......kkddkkddmkkkddmmmkk....................................',
+  '..............vd..kkdddk.....kkkdddmmmmkdkk...kkdddmmmmmdkddmmmmkk...kkdddk......................k......',
+  '...........vvvdk.kdddmkk..kkddmmmMmmmkkdkk.kkddmmmmMmmkkdmMmmmkk.kkdddmmkk..................kkdddk......',
+  '.........vVvkkkdddmmdkk.kkddmmmMmmmkdddk.kkddmmmmMMmdkdmMMMMkkkddmmmmkkk.kdk.........kkkdddddmmk........',
+  '......vvVvk..kkdmmmkdk.kddmmmMmmmkkdddkdddmMmmmMMmmMmmMMMMkkddddmmkkkdddddkk.....kkkddmmmmmmdkk.........',
+  '.....vPVk..kkddmmkkdk.kddmmMmmmkkddmmkdmmMMmmMMMmmMMMMMMMkkddmmkkkddmmmkkk..kkdddmmmmmMMmmkk...kkddk....',
+  '.....vVkkkddmmmkkdkkkddmmmMmmkkddMMmkmmmMmmMMmmmMMMMMMMkkddkkkddmmmkkkddkkdddmmmMMMmmkkk.kkkdddmmkk.....',
+  '....vVkkddmmmkkkddkddmmmMMmmkdmmMMmkdmMmmMMmmMMmmkkkkkddkkkkkkddkkkdddkkddmmmmMMMmkkkdddddmmmkkk........',
+  '....VvddmmkkkdddkddmmmMMmmkdmMMmMkkdmmkmmmMMMkkkddkkkkkkkkkkkkkkkkkkkkkkdmMMMMMkkddmmmMMmmkkk..kkddmkk..',
+  '...vVddmkkddmmkkdmmMMmmmMmmmMMmkkkmmkkkMMkkkddkkkkkkkkkkk..............kkkkkddmmmMMMMmmkkddddddmmkkk....',
+  '..vVdmmkddmmkkdmMMmmmMMmmMMmmkkkdmkkkMkkdkkkKKKKK.........................kkkkkkkkmmkkdddmmmMMmmkk......',
+  '.kVdmmkdmmkkdmmmMmmMMmmmMmmkkkdmkkkMkkkKK........................................kkkkkmmMMMmmkkkdddkk...',
+  'kVdmkkmmkkdmmMMmmMmmmkMMkkkkdmmkkkKK.................................................kkMkkkddmmmMmmkkk..',
+  'vVkkmmkkdmmMMmmMmmkkdMkkkdmmMkkK........................................................kkkkMMMkkkddmkk.',
+  'VvmmkkdmMMMmmkkkdkMMkkkddmmkkK..............................................................kkkdddmmMmk.',
+  'dmkkdmMMmmkkkddkMkkkKKkmmMkk..................................................................kkkMMmmkk.',
+  'kkdmMmmmkkkdmMkkKKK..kmMk.......................................................................kkkMkk..',
+  'dmMMmkkkmmMkkKK.....kMkk...........................................................................kkk..',
+  'MmmkkkMMkkK.........kk..................................................................................',
+  'kkkmmkkK................................................................................................',
+  'MkkkK...................................................................................................',
+];
+const lowerLid=[
+  '...................................................................................................kkk..',
+  '................................................................................................kkkMmk..',
+  '.............................................................................................kkkMMMmk...',
+  '...kkk...................................................................................kkkMMMMmmkk....',
+  '..kdmMkkk.............................................................................kkkMMMMmmkkdk.....',
+  '.kddmmMMMkkkk.....................................................................kkkkMMMmmkkkddkk......',
+  '.kddkkmmmMMMMkkkkkk....k.......................................................kkkMMMmmmkkkdddmkk.......',
+  '.kdkkkddkkmmmmMMMMkkkkkMk.................................................kkkkkMMMmmmkkkdddmmkkk........',
+  '.kkkddkdddddkkkkmMMMkkkMMk...................k........................kkkkMMMMMmmkkkddmmMmmkkdk.........',
+  '..kddkddmmkkkddkkkmmMMkkMMkk.............kkkMk....................kkkkMMMMmmkkkkkdmmMMmmkkkddkk.........',
+  '.kddkdmkkkdddmkkddkkmmMkmmMMkkk......kkkkMMmk................kkkkkMMMMmmkkkdddmmmMMmkkkdddddkk..........',
+  '.kdkmmkkdddkk...kkdkkmmmkmmmMMMkkkkkkMMMmmkk.............kkkkMMMMMmmkkkdddmMMMMmmkkkdddkkdddk...........',
+  '.kkmkkkddkk.......kkdkkmmmkkkmmmmMMMmmmkkkMkkkkkkkkkkkkkkMMMMmmmkkkmMkkkdmMmmkkkdddddkkkddkk............',
+  '..kkkddkk..........kddkkkmmkkkmmMMmmkkkdmMMMmmmmMMMMMMmmmMmmkkkddMMmkddmmmkkkddddkkkVVVVvk..............',
+  '....kkk.........kkkddmmkkkkmmMMMmmkkkddmmmkkmmmmmMmmmmmkkkddmmMMmmkkddmmkkdmmkkvvVPPVvvvk...............',
+  '.............kkddmmmkkkddmmMMmmkkkdddmmkkkdmMkkkmkkkkkkddmmMMMmmkkkddmkkdmMkkvvPPVvkk...................',
+  '..........kkddmmmkkkdddmmMmmkkkdddmMkkkddmmkkkdk..kkdmmmMmmkkkdddmmkkddmmkkvVPVvkk......................',
+  '.........kddmmkkkddddmmMmmkkkddmmkkkddmmmkkkdk..kkdmmMmmkkkddmmmkkkddmmmkvVPvk..........................',
+  '........kddkkkdddmmmMmmkkkddmmkkkddmmkkkddkk...kddmmmkkkdddmkkk..kdmmkvvVVvk............................',
+  '........kk.kdddmmMmmkkkddmmkkk.kddkkkddkkk.....kdkkkkkddmmkk...kkdkkvVVvk...............................',
+  '.........kddmmkkk...kddkkkk...kdk..kkk..........k....kdkk....kkk..vVvk..................................',
+  '.........kkk.........kk.......k......................kk..........vvk....................................',
+];
+
+// Slide the inner plates over the fixed iris. Stop each column at its own
+// seam so the asymmetric lids meet without exposing gaps between plates.
+const socket=[...upperLid,...lowerLid];
+const seam=Array.from({length:104},(_,x)=>{
+  let top=22,bottom=22;
+  while(top>0 && socket[top-1][x]==='.')top--;
+  while(bottom<44 && socket[bottom][x]==='.')bottom++;
+  return {top,bottom,mid:Math.floor((top+bottom)/2)};
+});
+export const gazeFrames=[0,2,4,6,8,10,12].map(open=>socket.map((row,y)=>{
+  const surface=iris[y-10];
+  if(!surface)return row;
+  return [...row].map((rock,x)=>{
+    if(rock!=='.' || surface[x]==='.')return rock;
+    const {top,bottom,mid}=seam[x];
+    const above=y<mid;
+    const travel=above?mid-top:bottom-mid;
+    const shift=Math.round(travel*(12-open)/12);
+    const source=above?y-shift:y+shift;
+    if(source>=top && source<bottom)return surface[x];
+    const plate=socket[source]?.[x];
+    return !plate || plate==='.'?'k':plate;
+  }).join('');
+}));
 
 export function echoArt(root:T.Group){
   const art=fossils.map(rows=>spritePart([rows,rows[0].length,rows.length,rows[0].length/2,11]));
