@@ -245,6 +245,28 @@ export class GameAudio {
     pulse.start(now);pulse.stop(now+.018);
   }
 
+  mineCue(cue:'heart'|'critical'|'fuel'|'empty'|'air'|'armour'|'wear'|'break'|'record'|'milestone'){
+    // Short, non-looping effects follow the same pause, volume and mute rules
+    // as the pickup chimes. Layer an audible overtone for small phone speakers.
+    switch(cue){
+      case 'heart':
+      case 'critical':{
+        const second=cue==='critical' ? .14 : .21;
+        return this.chime([[0,86,.19,.15],[0,172,.09,.052],[second,70,.23,.13],[second,140,.13,.045]],false);
+      }
+      case 'fuel':return this.chime([[0,132,.09,.07],[.1,103,.13,.08]],false);
+      case 'empty':return this.chime([[0,320,.1,.07],[.1,166,.18,.065],[.2,88,.25,.07]],false);
+      case 'air':return this.chime([[0,460,.19,.11],[.21,370,.26,.12]],true);
+      case 'wear':return this.chime([[0,1330,.18,.05],[0,2090,.09,.035]],false);
+      case 'break':
+      case 'armour':
+        this.playEffect('plateClick',.9);
+        return this.chime([[0,854,.22,.07],[.04,1227,.13,.055],[.09,512,.26,.07],[.15,311,.22,.045]],false);
+      case 'record':return this.pickup(false);
+      case 'milestone':return this.pickup(true);
+    }
+  }
+
   mineral(crystal:boolean,submerged:boolean){
     const ctx=this.context;
     if(!ctx || this.paused || this.muted || ctx.currentTime<this.nextMineral)return;

@@ -203,7 +203,7 @@ test('walking through the settlement in either direction keeps surface interacti
     walk(game,x);
     assert.equal(mine.surfaceSite(game),site);
     assert.equal(mine.atAnvil(game),site==='smith');
-    assert.ok(!mine.stall(game.player.translation()));
+    assert.ok(!mine.stall(game));
   }
   board.credit('ore',100);
   assert.equal(board.progress,0);

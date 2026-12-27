@@ -117,8 +117,7 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 .mine-market .selected {border-color:#ffdf75;background:#482328}
 .mine-market .sold,.mine-market .sold b {color:#cebbc5}
 #mine-supplies {font-variant-numeric:tabular-nums;line-height:1.55;color:#9be5f3}
-#mine-reserve[data-empty],#mine-bonus {color:#ffd275}
-#mine-contract {color:#8df4ce;font-size:.88em;text-wrap:balance}
+#mine-bonus {color:#ffd275}
 #fuel [data-mouse-button] {width:15px;height:20px}
 [data-emberdeep] .mission #objective:has(kbd) {line-height:1.6}
 .control-tooltip {

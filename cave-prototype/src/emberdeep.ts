@@ -20,7 +20,7 @@ import type { Weather } from './weather.ts';
 import { trailScenery } from './trail-art.ts';
 import { dolphins, type Lagoon } from './lagoon.ts';
 import {alignActorSprites,pixelMap,pixels,recolor,spriteMap} from './pixel-sheet.ts';
-import {abilityPixels,toolPixels} from './pickup-pixels.ts';
+import {abilityPixels,handPixels,toolPixels} from './pickup-pixels.ts';
 import { climbingMiner } from './climber.ts';
 import {heatSuit,heatColors,radSuit,radColors,mantleArt,gravityBoot,airTank,regulator,diveMask,baseArmour,type HeroArmour} from './hero-armour.ts';
 import type { IdlePose } from './idle-animation.ts';
@@ -499,16 +499,17 @@ function sprite(rows:readonly string[],x:number,y:number,z:number) {
   return plane(pixelMap(new T.CanvasTexture(canvas)),canvas.width/22,canvas.height/22,x,y,z);
 }
 
-export function pixelJetpack(texture:T.Texture) {
-  // The brass bell sits at the origin so the exhaust pivots with the nozzle.
-  const pack=new T.Group();
-  pack.position.set(-.49,-.13,.115);
-  pack.add(sprite([
+const jetTank=[
     '...kkkkk...', '..kyggBbk..', '.kBBBBbbkk.', 'khhhMMmmmk.', 'kMttttttmk.',
     'ktlWllaatk.', 'ktWllaaTtk.', 'ktllaaTTtk.', 'ktlaaTTttk.', 'kgyggcBBbk.',
     'kBccBBBbbk.', 'ktaTTtttok.', 'kTTtttookk.', '.kMmmmmvk..', '..kBBbbk...',
     '.kgygcBBk..', 'kgyyggcBBk.', 'kbbDDDbbbk.'
-  ],0,9/22,0));
+];
+export function pixelJetpack(texture:T.Texture) {
+  // The brass bell sits at the origin so the exhaust pivots with the nozzle.
+  const pack=new T.Group();
+  pack.position.set(-.49,-.13,.115);
+  pack.add(sprite(jetTank,0,9/22,0));
   const nozzle=new T.Group();
   pack.add(nozzle);
   const crown=[
@@ -776,10 +777,10 @@ function characterPreview(c:typeof characters[number]) {
   portrait.append(characterSheet(c,false,1,baseArmour),characterSheet(c,false,1,baseArmour,1));
   return portrait;
 }
-export function journalHero(id:Character,armour=baseArmour) {
-  return characterSheet(characters.find(c=>c.id===id)!,true,1,armour);
+export function journalHero(id:Character,armour=baseArmour,jet=false) {
+  return characterSheet(characters.find(c=>c.id===id)!,true,1,armour,0,jet);
 }
-function characterSheet(c:typeof characters[number],map:boolean,frames:number,armour:HeroArmour,firstFrame=0) {
+function characterSheet(c:typeof characters[number],map:boolean,frames:number,armour:HeroArmour,firstFrame=0,jet=false) {
   const sheet=document.createElement('canvas');
   // Extra scenery on the sides fills the wider cards on short screens.
   sheet.width=map ? 48 : 144;sheet.height=48*frames;
@@ -790,6 +791,7 @@ function characterSheet(c:typeof characters[number],map:boolean,frames:number,ar
   const collar=heat || mantle!=='none' ? pixels(mantleArt[mantle]) : null;
   const face=pixels(c.face),body=pixels(gear.body),boot=pixels(armour.boots ? gravityBoot : gear.boot),arm=pixels(gear.arm);
   const tank=armour.tank && pixels(airTank);
+  const pack=jet && !tank && pixels(jetTank);
   const mask=armour.face==='mask' && pixels(diveMask);
   const mouth=armour.face!=='dry' && pixels(regulator);
   const scene=art[c.id==='hearthkeeper' ? 'cave' : c.id==='wayfarer' ? 'start' : 'snow'].image;
@@ -824,6 +826,7 @@ function characterSheet(c:typeof characters[number],map:boolean,frames:number,ar
     if(c.id==='wayfarer') ctx.drawImage(scarf,4,21+bob);
     sleeve(35+2*step,24);
     ctx.drawImage(body,13,21);
+    if(pack)ctx.drawImage(pack,6,18);
     if(tank)ctx.drawImage(tank,8,17);
     if(c.id==='wayfarer') ctx.drawImage(lantern,23,29);
     sleeve(22-3*step,24);
@@ -1221,10 +1224,7 @@ const badges={
 function pixelHud() {
   const icons={
     ...toolPixels,
-    hands:[
-      '...p.p.p....','..pppppp.p..','..spspsppp..','..spspspsp..','..spwpppsp..',
-      'p.sppppppp..','sppppppppp..','.sppppppps..','..spppppss..','...ssppss...','....ssss....'
-    ],
+    hands:handPixels,
   };
   for(const [name,rows] of Object.entries(icons)){
     const icon=pixels(rows);

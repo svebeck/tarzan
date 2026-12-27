@@ -167,6 +167,139 @@ test('tool thoughts match the blocked surface and equipment, and stay quiet whil
   }
 });
 
+function diggingRoom(material,openAt) {
+  const solid=new Uint8Array(WIDTH*HEIGHT);
+  for(let y=16;y<=24;y++)for(let x=16;x<=24;x++){
+    if(!openAt(x,y))solid[x+y*WIDTH]=material;
+  }
+  const game=new Game(undefined,{
+    layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)},
+    spawn:{x:20.5,y:20.81},pickups:[],crates:[],startingGear:['pickaxe','shovel','drill']
+  });
+  for(let i=0;i<60;i++)game.step(0);
+  return game;
+}
+
+test('all eight directions cut the previewed terrain with keyboard and pointer aim',()=>{
+  for(const [dx,dy] of [[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]]){
+    const direction=keyboardAim(dx,dy,1);
+    for(const tool of ['pickaxe','shovel','hands','drill'])for(const keyboard of [true,false]){
+      if(tool==='drill' && !keyboard)continue;
+      const game=diggingRoom(tool==='hands'?Material.Snow:Material.Clay,(x,y)=>x===20 && (y===20 || y===21));
+      try {
+        const label=JSON.stringify({tool,keyboard,dx,dy});
+        const p=game.player.translation(),cave=game.cave,before=cave.solid.slice();
+        let tiles;
+        if(tool==='drill'){
+          tiles=cave.drillTiles(p.x,p.y,direction.x,direction.y);
+          game.step(0,{drill:true,drillAim:direction});
+        }else{
+          const target=game.digTarget(direction.x,direction.y,tool,keyboard);
+          assert.ok(target,label);
+          tiles=game.digTiles(target.x,target.y,tool,direction,keyboard);
+          assert.ok(game.dig(target.x,target.y,tool,direction,keyboard),label);
+        }
+        assert.ok(tiles.some(i=>{
+          const x=i%WIDTH,y=Math.floor(i/WIDTH);
+          return (dx ? (x-20)*dx>0 : x===20) && (!dy || (y+.5-p.y)*dy>0);
+        }),label);
+        if(tool==='hands'){
+          assert.ok(cave.damage[tiles[0]]>0,label);
+        }else{
+          for(const i of tiles)before[i]=Material.Air;
+          assert.ok(before.every((m,i)=>cave.solid[i]===m),label);
+        }
+      } finally { game.dispose(); }
+    }
+  }
+});
+
+test('upward swings stop at a protected ceiling even with soft ground above it',()=>{
+  const game=diggingRoom(Material.Clay,(_,y)=>y===20 || y===21);
+  try {
+    const ceiling=20+22*WIDTH;
+    game.cave.solid[ceiling]=Material.Bedrock;
+    for(const tool of ['pickaxe','shovel']){
+      assert.equal(game.digTarget(0,1,tool,true),null);
+      assert.deepEqual(game.digTiles(20,23,tool,{x:0,y:1},true),[]);
+    }
+    assert.equal(game.terrainImpact({x:0,y:1},1.55,true)?.material,Material.Bedrock);
+  } finally { game.dispose(); }
+});
+
+test('a level shovel swing catches a head-height ledge before scooping the floor',()=>{
+  for(const side of [-1,1]){
+    const game=diggingRoom(Material.Clay,(x,y)=>y>=20 && (y===20 || (x-20)*side<1));
+    try {
+      assert.deepEqual(game.digTarget(side,0,'shovel',true),{x:20+side,y:21});
+    } finally { game.dispose(); }
+  }
+});
+
+function slopeMiner(side,offset,material=Material.Dirt) {
+  const solid=new Uint8Array(WIDTH*HEIGHT);
+  solid.fill(Material.Dirt,0,20*WIDTH);
+  const start=side>0 ? 21 : 0,end=side>0 ? WIDTH : 21;
+  solid.fill(material,20*WIDTH+start,20*WIDTH+end);
+  return new Game(undefined,{
+    layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)},
+    spawn:{x:21-side*offset,y:21.9},pickups:[],crates:[],startingGear:['pickaxe','shovel']
+  });
+}
+
+test('digging straight down catches the supporting slope and continues into the floor',()=>{
+  for(const side of [-1,1]) for(const [tool,offset,crouch] of [
+    ['pickaxe',.16,true],['pickaxe',.4,false],['shovel',.4,false]
+  ]){
+    const game=slopeMiner(side,offset);
+    try {
+      const step=()=>game.step(0,{vertical:crouch?-1:0});
+      for(let i=0;i<60;i++)step();
+      const start=game.player.translation();
+      assert.ok(game.grounded && game.groundSlope*side>.9);
+      assert.equal(game.crouching,crouch);
+      const support={x:side>0?21:20,y:20};
+      for(const keyboard of [true,false]){
+        assert.deepEqual(game.digTarget(0,-1,tool,keyboard),support);
+      }
+      for(let i=0;i<6;i++){
+        const target=game.digTarget(0,-1,tool,true);
+        assert.ok(target);
+        assert.ok(game.dig(target.x,target.y,tool,{x:0,y:-1},true));
+        for(let j=0;j<35;j++)step();
+      }
+      assert.equal(game.cave.solid[support.x+support.y*WIDTH],Material.Air);
+      assert.ok(game.player.translation().y<start.y-1);
+    } finally { game.dispose(); }
+  }
+});
+
+test('a downhill diagonal digs the lower landing or the slope crest on either side',()=>{
+  for(const side of [-1,1])for(const tool of ['pickaxe','shovel'])for(const offset of [.16,-.25]){
+    const game=slopeMiner(side,offset);
+    try{
+      for(let i=0;i<60;i++)game.step(0,{vertical:-1});
+      const direction=keyboardAim(-side,-1,-side);
+      const landing=offset>0 ? (side>0?19:22)+19*WIDTH : (side>0?21:20)+20*WIDTH;
+      const target=game.digTarget(direction.x,direction.y,tool,true);
+      assert.ok(target);
+      assert.deepEqual(game.digTiles(target.x,target.y,tool,direction,true),[landing]);
+      assert.ok(game.dig(target.x,target.y,tool,direction,true));
+      assert.ok(game.cave.damage[landing] || !game.cave.solid[landing]);
+    } finally { game.dispose(); }
+  }
+});
+
+test('a downward swing on a hard slope reports the actual blocker without mining past it',()=>{
+  const game=slopeMiner(1,.4,Material.Bedrock);
+  try {
+    for(let i=0;i<60;i++)game.step(0);
+    for(const tool of ['pickaxe','shovel'])assert.equal(game.digTarget(0,-1,tool,true),null);
+    assert.equal(game.terrainImpact({x:0,y:-1},1.55,true)?.material,Material.Bedrock);
+    assert.equal(game.shovelImpact({x:0,y:-1})?.material,Material.Bedrock);
+  } finally { game.dispose(); }
+});
+
 test('a crouched shovel can scoop the adjacent soft tile on a downward diagonal from flat ground', () => {
   for(const side of [-1,1]) {
     const solid=new Uint8Array(WIDTH*HEIGHT);

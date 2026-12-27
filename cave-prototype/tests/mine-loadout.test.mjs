@@ -5,6 +5,7 @@ import {Goldshaft,mineWidth as w} from '../src/goldshaft.ts';
 import {firstFold,foldGap} from '../src/mine-crossings.ts';
 import {Game,STEP} from '../src/game.ts';
 import {equipment,artifacts} from '../src/mine-loadout.ts';
+import {mineEquipment} from '../src/mine-equipment.ts';
 
 await RAPIER.init();
 
@@ -23,13 +24,46 @@ function prepared(t){
   return {mine,game};
 }
 
+test('Gear starts hidden and only shows acquired tools and finds',t=>{
+  const mine=new Goldshaft(1479),game=new Game(mine.seed,mine.level());
+  t.after(()=>game.dispose());
+  assert.equal(mine.hasEquipment(game),false);
+  game.owned.add('pickaxe');
+  assert.equal(mine.hasEquipment(game),true);
+  mine.wear.pickaxe=40;
+  const items=mineEquipment(game);
+  assert.deepEqual(items.map(item=>item.icon),['pickaxe','shovel','jet']);
+  assert.equal(items[0].condition,75);
+  mine.wear.pickaxe=160;
+  assert.match(mineEquipment(game)[0].text,/anvil/);
+});
+
+test('equipment details reflect current bonuses without changing the loadout',t=>{
+  const {game,mine}=prepared(t);
+  const stats=icon=>Object.fromEntries(mineEquipment(game).find(item=>item.icon===icon).stats);
+  assert.equal(mineEquipment(game).filter(entry=>entry.find).length,8);
+  assert.equal(stats('jet').Flight,'3 s');
+  mine.equip('gloves');
+  mine.equip('pearl');
+  // The prepared save also has the permanent 15% sand cavern bonus.
+  assert.equal(stats('shovel')['Swing speed'],'144%');
+  mine.equip('turbine');
+  assert.equal(stats('jet').Flight,'4 s');
+  assert.equal(stats('shovel')['Swing speed'],'115%');
+  assert.deepEqual(mine.loadout,{equipment:'turbine',artifact:'pearl'});
+});
+
 test('a first reservoir cache adds the Pearl alongside its existing rewards',t=>{
   const mine=new Goldshaft(1479),game=new Game(mine.seed,mine.level());
   t.after(()=>game.dispose());
   const cache=mine.caches.find(c=>c.cavern==='lake');
   assert.ok(cache);
   assert.equal(mine.equip('pearl'),false);
+  assert.equal(mine.hasLoadout,false);
   mine.collect(cache);
+  assert.equal(mine.hasEquipment(game),true);
+  assert.deepEqual(mineEquipment(game).filter(item=>item.find).map(item=>item.icon),['pearl']);
+  assert.equal(mine.hasLoadout,true);
   assert.equal(mine.newFind.id,'pearl');
   assert.match(mine.notice,/Permanent .*Air/);
   assert.equal(mine.gold,cache.gold);
@@ -39,6 +73,7 @@ test('a first reservoir cache adds the Pearl alongside its existing rewards',t=>
   assert.equal(mine.loadout.artifact,'pearl');
   const save=mine.save(game);
   save.loadout={equipment:'plate',artifact:'prism'};
+  assert.ok(new Goldshaft(mine.seed,save).hasLoadout);
   assert.deepEqual(new Goldshaft(mine.seed,save).loadout,{});
 });
 

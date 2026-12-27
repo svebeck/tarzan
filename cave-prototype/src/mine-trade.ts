@@ -100,6 +100,7 @@ export class MineTrade{
   }
   offers(game:Game,r:Ruin){
     const mine=game.goldshaft!;
+    if(r.kind==='mine' && !mine.carts.discovered)return [];
     return traders[r.kind].stock.map(id=>{
       const blocked=id==='kit' && mine.repairKit ? 'Packed' :
         id==='soup' && game.hearts>=game.maxHearts ? 'Full health' :

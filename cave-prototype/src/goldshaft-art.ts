@@ -113,13 +113,13 @@ const facets:[string,number,number][]=[
   ['#a1faff',5,3],['#c4caff',6,3],['#ff9229',6,4],
   ['#67ffc1',5,3],['#82bdff',6,4],['#fff2b0',5,3],['#cfff23',5,3]
 ];
-const radSuit=[
+export const radSuit=[
   '....kkkkkk....','...kywwyygk...','..kykkkkkkgk..','..kylhllTak..',
   '..kgkTTTtkck..','..kkgkkkkgkk..','.kyykgyygkygk.','kywygkmmkgyygk',
   'kygygkMMkggygk','kgkkygkkggkkck','kk.kyggggck.kk','...kmmhmmmk...',
   '...kyygkygk...','...kgggkgck...','...kkkkkkkk...'
 ];
-const sporeMask=[
+export const sporeMask=[
   '...kkkkkkkk...','..kMhMMMMMmk..','.kmkkkmmkkkmk.','kMkWllkkWllkMk',
   'kmkllTkkllTkmk','kmmkkkmmkkkmmk','.kkkmhMMhmkkk.','kQUMkmkkmkMUQk',
   'kUumkMmmMkmuUk','.kkk.kMMk.kkk.','......kk......'
@@ -128,13 +128,13 @@ const glint=[
   '....W....','....W....','....W....','...hWh...','WWWWWWWWW',
   '...hWh...','....W....','....W....','....W....'
 ];
-const coreArmour=[
+export const coreArmour=[
   '..kkk....kkk..','.kLLLkkkkLLLk.','kLlhMmhhMmhlLk','klhMmhWWhmMhlk',
   'kmmkLhLLhLkmmk','.kkkMhllhMkkk.','...kmMLLMmk...','...kmMhhMmk...',
   '...kmmMMmmk...','...kgcyycgk...','....kkkkkk....'
 ];
 // Steel anvil on a banded stump, with a brass-handled smith's hammer.
-const forge=[
+export const forge=[
   '....................kkk.......',
   '...................kywgk......',
   '..................kygBk.......',
@@ -485,7 +485,7 @@ function orePress(root:T.Group,working=false){
 // The ore heap occupied the top six rows. Keep the original cart body
 // and wheels at native resolution, with the rim in front of the rider.
 const emptyCart=cart.slice(6);
-const railSection=[
+export const railSection=[
   '....kkkk..........kkkk....',
   '...kwhMkkkkkkkkkkkwhMk....',
   '..kkhMkggpcggggcckhMkkk...',
@@ -680,7 +680,7 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
       s.kind==='protection' ? [...safetyPixels,coreArmour] :
       s.kind==='torch' ? [torchIcon] : s.kind==='spin' || s.kind==='grapple' ? [pickupPixels[s.kind]] :
       s.kind==='heart' ? [heartPixels] : s.kind==='map' ? [mapPixels] : [pickupPixels[s.kind],upgraded];
-    return stock.map(rows=>{
+    const icons=stock.map(rows=>{
       const scale=s.kind==='rails' || s.kind==='cart' ? 1 : 1.35;
       const width=rows[0].length*scale,height=rows.length*scale;
       const item=spritePart([rows,width,height,width/2,height]);
@@ -688,6 +688,7 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
       base.add(item);
       return item;
     });
+    return {stand,icons};
   });
   const shape=new T.PlaneGeometry(14/22,14/22);
   const treasure=new T.InstancedMesh(new T.PlaneGeometry(30/22,20/22),
@@ -750,6 +751,17 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
   function sparkle(game:Game,cx:number,cy:number,hw:number,hh:number,time:number){
     const mine=game.goldshaft!;
     stars.count=halos.count=0;
+    if(Math.abs(cy-mine.surface)<hh+4){
+      if(mine.lodge.ready){
+        shine(boardX-.85,mine.surface+2.35,0,.2,1,time,1);
+        shine(boardX+.74,mine.surface+1.93,0,.73,-1,time,1);
+      }
+      for(const x of mine.newStock){
+        if(Math.abs(cx-x)>hw+2)continue;
+        shine(x-.7,mine.surface+1.52,0,.33,1,time,1);
+        shine(x+.68,mine.surface+1.85,0,.83,-1,time,1);
+      }
+    }
     awards.forEach((award,i)=>{
       const {flag,poses}=award,t=mine.trophies[i];
       // Only animate the chest that was just looted. A reloaded or streamed
@@ -789,7 +801,7 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
       const mesh=pouches[shown++];
       mesh.visible=true;
       mesh.position.set(bag.x,y,1.42);
-      shine(bag.x,y+.52,0,bag.depth*.37,1,time);
+      shine(bag.x,y+.52,0,bag.depth*.37,1,time,1);
     }
     for(let i=shown;i<pouches.length;i++)pouches[i].visible=false;
     let count=0;
@@ -1160,8 +1172,10 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     sky.material.map!.offset.x=(cx-115)*.001;
     base.visible=floor-cy<hh+1;
     base.position.y=floor;
-    if(base.visible)items.forEach((icons,i)=>{
-      const stall=counter[i],stocked=!!mine.next(game,stall);
+    if(base.visible)items.forEach(({stand,icons},i)=>{
+      const stall=counter[i];
+      stand.visible=mine.stallOpen(game,stall);
+      const stocked=stand.visible && !!mine.next(game,stall);
       const slot=stall.kind==='protection' ? Math.min(2,mine.protection) :
         stall.kind==='jet' || stall.kind==='shovel' || stall.kind==='pickaxe' || stall.kind==='drill' ?
         Number(game.owned.has(stall.kind)) : 0;
@@ -1277,7 +1291,8 @@ export function marketSigns(stage:HTMLElement){
       const notice=stall.kind==='board',cottage=stall.kind==='cottage';
       point.set(stall.x,mine.surface+(repair?2.58:notice?3.05:cottage?4.35:2.32),-.35).project(camera);
       const distance=Math.abs(player.x-stall.x);
-      board.hidden=Math.abs(point.x)>1.3 || Math.abs(point.y)>1.3 || (tile<30 && distance>1.5);
+      board.hidden=Math.abs(point.x)>1.3 || Math.abs(point.y)>1.3 || (tile<30 && distance>1.5) ||
+        ('stock' in stall && !mine.stallOpen(game,stall));
       if(board.hidden)return;
       const item='stock' in stall ? mine.next(game,stall) : undefined;
       const name=notice?'Contracts':cottage?'Cottage':repair?'Blacksmith':item?.name ?? stall.stock[stall.stock.length-1].name;

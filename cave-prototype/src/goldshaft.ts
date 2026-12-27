@@ -1,4 +1,5 @@
 import {bagSite,safeFooting,type GoldBag} from './mine-bags.ts';
+import {MineFeedback,type FeedbackSave} from './mine-feedback.ts';
 import {carveCrossing,crossing,seamThickness,firstFold,foldGap,lowerWalk,lowerDip} from './mine-crossings.ts';
 import {arenas,arenaTile,vault} from './mine-arenas.ts';
 import type {AuthoredLevel,Game} from './game.ts';
@@ -16,7 +17,7 @@ import {MinePools,type PoolSave} from './mine-pools.ts';
 import {chimney,carveChimney,type Chimney} from './mine-chimneys.ts';
 import {ecosystem,carveEcosystem,gardenCaps,resident,type Ecosystem} from './mine-ecosystems.ts';
 import {ruin,carveRuin,type Ruin} from './mine-ruins.ts';
-import {MineCarts,type CartSave} from './mine-carts.ts';
+import {MineCarts,airborne,railY,type CartSave} from './mine-carts.ts';
 import {MineTrade,traders,type TradeSave} from './mine-trade.ts';
 import {MineTremors,type TremorSave} from './mine-tremors.ts';
 import {MineCorruption,firstEye} from './mine-corruption.ts';
@@ -161,6 +162,8 @@ const seams=[
 type Position={x:number;y:number};
 type LooseOre=Position & {vx:number;vy:number;age:number;depth:number;gem:number;gold:number};
 export type MineSave={
+  feedback?:FeedbackSave;
+  newStock?:number[];
   lodge?:LodgeSave;
   loadout?:MineLoadout;
   carts?:CartSave;
@@ -327,6 +330,11 @@ export class Goldshaft {
   private readonly unclaimed=new Set<number>();
   private readonly slots:MineLoadout={};
   get loadout():Readonly<MineLoadout>{return this.slots;}
+  get hasLoadout(){return this.chestsOpened>0 || artifacts.some(item=>this.owns(item));}
+  hasEquipment(game:Game){return game.owned.has('pickaxe') || this.hasLoadout;}
+  enhanced(tool:string){
+    return tool==='shovel' && this.shovelLevel>=2 || tool==='pickaxe' && this.pickLevel>=2;
+  }
   get chestsOpened(){return this.guardiansCleared-this.unclaimed.size;}
   owns(item:MineItem){
     if('kind' in item)return this.discoveries.has(item.kind);
@@ -433,11 +441,15 @@ export class Goldshaft {
     return Math.min(96,32+8*Math.floor((d-118)/64))+12*Math.max(0,this.lodge.deepOre-1);
   }
   notice='';
+  readonly feedback:MineFeedback;
+  readonly newStock:Set<number>;
   get surface(){return surface+this.offset;}
   get fuelLimit(){return 3+Math.min(3,this.tanks)*1.5;}
   depth(y:number){return Math.max(0,Math.round(this.surface+.8-y));}
   constructor(seed:number,save?:MineSave,cuts:Excavations=new Map(),chart=new Map<number,Uint8Array>()){
     this.seed=seed;
+    this.feedback=new MineFeedback(save?.best,save?.feedback);
+    this.newStock=new Set(save?.newStock);
     this.carts=new MineCarts(save?.carts);
     this.trade=new MineTrade(save?.trade);
     this.lodge=new MineLodge((n,group)=>hash(seed+351,n,group),save?.lodge);
@@ -853,6 +865,7 @@ export class Goldshaft {
       const depth=this.surface-y-1,band=Math.floor(depth/bandHeight);
       return this.cuts.get(band)?.has((depth-band*bandHeight)*mineWidth+x) ?? false;
     });
+    this.discoverRails();
     this.growths=this.branches.flatMap(caps);
     for(const e of this.ecosystems)for(const g of gardenCaps(e))
       if(g.y>=1 && g.y<mineHeight)this.growths.push(g);
@@ -925,9 +938,10 @@ export class Goldshaft {
       else this.basins.delete(b.d);
     }
   }
+  get scannerRange(){return this.discoveries.has('vault') ? 24 : 16;}
   *scannedOre(p:Position){
     if(!this.hasScanner)return;
-    const range=this.discoveries.has('vault') ? 24 : 16;
+    const range=this.scannerRange;
     for(let y=Math.max(0,Math.floor(p.y-range));y<=Math.min(mineHeight-1,p.y+range);y++){
       for(let x=Math.max(0,Math.floor(p.x-range));x<=Math.min(mineWidth-1,p.x+range);x++){
         if(this.ore[x+y*mineWidth] && (x+.5-p.x)**2+(y+.5-p.y)**2<=range**2)
@@ -1776,7 +1790,9 @@ export class Goldshaft {
       const value=drop.gold+(this.slots.artifact==='coin'?1:0);
       this.gold+=value;
       if(drop.depth>=15)this.sample=Math.max(this.sample,drop.depth);
-      this.notice=(drop.gem ? mineral.gem+' ' : '')+'+'+value+' gold';
+      if(drop.gem && this.feedback.first('ore/'+mineral.gem)){
+        this.feedback.post('reward',mineral.gem+' · +'+value+' gold');
+      }
       this.onTreasure?.(drop,drop.gem);
       this.trade.sample(this);
       this.lodge.credit('ore',drop.depth);
@@ -1816,8 +1832,35 @@ export class Goldshaft {
     for(const drop of game.rewards.drops)drop.y+=dy;
   }
   follow(game:Game,p:Position){
-    this.best=Math.max(this.best,this.depth(p.y));
-    if(this.surveyTick++%8===0)this.survey(game.cave,p);
+    const depth=this.depth(p.y);
+    if(depth===0 && game.grounded){
+      this.feedback.returnHome(this.best);
+      if(this.newStock.size){
+        const stall=this.stall(game,p);
+        if(stall)this.newStock.delete(stall.x);
+      }
+    }
+    if(depth>this.best){
+      this.feedback.depth(this.best,depth);
+      if(game.owned.has('pickaxe')){
+        const stock=[];
+        for(const stall of counter){
+          const item=this.next(game,stall);
+          if(!item || item.depth<=this.best || item.depth>depth)continue;
+          this.newStock.add(stall.x);
+          stock.push(item.name);
+        }
+        if(stock.length)this.feedback.post('market',stock.length===1 ? stock[0]+' unlocked' : stock.length+' new items at the market');
+      }
+      this.best=depth;
+    }
+    if(this.surveyTick++%8===0){
+      this.survey(game.cave,p);
+      if(depth>10){
+        const area=this.ruinAt(p) ?? this.ecosystemAt(p) ?? this.branchAt(p) ?? this.chimneyAt(p);
+        if(area)this.feedback.area(area.name);
+      }
+    }
     const dy=p.y<64 ? bandHeight : p.y>160 && this.offset ? -bandHeight : 0;
     if(dy)this.moveWindow(game,this.offset+dy);
     return dy;
@@ -1849,14 +1892,37 @@ export class Goldshaft {
         this.chartDirty.add(band);
       }
     });
+    if(this.discoverRails()){
+      this.deposited=true;
+      this.feedback.post('market','Rails unlocked · Supplies at the surface');
+    }
+  }
+  // Use the line-of-sight survey, including explored cells from older saves.
+  // A generated track behind a wall must not unlock the railway.
+  private discoverRails(){
+    if(this.carts.discovered)return;
+    for(const c of this.carts.tracks)for(let x=c.left;x<=c.right;x++){
+      if(airborne(c,x) || c.broken.has(Math.floor(x)))continue;
+      const d=this.surface-1-Math.floor(railY(c,x)),band=Math.floor(d/bandHeight);
+      if(this.chart.get(band)?.[(d-band*bandHeight)*mineWidth+Math.floor(x)]===mapAir){
+        this.carts.discovered=true;
+        return true;
+      }
+    }
   }
   mapped(x:number,d:number){
     const band=Math.floor(d/bandHeight),i=(d-band*bandHeight)*mineWidth+x;
     // Older runs have excavations but no survey history.
     return this.chart.get(band)?.[i] || (this.cuts.get(band)?.has(i) ? mapAir : 0);
   }
-  stall(p:Position){
-    if(Math.abs(p.y-this.surface-.8)<.45)return counter.find(s=>Math.abs(p.x-s.x)<1.25);
+  stallOpen(game:Game,stall:Stall){
+    if(stall.kind==='pickaxe')return true;
+    if(!game.owned.has('pickaxe'))return false;
+    if(stall.kind==='cart' || stall.kind==='rails')return this.carts.discovered;
+    return this.best>=stall.stock[0].depth;
+  }
+  stall(game:Game,p=game.player.translation()){
+    if(Math.abs(p.y-this.surface-.8)<.45)return counter.find(s=>Math.abs(p.x-s.x)<1.25 && this.stallOpen(game,s));
   }
   private nearestStop(y:number){
     const d=this.depth(y);
@@ -1950,6 +2016,7 @@ export class Goldshaft {
   }
   visitLodge(game:Game,p:Position){
     if(!this.atLodge(game,p))return;
+    this.feedback.returnHome(this.best);
     this.exposure.clear();
     game.fuel=this.fuelLimit;
     game.hearts=game.maxHearts;
@@ -2001,6 +2068,7 @@ export class Goldshaft {
     }
   }
   rescue(){
+    this.feedback.reset(this.best);
     this.tremors.quiet();
     this.corruption.clear();
     this.echoes.clear();
@@ -2015,7 +2083,7 @@ export class Goldshaft {
     this.notice='';
   }
   buy(game:Game){
-    const stall=this.stall(game.player.translation());
+    const stall=this.stall(game);
     if(!stall || !game.grounded)return false;
     const item=this.next(game,stall);
     if(!item || this.restriction(game,stall))return false;
@@ -2050,14 +2118,15 @@ export class Goldshaft {
     else if(stall.kind==='pickaxe')this.pickLevel++;
     else this.drillLevel++;
     if(stall.kind==='pickaxe' || stall.kind==='drill')this.wear[stall.kind]=0;
-    this.notice=stall.kind==='cart' || stall.kind==='rails' ? 'Packed · '+this.carts.supplies : item.name+' purchased';
+    this.notice=stall.kind==='cart' || stall.kind==='rails' ? 'Packed · '+this.carts.supplies :
+      stall.kind==='pickaxe' && item===stall.stock[0] ? 'Pickaxe ready · Map and torches to the left' : item.name+' purchased';
     return true;
   }
   save(game:Game):MineSave{
     this.captureBasins(game.cave);
     const {x,y}=game.player.translation();
     return {seed:this.seed,legacyUntil:this.legacyUntil,cleared:[...this.cleared],gold:this.gold,best:this.best,tanks:this.tanks,
-      legacyStops:this.legacyStops,unclaimed:[...this.unclaimed],
+      feedback:this.feedback.save(),newStock:[...this.newStock],legacyStops:this.legacyStops,unclaimed:[...this.unclaimed],
       exposure:this.exposure.save(),loadout:{...this.slots},trade:this.trade.save(),
       tremors:this.tremors.save(),eyesFrom:this.eyesFrom,echoesFrom:this.echoesFrom,
       lodge:this.lodge.save(this,game.dead),

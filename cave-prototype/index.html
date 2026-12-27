@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/src/emberdeep.css">
   <link rel="stylesheet" href="/src/world-map.css">
   <link rel="stylesheet" href="/src/touch-hud.css">
+  <link rel="stylesheet" href="/src/mine-hud.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a282c'/%3E%3Cpath d='m7 23 10-12-5-3 9 2 5 7-7-4-10 12z' fill='%23f8bd73'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -88,9 +89,7 @@
         <label for="tank">Jet Pack (<kbd>F</kbd>)</label><meter id="tank" aria-label="Jet pack fuel" min="0" max="3" value="3"></meter>
       </div>
       <div id="mine-supplies" hidden>
-        <div id="mine-reserve"></div>
         <div id="mine-bonus" hidden></div>
-        <div id="mine-contract" hidden></div>
       </div>
       <div id="suit-heat" hidden><label for="thermal">Suit heat</label> <meter id="thermal" min="0" max="1" high=".75" optimum="0" value="0"></meter></div>
       <div id="oxygen" hidden><label for="air">Oxygen</label><meter id="air" min="0" max="1" low=".25" optimum="1" value="1"></meter></div>
@@ -182,6 +181,9 @@
         </div>
       </details>
       <div class="game-options">
+        <label hidden><input type="checkbox" id="mine-hints"> Show mining hints</label>
+        <label hidden><input type="checkbox" id="mine-heartbeat" checked> Low health sound</label>
+        <label hidden><input type="checkbox" id="mine-aim"> Mouse aim</label>
         <label><input type="checkbox" id="game-hints" checked> Context hints</label>
         <label><input type="checkbox" id="game-sound" checked> Game audio</label>
         <label><input type="checkbox" id="game-music" checked> Music</label>

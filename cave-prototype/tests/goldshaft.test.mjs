@@ -776,7 +776,7 @@ test('protection must be earned in order, and a return trip cannot duplicate a r
   assert.equal(mine.gold,0);
   collectOre(mine,game.cave,i);
   assert.equal(mine.gold,20);
-  assert.match(mine.notice,/Glacier pearl/);
+  assert.match(mine.feedback.next().text,/Glacier pearl/);
   const save=mine.save(game);
   const loaded=new Goldshaft(mine.seed,save,mine.cuts);
   const {layout}=loaded.level(save);
@@ -828,7 +828,7 @@ test('frontier routes keep their prizes, air and return routes across streaming'
       assert.equal(mine.gold,before);
       collectOre(mine,cave,prize);
       assert.equal(mine.gold,before+vein.value);
-      assert.match(mine.notice,new RegExp(vein.gem));
+      assert.match(mine.feedback.next().text,new RegExp(vein.gem));
       mine.shift(cave,512);
       mine.shift(cave,192);
       assert.equal(mine.ore[prize],0);
@@ -1468,6 +1468,30 @@ test('connected stops form a single line even when purchased out of order',t=>{
   assert.ok(mine.ride(game,firstStop));
   assert.equal(mine.gold,100-mine.stopPrice(firstStop)-mine.stopPrice(deep));
   assert.equal(new Goldshaft(mine.seed,mine.save(game)).lineDepth,deep);
+});
+
+test('the surface market grows with the pickaxe and first stock depths, with no installation fee',t=>{
+  const mine=new Goldshaft(1479),game=new Game(mine.seed,mine.level());
+  t.after(()=>game.dispose());
+  const open=()=>counter.filter(s=>mine.stall(game,{...mine.home(),x:s.x})).map(s=>s.kind);
+  assert.deepEqual(open(),['pickaxe']);
+  mine.gold=100;
+  game.grounded=true;
+  const visit=kind=>game.player.setTranslation({...mine.home(),x:counter.find(s=>s.kind===kind).x},true);
+  visit('map');
+  assert.ok(!mine.buy(game));
+  visit('pickaxe');
+  assert.ok(mine.buy(game));
+  assert.deepEqual(open(),['torch','map','pickaxe']);
+  for(const s of counter){
+    if(!s.stock[0].depth)continue;
+    mine.best=s.stock[0].depth-1;
+    visit(s.kind);
+    assert.ok(!mine.stall(game) && !mine.buy(game));
+    mine.best++;
+    assert.equal(mine.stall(game),s);
+  }
+  assert.equal(mine.gold,94);
 });
 
 test('hearts and late tool tiers cost more, persist on death and retain earlier benefits',t=>{

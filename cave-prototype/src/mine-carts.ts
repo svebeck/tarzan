@@ -4,7 +4,7 @@ import type {Game} from './game.ts';
 // origin distinguishes them and stays fixed when the mine window moves.
 type Railway={depth:number;built?:[number,number];west:number;east:number;bridges:number[]};
 export type CartSave={positions:[string,number][];riding?:string;flights?:[string,number][];works?:[string,Railway][];
-  rails?:number;carts?:number};
+  rails?:number;carts?:number;discovered?:boolean};
 type RailPlan={id:string;label:string;length:number;newCart?:boolean;apply:()=>void};
 type RailQuote={id:string;label:string;price:number;rails:number;carts:number};
 type TrackOptions={footing?:(column:number)=>boolean;height?:(x:number)=>number;gaps?:number[]};
@@ -89,6 +89,7 @@ function newLine(id:string,floor:number,from:number,to:number):Minecart{
 export class MineCarts {
   railStock:number;
   cartStock:number;
+  discovered:boolean;
   get supplies(){
     return this.railStock+' m of rails · '+this.cartStock+(this.cartStock===1?' cart':' carts');
   }
@@ -107,10 +108,12 @@ export class MineCarts {
     this.flights=new Map(saved?.flights);
     this.works=new Map(saved?.works);
     this.resume=saved?.riding;
+    // Older miners may already have bought supplies, built lines or moved a cart.
+    this.discovered=!!(saved?.discovered || this.railStock || this.cartStock || this.works.size || this.parked.size || this.resume);
   }
   save():CartSave{
     return {positions:[...this.parked],riding:this.riding?.id,flights:[...this.flights],works:[...this.works],
-      rails:this.railStock,carts:this.cartStock};
+      rails:this.railStock,carts:this.cartStock,discovered:this.discovered};
   }
   load(surface:number,height:number,random:(depth:number,stream:number)=>number,
     build:(track:AddTrack)=>void,mined:(x:number,y:number)=>boolean){
@@ -297,6 +300,7 @@ export class MineCarts {
   use(game:Game){
     const cart=this.nearby(game);
     if(!cart)return false;
+    this.discovered=true;
     if(this.riding)this.release();
     else this.riding=cart;
     return true;

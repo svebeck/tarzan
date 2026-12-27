@@ -33,7 +33,7 @@ export function showContracts(panel:HTMLElement,game:Game,save:()=>void){
       };
     }else{
       action.setAttribute('aria-pressed',String(board.tracked));
-      action.textContent=board.tracked?'Hide progress on HUD':'Show progress on HUD';
+      action.textContent=board.tracked?'Mute progress updates':'Show progress updates';
       action.onclick=()=>{board.tracked=!board.tracked;save();refresh();};
     }
     const feedback=document.createElement('output');

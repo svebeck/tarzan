@@ -327,7 +327,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     const material=legend.hidden ? undefined : materials.find(([id])=>id===cell)?.[1];
     const site=sites.find(s=>Math.abs(s.depth-d)<=2 && Math.abs(s.x-cx)<3);
     const area=material ?? site?.name ?? (!cell ? 'Uncharted' : !d ? 'Surface' : mine.title(d));
-    dialog.querySelector('header span')!.textContent=area+' · '+d+' m';
+    dialog.querySelector('header span')!.textContent=area+' · '+d+' m · Best '+mine.best+' m';
   }
   function draw(){
     const {width:w,height:h}=game.cave,mine=game.goldshaft;

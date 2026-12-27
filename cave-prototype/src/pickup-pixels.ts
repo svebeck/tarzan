@@ -37,6 +37,10 @@ export const abilityPixels={
 };
 
 // The same silhouettes appear inside the world pickup and the tool slot.
+export const handPixels=[
+  '...p.p.p....','..pppppp.p..','..spspsppp..','..spspspsp..','..spwpppsp..',
+  'p.sppppppp..','sppppppppp..','.sppppppps..','..spppppss..','...ssppss...','....ssss....'
+];
 export const toolPixels={
   ...weaponIcons,
   pickaxe:[

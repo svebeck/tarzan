@@ -5,6 +5,7 @@ import {chambers} from './forgotten-depths.ts';
 import {enhancements,mora} from './depths-art.ts';
 import {merchandise,shopInterior} from './mora-art.ts';
 import {pixels} from './pixel-sheet.ts';
+import {coinPixels,corePixels,depthArrow} from './mine-hud.ts';
 import './mora.css';
 
 const kit={shovel:'spade',pickaxe:'hammer',drill:'cooler',grapple:'cable',jet:'twin',oxygen:'mask'} as const;
@@ -12,17 +13,26 @@ const kit={shovel:'spade',pickaxe:'hammer',drill:'cooler',grapple:'cable',jet:'t
 export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,pause:()=>void,resume:()=>void){
   const button=document.createElement('button'),hud=document.createElement('div'),dialog=document.createElement('dialog');
   button.id='mora-talk';hud.id='purse';dialog.id='mora';
-  const coin=pixels([
-    '...kkkkk...','..kgwwwyk..','.kywygggyk.','kgwyBccygyk','kgyccyggygk',
-    'kgycyygyygk','kggcyygycgk','kcgygggccck','.kcgyggcck.','..kccccck..','...kkkkk...'
-  ]);
-  const balance=document.createElement('span');
-  const mineBalance=document.createElement('div'),depths=document.createElement('div');
-  mineBalance.className='mine-balance';
-  mineBalance.append(coin,balance);
-  depths.className='mine-depths';
-  depths.innerHTML='<span>Depth</span><strong></strong><span>Best</span><strong></strong>';
-  const [currentDepth,bestDepth]=depths.querySelectorAll('strong');
+  const coin=pixels(coinPixels);
+  const counters=document.createElement('div');
+  counters.className='mine-counters';
+  function counter(name:string,icon:HTMLCanvasElement){
+    const row=document.createElement('span'),value=document.createElement('span');
+    row.title=name;
+    row.setAttribute('role','img');
+    row.append(icon,value);
+    counters.append(row);
+    function update(text:string){
+      if(value.textContent!==text){
+        value.textContent=text;
+        row.setAttribute('aria-label',name+' '+text);
+      }
+      const hidden=text.length===0;
+      if(row.hidden!==hidden)row.hidden=hidden;
+    }
+    return {row,update};
+  }
+  const gold=counter('Gold',coin),cores=counter('Cores',pixels(corePixels)),depth=counter('Depth',pixels(depthArrow));
   const warning=document.createElement('div');
   warning.className='mine-warning';
   warning.innerHTML='<strong></strong><div><i></i></div><span></span>';
@@ -170,7 +180,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     if(!button.hidden && button.textContent!==action)button.textContent=action;
     if(hud.hidden)return;
     if(mine){
-      if(mineBalance.parentNode!==hud)hud.replaceChildren(mineBalance,depths,warning);
+      if(counters.parentNode!==hud)hud.replaceChildren(counters,warning);
       const {signal,hot,dose,suit,spores,cloud,sick,filter}=mine.exposure;
       const radiation=signal>0 || dose>0;
       warning.hidden=!radiation && !cloud && !spores;
@@ -184,14 +194,9 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
         warning.classList.toggle('danger',radiation ? hot && !suit : sick);
         bar.style.width=Math.ceil(16*(radiation ? signal : filter ? 1 : spores))*6.25+'%';
       }
-      const depth=mine.depth(g.player.translation().y)+' m',best=mine.best+' m';
-      if(currentDepth.textContent!==depth)currentDepth.textContent=depth;
-      if(bestDepth.textContent!==best)bestDepth.textContent=best;
-      const bag=mine.bags.at(-1);
-      const text=mine.gold+' G'+(mine.cores?' · '+mine.cores+' core'+(mine.cores>1?'s':''):'')+
-        (mine.shieldLimit?'\nArmour '+mine.shield+' / '+mine.shieldLimit:'')+
-        (bag?'\nBag '+bag.gold+' G · '+bag.depth+' m':'');
-      if(balance.textContent!==text)balance.textContent=text;
+      gold.update(String(mine.gold));
+      cores.update(mine.cores ? String(mine.cores) : '');
+      depth.update(mine.depth(g.player.translation().y)+'m');
       return;
     }
     if(!p)return;
@@ -202,7 +207,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
       (bearing?'\n'+bearing:'');
     if(hud.textContent!==text)hud.textContent=text;
   }
-  return {dialog,open,update,hud,mineBalance,
+  return {dialog,open,update,hud,mineBalance:gold.row,
     rewardSlot(id:string){return badges.find(b=>b.id===id)?.slot;},
     pad(press:number){
       if(press && !gamepad){gamepad=true;instructions();}

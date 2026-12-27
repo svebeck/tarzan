@@ -45,6 +45,13 @@ const KNOCKBACK={
   grapple:{speed:1.5,lift:.9},
 };
 export type MonsterAttack = keyof typeof KNOCKBACK;
+// Ordinary hits, before individual enemy resistances and weak spots.
+export function toolDamage(weapon:MonsterAttack,enhanced:boolean,veteran:boolean){
+  if(weapon==='pickaxe')return veteran ? enhanced ? 3 : 1.5 : enhanced ? 1.5 : 1;
+  if(weapon==='drill' && veteran)return enhanced ? 3.5 : 2;
+  if(weapon==='shovel' && enhanced && veteran)return 2.5;
+  return 1;
+}
 export type MonsterWeapon = Exclude<MonsterAttack,'bow'|'bombs'|'snowball'|'grapple'>;
 
 type DamageShape=RAPIER.Shape & {halfExtents:RAPIER.Vector};
@@ -516,19 +523,10 @@ export class PatrolMonster {
     }
     const weakSpot=this.boss==='bear' || this.boss==='serpent';
     if(weapon==='grapple')return (weakSpot ? 1 : .5)+(enhanced ? 1 : 0);
-    if(weapon==='pickaxe'){
-      if(this.expedition)return enhanced ? 3 : weakSpot ? 2 : 1.5;
-      return weakSpot ? 2 : enhanced ? 1.5 : 1;
-    }
-    if(weapon==='drill'){
-      if(this.expedition){
-        if(enhanced)return 3.5;
-        // A stock drill struggles against plate and the demon's shell.
-        return this.kind==='knight' || this.kind==='axeman' ? 1.5 : 2;
-      }
-      if(this.kind==='troll')return 2;
-    }
-    return weapon==='shovel' && enhanced && this.expedition ? 2.5 : 1;
+    if(weapon==='pickaxe' && weakSpot && !(this.expedition && enhanced))return 2;
+    if(weapon==='drill' && this.expedition && !enhanced && (this.kind==='knight' || this.kind==='axeman'))return 1.5;
+    if(weapon==='drill' && !this.expedition && this.kind==='troll')return 2;
+    return toolDamage(weapon,enhanced,this.expedition);
   }
 
   hit(direction:number,weapon:MonsterAttack,enhanced=false) {

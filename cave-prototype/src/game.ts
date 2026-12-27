@@ -823,27 +823,59 @@ export class Game {
     return {x,y,tile,material:this.cave.solid[tile.x+tile.y*this.cave.width]};
   }
 
+  // The capsule can straddle two rows. Measure upward cuts from the head,
+  // and downhill cuts from the feet while standing on a slope.
+  private digReachY(py:number,direction?:RAPIER.Vector) {
+    if(direction && direction.y>0)return py+this.headCenterOffset;
+    if(direction && direction.y<0 && this.grounded && direction.x*this.normal.x>0 && Math.abs(this.normal.x)>.25)
+      return py-this.headCenterOffset;
+    return py;
+  }
+
   terrainImpact(direction:RAPIER.Vector,reach:number,adjacent=false):TerrainContact|null {
     const p=this.player.translation();
-    const hit=this.terrainContact(p,direction,reach);
-    if(!hit || adjacent && !inPickaxeReach(hit.tile.x,hit.tile.y,p.x,p.y)) return null;
-    return hit;
+    let hit=this.terrainContact(p,direction,reach);
+    if(!adjacent)return hit;
+    const reachY=this.digReachY(p.y,direction);
+    if(hit && inPickaxeReach(hit.tile.x,hit.tile.y,p.x,p.y))return hit;
+    if(reachY!==p.y){
+      if(!hit || !inPickaxeReach(hit.tile.x,hit.tile.y,p.x,reachY))
+        hit=this.terrainContact({x:p.x,y:reachY},direction,reach);
+      return hit && inPickaxeReach(hit.tile.x,hit.tile.y,p.x,reachY) ? hit : null;
+    }
+    // On a bevel the rounded foot rests uphill of the centre ray. If that ray
+    // misses the adjacent floor, trace toward the actual sole contact instead.
+    if(direction.x===0 && direction.y<0 && this.grounded && this.normal.x){
+      hit=this.terrainContact(p,{
+        x:-this.normal.x*PLAYER_RADIUS,
+        y:-this.footOffset+PLAYER_RADIUS*(1-this.normal.y)
+      },reach);
+    }
+    return hit && inPickaxeReach(hit.tile.x,hit.tile.y,p.x,p.y) ? hit : null;
   }
 
   shovelImpact(direction:RAPIER.Vector):TerrainContact|null {
     const length=Math.hypot(direction.x,direction.y);
     if(!Number.isFinite(length) || length<.001) return null;
     const p=this.player.translation(),column=Math.floor(p.x);
-    const contact=this.terrainContact(p,direction,SHOVEL_SWING_REACH);
-    const nearby=contact && inPickaxeReach(contact.tile.x,contact.tile.y,p.x,p.y) ? contact : null;
+    const nearby=this.terrainImpact(direction,SHOVEL_SWING_REACH,true);
     const forward=Math.abs(direction.x)/length>=.42 && direction.y/length<=.17;
     if(!forward || nearby && nearby.tile.x!==column) return nearby;
 
+    // A low ledge can block the helmet even when the centre ray is clear.
+    const next=column+Math.sign(direction.x);
+    if(!nearby && this.grounded && Math.abs(direction.y)/length<=.17){
+      const ledge=this.terrainContact({x:p.x,y:p.y+this.headCenterOffset},direction,SHOVEL_SWING_REACH);
+      if(ledge?.tile.x===next && inPickaxeReach(next,ledge.tile.y,p.x,p.y))return ledge;
+    }
     // Let a forward swing scoop the next tile at boot level. Trace the scoop
     // against the same terrain contour so an intervening ledge still blocks it.
-    const next=column+Math.sign(direction.x);
     const scoop=this.terrainContact(p,{x:next+.5-p.x,y:-this.footOffset-.10},SHOVEL_SWING_REACH);
     if(scoop?.tile.x===next && inPickaxeReach(scoop.tile.x,scoop.tile.y,p.x,p.y)) return scoop;
+    // Near the crest the lower landing is out of range. Catch the downhill
+    // edge of the slope underfoot, just as a diagonal pickaxe cut does.
+    if(!nearby && direction.y/length<-.17 && this.grounded && direction.x*this.normal.x>0)
+      return this.terrainImpact({x:0,y:-1},SHOVEL_SWING_REACH,true);
     // At the toe of a dirt slope, the obstruction can already be in
     // the same column as the miner. Catch that lip on a level swing.
     if(this.expedition && !nearby && this.grounded) {
@@ -867,7 +899,12 @@ export class Game {
   }
 
   diagonalDigHits(x:number,y:number,direction:{x:number;y:number},p=this.player.translation()) {
-    return this.cave.diagonalDigHits(x,y,p.x,p.y,direction,p.y+this.headCenterOffset);
+    return this.cave.diagonalDigHits(x,y,p.x,p.y,direction,this.digReachY(p.y,direction));
+  }
+
+  digTiles(x:number,y:number,mode:DigMode,direction:RAPIER.Vector,keyboard:boolean,p=this.player.translation()) {
+    const reachY=digTool(mode)==='hands' ? p.y : this.digReachY(p.y,direction);
+    return this.cave.digTiles(x,y,p.x,p.y,mode,direction,keyboard,reachY);
   }
 
   digTarget(dx:number, dy:number, mode:DigMode='pickaxe', keyboard=false) {
@@ -877,7 +914,7 @@ export class Game {
     const p = this.player.translation();
     if(tool==='shovel') {
       const tile=this.shovelImpact({x:dx,y:dy})?.tile;
-      return tile && this.cave.canDig(tile.x,tile.y,p.x,p.y,tool) ? tile : null;
+      return tile && this.digTiles(tile.x,tile.y,tool,{x:dx,y:dy},keyboard,p).length ? tile : null;
     }
     if(tool==='pickaxe') ({x:dx,y:dy}=pickaxeAim({x:dx,y:dy},keyboard));
     else {dx/=length;dy/=length;}
@@ -895,18 +932,23 @@ export class Game {
       }
     }
     const headroom=keyboard && !dy && tool==='pickaxe' && this.grounded ? this.pickaxeHeadTarget(p,dx) : null;
+    const reachY=!byHand && dy>0 ? p.y+this.headCenterOffset : p.y;
     for (let d=.6;!byHand || d<=HAND_REACH;d+=.2) {
       const x = Math.floor(p.x + dx * d), y = Math.floor(p.y + dy * d);
-      if(!byHand && !inPickaxeReach(x,y,p.x,p.y)) break;
+      if(!byHand && !inPickaxeReach(x,y,p.x,reachY)) break;
       // Keep diagonal hand digs ahead of the miner on flat ground.
       if(keyboard && dx && dy && x===column) continue;
       if(this.cave.inside(x,y) && this.cave.solid[x+y*this.cave.width]) {
         if(headroom && (x-headroom.x)*dx>=(headroom.overhead ? 0 : 1)) break;
-        return this.cave.canDig(x,y,p.x,p.y,tool) ? {x,y} : null;
+        return this.cave.canDig(x,y,p.x,reachY,tool) ? {x,y} : null;
       }
       if(!keyboard && !dy && this.cave.inside(x,y+1) && this.cave.solid[x+(y+1)*this.cave.width]) {
         return this.cave.canDig(x,y+1,p.x,p.y,tool) ? {x,y:y+1} : null;
       }
+    }
+    if(tool==='pickaxe' && !dx && dy<0 && this.grounded && this.normal.x){
+      const tile=this.terrainImpact({x:dx,y:dy},1.55,true)?.tile;
+      return tile && this.cave.canDig(tile.x,tile.y,p.x,p.y,tool) ? tile : null;
     }
     return headroom ? {x:headroom.x,y:headroom.y} : null;
   }
@@ -915,7 +957,8 @@ export class Game {
     const tool=digTool(mode);
     if(this.dead || this.stunned || this.digCooldown>0 || (tool!=='hands' && !this.owned.has(tool))) return false;
     const p = this.player.translation();
-    if(!this.cave.dig(x,y,p.x,p.y,tool,direction,keyboard,p.y+this.headCenterOffset,tool==='pickaxe' && ((this.goldshaft?.pickLevel ?? 0)>=2 || this.expedition?.relics.has('hammer')))) return false;
+    const reachY=tool==='hands' ? p.y : this.digReachY(p.y,direction);
+    if(!this.cave.dig(x,y,p.x,p.y,tool,direction,keyboard,reachY,tool==='pickaxe' && ((this.goldshaft?.pickLevel ?? 0)>=2 || this.expedition?.relics.has('hammer')))) return false;
     this.digCooldown = tool==='hands' ? .65 : .16/this.swingRate(tool);
     if(tool!=='hands')this.goldshaft?.wearTool(tool);
     return true;
@@ -1022,8 +1065,7 @@ export class Game {
     if(this.goldshaft && monster.boss && this.activeBoss!==monster)return false;
     if(monster.vulnerableFromX!==undefined && this.player.translation().x<monster.vulnerableFromX) return false;
     const relics=this.expedition?.relics;
-    const enhanced=attack==='shovel' && (this.goldshaft?.shovelLevel ?? 0)>=2 ||
-      attack==='pickaxe' && (this.goldshaft?.pickLevel ?? 0)>=2 || !!relics && (attack==='pickaxe' && relics.has('hammer') || attack==='shovel' && relics.has('spade') ||
+    const enhanced=this.goldshaft?.enhanced(attack) || !!relics && (attack==='pickaxe' && relics.has('hammer') || attack==='shovel' && relics.has('spade') ||
       attack==='drill' && relics.has('cooler') || attack==='grapple' && relics.has('cable'));
     this.expedition?.purse.breakVeil();
     if(!monster.hit(away,attack,enhanced)) return false;

@@ -305,6 +305,30 @@ test('extend a generated line without shifting its curves or changing its starti
   assert.ok(Math.abs(resumed.player.translation().x-line.x)<.05);
 });
 
+test('only seeing track unlocks rail supplies, even without buying the map',t=>{
+  const mine=new Goldshaft(1479),game=new Game(mine.seed,mine.level());
+  t.after(()=>game.dispose());
+  const cart=mine.carts.tracks.find(c=>mine.surface-c.floor===32);
+  const railStalls=counter.filter(s=>s.kind==='cart' || s.kind==='rails');
+  game.owned.add('pickaxe');
+  mine.best=150;
+  mine.survey(game.cave,mine.home());
+  assert.equal(mine.carts.discovered,false);
+  for(const s of railStalls)assert.equal(mine.stall(game,{...mine.home(),x:s.x}),undefined);
+  mine.survey(game.cave,{x:cart.x,y:cart.floor+.81});
+  assert.equal(mine.hasMap,false);
+  assert.ok(mine.carts.discovered);
+  for(const s of railStalls)assert.equal(mine.stall(game,{...mine.home(),x:s.x}),s);
+  const save=mine.save(game);
+  assert.ok(new Goldshaft(mine.seed,save).carts.discovered);
+  delete save.carts.discovered;
+  const old=new Goldshaft(mine.seed,save,new Map(),mine.chart);
+  old.level(save);
+  assert.ok(old.carts.discovered);
+  save.carts.rails=2;
+  assert.ok(new Goldshaft(mine.seed,save).carts.discovered);
+});
+
 test('surface supplies survive reload, pay for a new line and leave unused rails for extensions',t=>{
   const mine=new Goldshaft(1479),game=new Game(mine.seed,mine.level());
   t.after(()=>game.dispose());
@@ -312,12 +336,13 @@ test('surface supplies survive reload, pay for a new line and leave unused rails
     const {x}=counter.find(s=>s.kind===kind);
     game.player.setTranslation({x,y:mine.surface+.81},true);
     for(let i=0;i<5;i++)game.step(0);
-    assert.equal(mine.stall(game.player.translation()).kind,kind);
+    assert.equal(mine.stall(game)?.kind,kind);
   }
   mine.gold=26;
-  visitStall('cart');
-  assert.ok(!mine.buy(game));
+  const cart=mine.carts.tracks[0];
+  mine.survey(game.cave,{x:cart.x,y:cart.floor+.81});
   game.owned.add('pickaxe');
+  visitStall('cart');
   assert.ok(mine.buy(game));
   assert.ok(mine.buy(game));
   visitStall('rails');

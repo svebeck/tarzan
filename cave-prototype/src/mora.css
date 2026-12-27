@@ -73,29 +73,13 @@
   #stage #purse{top:128px}
 }
 
-#stage #purse[data-mine] {
-  top:clamp(64px,9vw,92px);font-variant-numeric:tabular-nums;line-height:1.35;
-}
-@media (max-width:860px) {
-  #stage #purse[data-mine] {top:104px}
-}
-
-.mine-balance {display:flex;align-items:center;gap:7px}
-.mine-depths {
-  display:grid;grid-template-columns:auto auto;justify-content:space-between;column-gap:12px;
-  margin-top:5px;padding-top:4px;border-top:1px solid #85513b;color:#e3c4a4;
-}
-.mine-depths strong {text-align:right;color:#fff4d8}
-.mine-depths strong:last-child {color:#ffc557}
+/* Hazard readout */
 .mine-warning {margin-top:5px;padding-top:4px;border-top:1px solid #85513b;color:#d9ff65}
 .mine-warning.toxic {color:#ffacff}
 .mine-warning.danger {color:#ff8665}
 .mine-warning div {margin:3px 0;background:#483344;mask:repeating-linear-gradient(90deg,black 0 5%,transparent 5% 6.25%)}
 .mine-warning i {display:block;height:7px;background:currentColor}
 .mine-warning span {font-size:.92em;color:#fff4d8}
-#purse[data-mine] canvas {
-  width:18px;height:18px;image-rendering:pixelated;filter:drop-shadow(0 0 3px #ffa01a99);
-}
 .pickup-flight.ore-flight {
   z-index:8;filter:brightness(1.25) drop-shadow(0 0 3px currentColor) drop-shadow(0 0 8px currentColor);
 }

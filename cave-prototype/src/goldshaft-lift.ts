@@ -3,14 +3,14 @@ import {pixels} from './pixel-sheet.ts';
 import {pickupPixels} from './pickup-pixels.ts';
 import {repairKitPrice,type MiningTool} from './goldshaft.ts';
 import {cabin} from './goldshaft-art.ts';
-import {showLoadout} from './mine-loadout-ui.ts';
+import {showLoadout,moveEquipment} from './mine-loadout-ui.ts';
 import {showContracts,showRecords,showWorkshop} from './mine-lodge-ui.ts';
 import {traders} from './mine-trade.ts';
 import {traderArt} from './mine-trader-art.ts';
 import type {Game} from './game.ts';
 import './goldshaft-lift.css';
 
-export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=>void){
+export function mineLift(stage:HTMLElement,hero:(gear?:boolean)=>HTMLCanvasElement,arrive:()=>void){
   const dialog=document.createElement('dialog');
   dialog.id='mine-lift';
   dialog.setAttribute('aria-labelledby','lift-heading');
@@ -192,7 +192,7 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
     if(!job && !paid)option('Accept · '+person.job,'+'+person.pay+' G',false,()=>market.sign(game,r));
     if(job && market.ready)option(job.id===r.id?'Collect pay':'Collect after fee','+'+market.payout(r)+' G',false,()=>market.claim(game,r));
     const funds=document.createElement('output');
-    funds.textContent=mine.gold+' G on hand'+(r.kind==='mine'?' · '+mine.carts.supplies:'');
+    funds.textContent=mine.gold+' G on hand'+(r.kind==='mine' && mine.carts.discovered?' · '+mine.carts.supplies:'');
     repairs.append(funds);
     for(const offer of market.offers(game,r)){
       option(offer.name,offer.blocked || offer.price+' G',!!offer.blocked || offer.price>mine.gold,
@@ -275,13 +275,14 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
     (repairs.querySelector<HTMLButtonElement>('button:enabled') ?? close).focus();
   }
   function gear(game:Game,save:()=>void){
-    if(moving || dialog.open || !game.goldshaft)return;
+    if(moving || dialog.open || !game.goldshaft?.hasEquipment(game))return;
     lift.hidden=repairs.hidden=true;
     loadout.hidden=false;
-    heading.textContent='Loadout';
-    showLoadout(loadout,game.goldshaft,save);
+    heading.textContent='Equipment';
+    showLoadout(loadout,game,hero(true),save);
     dialog.showModal();
-    (loadout.querySelector<HTMLButtonElement>('.mine-slots button:enabled') ?? close).focus();
+    dialog.scrollTop=0;
+    loadout.querySelector<HTMLButtonElement>('.kit-slot')!.focus();
   }
   function visit(game:Game,save:()=>void){
     const site=game.goldshaft?.surfaceSite(game);
@@ -298,6 +299,11 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
   close.onclick=()=>dialog.close();
   function move(direction:number){
     if(!loadout.hidden){
+      if(loadout.querySelector('.equipment-sheet')){
+        const horizontal=Math.abs(direction)===2;
+        moveEquipment(loadout,close,horizontal ? Math.sign(direction) : 0,horizontal ? 0 : direction);
+        return;
+      }
       const buttons=[...loadout.querySelectorAll<HTMLButtonElement>('button:enabled')];
       const current=buttons.find(b=>b===document.activeElement);
       if(Math.abs(direction)===2){
@@ -325,6 +331,10 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
   }
   function confirm(){
     const el=document.activeElement;
+    if(!loadout.hidden && el?.matches('.kit-slot[aria-pressed]')){
+      loadout.querySelector<HTMLButtonElement>('.equip-toggle')!.click();
+      return;
+    }
     if(el instanceof HTMLButtonElement && dialog.contains(el))el.click();
   }
   function pad(press:number){
@@ -333,7 +343,7 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
     else if(press&(Pad.use|Pad.jump))confirm();
     else if(press&Pad.up)move(-1);
     else if(press&Pad.down)move(1);
-    else if(!loadout.hidden && press&(Pad.left|Pad.right))move(2);
+    else if(!loadout.hidden && press&(Pad.left|Pad.right))move(press&Pad.left?-2:2);
   }
   function key(e:KeyboardEvent){
     if(e.code==='Tab' || e.ctrlKey || e.metaKey || e.altKey)return;
@@ -341,7 +351,7 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
     if(moving)return;
     if(e.code==='ArrowUp' || e.code==='KeyW')move(-1);
     else if(e.code==='ArrowDown' || e.code==='KeyS')move(1);
-    else if(!loadout.hidden && ['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code))move(2);
+    else if(!loadout.hidden && ['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code))move(['ArrowLeft','KeyA'].includes(e.code)?-2:2);
     else if(!e.repeat && (e.code==='Escape' || !loadout.hidden && e.code==='KeyL'))dialog.close();
     else if(!e.repeat && ['KeyE','Enter','Space'].includes(e.code))confirm();
   }

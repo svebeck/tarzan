@@ -372,7 +372,7 @@ export class Cave {
     return tool==='hands' ? Math.hypot(x+.5-px,y+.5-py)<=HAND_REACH : inPickaxeReach(x,y,px,py);
   }
 
-  diagonalDigHits(x:number,y:number,px:number,py:number,direction:{x:number;y:number},headY=py) {
+  diagonalDigHits(x:number,y:number,px:number,py:number,direction:{x:number;y:number},reachY=py) {
     const side=Math.sign(direction.x), vertical=Math.sign(direction.y);
     const hits:DiagonalDigHit[]=[];
     const corner=x+y*this.width;
@@ -382,11 +382,11 @@ export class Cave {
     // At an uphill overhang the miner's head can already be in the row
     // above their center. Check that row's headroom even after the first
     // strike has removed one of the rocks forming the bevel.
-    if(vertical>0 && Math.floor(headY)===y && inPickaxeReach(x,y,px,py) &&
+    if(vertical>0 && Math.floor(reachY)===y && inPickaxeReach(x,y,px,py) &&
       this.inside(x-side,y) && this.solid[x-side+y*this.width]===Material.Air) {
       const above=y+1, upperHits:DiagonalDigHit[]=[];
       for(const tx of [x-side,x]) {
-        if(this.canDig(tx,above,px,headY)) upperHits.push({tile:tx+above*this.width});
+        if(this.canDig(tx,above,px,reachY)) upperHits.push({tile:tx+above*this.width});
       }
       if(upperHits.length) return upperHits.concat(hits);
     }
@@ -405,15 +405,22 @@ export class Cave {
         hits.push({tile:bx+by*this.width,bevel:{x:tx,y:ty,side,vertical}});
       }
     }
+    // A downhill swing can pass through an empty corner above the lower
+    // landing. Only follow it when all three cells of the normal cut are air.
+    if(vertical<0 && this.inside(x,y) && Math.floor(reachY)===y && inPickaxeReach(x,y,px,py) &&
+       this.solid[corner]===Material.Air && this.solid[corner-side]===Material.Air &&
+       this.solid[corner+this.width]===Material.Air && this.canDig(x,y-1,px,reachY)){
+      hits.push({tile:corner-this.width});
+    }
     return hits;
   }
 
-  digTiles(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe', direction?:{x:number;y:number}, keyboard=false, headY=py) {
+  digTiles(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe', direction?:{x:number;y:number}, keyboard=false, reachY=py) {
     const aim=digTool(mode)==='pickaxe' && direction ? pickaxeAim(direction,keyboard) : undefined;
     if(aim?.x && aim.y) {
-      return this.diagonalDigHits(x,y,px,py,aim,headY).map(hit=>hit.tile);
+      return this.diagonalDigHits(x,y,px,py,aim,reachY).map(hit=>hit.tile);
     }
-    if(!this.canDig(x,y,px,py,mode)) return [];
+    if(!this.canDig(x,y,px,py,mode) && (reachY===py || !this.canDig(x,y,px,reachY,mode))) return [];
     const tiles=[x+y*this.width];
     if(aim?.x) {
       const nextY=y+(py<y+.5 ? -1 : 1);
@@ -422,8 +429,8 @@ export class Cave {
     return tiles;
   }
 
-  dig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe', direction?:{x:number;y:number}, keyboard=false, headY=py, stonebreaker=false) {
-    const tiles=this.digTiles(x,y,px,py,mode,direction,keyboard,headY);
+  dig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe', direction?:{x:number;y:number}, keyboard=false, reachY=py, stonebreaker=false) {
+    const tiles=this.digTiles(x,y,px,py,mode,direction,keyboard,reachY);
     const strokes=DIG_STROKES[digTool(mode)];
     for(const i of tiles){
       this.damage[i]+=TILE_DAMAGE/(stonebreaker && this.solid[i]===Material.Stone ? 1 : strokes[this.solid[i]]);

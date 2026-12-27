@@ -46,32 +46,7 @@
 }
 #stage[data-compact] #purse {padding:4px 6px;max-width:47%;background:var(--chip)}
 #stage[data-compact]:has(> #chart-button:not([hidden])) #purse {top:calc(var(--stats-top) + 60px)}
-#stage[data-compact] #purse[data-mine]:not([hidden]) {
-  display:grid;grid-template-columns:max-content auto;gap:4px;align-items:center;
-  background:none;box-shadow:none;padding:0;border:0;
-}
-#stage[data-compact] #purse :is(.mine-balance,.mine-depths,.mine-warning) {
-  grid-column:1/-1;background:var(--chip);padding:3px 6px;margin:0;border:0;
-}
-#stage[data-compact] .mine-balance {gap:5px;width:fit-content}
-#stage[data-compact] .mine-depths {display:flex;gap:4px;font-size:11px;width:fit-content;white-space:nowrap}
-#stage[data-compact] #purse .mine-balance {max-width:46vw;overflow-wrap:anywhere}
-#stage[data-compact] .mine-depths strong:first-of-type {margin-right:4px}
-#stage[data-compact] #purse canvas {width:14px;height:auto}
-#stage[data-compact] #purse :is(#mine-loadout,#chart-button) {
-  font:inherit;min-height:32px;width:fit-content;margin:0;gap:2px;padding:3px 7px;border-width:1px;
-}
-#stage[data-compact] #mine-loadout .gear-slot:has(.empty) {display:none}
-@media (max-width:350px) {
-  #stage[data-compact] .mine-depths {display:grid;grid-template-columns:auto auto;gap:0 6px}
-}
-@media (min-width:500px) {
-  #stage[data-compact] #purse[data-mine]:not([hidden]) {grid-template-columns:auto auto auto}
-  #stage[data-compact] #purse :is(.mine-balance,.mine-depths) {grid-column:1}
-  #stage[data-compact] #purse :is(#mine-loadout,#chart-button) {grid-row:1/3;align-self:start;min-height:40px}
-  #stage[data-compact] #purse #mine-loadout {grid-column:2}
-  #stage[data-compact] #purse #chart-button {grid-column:3}
-}
+/* Equipment indicators */
 
 #stage[data-compact] #gear:not([hidden]) {
   position:absolute;top:calc(var(--stats-top) - 3px);bottom:auto;right:var(--edge-inset);
