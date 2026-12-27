@@ -126,7 +126,23 @@ The world covers 640 × 256 tiles. Distant terrain keeps its edits while physics
 
 ### Goldshaft
 
-Each new mine rolls a fresh seed for tunnels, mineral regions, treasure and guardian order. Continue and respawning preserve that world. To start over, choose **New mine** and confirm **Replace mine**. This replaces your tunnels, gold and gear.
+**Gear** ([Phase 16](GOLDSHAFT-ROADMAP.md)) lets you combine one piece of rare equipment and one artifact. Press **L**, tap **Gear** or hold **Y** on a controller. Select an item to equip it, or select it again to clear that slot. Finds never replace your choices automatically. Both slots persist through death and reload. Earlier saves get credit for chests already opened.
+
+| Guardian chests opened | Equipment | Effect |
+| --- | --- | --- |
+| 1 | Rivet Gloves | Swing shovel and pickaxe 25% faster |
+| 2 | Kestrel Jets | Spend 25% less fuel flying |
+| 3 | Frost Chuck | Generate 35% less drill heat |
+| 4 | Warden Plate | Halve knockback from enemy hits |
+
+| First cache in | Artifact | Effect |
+| --- | --- | --- |
+| Sunken Reservoir | Tide Pearl | Use half as much air underwater |
+| Glowcap Forest | Lodestone | Collect loose minerals up to 3 m away through open space |
+| Buried Keep | King’s Penny | Gain 1 extra gold per mineral pickup |
+| Echo Cathedral | Echo Prism | Illuminate nearby rock with a cool glow |
+
+Each new mine rolls a fresh seed for tunnels, mineral regions, treasure and guardian order. Continue and respawning preserve that world. To start over, choose **New mine** and confirm **Replace mine**. This replaces your tunnels, gold and gear. The Lodge keeps your personal records for deepest descent, most orders filled and most guardian chests opened in a single mine.
 
 Dig into the earth east of the lodge. Watch for glints in the rock. Mined nuggets and gems bounce free. Move close to collect them and send them to the gold counter. Loose valuables stay in the mine, even after reloading. Fly home to trade at the stalls, refill your reserve fuel and collect a bonus for the deepest sample of the trip. Death sends you home with your gear and costs the sample bonus. You drop 10% of your gold, rounded down, on nearby dry ground. Walk over the glowing bag to recover it. The HUD shows the latest bag's depth and the mine map marks each bag. Earlier bags survive another death. The mine and its excavations are saved locally in this browser.
 
@@ -152,7 +168,71 @@ From 200 m in a new mine, follow the lower walk away from the usual cavern to fi
 
 Watch the wildlife as you cross. **Rimebells** pulse upward and drift back down in the upper lake. **Caplings** tuck under their mushroom caps, then bolt away from the spot where they heard you. **Cinder Rays** skim the lava between two high turns. All three hurt on contact and leave you alone at a distance. Later habitats can also have the original toads, snails or lava flies.
 
-Open the mine map and choose **Caverns** (**G** or **L3**) to revisit a discovery on the map. Select a row, press Up or Down, or use LT and RT. A diamond marks the part you explored. Once you see the chest, its icon replaces the diamond. A check mark means you collected it. Discoveries made before buying the map count too.
+Follow the dry stairs to find buried ruins. Opening a ruin’s cache restores a service for the rest of that mine.
+
+| Ruin | What changes |
+| --- | --- |
+| Abandoned Mineshaft | Hold Up or Down on the hoist chain to climb without fuel. Jump sideways at the top to reach the upper gallery. |
+| Dwarven Forge | The first overhaul is free. Return to the anvil to repair tools or buy a repair kit at lodge prices. |
+| Sunken Temple | Swim into the bubbles to catch your breath and recover one heart per second. The spring needs clean water above the pedestal. |
+
+#### Surface contracts, records and blacksmith
+
+Walk left from the lift past the market stalls. Use **E**, **RT**, left-click or the touch action at each stop.
+
+- **Blacksmith** — Use the anvil for repairs, kits and core upgrades.
+- **Notice board** — Accept a mining contract outside the cottage. You can show or hide your progress on the HUD at the board.
+- **Cottage** — Enter at the door to compare this mine with your personal records.
+
+The first contract starts at **50 m**. At that depth or deeper, collect the requested number of minerals or complete the alternative task shown on the board. The mine seed determines when you’ll be asked to find a cache, open a guardian chest or finish a trader contract. Return to the board to collect **12–100 G** and see the next offer. Each new contract goes 84 m deeper. Rescue preserves contract progress.
+
+The deepest sample pays up to **96 G** on a safe return. Collect two or more minerals from **650 m or deeper** on the same trip to earn **12 G** for each one after the first, up to nine minerals and **192 G** total. Rescue forfeits this bonus.
+
+The first six guardian cores fund armour. At **Blacksmith → Core upgrades**, sell a spare core for **100 G** or spend it with gold on an upgrade. Each of the following upgrades has five ranks, starting at **650 m** and unlocking every 200 m after that. Each rank costs one spare core plus **100, 175, 275, 400 or 550 G**.
+
+| Upgrade | Benefit per rank |
+| --- | --- |
+| Drill tips | Drill 12 more blocks between repairs |
+| Fuel cells | Add 9 seconds of reserve fuel |
+| Magnetic coil | Collect minerals from 0.2 m farther away, including with the Lodestone |
+
+#### Watching seams
+
+From **420 m**, look for violet veins around a closed eye in the rock. If it sees you through open air, the eye opens with a breath and draws loose minerals toward it. Break its line of sight or light a torch beside you or the eye to release the ore. Mining the eye destroys it permanently and drops **Star quartz worth 16 G**. Surveyed eyes appear in pink on the map.
+
+From **640 m** an open eye also weakens gravity. You can jump higher and fall more slowly while it watches you. From **840 m**, lingering near an open eye calls Eye Spawn to nearby dark ledges. Torches still protect your route. Existing saves gain eyes below previously explored depths.
+
+#### Mining tremors
+
+From 100 m down, breaking rock can trigger a tremor. Listen for a rumble and watch for a branching crack. You have **3.5 seconds** to react. Gold cracks release loose minerals, blue ones spill water, and orange ones can unleash lava from 292 m down. Move away from the flow or dig out the cracked tile to stop the rupture.
+
+Each 64 m layer can slip once. After a tremor the mine stays quiet for at least 40 seconds. Waiting alone never triggers one. The fracture leaves the floor under you intact and avoids reinforced seams, rail supports, lifts, ruins and guardian rooms. Released fluids follow the surrounding terrain. Saving during a warning gives you the full countdown again when you return.
+
+#### Underground traders and contracts
+
+Look for a speech bubble at the entrance to a ruin. Stand beside the trader and press **E**, use **RT**, left-click or tap **Talk**. Each stall sells two supplies even if you skip the contract. The first abandoned mine is at 163 m in a new shaft.
+
+| Trader | Goods | Optional job | Pay |
+| --- | --- | --- | --- |
+| Pip at the mineshaft | 10 m of rails, minecart | Ride the lower cart to the far stop to load ore, then ride it back toward the stairs. | 24 G |
+| Bruna at the forge | Repair kit, torches | Pick up three loose minerals. You keep their gold. | 18 G |
+| Mora at the temple | Healing soup, fuel refill | Swim under the second arch and recover the green flask. | 30 G |
+
+Take one job at a time. **Gear** shows the objective. If you have the map, open **Caverns** to locate the trader. Progress survives rescue and reload. Return for full pay, or have another trader forward it for 3 G. Each ruin pays once. You can abandon an unfinished job at any trader and restart it later.
+
+#### Minecarts and rails
+
+Use a minecart to ride, steer left or right and jump to get out. Build speed before a gap to clear it. Mining out four consecutive supports collapses that stretch of track.
+
+After buying the pickaxe, visit the two stalls at the far left of the surface market. Pack **10 m of rails for 8 G** or **a minecart for 5 G**. You can buy multiple bundles and carts. Unused supplies stay in your pack between trips.
+
+From 3 m underground, open **Rails** with **R**, hold **L3** on a controller or tap the HUD button. The menu shows your supplies and the remaining price. Construction uses packed rails first and takes one packed cart only for a new line. You can still pay for missing supplies underground.
+
+- Stand on a dry, level floor with at least 7 m of clear tunnel in one direction and 3 m of headroom. A new line costs 1 G per metre plus 6 G for the cart.
+- Stop at either end to extend a line. Each build or extension lays up to 20 m at a time.
+- Stop at a collapse or approach it on foot to repair the span for 1 G per metre. The steel bridge leaves the hole underneath open and restores a lost cart. The original jumps stay open.
+
+Open the mine map and choose **Caverns** (**G** or **L3**) to revisit a discovery on the map. Select a row, press Up or Down, or use LT and RT. A diamond marks the part you explored. Once you see the chest, its icon replaces the diamond. A check mark means you collected it. Restored ruins list their service and point to its location. Discoveries made before buying the map count too.
 
 The first cache of each cavern type adds a permanent upgrade for this mine, even if you buy the matching equipment later. Already opened caches count in existing saves. Repeated caverns still give gold, a full reserve and two torches.
 

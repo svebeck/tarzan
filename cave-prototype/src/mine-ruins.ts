@@ -3,9 +3,9 @@ import type {Fault} from './mine-faults.ts';
 import type {MinePools} from './mine-pools.ts';
 
 const sites=[
-  {kind:'mine',name:'Abandoned Mineshaft',hint:'The old haul road continues below the lift.',reward:'Repair kit'},
-  {kind:'forge',name:'Dwarven Forge',hint:'Cross the furnaces to the smith’s anvil.',reward:'Tool overhaul'},
-  {kind:'temple',name:'Sunken Temple',hint:'There’s air above the middle arch.',reward:'Temple gold'}
+  {kind:'mine',name:'Abandoned Mineshaft',hint:'The old haul road continues below the lift.',reward:'Repair kit',service:'Hoist chain'},
+  {kind:'forge',name:'Dwarven Forge',hint:'Cross the furnaces to the smith’s anvil.',reward:'Tool overhaul',service:'Repairs & kits'},
+  {kind:'temple',name:'Sunken Temple',hint:'There’s air above the middle arch.',reward:'Temple gold',service:'Healing spring'}
 ] as const;
 
 // The first three sites teach the routes in order. Later faults can have
@@ -25,7 +25,9 @@ export function ruin(f:Fault,index:number,surface:number,pools:MinePools,roll:(s
   const cache=site.kind==='mine' ? -drop : site.kind==='forge' ? 2 : -5;
   const left=Math.min(x(-1),x(width)),right=Math.max(x(-1),x(width));
   const flow={left:left-1,right:right+1,bottom:landing-(step===21?9:17),top:landing+10,pools};
-  return {...site,id:'ruin/'+f.d,d:f.d,x,side,step,landing,width,mid,drop,cache,flow};
+  const hoist={x:x(mid)+.5,bottom:landing-drop,top:landing+2.5};
+  const station={x:x(width-3)+.5,y:landing+cache};
+  return {...site,id:'ruin/'+f.d,d:f.d,x,side,step,landing,width,mid,drop,cache,flow,hoist,station};
 }
 export type Ruin=NonNullable<ReturnType<typeof ruin>>;
 

@@ -9,6 +9,8 @@ export type PoolSave={from:number;edits:[number,PoolEdit][]};
 export class MinePools {
   private readonly native:Uint8Array;
   readonly protectedCells:Uint8Array;
+  // Authored terrain may allow runoff but must never trigger a cave-in.
+  readonly reserved:Uint8Array;
   private readonly edits=new Map<number,PoolEdit>();
   private readonly changed=new Set<number>();
   private readonly from:number;
@@ -22,6 +24,7 @@ export class MinePools {
     this.from=save?.from ?? Math.max(34,previousDepth+24);
     this.native=new Uint8Array(width*height);
     this.protectedCells=new Uint8Array(width*height);
+    this.reserved=new Uint8Array(width*height);
     for(const [key,edit] of save?.edits ?? [])this.edits.set(key,edit);
   }
 
@@ -31,6 +34,7 @@ export class MinePools {
 
   reserve(start:number,end=start+1){
     this.native.fill(0,start,end);
+    this.reserved.fill(1,start,end);
   }
 
   generate(terrain:Terrain,surface:number,begin:number,end:number,
@@ -108,12 +112,14 @@ export class MinePools {
   }
 
   shift(dy:number){
-    const offset=dy*this.width,mask=this.protectedCells;
+    const offset=dy*this.width;
     const previous=[...this.changed];
     this.changed.clear();
-    for(const i of previous)if(i+offset>=0 && i+offset<mask.length)this.changed.add(i+offset);
-    if(offset>0)mask.copyWithin(offset,0).fill(0,0,offset);
-    else mask.copyWithin(0,-offset).fill(0,Math.max(0,mask.length+offset));
+    for(const i of previous)if(i+offset>=0 && i+offset<this.protectedCells.length)this.changed.add(i+offset);
+    for(const mask of [this.protectedCells,this.reserved]){
+      if(offset>0)mask.copyWithin(offset,0).fill(0,0,offset);
+      else mask.copyWithin(0,-offset).fill(0,Math.max(0,mask.length+offset));
+    }
   }
 
   save():PoolSave{return {from:this.from,edits:[...this.edits]};}

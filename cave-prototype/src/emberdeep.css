@@ -88,14 +88,14 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   image-rendering:pixelated;
 }
 [data-mouse-button="right"] {transform:scaleX(-1)}
-:is(#wall-torch,#repair-kit):not([hidden]) {
+:is(#wall-torch,#repair-kit,#mine-rails):not([hidden]) {
   display:flex;align-items:center;justify-content:center;gap:7px;pointer-events:auto;
   color:#ffe7aa;background:#301c22;border:1px solid #aa7041;padding:3px 8px;cursor:pointer;
   font:inherit;min-height:32px;width:100%
 }
 #wall-torch canvas {width:14px;height:auto;image-rendering:pixelated}
-:is(#wall-torch,#repair-kit) kbd:not(:empty) {background:#ffc25b;color:#271320;padding:1px 5px}
-:is(#wall-torch,#repair-kit):hover {border-color:#ffe080}
+:is(#wall-torch,#repair-kit,#mine-rails) kbd:not(:empty) {background:#ffc25b;color:#271320;padding:1px 5px}
+:is(#wall-torch,#repair-kit,#mine-rails):hover {border-color:#ffe080}
 #guardian-open {
   position:absolute;transform:translate(-50%,-100%);white-space:nowrap;min-height:40px;
   padding:6px 12px;color:#ffe8b5;background:#261326;border:2px solid #e39749;
@@ -118,6 +118,7 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 .mine-market .sold,.mine-market .sold b {color:#cebbc5}
 #mine-supplies {font-variant-numeric:tabular-nums;line-height:1.55;color:#9be5f3}
 #mine-reserve[data-empty],#mine-bonus {color:#ffd275}
+#mine-contract {color:#8df4ce;font-size:.88em;text-wrap:balance}
 #fuel [data-mouse-button] {width:15px;height:20px}
 [data-emberdeep] .mission #objective:has(kbd) {line-height:1.6}
 .control-tooltip {

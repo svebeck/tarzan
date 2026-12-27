@@ -264,6 +264,18 @@ export class Cave {
     this.onTileBroken?.(x,y,material);
   }
 
+  // The mine has already checked the whole fracture against the room,
+  // rail and material rules. Wake the same solver as a freshly dug hole.
+  fracture(x:number,y:number,fluid?:'water'|'lava'){
+    const i=x+y*this.width;
+    this.breakTile(i);
+    if(fluid){
+      this[fluid][i]=1;
+      if(fluid==='water')this.waterRevision++;
+      else this.lavaRevision++;
+    }
+  }
+
   // Spread through adjoining air and ordinary diggable tiles. A blast can't
   // jump a closed door, a reinforced floor or a special mining seam.
   blast(x:number,y:number) {

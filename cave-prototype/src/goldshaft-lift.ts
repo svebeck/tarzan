@@ -3,6 +3,10 @@ import {pixels} from './pixel-sheet.ts';
 import {pickupPixels} from './pickup-pixels.ts';
 import {repairKitPrice,type MiningTool} from './goldshaft.ts';
 import {cabin} from './goldshaft-art.ts';
+import {showLoadout} from './mine-loadout-ui.ts';
+import {showContracts,showRecords,showWorkshop} from './mine-lodge-ui.ts';
+import {traders} from './mine-trade.ts';
+import {traderArt} from './mine-trader-art.ts';
 import type {Game} from './game.ts';
 import './goldshaft-lift.css';
 
@@ -22,11 +26,13 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
         <nav aria-label="Destinations"></nav>
       </div>
     </section>
-    <div class="anvil-repairs" hidden></div>`;
+    <div class="anvil-repairs" hidden></div>
+    <div class="loadout-panel" hidden></div>`;
   stage.append(dialog);
   const heading=dialog.querySelector('strong')!;
   const lift=dialog.querySelector('section')!;
   const repairs=dialog.querySelector<HTMLElement>('.anvil-repairs')!;
+  const loadout=dialog.querySelector<HTMLElement>('.loadout-panel')!;
   const close=dialog.querySelector('button')!;
   const offer=dialog.querySelector<HTMLElement>('.lift-offer')!;
   const balance=offer.querySelector('span')!;
@@ -69,6 +75,7 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
     const mine=game.goldshaft!;
     if(moving || dialog.open)return;
     heading.textContent='Mine lift';
+    loadout.hidden=true;
     repairs.hidden=true;
     lift.hidden=false;
     destinations.replaceChildren();
@@ -147,20 +154,8 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
     const rows=destinations.querySelectorAll<HTMLButtonElement>('button:enabled');
     rows[from ? 0 : rows.length-1].focus();
   }
-  function showRepairs(game:Game,repaired:()=>void,mode:'anvil'|'kit'){
-    const mine=game.goldshaft!;
-    const field=mode==='kit';
-    if(moving || dialog.open || (field ? !mine.repairKit : !mine.atAnvil(game)))return;
-    const all=mine.repairQuote('all');
-    if(field && !all.price){mine.notice='All tools in good condition · Kit kept';return;}
-    heading.textContent=field ? 'Repair kit' : 'Lodge anvil';
-    lift.hidden=true;
-    repairs.hidden=false;
-    const funds=document.createElement('output');
-    funds.textContent=field ? 'Choose one tool to restore to 100%. Uses your kit.' :
-      mine.gold+' G on hand'+(all.price>mine.gold ? ' · Need '+(all.price-mine.gold)+' G more for all' : '');
-    repairs.replaceChildren(funds);
-    function option(title:string,price:string,disabled:boolean,action:()=>boolean,tool?:MiningTool){
+  function actions(done:()=>void){
+    return (title:string,price:string,disabled:boolean,action:()=>boolean,tool?:MiningTool)=>{
       const button=document.createElement('button');
       if(tool)button.append(pixels(pickupPixels[tool]));
       const name=document.createElement('span'),cost=document.createElement('b');
@@ -170,10 +165,83 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
       button.disabled=disabled;
       button.onclick=()=>{
         if(!dialog.open || !action())return;
-        repaired();
+        done();
         dialog.close();
       };
       repairs.append(button);
+      return button;
+    };
+  }
+  function trade(game:Game,save:()=>void){
+    const mine=game.goldshaft!,market=mine.trade,r=market.nearby(game);
+    if(!r || moving || dialog.open)return;
+    const person=traders[r.kind],job=market.active,paid=market.paid.has(r.id);
+    heading.textContent=person.name+' · '+person.title;
+    lift.hidden=loadout.hidden=true;
+    repairs.hidden=false;
+    const hello=document.createElement('div'),line=document.createElement('span');
+    hello.className='mine-greeting';
+    line.textContent=job && market.ready ? (job.id===r.id ? 'Good work. Here’s your share.' :
+      'I can forward your pay for 3 G. For the full amount, return to '+traders[job.kind].name+' at '+job.depth+' m.') :
+      paid ? 'You’ve earned your pay. What else do you need?' :
+      job?.id===r.id ? market.objective :
+      job ? 'Finish your current job before taking another.' : person.greeting;
+    hello.append(pixels(traderArt[r.kind]),line);
+    repairs.replaceChildren(hello);
+    const option=actions(save);
+    if(!job && !paid)option('Accept · '+person.job,'+'+person.pay+' G',false,()=>market.sign(game,r));
+    if(job && market.ready)option(job.id===r.id?'Collect pay':'Collect after fee','+'+market.payout(r)+' G',false,()=>market.claim(game,r));
+    const funds=document.createElement('output');
+    funds.textContent=mine.gold+' G on hand'+(r.kind==='mine'?' · '+mine.carts.supplies:'');
+    repairs.append(funds);
+    for(const offer of market.offers(game,r)){
+      option(offer.name,offer.blocked || offer.price+' G',!!offer.blocked || offer.price>mine.gold,
+        ()=>market.buy(game,r,offer.id));
+    }
+    if(job && !market.ready){
+      let confirm=false;
+      const abandon=option('Abandon · '+traders[job.kind].job,'',false,()=>{
+        if(confirm)return market.cancel(game);
+        confirm=true;
+        abandon.textContent='Confirm loss of contract progress';
+        return false;
+      });
+      abandon.className='abandon-contract';
+    }
+    dialog.showModal();
+    (repairs.querySelector<HTMLButtonElement>('button:enabled:not(.abandon-contract)') ?? close).focus();
+  }
+  function showRepairs(game:Game,repaired:()=>void,mode:'anvil'|'kit'|'rails'){
+    if(!dialog.open)renderRepairs(game,repaired,mode);
+  }
+  function renderRepairs(game:Game,repaired:()=>void,mode:'anvil'|'kit'|'rails'){
+    const mine=game.goldshaft!;
+    const field=mode==='kit';
+    if(moving || (field && !mine.repairKit) || (mode==='anvil' && !mine.atAnvil(game)))return;
+    const all=mine.repairQuote('all');
+    if(field && !all.price){mine.notice='All tools in good condition · Kit kept';return;}
+    heading.textContent=mode==='rails' ? 'Mine rails' : field ? 'Repair kit' : mine.anvilName(game)!;
+    loadout.hidden=true;
+    lift.hidden=true;
+    repairs.hidden=false;
+    const funds=document.createElement('output');
+    funds.textContent=field ? 'Choose one tool to restore to 100%. Uses your kit.' :
+      mine.gold+' G on hand'+(all.price>mine.gold ? ' · Need '+(all.price-mine.gold)+' G more for all' : '');
+    repairs.replaceChildren(funds);
+    const option=actions(repaired);
+    if(mode==='rails'){
+      const quotes=mine.carts.quotes(game);
+      funds.textContent=mine.gold+' G · '+mine.carts.supplies;
+      for(const quote of quotes)option(quote.label,quote.price ? quote.price+' G' : 'Packed',mine.gold<quote.price,()=>mine.carts.construct(game,quote));
+      const tip=document.createElement('output');
+      tip.textContent=quotes.length ? 'Packed supplies are used first. Extra rails cost 1 G per metre and a cart costs 6 G.' :
+        game.activeBoss ? 'Finish the battle first.' :
+        mine.carts.riding ? 'Stop at a break or the end of the line.' :
+        'Stand by a break or an end stop. For a new line, clear a dry, level tunnel at least 7 m long and 3 m high.';
+      repairs.append(tip);
+      dialog.showModal();
+      (repairs.querySelector<HTMLButtonElement>('button:enabled') ?? close).focus();
+      return;
     }
     if(!field && all.price)option('Repair All',all.price+' G',mine.gold<all.price,()=>mine.repair(game,'all'));
     if(field)all.tools.sort((a,b)=>mine.condition(a)-mine.condition(b));
@@ -188,13 +256,59 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
       const tip=document.createElement('output');
       tip.textContent='Carry one kit. Fully repair one tool anywhere.';
       repairs.append(tip);
+      if(mine.surfaceSite(game)==='smith'){
+        const upgrade=option('Core upgrades',mine.spareCores+' spare ›',false,()=>{
+          repairs.hidden=true;
+          loadout.hidden=false;
+          showWorkshop(loadout,game,repaired);
+          const back=document.createElement('button');
+          back.textContent='‹ Repairs';
+          back.onclick=()=>renderRepairs(game,repaired,'anvil');
+          loadout.append(back);
+          loadout.querySelector<HTMLButtonElement>('button:enabled')!.focus();
+          return false;
+        });
+        upgrade.className='open-workshop';
+      }
     }
-    dialog.showModal();
+    if(!dialog.open)dialog.showModal();
     (repairs.querySelector<HTMLButtonElement>('button:enabled') ?? close).focus();
+  }
+  function gear(game:Game,save:()=>void){
+    if(moving || dialog.open || !game.goldshaft)return;
+    lift.hidden=repairs.hidden=true;
+    loadout.hidden=false;
+    heading.textContent='Loadout';
+    showLoadout(loadout,game.goldshaft,save);
+    dialog.showModal();
+    (loadout.querySelector<HTMLButtonElement>('.mine-slots button:enabled') ?? close).focus();
+  }
+  function visit(game:Game,save:()=>void){
+    const site=game.goldshaft?.surfaceSite(game);
+    if(moving || dialog.open || !site || site==='smith')return;
+    heading.textContent=site==='board'?'Notice board':'Cottage · Records';
+    lift.hidden=repairs.hidden=true;
+    loadout.hidden=false;
+    if(site==='board')showContracts(loadout,game,save);
+    else showRecords(loadout,game,hero());
+    dialog.showModal();
+    (loadout.querySelector<HTMLButtonElement>('button') ?? close).focus();
   }
   dialog.oncancel=e=>e.preventDefault();
   close.onclick=()=>dialog.close();
   function move(direction:number){
+    if(!loadout.hidden){
+      const buttons=[...loadout.querySelectorAll<HTMLButtonElement>('button:enabled')];
+      const current=buttons.find(b=>b===document.activeElement);
+      if(Math.abs(direction)===2){
+        const other=buttons.filter(b=>b.hasAttribute('aria-pressed') && b.parentNode!==current?.parentNode);
+        (other.find(b=>b.getAttribute('aria-pressed')==='true') ?? other[0])?.focus();
+        return;
+      }
+      const rows=[close,...buttons],index=rows.indexOf(current ?? close);
+      rows[(index+direction+rows.length)%rows.length].focus();
+      return;
+    }
     if(!repairs.hidden){
       const rows=[close,...repairs.querySelectorAll<HTMLButtonElement>('button:enabled')];
       const index=rows.findIndex(row=>row===document.activeElement);
@@ -219,6 +333,7 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
     else if(press&(Pad.use|Pad.jump))confirm();
     else if(press&Pad.up)move(-1);
     else if(press&Pad.down)move(1);
+    else if(!loadout.hidden && press&(Pad.left|Pad.right))move(2);
   }
   function key(e:KeyboardEvent){
     if(e.code==='Tab' || e.ctrlKey || e.metaKey || e.altKey)return;
@@ -226,8 +341,9 @@ export function mineLift(stage:HTMLElement,hero:()=>HTMLCanvasElement,arrive:()=
     if(moving)return;
     if(e.code==='ArrowUp' || e.code==='KeyW')move(-1);
     else if(e.code==='ArrowDown' || e.code==='KeyS')move(1);
-    else if(!e.repeat && e.code==='Escape')dialog.close();
+    else if(!loadout.hidden && ['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code))move(2);
+    else if(!e.repeat && (e.code==='Escape' || !loadout.hidden && e.code==='KeyL'))dialog.close();
     else if(!e.repeat && ['KeyE','Enter','Space'].includes(e.code))confirm();
   }
-  return {dialog,show,showRepairs,key,pad};
+  return {dialog,show,showRepairs,gear,visit,trade,key,pad};
 }

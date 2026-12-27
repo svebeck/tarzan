@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
-import {Goldshaft,mineWidth as w,mineHeight} from '../src/goldshaft.ts';
+import {Goldshaft,counter,mineWidth as w,mineHeight} from '../src/goldshaft.ts';
 import {railY,grade,airborne,lip,wrecked,stoppedAtBreak} from '../src/mine-carts.ts';
 import {Game} from '../src/game.ts';
 await RAPIER.init();
@@ -239,4 +239,191 @@ test('parked carts persist through unloading and a mounted save resumes on the s
   assert.ok(!mine.carts.tracks.some(c=>c.id===cart.id));
   mine.shift(game.cave,offset);
   assert.equal(mine.carts.tracks.find(c=>c.id===cart.id).x,cart.x);
+});
+
+test('repair a collapse from either side and ride across the open hole after reloading',t=>{
+  for(const dir of [1,-1]){
+    const {mine,game,cart}=visit(t,173);
+    mine.gold=35;
+    assert.ok(mine.carts.use(game));
+    if(dir<0)for(let i=0;i<220;i++)game.step(1);
+    const mid=(cart.left+cart.right)/2;
+    game.cave.blast(mid,cart.floor+.2);
+    assert.ok(!mine.carts.quotes(game).some(o=>o.label.startsWith('Repair')));
+    for(let i=0;i<200;i++)game.step(dir);
+    const [repair]=mine.carts.quotes(game);
+    assert.equal(repair.price,cart.broken.size);
+    assert.ok(mine.carts.construct(game,repair));
+    assert.equal(mine.gold,35-repair.price);
+    assert.ok(!mine.carts.construct(game,repair));
+    assert.equal(cart.broken.size,0);
+    const save=mine.save(game);
+    const loaded=new Goldshaft(mine.seed,save,mine.cuts);
+    const resumed=new Game(mine.seed,loaded.level(save));
+    t.after(()=>resumed.dispose());
+    const fixed=loaded.carts.riding;
+    assert.equal(fixed.bridges.size,repair.price);
+    assert.equal(fixed.broken.size,0);
+    assert.equal(resumed.cave.solid[Math.floor(mid)+(fixed.floor-1)*w],0);
+    for(let i=0;i<200;i++)resumed.step(dir);
+    assert.equal(loaded.carts.riding,fixed);
+    assert.equal(fixed.x,dir>0?fixed.right:fixed.left);
+  }
+});
+
+test('a destroyed cart comes back with the rail beneath it',t=>{
+  const {mine,game,cart}=visit(t,32);
+  game.cave.blast(cart.left,cart.floor+1.6);
+  game.cave.blast(cart.left+1,cart.floor+1.6);
+  assert.ok(wrecked(cart));
+  const [repair]=mine.carts.quotes(game);
+  assert.match(repair.label,/cart/);
+  mine.gold=repair.price;
+  assert.ok(mine.carts.construct(game,repair));
+  assert.ok(!wrecked(cart) && mine.carts.use(game));
+  for(let i=0;i<100;i++)game.step(1);
+  assert.equal(cart.x,cart.right);
+});
+
+test('extend a generated line without shifting its curves or changing its starting stop on reload',t=>{
+  const {mine,game,cart}=visit(t,173);
+  const before=cart.profile.slice(),home=cart.x;
+  const [extend]=mine.carts.quotes(game);
+  assert.match(extend.label,/Extend left/);
+  mine.gold=extend.price;
+  assert.ok(mine.carts.construct(game,extend));
+  assert.ok(mine.carts.use(game));
+  const save=mine.save(game);
+  const loaded=new Goldshaft(mine.seed,save,mine.cuts);
+  const resumed=new Game(mine.seed,loaded.level(save));
+  t.after(()=>resumed.dispose());
+  const line=loaded.carts.riding;
+  assert.equal(line.x,home);
+  assert.deepEqual(line.profile.slice(extend.price*4),before);
+  for(let i=0;i<70;i++)resumed.step(-1);
+  assert.equal(line.x,home-extend.price);
+  assert.ok(Math.abs(resumed.player.translation().x-line.x)<.05);
+});
+
+test('surface supplies survive reload, pay for a new line and leave unused rails for extensions',t=>{
+  const mine=new Goldshaft(1479),game=new Game(mine.seed,mine.level());
+  t.after(()=>game.dispose());
+  function visitStall(kind){
+    const {x}=counter.find(s=>s.kind===kind);
+    game.player.setTranslation({x,y:mine.surface+.81},true);
+    for(let i=0;i<5;i++)game.step(0);
+    assert.equal(mine.stall(game.player.translation()).kind,kind);
+  }
+  mine.gold=26;
+  visitStall('cart');
+  assert.ok(!mine.buy(game));
+  game.owned.add('pickaxe');
+  assert.ok(mine.buy(game));
+  assert.ok(mine.buy(game));
+  visitStall('rails');
+  assert.ok(mine.buy(game));
+  assert.ok(mine.buy(game));
+  assert.ok(!mine.buy(game));
+  assert.equal(mine.gold,0);
+  const save=mine.save(game);
+  const restored=new Goldshaft(mine.seed,save),level=restored.level(save);
+  level.spawn={x:119.5,y:restored.surface-39+.81};
+  const resumed=new Game(restored.seed,level);
+  t.after(()=>resumed.dispose());
+  for(let i=0;i<5;i++)resumed.step(0);
+  const carts=restored.carts;
+  assert.equal(carts.railStock,20);
+  assert.equal(carts.cartStock,2);
+  const [build]=carts.quotes(resumed);
+  assert.equal(build.price,0);
+  assert.ok(carts.construct(resumed,build));
+  assert.equal(carts.railStock,3);
+  assert.equal(carts.cartStock,1);
+  assert.ok(carts.use(resumed));
+  const [extend]=carts.quotes(resumed);
+  assert.equal(extend.price,1);
+  assert.ok(!carts.construct(resumed,extend));
+  assert.equal(carts.railStock,3);
+  restored.gold=1;
+  assert.ok(carts.construct(resumed,extend));
+  assert.equal(restored.gold,0);
+  assert.equal(carts.railStock,0);
+  assert.equal(carts.cartStock,1);
+});
+
+test('repairing collapsed rails uses packed track and salvages the original cart',t=>{
+  const {mine,game,cart}=visit(t,32);
+  game.cave.blast(cart.left,cart.floor+1.6);
+  game.cave.blast(cart.left+1,cart.floor+1.6);
+  const [old]=mine.carts.quotes(game);
+  mine.carts.cartStock=1;
+  mine.carts.railStock=10;
+  mine.gold=50;
+  assert.ok(!mine.carts.construct(game,old));
+  const [repair]=mine.carts.quotes(game);
+  assert.ok(mine.carts.construct(game,repair));
+  assert.equal(mine.gold,50);
+  assert.equal(mine.carts.railStock,10-old.price);
+  assert.equal(mine.carts.cartStock,1);
+  assert.ok(mine.carts.use(game));
+});
+
+test('construction rechecks the quote if floor, headroom or water changes',t=>{
+  const mine=new Goldshaft(1479),level=mine.level();
+  const floor=mine.surface-39;
+  level.spawn={x:119.5,y:floor+.81};
+  const game=new Game(mine.seed,level);
+  t.after(()=>game.dispose());
+  for(let i=0;i<5;i++)game.step(0);
+  const [build]=mine.carts.quotes(game);
+  const i=floor*w+124;
+  mine.gold=80;
+  for(const [cells,index,value] of [[game.cave.solid,i-w,0],[game.cave.solid,i+2*w,1],
+    [game.cave.water,i,1],[game.cave.lava,i,1]]){
+    const previous=cells[index];
+    cells[index]=value;
+    assert.ok(!mine.carts.construct(game,build));
+    assert.equal(mine.gold,80);
+    cells[index]=previous;
+  }
+});
+
+test('build, ride, extend and reload a new rail line facing either way',t=>{
+  for(const dir of [-1,1]){
+    const mine=new Goldshaft(1479),level=mine.level();
+    const floor=mine.surface-39;
+    level.spawn={x:dir>0?119.5:131.5,y:floor+.81};
+    const game=new Game(mine.seed,level);
+    t.after(()=>game.dispose());
+    for(let i=0;i<5;i++)game.step(0);
+    const [build]=mine.carts.quotes(game);
+    assert.match(build.label,dir>0?/Build right/:/Build left/);
+    assert.equal(build.price,23);
+    assert.ok(!mine.carts.construct(game,build));
+    mine.gold=60;
+    assert.ok(mine.carts.construct(game,build));
+    assert.equal(mine.gold,37);
+    assert.ok(!mine.carts.construct(game,build));
+    assert.ok(mine.carts.use(game));
+    const cart=mine.carts.riding;
+    const [extend]=mine.carts.quotes(game);
+    assert.equal(extend.price,4);
+    assert.ok(mine.carts.construct(game,extend));
+    assert.equal(mine.gold,33);
+    for(const axis of [dir,-dir]){
+      for(let i=0;i<155;i++)game.step(axis);
+      assert.equal(cart.x,axis>0?134.5:116.5);
+      assert.equal(mine.carts.riding,cart);
+    }
+    const save=mine.save(game);
+    const loaded=new Goldshaft(mine.seed,save,mine.cuts);
+    loaded.level(save);
+    assert.equal(loaded.carts.riding.x,cart.x);
+    assert.deepEqual(loaded.carts.riding.profile,cart.profile);
+    mine.carts.release();
+    mine.shift(game.cave,512);
+    assert.ok(!mine.carts.tracks.some(c=>c.id===cart.id));
+    mine.shift(game.cave,0);
+    assert.equal(mine.carts.tracks.find(c=>c.id===cart.id).x,cart.x);
+  }
 });

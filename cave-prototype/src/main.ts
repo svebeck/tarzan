@@ -9,6 +9,8 @@ import {arenas} from './mine-arenas.ts';
 import {Goldshaft,firstStop,type MiningTool} from './goldshaft.ts';
 import {airborne as cartFlying,lip as railLip,stoppedAtBreak} from './mine-carts.ts';
 import {mineLift} from './goldshaft-lift.ts';
+import {traders} from './mine-trade.ts';
+import {findIcon,loadoutButton} from './mine-loadout-ui.ts';
 import {mineStorage} from './goldshaft-save.ts';
 import {goldshaftArt,marketSigns} from './goldshaft-art.ts';
 import {mineBackdrop} from './emberdeep.ts';
@@ -398,6 +400,13 @@ async function start() {
       clearInput();chart.show(game,usingPad,journalHero(dialogue.character,armourFor(game)));updateAudioPause();
     }
   };
+  const loadout=loadoutButton();
+  loadout.button.onclick=()=>{
+    if(!hasStarted || controlsLocked() || !game.goldshaft || game.dead)return;
+    swing=queuedAim=undefined;
+    clearInput();
+    shaft.gear(game,()=>{audio.playEffect('hookPlink');saveMine();});
+  };
   const equippedTools=new WeakMap<Game,Tool>();
   let priorPosition=game.player.translation(),priorFoot=game.footOffset;
   const terrain=new T.Group(), rockSurface=emberdeepRock(standalone && sceneName==='cave',graphics.detail);
@@ -572,6 +581,9 @@ async function start() {
   bit.position.x=.25;
   const torchButton=document.querySelector<HTMLButtonElement>('#wall-torch')!;
   const kitButton=document.querySelector<HTMLButtonElement>('#repair-kit')!;
+  const railButton=document.querySelector<HTMLButtonElement>('#mine-rails')!;
+  const railKey=railButton.querySelector('kbd')!;
+  railButton.onclick=()=>openRepairs('rails');
   const kitKey=kitButton.querySelector('kbd')!;
   kitButton.onclick=()=>openRepairs('kit');
   const torchKey=torchButton.querySelector('kbd')!;
@@ -585,6 +597,7 @@ async function start() {
   const supplies=document.getElementById('mine-supplies')!;
   const reserve=document.getElementById('mine-reserve')!;
   const bonus=document.getElementById('mine-bonus')!;
+  const contract=document.getElementById('mine-contract')!;
   const oxygen=document.querySelector<HTMLElement>('#oxygen')!;
   const suitHeat=document.getElementById('suit-heat')!;
   const thermal=document.querySelector<HTMLMeterElement>('#thermal')!;
@@ -1240,9 +1253,12 @@ async function start() {
   }
   function updateToolAction() {
     const station=game.goldshaft?.station(game);
+    const site=game.goldshaft?.surfaceSite(game);
     const action=station!==undefined ? 'Lift' :
+      game.goldshaft?.trade.nearby(game) ? 'Talk' :
       game.goldshaft?.carts.nearby(game) ? (game.goldshaft.carts.riding ? 'Exit' : 'Ride') :
       game.goldshaft?.chestAt(game.player.translation()) ? 'Open' :
+      site==='board' ? 'Read' : site==='cottage' ? 'Enter' : site==='smith' ? 'Smith' :
       game.goldshaft?.atAnvil(game) ? 'Repair' :
       game.goldshaft?.stall(game.player.translation()) && game.grounded ? 'Buy' :
       game.machinery.nearby(game) ? 'Use' : game.keyTarget() ? 'Unlock' :
@@ -1366,6 +1382,24 @@ async function start() {
     priorPosition=game.player.translation();priorFoot=game.footOffset;
     game.onShatter=shatterTile;
     game.onCarBell=car=>playWorldEffect('hookHit',car,.55);
+    if(game.goldshaft)game.goldshaft.corruption.onWake=({x})=>{
+      const pan=T.MathUtils.clamp((x-game.player.translation().x)/7,-.7,.7);
+      audio.playEnemy({sound:'breath',strength:1.9,rate:.65,pan,submerged:false});
+    };
+    if(game.goldshaft)game.goldshaft.tremors.onCue=({x,y},kind,cue)=>{
+      if(cue==='warning' || cue==='break'){
+        const pan=T.MathUtils.clamp((x-game.player.translation().x)/6,-.7,.7);
+        audio.playEnemy({sound:'rumble',strength:cue==='warning'?1.7:2.5,rate:.64,pan,submerged:game.inWater});
+        if(cue==='break'){
+          playWorldEffect('landHard',{x,y},.85);
+          if(kind!=='ore')playWorldEffect(kind==='water'?'waterEnter':'steamHiss',{x,y},.85);
+        }
+      }else if(bursts.length<fragments.instanceMatrix.count){
+        const color=kind==='water'?coldDripColor:kind==='lava'?sparkColors[1]:debrisColor;
+        bursts.push({x,y,z:1.05,color,gravity:14,vx:Math.random()-.5,vy:.6,
+          life:.55,angle:0,stretch:kind==='water'?2:1,glow:kind==='lava'?1:0});
+      }
+    };
     if(game.goldshaft)game.goldshaft.carts.onCollapse=(x,y,width,cart)=>{
       playWorldEffect('landHard',{x,y},cart?1:.7);
       burst(x,y,'wood');
@@ -1554,6 +1588,10 @@ async function start() {
       let seed=save?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0];
       if(replace && seed===(previous?.goldshaft?.seed ?? mineStore?.save?.seed))seed=(seed+1)>>>0;
       const mine=new Goldshaft(seed,save,save ? mineStore?.cuts : undefined,save ? mineStore?.chart : undefined);
+      if(replace){
+        const old=previous?.goldshaft ?? (mineStore?.save && new Goldshaft(mineStore.save.seed,mineStore.save));
+        if(old)mine.lodge.previous=old.lodge.records(old);
+      }
       mineGame=new Game(mine.seed,mine.level(save));
       if(save){
         mineGame.hearts=save.hearts;mineGame.fuel=save.fuel;
@@ -1668,7 +1706,7 @@ async function start() {
       restartGameButton.hidden=!mineStarted;
       restartGameButton.title='Generate a fresh Goldshaft mine';
       restartGameButton.textContent=confirmWorld ? 'Replace mine' : 'New mine';
-      modeSummary.textContent=confirmWorld ? 'Erase the mine, gold and gear? Continue cancels.' :
+      modeSummary.textContent=confirmWorld ? 'Erase the mine, gold and gear? Personal records stay. Continue cancels.' :
          (mineStarted ? 'Continue your mine or choose New mine to generate another.' : 'Explore a random mine. Trade gold at the surface for better gear.')+(mineError?' Session only.':'');
     }else if(selectedMode!=='story') {
       playButton.textContent=connected.started ? 'Continue' : 'Start';
@@ -2172,11 +2210,26 @@ async function start() {
       });
       return;
     }
+    if(mine?.trade.nearby(game)){
+      keyPressHandled=true;
+      swing=queuedAim=undefined;drillTap=false;
+      clearInput();
+      shaft.trade(game,()=>{audio.playEffect('plateClick');saveMine();});
+      return;
+    }
     if(mine?.carts.use(game)){
       keyPressHandled=true;
       swing=queuedAim=undefined;drillTap=false;
       audio.playEffect('plateClick',.6);
       updateToolAction();
+      return;
+    }
+    const site=mine?.surfaceSite(game);
+    if(site==='board' || site==='cottage'){
+      keyPressHandled=true;
+      swing=queuedAim=undefined;drillTap=false;
+      clearInput();
+      shaft.visit(game,()=>{audio.playEffect('plateClick');saveMine();});
       return;
     }
     if(mine?.atAnvil(game)){
@@ -2191,7 +2244,8 @@ async function start() {
         if(stall.kind==='pickaxe' || stall.kind==='drill' || stall.kind==='shovel' || stall.kind==='grapple')selectTool(stall.kind);
         updateToolHud();audio.pickup(true);
         if(stall.kind==='map')mine.notice=usingPad?'Map ready · Press View':touch?'Map ready · Tap Map':'Map ready · Press M';
-        else if(stall.kind!=='filter' && stall.kind!=='radSuit' && stall.kind!=='protection' && stall.kind!=='heart' && stall.kind!=='torch')pickupEffects.play(stall.kind,time,game.facing);
+        else if(stall.kind==='spin' || stall.kind==='jet' || stall.kind==='pickaxe' || stall.kind==='drill' ||
+          stall.kind==='shovel' || stall.kind==='grapple')pickupEffects.play(stall.kind,time,game.facing);
         saveMine();
       }else mine.notice=mine.restriction(game,stall);
       return;
@@ -2301,7 +2355,7 @@ async function start() {
       }
     }
   }
-  function openRepairs(mode:'kit'|'anvil'){
+  function openRepairs(mode:'kit'|'anvil'|'rails'){
     if(!hasStarted || controlsLocked() || !game.goldshaft || game.dead || game.stunned)return;
     swing=undefined;
     clearInput();
@@ -2321,6 +2375,8 @@ async function start() {
     messageUntil=time+1.15;
   }
   let torchHold:number|undefined;
+  let railHold:number|undefined;
+  let gearHold:number|undefined;
   function pollController(now:number) {
     if(document.hidden || !document.hasFocus()) return;
     const active=pad.sample(readControllers(),now);
@@ -2330,7 +2386,7 @@ async function start() {
       return;
     }
     if(active) controllerMode(true);
-    if(!usingPad || controlsLocked())torchHold=undefined;
+    if(!usingPad || controlsLocked())torchHold=railHold=gearHold=undefined;
     if(shaft.dialog.open){shaft.pad(pad.pressed|pad.nav);return;}
     if(shop.dialog.open){shop.pad(pad.pressed|pad.nav);return;}
     if(chart.open){chart.pad(pad.pressed,pad.x,pad.vertical);return;}
@@ -2358,7 +2414,14 @@ async function start() {
       return;
     }
     if(!resultsPanel.hidden && pad.aim) resultsScroll.scrollTop-=pad.aim.y*Math.min(40,now-last)*.42;
-    if(press&Pad.hints && !hintsButton.hidden) toggleHints();
+    if(press&Pad.hints && !hintsButton.hidden){
+      if(game.goldshaft)gearHold=now;
+      else toggleHints();
+    }
+    if(gearHold!==undefined){
+      if(!(pad.held&Pad.hints)){gearHold=undefined;toggleHints();}
+      else if(now-gearHold>=430){gearHold=undefined;loadout.button.click();return;}
+    }
     if(press&Pad.targets){
       if(inTorchRange(game))torchHold=now;
       else showAimTiles=!showAimTiles;
@@ -2367,9 +2430,16 @@ async function start() {
       if(!(pad.held&Pad.targets)){showAimTiles=!showAimTiles;torchHold=undefined;}
       else if(now-torchHold>=430){toggleTorch();torchHold=undefined;}
     }
-    if(press&Pad.boots){
+    if(press&Pad.boots && !railButton.hidden)railHold=now;
+    else if(press&Pad.boots){
       if(game.goldshaft?.repairKit){openRepairs('kit');return;}
       game.toggleBoots();
+    }
+    if(railHold!==undefined){
+      if(!(pad.held&Pad.boots)){
+        railHold=undefined;
+        if(game.goldshaft?.repairKit){openRepairs('kit');return;}
+      }else if(now-railHold>=430){railHold=undefined;openRepairs('rails');return;}
     }
     if(active) idleAnimation.cancel();
     if(press&Pad.previous) cycleTool(-1);
@@ -2412,6 +2482,14 @@ async function start() {
       return;
     }
     if(controlsLocked() || e.target===resultsScroll) return;
+    if(e.code==='KeyL' && game.goldshaft && !e.ctrlKey && !e.altKey && !e.metaKey){
+      if(!e.repeat)loadout.button.click();
+      return;
+    }
+    if(e.code==='KeyR' && !e.ctrlKey && !e.altKey && !e.metaKey && !railButton.hidden){
+      if(!e.repeat)openRepairs('rails');
+      return;
+    }
     if(e.code==='KeyK' && !e.ctrlKey && !e.altKey && !e.metaKey && game.goldshaft?.repairKit){
       if(!e.repeat)openRepairs('kit');
       return;
@@ -2442,7 +2520,7 @@ async function start() {
   });
   window.addEventListener('keyup',e=>held.delete(e.code));
   function clearInput() {
-    torchHold=undefined;
+    torchHold=railHold=gearHold=undefined;
     pad.consume();
     held.clear();pressed=mouseJetHeld=drillTap=drillMouseMoved=false;queuedAim=undefined;
     drillSpinUntil=0;audio.clearEffects();
@@ -2554,14 +2632,23 @@ async function start() {
       const stop=mine.station(game);
       const chest=mine.chestAt(p,true);
       const cart=mine.carts.nearby(game);
+      const merchant=mine.trade.nearby(game);
+      const site=mine.surfaceSite(game,p);
       const connected=stop!==undefined && mine.stations.has(stop);
-      const use=usingPad?'RT':touch?(chest?'Tap Open':repair?'Tap Repair':cart?'Tap Ride':'Tap Lift'):aimMode==='mouse'?'Left-click':'E';
-      const title=chest ? 'Guardian chest · '+(chest.gold ? chest.gold+' G' : 'Opened') :
-        repair ? 'Lodge anvil'+(repair.price ? ' · Repair All · '+repair.price+' G' : '') :
+      const use=usingPad?'RT':touch?(site==='board'?'Tap Read':site==='cottage'?'Tap Enter':site==='smith'?'Tap Smith':
+        chest?'Tap Open':repair?'Tap Repair':cart?'Tap Ride':'Tap Lift'):aimMode==='mouse'?'Left-click':'E';
+      const title=merchant ? traders[merchant.kind].name+' · '+traders[merchant.kind].title :
+        site==='board' ? 'Notice board' : site==='cottage' ? 'Cottage' :
+        chest ? 'Guardian chest · '+(chest.gold ? chest.gold+' G' : 'Opened') :
+        repair ? mine.anvilName(game)+(repair.price ? ' · Repair All · '+repair.price+' G' : '') :
         stop!==undefined ? (stop ? 'Mine lift' : 'Lodge lift')+(connected?'':' · '+mine.stopPrice(stop)+' G') :
         stall ? (item ? item.name+' · '+item.price+' G'+('cores' in item?' + '+item.cores+' core'+(item.cores>1?'s':''):'') : stall.kind==='map' ? 'Ore scanner · Owned' : stall.stock[stall.stock.length-1].name+' · Max') :
         boss?.spawnPoint.arenaSide ? arenas[boss.spawnPoint.warden!].name : depth<2?'Goldshaft':mine.branchAt(p)?.name ?? mine.ecosystemAt(p)?.name ?? mine.ruinAt(p)?.name ?? mine.chimneyAt(p)?.name ?? mine.faultAt(p)?.name ?? mine.title(depth);
       const clue=mineError?'Local save unavailable · This session only':
+        site==='board' ? use+(mine.lodge.ready?' to collect '+mine.lodge.pay+' G.':' to view the contract.') :
+        site==='cottage' ? use+' to view your records.' :
+        site==='smith' ? use+' for repairs and core upgrades.' :
+        merchant ? (touch && !usingPad?'Tap Talk':use)+' to trade'+(mine.trade.ready?' · Collect pay':'') :
         chest ? (chest.gold ? use+' to open the chest.' : 'Treasure collected.') :
         repair ? use+(mine.repairKit ? ' for repairs · Kit packed' : ' for repairs or a portable kit.') :
         boss ? mine.guardian(boss).hint :
@@ -2569,22 +2656,25 @@ async function start() {
         stop!==undefined ? (connected ? use+' to choose a destination.' :
           mine.gold<mine.stopPrice(stop) ? 'Need '+(mine.stopPrice(stop)-mine.gold)+' more gold to install this lift.' : use+' to view installation. Rides are free.') :
         cart ? (!mine.carts.riding ? use+' to ride the cart.' :
-          stoppedAtBreak(cart) ? 'Broken track. Reverse or press Jump to hop out.' :
+          stoppedAtBreak(cart) ? 'Broken track. Open Rails to repair it or reverse.' :
+          mine.trade.active?.track===cart.id ? mine.trade.objective :
           !cart.speed && cart.gaps.some(g=>Math.abs(g-cart.x)===railLip) ? 'Back up and build speed to jump the gap.' :
           cart.gaps.some(g=>Math.abs(g-cart.x)<11) ? 'Keep your speed up. The cart jumps the gap.' :
           'Steer Left or Right. Press Jump to hop out.') :
         stall ?
-        (item ? (blocked || (usingPad?'RT to buy':touch?'Tap Buy':aimMode==='mouse'?'Left-click to buy':'E to buy'))+' · '+item.benefit :
+        (item ? (blocked || (usingPad?'RT to buy':touch?'Tap Buy':aimMode==='mouse'?'Left-click to buy':'E to buy'))+' · '+item.benefit+
+          (stall.kind==='rails' || stall.kind==='cart' ? ' Packed · '+mine.carts.supplies : '') :
           stall.kind==='map' ? 'Gold sparks mark nearby ore on the map.' : 'All upgrades installed.') :
         depth<2 && mine.bonus ? 'Land by the stalls to collect your bonus.' :
         depth<2 ? (mine.stations.size>1 ? 'Ride the lift or trade at the stalls.' :
           game.owned.has('pickaxe')?'Bring '+mine.stopPrice(firstStop)+' G to install the first lift at '+firstStop+' m.' : 'Dig into the bare earth on the right.') :
+        prospect ? prospect :
         mine.gold>=6 && !game.owned.has('pickaxe') ? 'Fly up to buy the pickaxe at the surface.' :
         mine.stations.size===1 && depth>=firstStop-5 && depth<=firstStop+2 && Math.abs(p.x-120)<3 ?
           'Lift landing just west at '+firstStop+' m.' :
-        prospect ? prospect :
         mine.nearRib(game.cave,p) ? 'Drill through tungsten or dig around its edge.' :
         !mine.reserve ? 'Land for a slow refill. Restock at the lodge.' :
+        mine.lodge.ready ? 'Collect '+mine.lodge.pay+' G at the notice board by the cottage.' :
         mine.bonus ? 'Bring your sample home. Death costs the bonus.' :
         depth<15 ? 'Land and release Fly to refill from the reserve.' :
         'Mine a side seam for a return bonus.';
@@ -3460,12 +3550,14 @@ async function start() {
       acc-=STEP;flowFrame++;
       if(pickupsThisFrame || game.expedition?.newReward){acc=0;break;}
     }
+    const findReward=game.goldshaft?.newFind ? game.goldshaft.notice : '';
     if(game.goldshaft && hasStarted && !menu.open){
       const mine=game.goldshaft;
       if(mine.notice){
         status.textContent=mine.notice;
         if(mine.notice.includes('+'))audio.playEffect('plateClick',.6);
-        messageUntil=time+(mine.notice.includes('anvil') || mine.notice.startsWith('Permanent') ? 3 : 1.15);mine.notice='';
+        const job=mine.trade.objective;
+        messageUntil=time+(mine.notice.includes('anvil') || mine.notice.startsWith('Permanent') || mine.notice.startsWith('Tremor') || job && mine.notice.includes(job) ? 3 : 1.15);mine.notice='';
       }
       if(mine.deposited || now>mineSaveAt){mine.deposited=false;saveMine();}
     }
@@ -3476,6 +3568,22 @@ async function start() {
     chart.button.hidden=menu.open || !hasMap();
     const mapLabel=usingPad ? 'Map · View' : touch ? 'Map' : 'Map · M';
     if(!chart.button.hidden && chart.button.textContent!==mapLabel)chart.button.textContent=mapLabel;
+    if(game.goldshaft){
+      const mine=game.goldshaft;
+      if(loadout.button.parentNode!==shop.hud)shop.hud.append(loadout.button);
+      loadout.update(mine,usingPad,touch);
+      if(mine.newFind && !shop.hud.hidden){
+        const item=mine.newFind;
+        mine.newFind=undefined;
+        const p=game.player.translation();
+        const origin=new T.Vector3(p.x,p.y+1,1.42).project(camera);
+        const slot=loadout.button.querySelectorAll<HTMLElement>('.gear-slot')['kind' in item ? 1 : 0];
+        pickupEffects.flyToSlot('relic',slot,(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2,findIcon(item));
+        showStatus(()=>item.name+' · '+(usingPad?'Hold Y':touch?'Tap Gear':'Press L')+' to equip'+
+          (findReward?'\n'+findReward:''));
+        messageUntil=time+3.5;
+      }
+    }else if(loadout.button.parentNode)loadout.button.remove();
     const smallFind=keyPickup || (game.expedition && (game.expedition.purse.coins>coinsBefore ||
       game.expedition.relics.size>findsBefore));
     if(game.expedition && hasStarted && !menu.open){
@@ -3659,8 +3767,15 @@ async function start() {
         (mine.emergencyLimit?' · SOS ×'+mine.emergency:'');
       if(reserve.textContent!==text)reserve.textContent=text;
       reserve.toggleAttribute('data-empty',!mine.reserve);
-      const extra='Return +'+mine.bonus+' G';
-      bonus.hidden=!mine.bonus;
+      const board=mine.lodge;
+      contract.hidden=!board.active || !board.tracked;
+      if(!contract.hidden){
+        const progress=board.tracker;
+        if(contract.textContent!==progress)contract.textContent=progress;
+      }
+      const payout=mine.bonus;
+      const extra='Return +'+payout+' G';
+      bonus.hidden=!payout;
       if(bonus.textContent!==extra)bonus.textContent=extra;
     }
     const showOxygen=game.inWater || game.oxygen<game.maxOxygen;
@@ -3681,7 +3796,10 @@ async function start() {
     kitButton.hidden=!game.goldshaft?.repairKit || game.dead;
     const kitLabel=usingPad?'L3':touch?'':'K';
     if(kitKey.textContent!==kitLabel)kitKey.textContent=kitLabel;
-    gearPanel.hidden=fuel.hidden && oxygen.hidden && nearest.hidden && suitHeat.hidden && torchButton.hidden && kitButton.hidden;
+    railButton.hidden=!game.goldshaft || game.goldshaft.depth(game.player.translation().y)<3 || game.dead;
+    const railLabel=usingPad?'Hold L3':touch?'':'R';
+    if(railKey.textContent!==railLabel)railKey.textContent=railLabel;
+    gearPanel.hidden=fuel.hidden && oxygen.hidden && nearest.hidden && suitHeat.hidden && torchButton.hidden && kitButton.hidden && railButton.hidden;
     const airLevel=game.oxygen/game.maxOxygen;
     if(showOxygen && air.value!==airLevel) {
       air.value=airLevel;
@@ -3975,7 +4093,8 @@ async function start() {
       peek.reset();
     }else peek.update(vertical,dt);
     const ceiling=chapter?.outdoors ? Infinity : game.cave.height-halfHeight-.75;
-    placeCamera(peek.offset(halfHeight,renderY,focusY,cameraFloor,ceiling));
+    const tremor=graphics.settings.shake && !game.dead ? game.goldshaft?.tremors.shake ?? 0 : 0;
+    placeCamera(peek.offset(halfHeight,renderY,focusY,cameraFloor,ceiling)+tremor*Math.sin(time*58));
 
     if(keyPickup && keysCarried && !game.dead && respawns===game.respawns){
       const origin=new T.Vector3(keyPickup.x,keyPickup.y,1).project(camera);
@@ -4609,6 +4728,9 @@ async function start() {
       if(shadowMix>0){
         headlamp.field.molten(game.cave);
         if(game.goldshaft){
+          if(game.goldshaft.loadout.artifact==='prism')headlamp.field.cool(renderX,renderY+.5,8);
+          const eye=game.goldshaft.corruption.awake;
+          if(eye)headlamp.field.cool(eye.x,eye.y,2+eye.tier*.6);
           for(const m of game.monsters){
             if(!m.hearts || Math.abs(m.x-camera.position.x)>halfWidth+3 || Math.abs(m.y-viewY)>halfHeight+3)continue;
             if(m.kind==='rimebell')headlamp.field.cool(m.x,m.y+.56,1.9+.7*m.bellPulse);

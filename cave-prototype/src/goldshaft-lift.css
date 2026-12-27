@@ -25,6 +25,9 @@
   display:block;position:static;width:28px;height:28px;object-fit:contain;image-rendering:pixelated;
 }
 #mine-lift section {margin-top:10px}
+#mine-lift .mine-greeting {display:flex;align-items:center;gap:14px;line-height:1.4;padding:8px;background:#281a30}
+#stage #mine-lift .mine-greeting canvas {width:auto;height:68px}
+#stage #mine-lift .abandon-contract {justify-content:center;color:#eebba5;font-size:.88em}
 #mine-lift section div {flex:1}
 #mine-lift output {display:block;color:#8efad8;text-align:center;padding:6px}
 #mine-lift .lift-offer {text-align:center;line-height:1.35}

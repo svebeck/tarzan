@@ -2,7 +2,7 @@ import type {Game} from './game.ts';
 import {Pad} from './controller.ts';
 import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './exploration.ts';
 import {Material as M} from './generator.ts';
-import {mapGlowcap as glowcap,mapAcid,mapQuicksand,mapSpore} from './survey.ts';
+import {mapGlowcap as glowcap,mapAcid,mapQuicksand,mapSpore,mapEye} from './survey.ts';
 import {glowcaps} from './deep-materials.ts';
 import {portals,socketFor} from './relic-portals.ts';
 import {treasurePixels} from './exploration-art.ts';
@@ -35,7 +35,8 @@ const materials:[number,string,string][]=[
   [M.Crystal,'Crystal','#cb8aff'],[M.Glass,'Glass','#a4f6db'],[M.Snow,'Snow','#eff7ff'],
   [M.Ice,'Ice','#78e5ff'],[mapWater,'Water','#257ab2'],[mapMud,'Mud','#845a33'],
   [mapMarsh,'Swamp','#246851'],[mapLava,'Lava','#ff5521'],
-  [mapSpore,'Toxic spores','#fa80ff'],[mapAcid,'Acid','#baff32'],[mapQuicksand,'Quicksand','#cc7125']
+  [mapSpore,'Toxic spores','#fa80ff'],[mapAcid,'Acid','#baff32'],[mapQuicksand,'Quicksand','#cc7125'],
+  [mapEye,'Watching seam','#ff4388']
 ];
 const palette:string[]=[];
 palette[0]='#100b1b';palette[mapAir]='#302239';
@@ -98,7 +99,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   const outsideMine:number[]=[mapMud,mapMarsh];
   for(const [id,name,color] of materials){
     const swatch=document.createElement('span');
-    if(id===M.Granite || id===M.DenseObsidian || id===M.Starstone || id===M.Uraninite || id===mapSpore || id===mapAcid || id===mapQuicksand)swatch.className='mine-only';
+    if(id===M.Granite || id===M.DenseObsidian || id===M.Starstone || id===M.Uraninite || id===mapSpore || id===mapAcid || id===mapQuicksand || id===mapEye)swatch.className='mine-only';
     if(outsideMine.includes(id))swatch.className='world-only';
     swatch.style.setProperty('--swatch',color);
     swatch.textContent=name;
@@ -124,13 +125,14 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       ' upgrades · '+(pad?'LT / RT to locate':'Select a cavern to locate it') :
       'Explore side tunnels to find permanent upgrades.';
     gear.append(summary);
+    if(mine.trade.active)summary.textContent='Contract · '+mine.trade.objective;
     for(const [i,site] of sites.entries()){
       const row=document.createElement('button'),title=document.createElement('strong');
       title.textContent=site.name+' · '+site.depth+' m';
       row.classList.toggle('claimed',site.claimed);
       row.setAttribute('aria-pressed','false');
-      const state=site.claimed ? '✓ Collected' : site.cache ? 'Chest found' : 'Explore';
-      row.append(title,state+' · '+site.reward);
+      const state=site.claimed ? (site.kind in cavernRewards ? '✓ Collected' : '✓ Restored') : site.cache ? 'Chest found' : 'Explore';
+      row.append(title,('contract' in site ? 'Contract' : state)+' · '+site.reward);
       row.onclick=()=>focusSite(i);
       gear.append(row);
     }
@@ -246,7 +248,8 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       const x=screenX(site.x),y=screenY(site.depth-.5);
       if(y<0 || y>canvas.height || x<0 || x>canvas.width)continue;
       if(Math.abs(x-heroX)<18 && Math.abs(y-heroY)<26)continue;
-      if(site.cache && !site.claimed)ctx.drawImage(loot,x-12,y-8,24,16);
+      if('contract' in site)label(x,y,'!','#ffcb69');
+      else if(site.cache && !site.claimed)ctx.drawImage(loot,x-12,y-8,24,16);
       else if(zoom>=3 || !gear.hidden){
         ctx.font='bold 16px monospace';
         label(x,y,site.claimed?'✓':'◇',site.claimed?'#74ffcf':'#ffce68');

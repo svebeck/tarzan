@@ -262,7 +262,7 @@ export class Game {
   swingRate(tool:string){
     if(this.goldshaft && (tool==='pickaxe' || tool==='shovel')){
       const rate=tool==='pickaxe' ? this.goldshaft.pickRate : this.goldshaft.shovelRate;
-      return this.goldshaft.condition(tool) ? rate : rate*.5;
+      return rate*(this.goldshaft.condition(tool) ? 1 : .5)*(this.goldshaft.loadout.equipment==='gloves' ? 1.25 : 1);
     }
     return (tool==='shovel' && this.expedition?.relics.has('spade') ? 1.3 : 1)*(this.brew==='mad' && tool!=='hands' ? 2 : 1);
   }
@@ -1522,8 +1522,20 @@ export class Game {
     }
     if(this.goldshaft && !this.hurtTicks && Math.max(this.cave.swampAt(p.x,foot+.1),this.cave.swampAt(p.x,p.y))>.3)
       this.takeDamage(1,'poison');
-    const outOfAir=(headUnderwater || buried) && this.oxygen===0;
-    this.oxygen=headUnderwater || buried ? Math.max(0,this.oxygen-STEP) : Math.min(this.maxOxygen,this.oxygen+STEP*5);
+    const spring=this.goldshaft?.springAt(this.cave,p);
+    const breathless=buried || (headUnderwater && !spring);
+    const outOfAir=breathless && this.oxygen===0;
+    const airCost=!buried && this.goldshaft?.loadout.artifact==='pearl' ? STEP*.5 : STEP;
+    this.oxygen=breathless ? Math.max(0,this.oxygen-airCost) : Math.min(this.maxOxygen,this.oxygen+STEP*5);
+    if(this.goldshaft){
+      if(spring && this.hearts<this.maxHearts && !this.dead){
+        if(++this.springTicks>=TICKS_PER_SECOND){
+          this.hearts=Math.min(this.maxHearts,this.hearts+1);
+          this.rewards.onHeal?.(spring,Math.ceil(this.hearts)-1);
+          this.springTicks=0;
+        }
+      }else this.springTicks=0;
+    }
     const wet=this.inWater || this.cave.isWaterAt(p.x,p.y-this.footOffset+.03);
     const oilFire=!wet && this.oil.tiles.size>0 && this.oil.contact(p.x,foot,this.onFire,this.jetting);
     if(desert) {
@@ -1782,7 +1794,8 @@ export class Game {
       }
       const push=maul ? (this.expedition ? 7.5 : 15.5) : cause==='snowball' || cause==='grenade' || cause==='ram' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
       const lift=maul ? 5.2 : cause==='grenade' ? 6.5 : cause==='sabre' ? 4.6 : cause==='stab' ? 1.65 : club ? 3.8 : 3.4;
-      this.player.setLinvel({x:away*push,y:lift},true);
+      const recoil=this.goldshaft?.loadout.equipment==='plate' ? .5 : 1;
+      this.player.setLinvel({x:away*push*recoil,y:lift*recoil},true);
       this.grounded=false;
       this.grace=0;
     } else {
@@ -1902,7 +1915,11 @@ export class Game {
       return;
     }
     if(!this.ladder && vertical && !this.jumpBuffer) {
-      this.ladder=this.ladders.find(rung=>{
+      const chain=this.goldshaft?.hoistAt(p);
+      if(chain && chain!==this.releasedLadder?.rung && Math.abs(p.x-chain.x)<.85 &&
+        foot>=chain.bottom-.35 && foot<=chain.top+.24 && (vertical>0 || foot>chain.bottom+.08)){
+        this.ladder=chain;
+      }else this.ladder=this.ladders.find(rung=>{
         if(this.alpine?.id===124 && !this.alpine.solidFall(rung))return false;
         if(this.grove?.kind==='sluice' && rung.top===49 && !this.grove.open) return false;
         if(rung===this.releasedLadder?.rung) return false;
@@ -1970,9 +1987,11 @@ export class Game {
       const p=this.player.translation(),dy=this.goldshaft.follow(this,p);
       if(dy){
         this.player.setTranslation({x:p.x,y:p.y+dy},true);
+        if(this.ladder)this.ladder=this.goldshaft.hoistAt(this.player.translation());
         this.cave.focus(this.player.translation());
         this.rebuild();
       }
+      this.goldshaft.corruption.step(this,this.player.translation(),STEP);
     }
     if(this.cave.streamed) this.cave.focus(this.player.translation());
     if(!this.combatStarted && this.fires.length && !this.dead){
@@ -2088,7 +2107,7 @@ export class Game {
     const canRoll=this.owned.has('roll') && (!wantsThrust || this.isBodyInWater()) &&
       !this.drilling && !this.crates.carried && !this.grapple.deployed;
     const temporaryRoll=input.roll && (this.grounded || this.rolling);
-    if(this.ladders.length) this.updateLadder(axis,input.vertical ?? 0,!wantsThrust && !this.drilling &&
+    if(this.ladders.length || this.goldshaft) this.updateLadder(axis,input.vertical ?? 0,!wantsThrust && !this.drilling && !this.goldshaft?.carts.riding &&
       !this.grapple.deployed && !this.crates.carried && !this.stunned && !this.rollLatched && !temporaryRoll);
     const wanted=canRoll && (temporaryRoll || this.rollLatched) ? 'roll' :
       (input.vertical ?? 0)<0 && !this.ladder && !this.goldshaft?.carts.riding ? 'crouch' : 'stand';
@@ -2233,7 +2252,8 @@ export class Game {
       const vertical=input.vertical || (axis ? 1 : 0);
       vx=Math.max(-5,Math.min(5,(x-start.x)/STEP));
       // Move clear of the top lip before starting down the side of the bank.
-      vy=vertical<0 && start.x>x+.25 ? 0 : Math.min(vertical*4.6,(top+.14+this.footOffset-start.y)/STEP);
+      const speed=this.goldshaft ? 7.5 : 4.6;
+      vy=vertical<0 && start.x>x+.25 ? 0 : Math.min(vertical*speed,(top+.14+this.footOffset-start.y)/STEP);
       this.spinning=this.rollFlight=false;
     } else if (this.drilling && this.drillDirection) {
       const speed=this.goldshaft?.drillSpeed ?? 9;
@@ -2242,7 +2262,7 @@ export class Game {
       this.spinning=this.rollFlight=false;
     } else if (this.jetting) {
       vy=Math.min(8,vy+34*STEP);
-      if(this.brew!=='storm')this.fuel=Math.max(0,this.fuel-STEP);
+      if(this.brew!=='storm')this.fuel=Math.max(0,this.fuel-STEP*(this.goldshaft?.loadout.equipment==='turbine' ? .75 : 1));
       if(!this.fuel && this.goldshaft)this.fuel=this.goldshaft.emergencyRefill(start.y);
       this.spinning=this.rollFlight=false;
     } else if (swimming) {
@@ -2297,7 +2317,8 @@ export class Game {
     }
     const bank=this.trial?.bank(start,this.rolling,vx,STEP);
     if(bank)({vx,vy}=bank);
-    const gravity=bank || swingVelocity || this.ladder || this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
+    let gravity=bank || swingVelocity || this.ladder || this.drilling || restingSlope ? 0 : this.jetting ? .35 : swimming ? .24 : this.spinning ? .52 : this.rollFlight ? .66 : 1;
+    if(this.goldshaft?.corruption.weightless && !this.jetting && !swimming && !this.rolling)gravity*=.55;
     if(this.expedition){
       this.expedition.gliding=!!input.stroke && vy<0 && !this.grounded && !this.rolling &&
         !this.jetting && !this.drilling && !inWater && !this.inLava && !this.ladder && !this.yeti?.thrown &&
@@ -2532,6 +2553,8 @@ export class Game {
       this.goldshaft.stepOre(this.cave,p,STEP);
       this.goldshaft.collect(p);
       this.goldshaft.recoverGold(this,p);
+      this.goldshaft.trade.step(this.goldshaft,p);
+      this.goldshaft.tremors.step(this,p,STEP);
       this.goldshaft.visitLodge(this,p);
       this.goldshaft.wander(this,STEP);
     }

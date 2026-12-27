@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
 import {Goldshaft,mineWidth as w,mineHeight} from '../src/goldshaft.ts';
 import {Game} from '../src/game.ts';
+import {traderX,flaskAt} from '../src/mine-trade.ts';
 import {Cave,Material as M} from '../src/cave.ts';
 await RAPIER.init();
 
@@ -30,6 +31,12 @@ test('ruins have a two-tile route from the dry stairs and leave both exits open'
       const end=r.x(r.width-3)+(r.landing+r.cache)*w;
       const clear=i=>!solid[i] && !solid[i+w] && !lava[i] && !lava[i+w];
       assert.ok(clear(start) && clear(end));
+      const bank=traderX(r,{width:w,height:mineHeight,solid,water,lava});
+      assert.ok(bank!==undefined);
+      if(r.kind==='temple'){
+        const flask=flaskAt(r);
+        assert.ok(clear(Math.floor(flask.x)+flask.y*w));
+      }
       if(r.kind==='temple'){
         for(const u of [r.mid+8,r.mid+9])for(let h=0;h>-r.drop+1;h--)assert.ok(clear(r.x(u)+(r.landing+h)*w));
       }
@@ -62,6 +69,9 @@ for(const [kind,name] of ['Abandoned Mineshaft','Dwarven Forge','Sunken Temple']
     const h=()=>game.player.translation().y-landing;
     let refilled=false,dived=false;
     for(let i=0;i<3200;i++){
+      if(kind===2 && !mine.trade.active && mine.trade.nearby(game)){
+        assert.ok(mine.trade.sign(game,r));
+      }
       const back=mine.opened.has(r.id);
       if(back && u()<-2)break;
       let dir=back?-1:1,jet=false,vertical=0;
@@ -89,7 +99,10 @@ for(const [kind,name] of ['Abandoned Mineshaft','Dwarven Forge','Sunken Temple']
     assert.equal(game.hearts,game.maxHearts);
     if(!kind)assert.ok(mine.repairKit);
     if(kind===1)assert.equal(mine.wear.shovel,0);
-    if(kind===2)assert.ok(refilled && mine.gold>=90);
+    if(kind===2){
+      assert.ok(refilled && mine.gold>=90);
+      assert.ok(mine.trade.ready);
+    }
     const save=mine.save(game);
     const restored=new Goldshaft(mine.seed,save,mine.cuts);
     const layout=restored.level(save).layout;
@@ -144,4 +157,73 @@ test('old saves keep the terrain they have explored',t=>{
   const old=new Goldshaft(mine.seed,save);
   old.level(save);
   assert.deepEqual(old.ruins.map(r=>r.kind),['temple']);
+});
+
+test('the restored hoist can be climbed, paused, descended and jumped off without fuel',t=>{
+  const {mine,level,r}=visit(0);
+  const {x,bottom,top}=r.hoist;
+  level.spawn={x,y:bottom+.81};
+  const game=new Game(mine.seed,level);
+  t.after(()=>game.dispose());
+  for(let i=0;i<15;i++)game.step(0,{vertical:1});
+  assert.ok(!game.climbing);
+  mine.collect(r.station);
+  const fuel=game.fuel;
+  for(let i=0;i<45;i++)game.step(0,{vertical:1});
+  assert.ok(game.climbing);
+  const y=game.player.translation().y;
+  for(let i=0;i<20;i++)game.step(0);
+  assert.ok(Math.abs(game.player.translation().y-y)<.02);
+  for(let i=0;i<20;i++)game.step(0,{vertical:-1});
+  assert.ok(game.player.translation().y<y-2);
+  for(let i=0;i<115;i++)game.step(0,{vertical:1});
+  assert.ok(game.player.translation().y>=top);
+  assert.equal(game.fuel,fuel);
+  game.jump();
+  for(let i=0;i<65 && !game.grounded;i++)game.step(-r.side);
+  assert.ok(!game.climbing && game.grounded && game.player.translation().y>r.landing);
+  assert.equal(mine.cavernLog().find(s=>s.kind==='mine').x,x);
+});
+
+test('a claimed forge works as an anvil after loading and charges the lodge prices',t=>{
+  const {mine,level,r}=visit(1);
+  level.spawn={x:r.station.x,y:r.station.y+.81};
+  const game=new Game(mine.seed,level);
+  t.after(()=>game.dispose());
+  assert.equal(mine.restored(r),false);
+  mine.wearTool('shovel',4);
+  for(let i=0;i<6;i++)game.step(0);
+  assert.ok(mine.restored(r) && !mine.wear.shovel);
+  const save=mine.save(game);
+  const loaded=new Goldshaft(mine.seed,save,mine.cuts);
+  const resumed=new Game(mine.seed,loaded.level(save));
+  t.after(()=>resumed.dispose());
+  for(let i=0;i<6;i++)resumed.step(0);
+  assert.equal(loaded.anvilName(resumed),'Dwarven Forge');
+  loaded.wearTool('shovel',6);
+  const before=loaded.gold,price=loaded.repairQuote('all').price;
+  assert.ok(loaded.repair(resumed,'all'));
+  assert.equal(loaded.gold,before-price);
+  assert.ok(loaded.buyRepairKit(resumed) && !loaded.buyRepairKit(resumed));
+  assert.equal(loaded.wear.shovel,0);
+  for(let i=0;i<25;i++)resumed.step(-r.side);
+  assert.ok(!loaded.atAnvil(resumed));
+});
+
+test('the temple spring gives air and life only within its submerged column',t=>{
+  const {mine,level,r}=visit(2);
+  level.spawn={x:r.station.x,y:r.station.y+.81};
+  const game=new Game(mine.seed,level);
+  t.after(()=>game.dispose());
+  assert.ok(!mine.springAt(game.cave,level.spawn));
+  game.hearts=1;game.oxygen=1;
+  for(let i=0;i<130;i++)game.step(0);
+  assert.equal(game.hearts,game.maxHearts);
+  assert.ok(game.oxygen>1 && game.inWater);
+  assert.ok(!mine.springAt(game.cave,{...level.spawn,x:level.spawn.x-2*r.side}));
+  const source=Math.floor(level.spawn.x)+r.station.y*w;
+  game.cave.swamp[source]=game.cave.water[source];
+  assert.ok(!mine.springAt(game.cave,level.spawn));
+  game.cave.swamp[source]=game.cave.water[source]=0;
+  assert.ok(!mine.springAt(game.cave,level.spawn));
 });

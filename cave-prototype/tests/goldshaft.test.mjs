@@ -462,7 +462,11 @@ test('a guardian awards a core and leaves a persistent single-use chest after it
   const edge={x:chest.x+2.3,y:chest.y-.2};
   assert.ok(!restored.openChest({...edge,y:chest.y-1.2}));
   assert.ok(!restored.openChest({...edge,x:chest.x+3}));
+  assert.equal(restored.equip('gloves'),false);
   assert.ok(restored.openChest(edge));
+  assert.equal(restored.newFind.id,'gloves');
+  assert.equal(restored.equip('gloves'),true);
+  assert.equal(restored.equip('turbine'),false);
   assert.equal(restored.chestAt(edge),undefined);
   assert.equal(restored.chestAt(edge,true).gold,0);
   assert.ok(!restored.openChest(chest));
