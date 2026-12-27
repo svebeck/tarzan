@@ -10,7 +10,7 @@ import {settlementArt} from './settlement-art.ts';
 
 // Build each span at terrain resolution. Braces and rivets keep their
 // thickness in the taller shafts, where stretching one sprite lost detail.
-function mineFrame(root:T.Group,width:number,height:number,shade:number){
+export function mineFrame(root:T.Group,width:number,height:number,shade:number){
   const {mesh,rect:r}=panel(root,0,0,-.87,width,height,22);
   const w=Math.round(width*22),h=Math.round(height*22);
   const dark='#1c1022',cut='#471e29',oak='#9c4729',edge='#d38143';
@@ -81,7 +81,7 @@ const silkPod=[
 ];
 // Worn spoke edges, iron tyres and a pinned hub. Paint in local pixels
 // so the little winch and the two large wheels have matching grain.
-function millWheel(root:T.Group,x:number,y:number,size:number,shade:number,z=-.66){
+export function millWheel(root:T.Group,x:number,y:number,size:number,shade:number,z=-.66){
   const {mesh,rect:r}=panel(root,x,y,z,size,size,22);
   mesh.material.color.setScalar(shade);
   mesh.position.y=y+size/2;
@@ -128,7 +128,7 @@ const arch=[
   '.kmik..........kikk.','kmMMik........kiMmmk','kmmimk........kmimmk',
   'kttttk........kttttk'
 ];
-const mushroom=[
+export const mushroom=[
   '.......aaaa.......',
   '.....aLLWWWLa.....',
   '....aLWLllllLa....',
@@ -185,7 +185,7 @@ const rootSprite=[
   '..k...kjfj.kj...','.k...kjfk...k...','.....jfk........','....kjk.........',
   '....kj..........','.....k..........'
 ];
-const cart=[
+export const cart=[
   '...........kk..........kk..........',
   '..........kMhmk......kmhhMk........',
   '......kk.kMhMmmkk...kMhmimmk.......',
