@@ -9,6 +9,7 @@ import {chainRun} from './cave-trial-art.ts';
 import {railY,grade,lip,wrecked,type Minecart} from './mine-carts.ts';
 import {snapActor} from './render-scale.ts';
 import {watchingSeam,tendril} from './mine-corruption-art.ts';
+import {echoArt} from './mine-echo-art.ts';
 import {cart,millWheel,mineFrame,mushroom} from './underworld-art.ts';
 import {quicksandArt} from './desert-art.ts';
 import {spritePart,spriteMap,recolor} from './pixel-sheet.ts';
@@ -831,6 +832,7 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
   const crack=localSprite(fissure);
   const lids=watchingSeam.map(rows=>spritePart([rows,22,22,11,11]));
   const veinTip=spritePart([tendril,22,22,11,11]);
+  const echoes=echoArt(root);
   const eyes:typeof veinTip[]=[],veins:typeof veinTip[]=[];
   function tile(pool:typeof eyes,n:number,source:typeof veinTip,x:number,y:number,brightness:number){
     if(!pool[n]){
@@ -976,6 +978,14 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     let count=0;
     spores.count=haze.count=0;
     const corruption=mine.corruption;
+    echoes(mine.echoes,cx,cy,hw,hh,time);
+    for(const note of mine.echoes.notes){
+      const age=mine.echoes.song-note.delay;
+      if(age<0 || !mine.ore[Math.floor(note.x)+Math.floor(note.y)*mineWidth])continue;
+      const pulse=Math.max(0,1-(age%3)/1.3);
+      haze.setColorAt(haze.count,light.setRGB(.1,.93,.76).multiplyScalar(pulse));
+      haze.setMatrixAt(haze.count++,spriteMatrix.makeScale(2.4,2.4,1).setPosition(note.x,note.y,.94));
+    }
     let eyeCount=0,veinCount=0;
     for(const [cell,eye] of corruption.eyes){
       const {x,y,tier}=eye;
@@ -987,7 +997,7 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
       const lid=opening===1?2:opening>.23?1:0;
       tile(eyes,eyeCount++,lids[lid],x,y,1.15+glow);
       for(const delta of [-1,1,-mineWidth,mineWidth]){
-        if(!game.cave.solid[cell+delta] || mine.ore[cell+delta] || game.cave.isReinforced(cell+delta))continue;
+        if(!game.cave.solid[cell+delta] || mine.ore[cell+delta] || mine.echoes.sites.has(cell+delta) || game.cave.isReinforced(cell+delta))continue;
         const dx=Math.abs(delta)===1?delta:0,dy=dx?0:delta/mineWidth;
         const tip=tile(veins,veinCount++,veinTip,x+dx,y+dy,.65+glow);
         tip.rotation.z=dy*Math.PI/2;

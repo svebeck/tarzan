@@ -11,7 +11,7 @@ export const firstEye=420;
 
 // Like a torch, the influence has to travel through open air. Stop at
 // the last clear cell in front of the eye so valuables stay reachable.
-function approach(cave:Cave,p:Point,eye:Eye){
+export function approach(cave:Cave,p:Point,eye:Point){
   const dx=eye.x-p.x,dy=eye.y-p.y;
   const steps=Math.ceil(Math.hypot(dx,dy)*4);
   let x=Math.floor(p.x),y=Math.floor(p.y);
@@ -56,6 +56,7 @@ export class MineCorruption {
     }
     if(this.active && this.eyes.get(Math.floor(this.active.x)+Math.floor(this.active.y)*width)!==this.active)this.clear();
     if(!raw)return;
+    const sockets=new Set<number>();
     for(let row=begin;row<end;row+=8){
       const d=mine.surface-row-1;
       if(d<mine.eyesFrom)continue;
@@ -74,11 +75,14 @@ export class MineCorruption {
             if(score>best){best=score;cell=i;}
           }
         }
-        if(cell<0 || !hosts.has(solid[cell]) || mine.ore[cell])continue;
+        if(cell<0)continue;
+        sockets.add(cell);
+        if(!hosts.has(solid[cell]) || mine.ore[cell])continue;
         const x=cell%width,y=Math.floor(cell/width),depth=mine.surface-y-1;
         this.eyes.set(cell,{x:x+.5,y:y+.5,depth,tier:depth>=840?3:depth>=640?2:1});
       }
     }
+    return sockets;
   }
 
   remove(i:number){

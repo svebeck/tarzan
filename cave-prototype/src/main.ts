@@ -1386,6 +1386,11 @@ async function start() {
       const pan=T.MathUtils.clamp((x-game.player.translation().x)/7,-.7,.7);
       audio.playEnemy({sound:'breath',strength:1.9,rate:.65,pan,submerged:false});
     };
+    if(game.goldshaft)game.goldshaft.echoes.onSound=({x},cue)=>{
+      const pan=T.MathUtils.clamp((x-game.player.translation().x)/7,-.7,.7);
+      const sound=cue==='answer'?'rumble':cue==='song'?'chime':cue==='snap'?'squelch':'rattle';
+      audio.playEnemy({sound,pan,rate:cue==='answer' ? .52 : cue==='snap'?1.1:.76,strength:1.9,submerged:false});
+    };
     if(game.goldshaft)game.goldshaft.tremors.onCue=({x,y},kind,cue)=>{
       if(cue==='warning' || cue==='break'){
         const pan=T.MathUtils.clamp((x-game.player.translation().x)/6,-.7,.7);
@@ -4730,6 +4735,14 @@ async function start() {
         if(game.goldshaft){
           if(game.goldshaft.loadout.artifact==='prism')headlamp.field.cool(renderX,renderY+.5,8);
           const eye=game.goldshaft.corruption.awake;
+          const echoes=game.goldshaft.echoes;
+          if(echoes.shell)headlamp.field.cool(echoes.shell.x,echoes.shell.y,echoes.lit?4:1.6);
+          if(echoes.strike && echoes.gape)headlamp.field.fire(echoes.strike.root.x,echoes.strike.root.y-.6,3.8);
+          if(echoes.sleeper && echoes.gaze)headlamp.field.cool(echoes.sleeper.x,echoes.sleeper.y,4.4);
+          for(const note of echoes.notes){
+            if(echoes.song>=note.delay && game.goldshaft.ore[Math.floor(note.x)+Math.floor(note.y)*game.cave.width])
+              headlamp.field.cool(note.x,note.y,1.8);
+          }
           if(eye)headlamp.field.cool(eye.x,eye.y,2+eye.tier*.6);
           for(const m of game.monsters){
             if(!m.hearts || Math.abs(m.x-camera.position.x)>halfWidth+3 || Math.abs(m.y-viewY)>halfHeight+3)continue;

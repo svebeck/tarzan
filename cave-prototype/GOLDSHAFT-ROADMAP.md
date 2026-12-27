@@ -15,4 +15,6 @@ Phase 18 adds [mining tremors](README.md#mining-tremors). Mining can split a nea
 
 Phase 19 adds [watching seams](README.md#watching-seams). The eyes attract minerals, weaken gravity and call their brood as the shaft grows deeper. Torchlight suppresses them. Mining them yields star quartz.
 
+[The choir below](README.md#the-choir-below) expands the deep caves with singing shells, barbed ceiling maws and a glimpse of the Sleeper beyond 1,000 m.
+
 Phase 20 adds [surface contracts, records and blacksmith upgrades](README.md#surface-contracts-records-and-blacksmith). Deep hauls reward collecting multiple minerals per trip. Accept contracts at the notice board outside the cottage, check personal records inside and spend spare guardian cores at the anvil.

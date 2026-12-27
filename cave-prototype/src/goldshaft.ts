@@ -8,7 +8,7 @@ import {bossPatrol,type Patrol,type PatrolKind} from './enemy-catalog.ts';
 import {spawnEnemies} from './enemy-roster.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 import type {Upgrade} from './upgrades.ts';
-import {mapAir,mapWater,mapMud,mapMarsh,mapAcid,mapGlowcap,mapSpore,mapQuicksand,mapEye,surveyTiles} from './survey.ts';
+import {mapAir,mapWater,mapMud,mapMarsh,mapAcid,mapGlowcap,mapSpore,mapQuicksand,mapEye,mapShell,mapMaw,surveyTiles} from './survey.ts';
 import {MineExposure,type ExposureSave} from './mine-exposure.ts';
 import {branch,carveBranch,caps,ground,cavernRewards,type Branch} from './mine-depths.ts';
 import {fault,carveFault,shelfHint,haulHeight,type Fault} from './mine-faults.ts';
@@ -20,6 +20,7 @@ import {MineCarts,type CartSave} from './mine-carts.ts';
 import {MineTrade,traders,type TradeSave} from './mine-trade.ts';
 import {MineTremors,type TremorSave} from './mine-tremors.ts';
 import {MineCorruption,firstEye} from './mine-corruption.ts';
+import {MineEchoes,firstShell} from './mine-echoes.ts';
 import {MineLodge,type LodgeSave} from './mine-lodge.ts';
 import {artifacts,cavernArtifact,equipment,type MineItem,type MineLoadout} from './mine-loadout.ts';
 
@@ -166,6 +167,7 @@ export type MineSave={
   trade?:TradeSave;
   tremors?:TremorSave;
   eyesFrom?:number;
+  echoesFrom?:number;
   ruinsFrom?:number;
   railsFrom?:number;
   ecosystemsFrom?:number;
@@ -294,6 +296,8 @@ export class Goldshaft {
   readonly tremors:MineTremors;
   readonly corruption=new MineCorruption();
   readonly eyesFrom:number;
+  readonly echoes=new MineEchoes();
+  readonly echoesFrom:number;
   ecosystems:Ecosystem[]=[];
   chimneys:Chimney[]=[];
   faults:Fault[]=[];
@@ -441,6 +445,7 @@ export class Goldshaft {
     let explored=(save?.best ?? 0)+14;
     for(const d of save?.stations ?? [])explored=Math.max(explored,d);
     this.eyesFrom=save?.eyesFrom ?? Math.max(firstEye,explored);
+    this.echoesFrom=save?.echoesFrom ?? Math.max(firstShell,explored,this.eyesFrom);
     this.pools=new MinePools(mineWidth,mineHeight,bandHeight,save ? explored : 0,save?.pools);
     this.foldsFrom=save ? save.foldsFrom ?? explored+6 : 0;
     this.branchesFrom=save ? save.branchesFrom ?? explored+20 : 0;
@@ -1314,6 +1319,7 @@ export class Goldshaft {
     if(air.sick)return 'Cave sickness · Get to fresh air until the meter clears.';
     if(air.cloud && !air.filter)return 'Toxic spores · Dig under the violet caps or wear a mask.';
     if(air.hot && !air.suit)return 'Radiation · Mine the yellow-green vein or wear a Rad Suit.';
+    if(this.echoes.hint)return this.echoes.hint;
     if(this.corruption.hint)return this.corruption.hint;
     const site=this.ruinAt(p);
     if(site)return !this.restored(site) ? site.hint :
@@ -1679,7 +1685,8 @@ export class Goldshaft {
     }
     this.pools.generate({solid,water,lava,swamp},this.surface,begin,end,
       (x,d,n)=>hash(seed+231+n,x,d),d=>this.region(d));
-    this.corruption.generate(this,uncut,solid,w,begin,end,(x,d)=>hash(seed+340,x,d));
+    const sockets=this.corruption.generate(this,uncut,solid,w,begin,end,(x,d)=>hash(seed+340,x,d));
+    this.echoes.generate(this,uncut,solid,w,begin,end,sockets,this.armour,(x,d)=>hash(seed+370,x,d));
   }
   level(save?:MineSave):AuthoredLevel{
     const solid=new Uint8Array(size),water=new Float32Array(size),lava=new Float32Array(size);
@@ -1711,8 +1718,9 @@ export class Goldshaft {
     seen.add((d-band*bandHeight)*mineWidth+x);
     this.dirty.add(band);
     this.carts.excavate(x,y);
-    if(this.corruption.remove(i)){
-      this.ore[i]=rareVeins[0].value;
+    const site=this.echoes.sites.get(i);
+    if(this.corruption.remove(i) || this.echoes.remove(i)){
+      this.ore[i]=rareVeins[site?.kind==='shell'?3:site?2:0].value;
       const chart=this.chart.get(band);
       if(chart)chart[(d-band*bandHeight)*mineWidth+x]=mapAir;
       this.chartDirty.add(band);
@@ -1819,7 +1827,9 @@ export class Goldshaft {
   survey(cave:Cave,p:Position){
     const pit=this.branches.find(b=>b.pit && Math.abs(p.y-b.floor)<17)?.pit;
     surveyTiles(cave,p,false,(x,y,cell)=>{
-      if(this.corruption.eyes.has(x+y*mineWidth))cell=mapEye;
+      const site=this.echoes.sites.get(x+y*mineWidth);
+      if(site)cell=site.kind==='shell'?mapShell:mapMaw;
+      else if(this.corruption.eyes.has(x+y*mineWidth))cell=mapEye;
       else if(cell===mapMud || cell===mapMarsh){
         const k=x+y*mineWidth;
         cell=cave.swamp[k]>.3*cave.water[k]?mapAcid:mapWater;
@@ -1993,6 +2003,7 @@ export class Goldshaft {
   rescue(){
     this.tremors.quiet();
     this.corruption.clear();
+    this.echoes.clear();
     this.exposure.clear();
     this.encounterTime=0;
     this.lostBonus=this.bonus;
@@ -2048,7 +2059,7 @@ export class Goldshaft {
     return {seed:this.seed,legacyUntil:this.legacyUntil,cleared:[...this.cleared],gold:this.gold,best:this.best,tanks:this.tanks,
       legacyStops:this.legacyStops,unclaimed:[...this.unclaimed],
       exposure:this.exposure.save(),loadout:{...this.slots},trade:this.trade.save(),
-      tremors:this.tremors.save(),eyesFrom:this.eyesFrom,
+      tremors:this.tremors.save(),eyesFrom:this.eyesFrom,echoesFrom:this.echoesFrom,
       lodge:this.lodge.save(this,game.dead),
       torchStock:this.torchStock,repairKit:this.repairKit,shovelLevel:this.shovelLevel,spinLevel:this.spinLevel,
       carts:this.carts.save(),railsFrom:this.railsFrom,ruinsFrom:this.ruinsFrom,ecosystemsFrom:this.ecosystemsFrom,chimneysFrom:this.chimneysFrom,faultsFrom:this.faultsFrom,branchesFrom:this.branchesFrom,reservoirsFrom:this.reservoirsFrom,

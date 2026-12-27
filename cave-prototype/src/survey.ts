@@ -3,6 +3,7 @@ import {Material} from './generator.ts';
 import {depth} from './world-depth.ts';
 
 export const mapGlowcap=245,mapAcid=246,mapQuicksand=247,mapSpore=248,mapEye=249;
+export const mapShell=250,mapMaw=251;
 export const mapWater=240,mapLava=241,mapAir=242,mapMarsh=243,mapMud=244;
 const rays=Array.from({length:112},(_,i)=>({x:Math.cos(i*Math.PI/56),y:Math.sin(i*Math.PI/56)}));
 

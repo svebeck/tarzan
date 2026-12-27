@@ -1992,6 +1992,8 @@ export class Game {
         this.rebuild();
       }
       this.goldshaft.corruption.step(this,this.player.translation(),STEP);
+      const lash=this.goldshaft.echoes.step(this,this.player.translation(),STEP);
+      if(lash && !this.attackRecovery)this.knockBack('bite',lash);
     }
     if(this.cave.streamed) this.cave.focus(this.player.translation());
     if(!this.combatStarted && this.fires.length && !this.dead){

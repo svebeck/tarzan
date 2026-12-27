@@ -202,6 +202,16 @@ From **420 m**, look for violet veins around a closed eye in the rock. If it see
 
 From **640 m** an open eye also weakens gravity. You can jump higher and fall more slowly while it watches you. From **840 m**, lingering near an open eye calls Eye Spawn to nearby dark ledges. Torches still protect your route. Existing saves gain eyes below previously explored depths.
 
+#### The choir below
+
+From **520 m**, turquoise spirals appear in the walls. Place a torch near a **Choir shell** to hear it sing. Nearby ore glints through the stone, starting with the closest deposits. Keep the shell intact to use it again, or mine it for a **Tide emerald worth 30 G**.
+
+From **720 m**, listen for a rattle overhead. A **Ceiling maw** bares its teeth for 1.1 seconds and lashes straight down, up to five metres. Step aside, light a torch or put rock or liquid between yourself and the tongue. The barb is harmless as it retracts. Mine the maw for a **Sunstone worth 24 G**.
+
+From **1,000 m**, the shell’s call wakes **the Sleeper**. Watch the cavern wall when you hear it answer. The eye in the distance cannot hurt you.
+
+The map marks surveyed shells in turquoise and maws in coral. Both stay gone once mined. Existing saves gain these encounters below previously explored depths.
+
 #### Mining tremors
 
 From 100 m down, breaking rock can trigger a tremor. Listen for a rumble and watch for a branching crack. You have **3.5 seconds** to react. Gold cracks release loose minerals, blue ones spill water, and orange ones can unleash lava from 292 m down. Move away from the flow or dig out the cracked tile to stop the rupture.

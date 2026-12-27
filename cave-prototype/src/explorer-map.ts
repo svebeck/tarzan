@@ -2,7 +2,7 @@ import type {Game} from './game.ts';
 import {Pad} from './controller.ts';
 import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './exploration.ts';
 import {Material as M} from './generator.ts';
-import {mapGlowcap as glowcap,mapAcid,mapQuicksand,mapSpore,mapEye} from './survey.ts';
+import {mapGlowcap as glowcap,mapAcid,mapQuicksand,mapSpore,mapEye,mapShell,mapMaw} from './survey.ts';
 import {glowcaps} from './deep-materials.ts';
 import {portals,socketFor} from './relic-portals.ts';
 import {treasurePixels} from './exploration-art.ts';
@@ -36,7 +36,7 @@ const materials:[number,string,string][]=[
   [M.Ice,'Ice','#78e5ff'],[mapWater,'Water','#257ab2'],[mapMud,'Mud','#845a33'],
   [mapMarsh,'Swamp','#246851'],[mapLava,'Lava','#ff5521'],
   [mapSpore,'Toxic spores','#fa80ff'],[mapAcid,'Acid','#baff32'],[mapQuicksand,'Quicksand','#cc7125'],
-  [mapEye,'Watching seam','#ff4388']
+  [mapEye,'Watching seam','#ff4388'],[mapShell,'Choir shell','#64ffe4'],[mapMaw,'Ceiling maw','#ff725a']
 ];
 const palette:string[]=[];
 palette[0]='#100b1b';palette[mapAir]='#302239';
@@ -99,7 +99,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   const outsideMine:number[]=[mapMud,mapMarsh];
   for(const [id,name,color] of materials){
     const swatch=document.createElement('span');
-    if(id===M.Granite || id===M.DenseObsidian || id===M.Starstone || id===M.Uraninite || id===mapSpore || id===mapAcid || id===mapQuicksand || id===mapEye)swatch.className='mine-only';
+    if(id===M.Granite || id===M.DenseObsidian || id===M.Starstone || id===M.Uraninite || id===mapSpore || id===mapAcid || id===mapQuicksand || id===mapEye || id===mapShell || id===mapMaw)swatch.className='mine-only';
     if(outsideMine.includes(id))swatch.className='world-only';
     swatch.style.setProperty('--swatch',color);
     swatch.textContent=name;

@@ -58,7 +58,7 @@ export class MineTremors{
       // through an upgrade seam, a lair, a fixture or a cart support.
       if(x<3 || x>=cave.width-3 || y<2 || y>=cave.height-2 ||
         !friable.has(cave.solid[i]) || !cave.solid[i+cave.width] || cave.isReinforced(i) ||
-        mine.corruption.eyes.has(i) || mine.pools.reserved[i] || mine.pools.protectedCells[i] || mine.arenaTint(x+.5,y) ||
+        mine.corruption.eyes.has(i) || mine.echoes.sites.has(i) || mine.pools.reserved[i] || mine.pools.protectedCells[i] || mine.arenaTint(x+.5,y) ||
         mine.stationAtRail(x,y) || mine.carts.supportsRail(x,y) ||
         mine.caches.some(c=>Math.abs(c.x-x)<2 && Math.abs(c.y-y)<3))return false;
     }
