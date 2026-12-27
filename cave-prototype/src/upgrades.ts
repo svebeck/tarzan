@@ -2,7 +2,7 @@ import { SHELF, WIDTH, HEIGHT, type Cave } from './cave.ts';
 
 export const upgrades = {
   bow: { name:'Bow', color:'#ffce71', hint:'E Shoot an arrow' },
-  bombs: { name:'Bomb bag', color:'#ff8956', hint:'E Throw a bomb' },
+  bombs: { name:'Bomb bag', color:'#ff8956', hint:'E Throw · Blasts rock' },
   roll: { name: 'Ball roll', color: '#f5bc63', hint: 'Double-tap Down to roll, even in the air. Press Up to stand.' },
   ballBoost: { name: 'Ball boost', color: '#67faff', hint: 'Roll fast and press Jump.' },
   spin: { name: 'Spin jump', color: '#a8df89', hint: 'Move as you jump to spin and stay airborne longer.' },

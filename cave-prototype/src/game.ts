@@ -1121,6 +1121,8 @@ export class Game {
         break; // One blast can reach both eyes, but only deals damage once.
       }
     }
+    // Resolve cover against the intact wall before opening the passage.
+    this.cave.blast(p.x,p.y);
   }
 
   private updateMissiles(){

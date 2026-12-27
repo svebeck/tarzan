@@ -5,19 +5,19 @@ type HintPart=string | {key:string; arrow?:string} | {mouse:'left'|'right'};
 
 const pickupControls:Record<Exclude<HintInput,'keyboard'>,Partial<Record<Upgrade,string>>>={
   mouse:{
-    bow:'Left-click to shoot',bombs:'Left-click to throw',
+    bow:'Left-click to shoot',bombs:'Left-click to throw · Blasts rock',
     pickaxe:'Left-click Dig',shovel:'Left-click Dig soft ground',
     drill:'Hold the left mouse button to bore',grapple:'Left-click Fire / release'
   },
   pad:{
-    bow:'RT Shoot',bombs:'RT Throw',
+    bow:'RT Shoot',bombs:'RT Throw · Blasts rock',
     roll:'Press X to roll, even in the air. Press X again to stand.',
     spin:'Move and press A to spin jump.',
     pickaxe:'RT Dig',shovel:'RT Dig soft ground',
     drill:'Hold RT to bore',grapple:'RT Fire / release'
   },
   touch:{
-    bow:'Tap Shoot',bombs:'Tap Throw',
+    bow:'Tap Shoot',bombs:'Tap Throw · Blasts rock',
     roll:'Double-tap Down to roll, even in the air. Tap Up to stand.',
     spin:'Move as you tap Jump to spin.',
     pickaxe:'Tap Dig',shovel:'Tap Dig on soft ground',

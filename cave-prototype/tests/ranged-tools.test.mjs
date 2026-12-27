@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
-import {WIDTH,HEIGHT,Material} from '../src/cave.ts';
+import {Cave,WIDTH,HEIGHT,Material} from '../src/cave.ts';
 import {patrol} from '../src/enemy-catalog.ts';
 import {completeStoryMap,newStorySave,readStorySave,storyChapter} from '../src/story.ts';
 import {snapshot,resumeWorld} from '../src/open-world-save.ts';
@@ -11,10 +11,10 @@ import {ammoTypes,capacity} from '../src/upgrades.ts';
 
 await RAPIER.init();
 const right={x:1,y:0};
-function room(t,gear=[],enemies=[16],wall=0,pickups=[]){
+function room(t,gear=[],enemies=[16],wall=0,pickups=[],wallMaterial=Material.Bedrock){
   const solid=new Uint8Array(WIDTH*HEIGHT);
   solid.fill(Material.Bedrock,0,WIDTH*4);
-  if(wall)for(let y=4;y<12;y++)solid[wall+y*WIDTH]=Material.Bedrock;
+  if(wall)for(let y=4;y<12;y++)solid[wall+y*WIDTH]=wallMaterial;
   const g=new Game(1479,{
     spawn:{x:10,y:4.81},crates:[],pickups,startingGear:gear,
     layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)},
@@ -87,6 +87,42 @@ test('arrows stop at the first opponent, bombs hit groups, cover protects enemie
     assert.deepEqual(hp,wall ? [2,2] : kind==='bow' ? [1,2] : [0,0],kind+' wall '+wall);
     assert.deepEqual(g.cave.solid,terrain);
   }
+});
+
+test('stone shields an enemy from the blast that breaks it, then arrows pass through',t=>{
+  const g=room(t,ammoTypes,[15.5],14,[],Material.Stone);
+  const tile=14+4*WIDTH;
+  g.fireWeapon('bow',right);
+  advance(g,30);
+  assert.equal(g.cave.solid[tile],Material.Stone);
+  const debris=[];
+  g.onShatter=(x,y,m)=>debris.push([x,y,m]);
+  g.fireWeapon('bombs',right);
+  advance(g,85);
+  assert.equal(g.monster.hearts,2);
+  assert.equal(g.cave.solid[tile],Material.Air);
+  assert.ok(debris.some(([x,y,m])=>x===14 && y===4 && m===Material.Stone));
+  assert.equal(debris.length,g.cave.mined);
+  g.fireWeapon('bow',right);
+  advance(g,30);
+  assert.equal(g.monster.hearts,1);
+});
+
+test('blasts respect protected floors, closed gates, special seams and the radius',()=>{
+  const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
+  const center=10+10*WIDTH;
+  for(let dy=-3;dy<=3;dy++)solid[center+1+dy*WIDTH]=Material.Bedrock;
+  solid[center+2]=solid[center-3]=Material.Dirt;
+  solid[center-1]=Material.Ice;
+  solid[center-WIDTH]=Material.Snow;
+  solid[center+WIDTH]=Material.Tungsten;
+  solid[center+2*WIDTH]=Material.Granite;
+  const cave=new Cave(1479,{solid,water,lava:water.slice(),reinforced:new Map([[center-WIDTH,Material.Snow]]),
+    miningGear:{pickLevel:2,drillLevel:3}});
+  const expected=cave.solid.slice();
+  expected[center-1]=Material.Air;
+  cave.blast(10.5,10.5);
+  assert.deepEqual(cave.solid,expected);
 });
 
 test('a missed bomb waits for the fuse and a checkpoint clears live projectiles',t=>{

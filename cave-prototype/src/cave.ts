@@ -264,6 +264,30 @@ export class Cave {
     this.onTileBroken?.(x,y,material);
   }
 
+  // Spread through adjoining air and ordinary diggable tiles. A blast can't
+  // jump a closed door, a reinforced floor or a special mining seam.
+  blast(x:number,y:number) {
+    const radius=2.5;
+    const visited=new Set<number>();
+    const spread=(col:number,row:number)=>{
+      if(!this.inside(col,row) || Math.hypot(col+.5-x,row+.5-y)>radius)return;
+      const i=col+row*this.width;
+      if(visited.has(i))return;
+      visited.add(i);
+      const material=this.solid[i];
+      if(material!==Material.Air){
+        if(material===Material.Foundation || material===Material.Obsidian ||
+           seamFor[material] || !this.mineable(i,'pickaxe'))return;
+        this.breakTile(i);
+      }
+      spread(col-1,row);
+      spread(col+1,row);
+      spread(col,row-1);
+      spread(col,row+1);
+    };
+    spread(Math.floor(x),Math.floor(y));
+  }
+
   burnOffOil(i:number) {
     if(this.solid[i]===Material.OilShale)this.change(i%this.width,Math.floor(i/this.width),Material.Stone);
   }
