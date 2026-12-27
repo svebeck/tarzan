@@ -10,6 +10,7 @@ export type Mantle=ReturnType<typeof mantleFor>;
 
 export type HeroArmour={
   heat:boolean;
+  radiation?:boolean;
   mantle:Mantle;
   boots:boolean;
   tank:boolean;
@@ -23,10 +24,13 @@ export function armourFor(game:Pick<Game,'expedition'|'goldshaft'|'weighted'|'sw
   const e=game.expedition,boots=game.weighted,mantle=mantleFor(e);
   const heat=!!game.goldshaft?.thermo || !!e?.relics.has('thermo');
   const tank=game.swimming && (!!game.goldshaft?.scuba || !!e?.relics.has('tank'));
-  const face=game.swimming && e?.relics.has('mask') ? 'mask' : tank ? 'regulator' : 'dry';
-  if(heat===previous.heat && mantle===previous.mantle && boots===previous.boots &&
+  const air=game.goldshaft?.exposure;
+  const radiation=!!air?.suit && air.signal>0;
+  const face=radiation || game.swimming && e?.relics.has('mask') ? 'mask' :
+    tank || air?.filter && air.cloud ? 'regulator' : 'dry';
+  if(radiation===!!previous.radiation && heat===previous.heat && mantle===previous.mantle && boots===previous.boots &&
     tank===previous.tank && face===previous.face)return previous;
-  return {heat,mantle,boots,tank,face};
+  return {heat,mantle,boots,tank,face,...(radiation && {radiation})};
 }
 
 // Match the blue enamel, brass latch and steel toes on the pickup.
@@ -130,4 +134,11 @@ export const furCollar=[
   'kkbk.kbkkbddbkkbk.kbkk',
   '..k...k..kkkk..k...k..'
 ];
+// The sealed yellow shell fits over the thermal lining and keeps all joints.
+const shell={e:'w',r:'y',R:'g',b:'m',c:'f',B:'j'};
+export const radSuit={
+  body:recolor(heatSuit.body,shell),arm:recolor(heatSuit.arm,shell),boot:recolor(heatSuit.boot,shell),
+  legs:[0xffa31a,0x434e2d,0x202349,0xffdc52,0xffa31a,0x4f485f]
+};
+export const radColors={w:'w',n:'w',p:'y',s:'g',T:'y',t:'g',a:'f',B:'m',b:'N',c:'M'};
 export const heatColors={w:'y',n:'e',p:'r',s:'R',T:'r',t:'R',a:'g',B:'m',b:'N',c:'M'};

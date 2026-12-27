@@ -81,8 +81,18 @@ export class PatrolMonster {
   }
   crawler?:SurfaceCrawl;
   private orbit?:LavaOrbit;
+  // The cap closes first, then the creature bolts once in a fixed direction.
+  private flightTimer=-1;
+  get hiding(){return this.kind==='capling' && this.flightTimer>.74;}
+  get scurrying(){return this.kind==='capling' && this.flightTimer>0 && !this.hiding && !!this.vx;}
+  get bellPulse(){
+    const t=this.poseTime%2.6;
+    return t<.46 ? t/.46 : 1-(t-.46)/2.14;
+  }
   gargoyle?:Gargoyle;
-  get contactOnly(){return !!(this.crawler || this.orbit || this.gargoyle || this.hop || this.breach) || this.kind==='eel' || this.kind==='puffer' || this.kind==='thornBeetle' || this.kind==='graveSnail' || this.kind==='eyeSpawn';}
+  get contactOnly(){return !!(this.crawler || this.orbit || this.gargoyle || this.hop || this.breach) ||
+    this.kind==='rimebell' || this.kind==='cinderRay' || this.kind==='capling' ||
+    this.kind==='eel' || this.kind==='puffer' || this.kind==='thornBeetle' || this.kind==='graveSnail' || this.kind==='eyeSpawn';}
   x:number;
   y:number;
   facing=-1;
@@ -352,7 +362,7 @@ export class PatrolMonster {
   }
 
   get center() { return {x:this.x,y:this.y+this.rules.centerY}; }
-  get fish() { return !!this.breach || this.kind==='piranha' || this.kind==='shark' || this.kind==='eel' || this.kind==='puffer'; }
+  get fish() { return !!this.breach || this.kind==='piranha' || this.kind==='shark' || this.kind==='eel' || this.kind==='puffer' || this.kind==='rimebell'; }
   get ready() { return this.hearts>0 && this.stagger===0; }
   get guarding() { return this.commanding || this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
   get canAttack() { return !this.travel?.moving && !this.rise && !this.commanding && !this.contactOnly && this.ready && !this.guardTimer && !this.regroup && this.attackElapsed===null && !this.arsenal?.holdingGround; }
@@ -416,6 +426,7 @@ export class PatrolMonster {
     this.y=this.area.y;
     this.facing=-(this.area.arenaSide ?? 1);
     this.vx=this.vy=this.stride=this.stagger=this.poseTime=0;
+    this.flightTimer=-1;
     this.attackElapsed=null;
     this.attackSpent=this.counter=false;
     if(this.leap){this.leap.airborne=false;this.leap.impact=0;}
@@ -812,6 +823,16 @@ export class PatrolMonster {
       this.gargoyle.step(this,world,this.hurtbox,dt,player);
       return;
     }
+    if(this.kind==='cinderRay' && this.hearts){
+      // Skim the vent in the middle, bank high over the basalt at each end.
+      if(this.ready)this.poseTime+=dt;
+      const angle=this.poseTime*1.35,arc=Math.sin(angle);
+      this.x=this.area.x+arc*(this.area.right-this.area.left)/2;
+      this.y=this.area.y+3.1*arc**4;
+      this.facing=Math.cos(angle)<0 ? -1 : 1;
+      this.vx=this.vy=0;
+      return;
+    }
     if(this.orbit && this.hearts){
       const {x,y,facing}=this.orbit.advance(this.area,dt);
       this.x=x;
@@ -839,8 +860,9 @@ export class PatrolMonster {
     const floorAt=(x:number,y:number,distance:number)=>
       world.castRayAndGetNormal(new RAPIER.Ray({x,y},{x:0,y:-1}),distance,true,terrain);
     const swimmer=this.fish || this.kind==='crocodile';
-    const depthPatrol=!!this.breach || this.kind==='eel' || this.kind==='puffer';
+    const depthPatrol=!!this.breach || this.kind==='eel' || this.kind==='puffer' || this.kind==='rimebell';
     const surface=swimmer && cave ? cave.waterSurfaceAt(this.x,this.y+.1) : -1;
+    if(this.kind==='rimebell' && this.ready && surface>=0)this.poseTime+=dt;
     // The Wyrm swims across the channels. Emberhorn spans the furnace
     // slots with its legs and never has to turn at a one-tile break.
     const spansGaps=this.area.arenaSide && (this.area.warden==='beetle' || this.area.warden==='wyrm');
@@ -991,6 +1013,15 @@ export class PatrolMonster {
       if(Math.abs(distance)>.1)this.facing=Math.sign(distance);
     } else if(this.guardTimer>0 && this.ready) {
       this.vx=0;
+    } else if(this.kind==='capling' && this.ready){
+      this.flightTimer=Math.max(-1,this.flightTimer-dt);
+      if(this.flightTimer<=-1 && player && Math.hypot(player.x-this.x,player.y-this.y)<4){
+        this.facing=Math.sign(this.x-player.x) || this.facing;
+        this.flightTimer=1.28;
+      }
+      const ahead=this.x+this.facing*.46;
+      const safe=ahead>=this.area.left && ahead<=this.area.right && supported(ahead);
+      this.vx=this.flightTimer>0 && !this.hiding && safe ? this.facing*this.rules.speed : 0;
     } else if(this.ready && !this.crawler) {
       const ahead=this.x+this.facing*(depthPatrol ? this.rules.halfWidth+.06 : .36);
       if((ahead<this.area.left && this.facing<0) || (ahead>this.area.right && this.facing>0) ||
@@ -1001,7 +1032,7 @@ export class PatrolMonster {
           breach.surface=surface;
         }
       }
-      this.vx=this.facing*this.rules.speed;
+      this.vx=this.facing*this.rules.speed*(this.kind==='rimebell' ? (this.poseTime%2.6<.46 ? 2 : .36) : 1);
     } else {
       this.vx*=Math.exp(-dt*5);
     }
@@ -1033,7 +1064,8 @@ export class PatrolMonster {
       if(depthPatrol){
         // Patrol at the authored depth. Follow a receding surface and
         // let the normal gravity path strand the eel when the pool empties.
-        const bob=this.kind==='puffer' ? .68*Math.sin(this.stride*.14) : .23*Math.sin(this.stride*.13);
+        const bob=this.kind==='rimebell' ? 1.65*this.bellPulse :
+          this.kind==='puffer' ? .68*Math.sin(this.stride*.14) : .23*Math.sin(this.stride*.13);
         const target=breach ? surface-1.25 : Math.min(surface-this.rules.height-.08,this.area.y+bob);
         const next=this.y+(target-this.y)*Math.min(1,dt*9);
         if(cave!.isWaterAt(this.x,next+.04) && cave!.isWaterAt(this.x,next+this.rules.height-.04))this.y=next;

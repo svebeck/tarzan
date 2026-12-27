@@ -52,7 +52,7 @@ export const strata:Record<number,number> = {
   [Material.Snow]:0xd9e8e4, [Material.Foundation]:0x777368,
   [Material.Ice]:0x77bad1, [Material.Wood]:0xa46e40, [Material.Gravel]:0x88857d,[Material.Tungsten]:0x229899,
   [Material.Crystal]:0xa784ff,[Material.OilShale]:0x524077,[Material.Glass]:0x87edcd,
-  [Material.Granite]:0xaf7875,[Material.DenseObsidian]:0x391553,[Material.Starstone]:0x97783a
+  [Material.Granite]:0xaf7875,[Material.DenseObsidian]:0x391553,[Material.Starstone]:0x97783a,[Material.Uraninite]:0x728a32
 };
 
 // Materials can coexist on any map, including the Sandbox test chamber.
@@ -69,7 +69,7 @@ export function geology(chunk:Chunk,timberHull=false) {
       // Signed channels pair mutually exclusive strata without growing the mesh.
       deposits.push(m===Material.Granite ? -1 : Number(m===Material.Tungsten),
         m===Material.DenseObsidian ? -1 : Number(m===Material.Crystal),
-        m===Material.Starstone ? -1 : Number(m===Material.OilShale),Number(m===Material.Glass));
+        m===Material.Starstone ? -1 : Number(m===Material.OilShale),m===Material.Uraninite ? -1 : Number(m===Material.Glass));
       minerals.push(Number(m===Material.Clay),Number(m===Material.Obsidian),edge,Number(m===Material.Sand));
       ground.push(Number(m===Material.Grass),Number(m===Material.Dirt),Number(m===Material.Foundation),Number(m===Material.Bedrock));
       weather.push(Number(m===Material.Snow),Number(m===Material.Ice),Number(m===Material.Wood),Number(m===Material.Gravel));

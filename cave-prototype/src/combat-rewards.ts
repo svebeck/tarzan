@@ -5,7 +5,8 @@ import type {PatrolMonster} from './patrol-monster.ts';
 
 type Point={x:number;y:number};
 export type CombatDrop=Point & {ammo?:AmmoType;vy:number;age:number;bounced:boolean};
-const wildlife=new Set(['spider','bat','maggot','caveHopper','lavaFly','thornBeetle','puffer','sunfin','dartFrog','crystalSlime']);
+const wildlife=new Set(['spider','bat','maggot','caveHopper','lavaFly','thornBeetle','puffer','sunfin','dartFrog','crystalSlime',
+  'rimebell','capling','cinderRay']);
 const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
 
 export function lifeChance(m:PatrolMonster){

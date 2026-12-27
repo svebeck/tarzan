@@ -1,6 +1,6 @@
 import type {Character} from './emberdeep.ts';
 import {recolor,spriteMap} from './pixel-sheet.ts';
-import {gravityBoot,heatColors} from './hero-armour.ts';
+import {gravityBoot,heatColors,radColors} from './hero-armour.ts';
 import type {WalkCycle} from './walk-cycle.ts';
 
 export type TravelPose=ReturnType<WalkCycle['travelPose']>;
@@ -161,8 +161,9 @@ const glove=[
   '..kkk..'
 ];
 
-type Outfit=Character|'thermo';
+type Outfit=Character|'thermo'|'radiation';
 const sleevesByHero:Record<Outfit,Record<string,string>>={
+  radiation:radColors,
   thermo:heatColors,
   hearthkeeper:{},
   wayfarer:{w:'L',n:'A',p:'G',s:'q'},
@@ -207,6 +208,7 @@ export const gravitySteps=[
 ];
 
 const bootColors:Record<Outfit,Record<string,string>>={
+  radiation:{B:'m',b:'N',c:'f',y:'w',g:'y'},
   thermo:{B:'m',b:'N',c:'g',y:'h',g:'M'},
   hearthkeeper:{},wayfarer:{y:'B',g:'b',c:'g'},tinkerer:{B:'N',b:'i',c:'M',y:'h',g:'m'}
 };

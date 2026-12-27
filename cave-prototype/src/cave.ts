@@ -12,7 +12,7 @@ export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
   [Material.Grass]:.55,[Material.Dirt]:.75,[Material.Sand]:.4,[Material.Snow]:.25,[Material.Foundation]:2.7,
   [Material.Ice]:2,[Material.Wood]:1.25,[Material.Gravel]:.85,[Material.Tungsten]:3.8,
   [Material.Crystal]:2.5,[Material.OilShale]:1.8,[Material.Glass]:1.3,
-  [Material.Granite]:3,[Material.DenseObsidian]:4,[Material.Starstone]:4
+  [Material.Granite]:3,[Material.DenseObsidian]:4,[Material.Starstone]:4,[Material.Uraninite]:2.5
 };
 export type DigTool = 'hands' | 'shovel' | 'pickaxe';
 export type DigMode = DigTool | boolean;
@@ -25,13 +25,13 @@ const DIG_STROKES:Readonly<Record<DigTool,Readonly<Record<number,number>>>> = {
   shovel:{[Material.Grass]:1,[Material.Dirt]:1,[Material.Sand]:1,[Material.Snow]:1,[Material.Clay]:1,[Material.Gravel]:1},
   pickaxe:{[Material.Grass]:2,[Material.Dirt]:2,[Material.Sand]:3,[Material.Snow]:3,[Material.Clay]:1,
     [Material.Stone]:2,[Material.Obsidian]:3,[Material.Foundation]:5,
-    [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2,[Material.Crystal]:3,[Material.OilShale]:2,[Material.Glass]:1,[Material.Granite]:3}
+    [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2,[Material.Crystal]:3,[Material.OilShale]:2,[Material.Glass]:1,[Material.Granite]:3,[Material.Uraninite]:3}
 };
 // Keep partial work when switching tools. Every strike count divides this value.
 const TILE_DAMAGE=60;
 type Liquid = 'water' | 'lava';
 type FlowListener = {x:number;y:number};
-type FlowArea={left:number;right:number;bottom:number;top:number};
+type FlowArea={left:number;right:number;bottom:number;top:number;pools?:import('./mine-pools.ts').MinePools};
 type SandOccupancy = (x:number,y:number)=>boolean;
 const FLOW_SOUND_RADIUS=12;
 const SAND_HEAT_THRESHOLD=.04;
@@ -455,7 +455,7 @@ export class Cave {
     this.nearbyFlow.water=this.nearbyFlow.lava=0;
     // Keep the last reading between sand updates, which run at half the liquid rate.
     if(!this.odd) this.nearbySand=0;
-    const displaced=!this.odd && this.sandColumns?.size!==0 ? this.fallSand(sandOccupied,listener) : undefined;
+    const displaced=!basin?.pools && !this.odd && this.sandColumns?.size!==0 ? this.fallSand(sandOccupied,listener) : undefined;
     // A full sweep without a transfer leaves both sweep directions at rest.
     // Digging, drilling and cooling all invalidate this through change().
     if(!this.settled) {
@@ -611,7 +611,7 @@ export class Cave {
     for (let y=low;y<high;y++) {
       for (let x=left; x<=right; x++) {
         const i = x + y * this.width;
-        if(!mass[i]) continue;
+        if(!mass[i] || this.basin?.pools?.protectedCells[i]) continue;
         if(liquid==='lava' && mass[i]>=SAND_HEAT_THRESHOLD) {
           this.heatSand(i-this.width);
           this.heatSand(i-1);
@@ -635,11 +635,14 @@ export class Cave {
   }
 
   private transfer(liquid:Liquid, from:number, to:number, requested:number, listener?:FlowListener) {
+    const pools=this.basin?.pools;
+    if(pools && (pools.protectedCells[from] || pools.protectedCells[to]))return false;
     // Goldshaft uses the dissolved fraction of water for acid. A clay
     // plug consumes some of it. Clean water dilutes the rest as it flows.
     if(this.basin && liquid==='water' && this.solid[to]===Material.Clay &&
       requested>.1 && this.swamp[from]>.4 && !this.isReinforced(to)){
       this.swamp[from]-=.4;
+      pools?.track(from,to);
       this.change(to%this.width,Math.floor(to/this.width),Material.Air);
       this.onCooled?.(to);
     }
@@ -650,6 +653,7 @@ export class Cave {
     const other=liquid==='water' ? this.lava : this.water;
     const residue=other[to];
     if(residue>0) {
+      pools?.track(from,to);
       const minimum=liquid==='water' ? .04 : VISIBLE_FLUID;
       if(requested>=minimum) {
         // Obsidian always replaces the lava cell.
@@ -679,6 +683,7 @@ export class Cave {
     }
     const amount=Math.min(requested,1-mass[to]);
     if(amount<=0) return false;
+    pools?.track(from,to);
     if(liquid==='water') {
       if(amount>=VISIBLE_FLUID && Math.abs(to-from)===1 && this.solid[from-this.width] && !this.solid[to-this.width]) {
         const edge=Math.min(from,to);

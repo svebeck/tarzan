@@ -12,6 +12,14 @@
 #explorer-map:not(.mine-map) #material-legend .mine-only,
 #explorer-map.mine-map #material-legend .world-only{display:none}
 #explorer-map.mine-map footer{grid-row:5}
+#explorer-map.mine-map #equipment{margin-bottom:6px;scrollbar-color:#ad704a #190f20;scrollbar-width:thin}
+@media(max-height:420px){#stage #explorer-map.mine-map #equipment:not([hidden]){max-height:27dvh}}
+#explorer-map.mine-map #equipment>div{grid-column:1/-1;color:#ffcb69;padding:5px 0;text-align:center}
+#explorer-map.mine-map #equipment button{font-size:clamp(12px,1.3vw,15px);text-align:left;background:#190f20;color:#ffca69;border-color:#694439;line-height:1.45}
+#explorer-map.mine-map #equipment strong{display:block;color:#ffedc5}
+#explorer-map.mine-map #equipment .claimed{color:#74ffcf}
+#explorer-map.mine-map #equipment button:is(:hover,[aria-pressed=true]),#explorer-map.mine-map [data-act=gear][aria-pressed=true]{border-color:#ffce68;background:#493023}
+#explorer-map.mine-map #equipment button:focus-visible{outline:2px solid #fff;outline-offset:-3px}
 #explorer-map[open]{
   display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto;grid-template-columns:minmax(0,1fr);
   width:min(94vw,1200px);height:88dvh;max-height:92dvh;

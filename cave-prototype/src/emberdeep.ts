@@ -22,7 +22,7 @@ import { dolphins, type Lagoon } from './lagoon.ts';
 import {alignActorSprites,pixelMap,pixels,recolor,spriteMap} from './pixel-sheet.ts';
 import {abilityPixels,toolPixels} from './pickup-pixels.ts';
 import { climbingMiner } from './climber.ts';
-import {heatSuit,heatColors,mantleArt,gravityBoot,airTank,regulator,diveMask,baseArmour,type HeroArmour} from './hero-armour.ts';
+import {heatSuit,heatColors,radSuit,radColors,mantleArt,gravityBoot,airTank,regulator,diveMask,baseArmour,type HeroArmour} from './hero-armour.ts';
 import type { IdlePose } from './idle-animation.ts';
 import {bootFrame,gravitySteps,travelArt,travelGrip,type TravelPose} from './travel-art.ts';
 
@@ -456,6 +456,13 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
         }
         stone=mix(stone,slick,smoothstep(.03,.95,deposit.z));
       }
+      if(deposit.w<0.){
+        // Sulphur-yellow veins cut through a dark, granular green matrix.
+        float vein=abs(mod(p.y+floor(p.x*.62)+floor(3.*sin(p.x*.48)),15.)-7.);
+        float core=(1.-step(1.5,vein))*step(.23,grain(floor(p/4.)));
+        vec3 ore=vec3(.034,.083,.05)+vec3(.13,.21,.03)*grit+vec3(.62,.85,.025)*core;
+        stone=mix(stone,ore+vec3(.25,.32,.05)*step(.89,grit),-deposit.w);
+      }
       if(deposit.w>0.){
         float glint=mod(p.x-floor(p.y*.62),19.);
         float tint=grain(floor(vec2(p.x/10.,(p.y+.36*p.x)/8.)));
@@ -777,7 +784,7 @@ function characterSheet(c:typeof characters[number],map:boolean,frames:number,ar
   sheet.setAttribute('aria-hidden','true');
   const ctx=sheet.getContext('2d')!;
   ctx.imageSmoothingEnabled=false;
-  const {heat,mantle}=armour,gear=heat ? heatSuit : c;
+  const {heat,mantle}=armour,gear=armour.radiation ? radSuit : heat ? heatSuit : c;
   const collar=heat || mantle!=='none' ? pixels(mantleArt[mantle]) : null;
   const face=pixels(c.face),body=pixels(gear.body),boot=pixels(armour.boots ? gravityBoot : gear.boot),arm=pixels(gear.arm);
   const tank=armour.tank && pixels(airTank);
@@ -995,10 +1002,10 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
     map:spriteMap(rows),side:T.DoubleSide,alphaTest:.5
   });
   function clothing(c:typeof characters[number]|typeof heatSuit,palm:readonly string[]) {
-    return {palm:material(palm),travel:travelArt('id' in c ? c.id : 'thermo',c.boot),
+    return {palm:material(palm),travel:travelArt('id' in c ? c.id : c===radSuit ? 'radiation' : 'thermo',c.boot),
       body:material(c.body),arm:material(c.arm),boot:material(c.boot),legs:c.legs};
   }
-  let insulated:ReturnType<typeof clothing>|undefined;
+  let insulated:ReturnType<typeof clothing>|undefined,shielded:ReturnType<typeof clothing>|undefined;
   const outfits=characters.map(c=>{
     const face=material(c.face);
     const palm=c.id==='hearthkeeper' ? palmUp : recolor(palmUp,c.id==='wayfarer'
@@ -1102,7 +1109,7 @@ export function emberdeepMiner(avatar:ReturnType<typeof miner>) {
   }
   function dress(){
     const {heat,mantle}=armour;
-    worn=heat ? (insulated??=clothing(heatSuit,recolor(palmUp,heatColors))) : outfit;
+    worn=armour.radiation ? (shielded??=clothing(radSuit,recolor(palmUp,radColors))) : heat ? (insulated??=clothing(heatSuit,recolor(palmUp,heatColors))) : outfit;
     climbDirty=true;
     tank.visible=armour.tank;
     mask.visible=armour.face==='mask';

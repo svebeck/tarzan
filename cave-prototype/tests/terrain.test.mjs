@@ -617,7 +617,7 @@ test('every solid has a tool or obstruction thought from above and below, even w
     Bedrock:'bedrock',Clay:'shovel',Obsidian:'pickaxe',Stone:'pickaxe',Grass:'shovel',
     Dirt:'shovel',Sand:'shovel',Snow:'shovel',Foundation:'pickaxe',Ice:'pickaxe',
     Wood:'pickaxe',Gravel:'shovel',Tungsten:'drill',Crystal:'pickaxe',OilShale:'pickaxe',
-    Glass:'pickaxe',Granite:'steel',DenseObsidian:'diamond',Starstone:'plasma'
+    Glass:'pickaxe',Granite:'steel',DenseObsidian:'diamond',Starstone:'plasma',Uraninite:'pickaxe'
   };
   const solid=new Uint8Array(WIDTH*HEIGHT),p={x:20.5,y:20.8};
   solid.fill(Material.Stone,19*WIDTH,20*WIDTH);

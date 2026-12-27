@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {bagPixels} from './mine-bags.ts';
+import {cloudRadius,inCloud,rooted} from './mine-exposure.ts';
 import {panel} from './woodland-art.ts';
 import {cart,millWheel,mineFrame,mushroom} from './underworld-art.ts';
 import {quicksandArt} from './desert-art.ts';
@@ -60,14 +61,31 @@ const deposits=[
   ...baseDeposits.slice(4),
   recolor(baseDeposits[4],{t:'q',T:'G',a:'A',l:'L',L:'W'}),
   recolor(baseDeposits[6],{R:'N',r:'Z',e:'X',Y:'M',g:'a',O:'i',y:'l',w:'h'}),
-  recolor(baseDeposits[4],{T:'U',t:'u',a:'Q',l:'n',L:'w',h:'W'})
+  recolor(baseDeposits[4],{T:'U',t:'u',a:'Q',l:'n',L:'w',h:'W'}),
+  [
+    '..............','.....kkk......','....kwyFk..kk.','...kwwyfk.kFk.',
+    '..kkyyFjkkyfk.','..kFFfJkkyFjk.','.kjffJkwyfjJk.','.kJjjkyFFjJk..',
+    '..kJkFFfjkFk..','...kjffjJkjk..','..kkjjJJJkk...','..kFkkkkk.....',
+    '..kk..........','..............'
+  ]
 ];
 // Colour and upper facet in each 14-pixel mineral cutout.
 const facets:[string,number,number][]=[
   ['#ffb32c',3,4],['#de87ff',6,2],['#89f6ff',6,3],['#ff6a30',8,3],
   ['#32ffac',6,3],['#599eff',6,2],['#ffe068',8,3],
   ['#a1faff',5,3],['#c4caff',6,3],['#ff9229',6,4],
-  ['#67ffc1',5,3],['#82bdff',6,4],['#fff2b0',5,3]
+  ['#67ffc1',5,3],['#82bdff',6,4],['#fff2b0',5,3],['#cfff23',5,3]
+];
+const radSuit=[
+  '....kkkkkk....','...kywwyygk...','..kykkkkkkgk..','..kylhllTak..',
+  '..kgkTTTtkck..','..kkgkkkkgkk..','.kyykgyygkygk.','kywygkmmkgyygk',
+  'kygygkMMkggygk','kgkkygkkggkkck','kk.kyggggck.kk','...kmmhmmmk...',
+  '...kyygkygk...','...kgggkgck...','...kkkkkkkk...'
+];
+const sporeMask=[
+  '...kkkkkkkk...','..kMhMMMMMmk..','.kmkkkmmkkkmk.','kMkWllkkWllkMk',
+  'kmkllTkkllTkmk','kmmkkkmmkkkmmk','.kkkmhMMhmkkk.','kQUMkmkkmkMUQk',
+  'kUumkMmmMkmuUk','.kkk.kMMk.kkk.','......kk......'
 ];
 const glint=[
   '....W....','....W....','....W....','...hWh...','WWWWWWWWW',
@@ -466,8 +484,9 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     stand.position.set(s.x,0,-.35);
     base.add(stand);
     const upgraded=enhancements[s.kind==='jet'?'twin':s.kind==='drill'?'cooler':s.kind==='shovel'?'spade':'hammer'];
-    const stock=s.kind==='protection' ? [...safetyPixels,coreArmour] :
-      s.kind==='torch' ? [torchIcon] : s.kind==='spin' ? [pickupPixels.spin] :
+    const stock=s.kind==='radSuit' ? [radSuit] : s.kind==='filter' ? [sporeMask] :
+      s.kind==='protection' ? [...safetyPixels,coreArmour] :
+      s.kind==='torch' ? [torchIcon] : s.kind==='spin' || s.kind==='grapple' ? [pickupPixels[s.kind]] :
       s.kind==='heart' ? [heartPixels] : s.kind==='map' ? [mapPixels] : [pickupPixels[s.kind],upgraded];
     return stock.map(rows=>{
       const item=spritePart([rows,rows[0].length*1.35,rows.length*1.35,rows[0].length*.675,rows.length*1.35]);
@@ -609,6 +628,9 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
   const scenery=new Map<number,T.Group[]>();
   // Give the tallest caps their own full-resolution gills and stalk.
   const clump=new T.Group(),tall=new T.Group();
+  const toxic=spritePart([recolor(mushroom,{a:'U',L:'Q',l:'n',q:'v',G:'u',A:'U'}),22,22,11,22]);
+  const spores=lightBatch(spriteMap(['.Q.','QWQ','.Q.']));
+  const haze=lightBatch(glow);
   clump.add(spritePart([mushroom,22,22,11,22]));
   const {rect:cap}=panel(tall,0,0,0,3.8,3.8,22);
   for(let y=0;y<58;y++){
@@ -671,25 +693,46 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     if(!mine)return;
     const floor=mine.surface;
     let count=0;
+    spores.count=haze.count=0;
     for(const g of mine.growths){
       if(Math.abs(g.x-cx)>hw+3 || Math.abs(g.y-cy)>hh+5)continue;
+      if(!rooted(game.cave,g))continue;
       const i=Math.floor(g.x)+g.y*mineWidth;
-      if(!game.cave.solid[i-mineWidth] || game.cave.solid[i])continue;
       if(!fungi[count]){
         const group=new T.Group();
-        group.add(clump.clone(),tall.clone());
+        group.add(clump.clone(),tall.clone(),toxic.clone());
         fungi[count]=group;
         root.add(fungi[count]);
       }
       const mesh=fungi[count++];
       mesh.visible=true;
-      mesh.children[0].visible=g.size<3;
+      mesh.children[0].visible=!g.toxic && g.size<3;
+      mesh.children[2].visible=g.toxic;
+      if(g.toxic){
+        haze.setColorAt(haze.count,light.setRGB(.28,.025,.36));
+        haze.setMatrixAt(haze.count++,spriteMatrix.makeScale(7,6,1).setPosition(g.x,g.y+1.35,.76));
+        for(let k=0;k<52;k++){
+          const age=(time*.24+k*.618+g.x*.13)%1;
+          const angle=k*2.4+g.x+age*.6;
+          const x=g.x+Math.cos(angle)*age*cloudRadius;
+          const y=g.y+1.1+Math.sin(angle)*age*cloudRadius;
+          if(!inCloud(game.cave,g,x,y))continue;
+          const size=(k%3 ? 2 : 3)/22;
+          spores.setColorAt(spores.count,light.setRGB(1,.38,1).multiplyScalar(Math.min(1,5*(1-age))));
+          spores.setMatrixAt(spores.count++,spriteMatrix.makeScale(size,size,1)
+            .setPosition(Math.round(x*22)/22,Math.round(y*22)/22,1.22));
+        }
+      }
       mesh.children[1].visible=g.size>=3;
       const scale=g.size>=3 ? 1 : g.size;
       mesh.scale.set(scale*(i%2?-1:1),scale,1);
       mesh.position.set(g.x,g.y-.1,-.72);
     }
     for(let i=count;i<fungi.length;i++)fungi[i].visible=false;
+    for(const batch of [spores,haze])if(batch.count){
+      batch.instanceMatrix.needsUpdate=true;
+      batch.instanceColor!.needsUpdate=true;
+    }
     const pit=mine.branches.find(b=>b.pit && Math.abs(cy-b.floor)<hh+5)?.pit;
     sink.visible=!!pit && cx>pit.left-hw && cx<pit.right+hw;
     if(pit && sink.visible){
@@ -731,6 +774,14 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     if(near){
       const fade=T.MathUtils.smoothstep(Math.min(cx-near.left,near.right+1-cx,cy-near.bottom,near.top-cy),0,6);
       const shade={grove:4,vents:5,sand:6,snow:2,lake:4,keep:6,acid:4,caldera:3,vault:1}[near.kind];
+      lining.material.color.lerp(tint[shade],fade);
+      lining.material.opacity=T.MathUtils.lerp(lining.material.opacity,opacity[shade],fade);
+    }
+    const region=mine.ecosystemAt({x:cx,y:cy});
+    if(region){
+      const {left,right,top,bottom}=region.flow;
+      const fade=T.MathUtils.smoothstep(Math.min(cx-left,right-cx,cy-bottom,top-cy),0,7);
+      const shade=region.kind===0 ? 2 : region.kind===1 ? 4 : 3;
       lining.material.color.lerp(tint[shade],fade);
       lining.material.opacity=T.MathUtils.lerp(lining.material.opacity,opacity[shade],fade);
     }

@@ -2170,10 +2170,10 @@ async function start() {
       keyPressHandled=true;
       swing=queuedAim=undefined;drillTap=false;
       if(mine.buy(game)){
-        if(stall.kind==='pickaxe' || stall.kind==='drill' || stall.kind==='shovel')selectTool(stall.kind);
+        if(stall.kind==='pickaxe' || stall.kind==='drill' || stall.kind==='shovel' || stall.kind==='grapple')selectTool(stall.kind);
         updateToolHud();audio.pickup(true);
         if(stall.kind==='map')mine.notice=usingPad?'Map ready · Press View':touch?'Map ready · Tap Map':'Map ready · Press M';
-        else if(stall.kind!=='protection' && stall.kind!=='heart' && stall.kind!=='torch')pickupEffects.play(stall.kind,time,game.facing);
+        else if(stall.kind!=='filter' && stall.kind!=='radSuit' && stall.kind!=='protection' && stall.kind!=='heart' && stall.kind!=='torch')pickupEffects.play(stall.kind,time,game.facing);
         saveMine();
       }else mine.notice=mine.restriction(game,stall);
       return;
@@ -2541,7 +2541,7 @@ async function start() {
         repair ? 'Lodge anvil'+(repair.price ? ' · Repair All · '+repair.price+' G' : '') :
         stop!==undefined ? (stop ? 'Mine lift' : 'Lodge lift')+(connected?'':' · '+mine.stopPrice(stop)+' G') :
         stall ? (item ? item.name+' · '+item.price+' G'+('cores' in item?' + '+item.cores+' core'+(item.cores>1?'s':''):'') : stall.kind==='map' ? 'Ore scanner · Owned' : stall.stock[stall.stock.length-1].name+' · Max') :
-        boss?.spawnPoint.arenaSide ? arenas[boss.spawnPoint.warden!].name : depth<2?'Goldshaft':mine.branchAt(p)?.name ?? mine.title(depth);
+        boss?.spawnPoint.arenaSide ? arenas[boss.spawnPoint.warden!].name : depth<2?'Goldshaft':mine.branchAt(p)?.name ?? mine.ecosystemAt(p)?.name ?? mine.chimneyAt(p)?.name ?? mine.faultAt(p)?.name ?? mine.title(depth);
       const clue=mineError?'Local save unavailable · This session only':
         chest ? (chest.gold ? use+' to open the chest.' : 'Treasure collected.') :
         repair ? use+(mine.repairKit ? ' for repairs · Kit packed' : ' for repairs or a portable kit.') :
@@ -3434,7 +3434,7 @@ async function start() {
       if(mine.notice){
         status.textContent=mine.notice;
         if(mine.notice.includes('+'))audio.playEffect('plateClick',.6);
-        messageUntil=time+(mine.notice.includes('anvil') ? 3 : 1.15);mine.notice='';
+        messageUntil=time+(mine.notice.includes('anvil') || mine.notice.startsWith('Permanent') ? 3 : 1.15);mine.notice='';
       }
       if(mine.deposited || now>mineSaveAt){mine.deposited=false;saveMine();}
     }
@@ -3507,6 +3507,7 @@ async function start() {
         focus=point.x+1;focusY=point.y+1.5;
       }
       const cause={
+        radiation:'Radiation overwhelmed you. Try the Rad Suit at the lodge.',sickness:'Cave sickness. Avoid violet spores or buy a Spore mask.',
         sand:'You sank into quicksand. Hold Up to climb out.',oxygen:'You ran out of oxygen.',lava:'You burned up.',poison:'You succumbed to the poison.',
         fall:'The fall was fatal.',avalanche:'The snow drift buried you.',club:'The troll knocked you out.',web:'You were caught in the spider’s web.',
         icicle:'The falling ice knocked you out.',magic:game.grove?.kind==='storm'?'Struck by lightning. Take cover on a branch.':'The wizard’s spell struck you down.',
@@ -3520,6 +3521,9 @@ async function start() {
         cactus:'A cactus got you with its spines.',mummy:game.worldBoss ? 'The pharaoh’s army caught you.' : 'A mummy caught you in the dunes.',
         spikes:'You landed on the spikes.',maiden:'The iron maiden snapped shut.',
         lavaFly:'A lava fly scorched you.',
+        rimebell:'A Rimebell stung you. Swim past as it rises.',
+        capling:'A startled Capling caught you in its path.',
+        cinderRay:'A Cinder Ray scorched you. Wait for it to climb.',
         sunfin:'A Sunfin caught you. Watch for bubbles before it leaps.',
         fireball:'A Cinder Maw caught you in its flames.',
         shock:'An electric eel shocked you.',
@@ -3554,7 +3558,7 @@ async function start() {
     }
     const heartLabel=`${game.hearts} of ${game.maxHearts} hearts`;
     if(health.getAttribute('aria-label')!==heartLabel) showHearts(game.hearts,game.hearts,game.maxHearts);
-    health.dataset.hazard=game.onFire ? 'lava' : game.hurtTicks && game.lastDamage==='poison' ? 'poison' : '';
+    health.dataset.hazard=game.onFire ? 'lava' : game.goldshaft?.exposure.sick || game.hurtTicks && (game.lastDamage==='poison' || game.lastDamage==='radiation') ? 'poison' : '';
     if(touch || tool==='grapple') updateToolAction();
     const keysCarried=game.keysCarried;
     keyHud.hidden=!keysCarried;
@@ -3572,6 +3576,7 @@ async function start() {
     } else if(rollNotice.parentNode && !messageUntil) rollNotice.remove();
     const p=game.player.translation(),v=game.player.linvel();
     audio.setUnderwater(game.isHeadUnderwater(p));
+    if(game.goldshaft && !game.dead && !menu.open)audio.geiger(game.goldshaft.exposure.signal);
     const {intensity,kind}=game.weather;
     const snowfallChange=game.alpine?.whiteout || (kind==='snow' ? intensity : 0);
     // Map switches clear active effects. Permanent storms have their own scene audio.
@@ -4022,8 +4027,10 @@ async function start() {
       !swing && !queuedAim && !toolHeld && !jumping() && !(usingPad && pad.aim);
     const demoSpeed=stridePreview?.demoSpeed(standing,game.facing,dt) ?? 0;
     const strideSpeed=demoSpeed || v.x;
-    const idle=stridePreview ? stridePreview.idle(dt,standing && !heroLine && !demoSpeed && !looking) :
-      idleAnimation.update(dt,standing && !heroLine);
+    const exposure=game.goldshaft?.exposure;
+    const relaxed=standing && !heroLine && !exposure?.signal && !exposure?.cloud && !exposure?.sick;
+    const idle=stridePreview ? stridePreview.idle(dt,relaxed && !demoSpeed && !looking) :
+      idleAnimation.update(dt,relaxed);
     const originalIdle=idle && stridePreview?.original ? stridePreview.originalIdle(idle) : undefined;
     const pixelIdle=originalIdle ? undefined : idle;
     audio.setEffectActive('idleWhistle',idle?.move==='whistle' && idle.time>=.18);
@@ -4569,6 +4576,11 @@ async function start() {
       if(shadowMix>0){
         headlamp.field.molten(game.cave);
         if(game.goldshaft){
+          for(const m of game.monsters){
+            if(!m.hearts || Math.abs(m.x-camera.position.x)>halfWidth+3 || Math.abs(m.y-viewY)>halfHeight+3)continue;
+            if(m.kind==='rimebell')headlamp.field.cool(m.x,m.y+.56,1.9+.7*m.bellPulse);
+            if(m.kind==='cinderRay')headlamp.field.fire(m.x,m.y+.35,2.4);
+          }
           for(const g of game.goldshaft.growths){
             const i=Math.floor(g.x)+g.y*game.cave.width;
             if(game.cave.solid[i-game.cave.width] && !game.cave.solid[i])

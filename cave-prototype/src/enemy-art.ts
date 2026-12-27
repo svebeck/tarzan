@@ -16,6 +16,7 @@ import {sunfinModel} from './sunfin-art.ts';
 import { eelModel } from './eel-art.ts';
 import {spinyWildlife} from './spiny-wildlife.ts';
 import {mineWildlife} from './mine-wildlife.ts';
+import {ecosystemModel} from './ecosystem-art.ts';
 import {cinderMaw,hoppingWildlife} from './cinder-wildlife.ts';
 import { iceGnome, snowRam } from './mountain-enemies.ts';
 import {spellArt} from './guardian-spell-art.ts';
@@ -72,6 +73,7 @@ export function enemyModel(skin:Skin):MonsterView{
     case 'sunfin':return sunfinModel();
     case 'thornBeetle':case 'puffer':return spinyWildlife(skin);
     case 'eyeSpawn':case 'graveSnail':case 'wispToad':return mineWildlife(skin);
+    case 'rimebell':case 'capling':case 'cinderRay':return ecosystemModel(skin);
     case 'crystalSlime':case 'dartFrog':return hoppingWildlife(skin);
     case 'cinderMaw':return cinderMaw();
     case 'gnome':return iceGnome();

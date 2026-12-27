@@ -3,7 +3,7 @@ import {glow} from './art.ts';
 import type {Character} from './emberdeep.ts';
 import type {Equipment,AmmoType} from './upgrades.ts';
 import {recolor,spritePart} from './pixel-sheet.ts';
-import {airTank,baseArmour,furCollar,heatColors,type HeroArmour} from './hero-armour.ts';
+import {airTank,baseArmour,furCollar,heatColors,radColors,type HeroArmour} from './hero-armour.ts';
 import {CAMERA_DISTANCE,CAMERA_LIFT,snapPixel} from './render-scale.ts';
 
 type Rows=readonly string[];
@@ -159,10 +159,10 @@ function sprite(rows:Rows,x=0,y=0,z=0){
   return mesh;
 }
 
-function liftingHero(id:Character,heat:boolean){
+function liftingHero(id:Character,{heat,radiation}:HeroArmour){
   const root=new T.Group();
   const head=sprite(heads[id],0,14,.06);
-  const dye=heat ? heatColors : colors[id];
+  const dye=radiation ? radColors : heat ? heatColors : colors[id];
   const free=sprite(recolor(hip,dye),-9,5,.03);
   const shoulder=sprite(recolor(upper,dye),11.5,10,.02);
   const arm=sprite(recolor(forearm,dye),14,19,.03);
@@ -212,9 +212,9 @@ export function pickupPose(texture:T.Texture){
   function show(id:Character,prize:Rows|Exclude<Equipment,AmmoType>,color:string,x:number,feet:number,gear=baseArmour){
     const tool=typeof prize==='string' ? prize : undefined;
     const rows=typeof prize==='string' ? liftedTools[prize] : prize;
-    const key=gear.heat ? id+'-thermo' : id;
+    const key=gear.radiation ? id+'-rad' : gear.heat ? id+'-thermo' : id;
     let hero=heroes.get(key);
-    if(!hero){hero=liftingHero(id,gear.heat);heroes.set(key,hero);}
+    if(!hero){hero=liftingHero(id,gear);heroes.set(key,hero);}
     hero.wear(gear);
     let item=items.get(rows);
     if(!item){

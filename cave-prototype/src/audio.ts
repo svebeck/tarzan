@@ -227,6 +227,24 @@ export class GameAudio {
     this.chime([[0,660],[.072,990]],submerged);
   }
 
+  private nextClick=0;
+  geiger(signal:number){
+    const ctx=this.context;
+    if(!ctx || !signal || this.paused || this.muted || ctx.currentTime<this.nextClick)return;
+    const now=ctx.currentTime;
+    this.nextClick=now+(.72+Math.random()*.56)/(1+11*signal*signal);
+    // A very short damped electrical tick on the effects bus.
+    const pulse=ctx.createOscillator(),gain=ctx.createGain();
+    pulse.type='triangle';
+    pulse.frequency.setValueAtTime(3400+Math.random()*800,now);
+    pulse.frequency.exponentialRampToValueAtTime(520,now+.009);
+    gain.gain.setValueAtTime(.055+.055*signal,now);
+    gain.gain.exponentialRampToValueAtTime(.0001,now+.016);
+    pulse.connect(gain).connect(this.effectDestination(false));
+    pulse.onended=()=>{pulse.disconnect();gain.disconnect();};
+    pulse.start(now);pulse.stop(now+.018);
+  }
+
   mineral(crystal:boolean,submerged:boolean){
     const ctx=this.context;
     if(!ctx || this.paused || this.muted || ctx.currentTime<this.nextMineral)return;

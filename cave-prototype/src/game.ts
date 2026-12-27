@@ -93,9 +93,10 @@ const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
-type DamageCause = 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
+type DamageCause = 'radiation' | 'sickness' | 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
   | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'pistol' | 'grenade' | 'parrot' | 'cactus' | 'mummy' | 'snowball'
-  | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'knight' | 'skeleton' | 'vampire' | 'ram' | 'lavaFly' | 'shock' | 'fireball' | 'sunfin';
+  | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'knight' | 'skeleton' | 'vampire' | 'ram' | 'lavaFly' | 'shock' | 'fireball' | 'sunfin'
+  | 'rimebell' | 'capling' | 'cinderRay';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number; hostile?:boolean};
 type CrateGate = {
   plate:RAPIER.Vector;
@@ -252,7 +253,10 @@ export class Game {
   get maxHearts() {return this.expedition?.maxHearts ?? MAX_HEARTS+(this.goldshaft?.extraHearts ?? 0);}
   get maxAmmo(){return this.expedition?.purse.maxAmmo ?? capacity;}
   get heatProtected(){return this.goldshaft?.thermo || !!this.expedition?.relics.has('thermo');}
-  get maxOxygen() {return (this.goldshaft?.scuba || this.expedition?.relics.has('tank') ? 2*OXYGEN_SECONDS : OXYGEN_SECONDS)+(this.expedition?.relics.has('mask') ? 6 : 0);}
+  get maxOxygen() {
+    const base=this.goldshaft?.scuba || this.expedition?.relics.has('tank') ? 2*OXYGEN_SECONDS : OXYGEN_SECONDS;
+    return base+(this.goldshaft?.discoveries.has('lake') ? 3 : this.expedition?.relics.has('mask') ? 6 : 0);
+  }
   get maxFuel(){return this.goldshaft?.fuelLimit ?? (this.expedition?.relics.has('twin') ? 4.5 : FUEL_SECONDS);}
   get brew(){return this.expedition?.purse.active;}
   swingRate(tool:string){
@@ -1432,7 +1436,7 @@ export class Game {
     const purse=this.expedition?.purse;
     const e=this.expedition;
     const armour=e?.bearskin ?? this.goldshaft?.shield;
-    if(armour && !['sand','oxygen','hazard','lava','fall','avalanche','thorns','spikes','maiden','pendulum'].includes(cause)){
+    if(armour && !['radiation','sickness','sand','oxygen','hazard','lava','fall','avalanche','thorns','spikes','maiden','pendulum'].includes(cause)){
       const absorbed=Math.min(armour,amount);
       if(e){e.bearskin-=absorbed;e.revision++;}
       else if(this.goldshaft)this.goldshaft.shield-=absorbed;
@@ -1510,6 +1514,10 @@ export class Game {
     const foot=p.y-this.footOffset,desert=this.desert;
     const pit=this.quicksand(p.x,foot);
     const buried=pit && p.y+this.headCenterOffset<pit.y;
+    if(this.goldshaft){
+      const harm=this.goldshaft.exposure.step(this.cave,this.goldshaft.growths,p.x,p.y,p.y+this.headCenterOffset,STEP);
+      if(harm && !this.hurtTicks)this.takeDamage(1,harm);
+    }
     if(this.goldshaft && !this.hurtTicks && Math.max(this.cave.swampAt(p.x,foot+.1),this.cave.swampAt(p.x,p.y))>.3)
       this.takeDamage(1,'poison');
     const outOfAir=(headUnderwater || buried) && this.oxygen===0;
@@ -1526,7 +1534,7 @@ export class Game {
     if(!exposed && Math.hypot(v.x,v.y)>=FIRE_EXTINGUISH_SPEED) this.fastFireTicks++;
     else this.fastFireTicks=0;
     const suited=this.heatProtected;
-    if(suited)this.suitHeat=exposed ? Math.min(1,this.suitHeat+STEP/(this.expedition?.relics.has('lining') ? 14 : 9)) :
+    if(suited)this.suitHeat=exposed ? Math.min(1,this.suitHeat+STEP/(this.expedition?.relics.has('lining') ? 14 : this.goldshaft?.discoveries.has('caldera') ? 12 : 9)) :
       Math.max(0,this.suitHeat-STEP*(wet ? 1 : this.grounded ? .35 : 0));
     // The suit sheds burning residue as soon as it can cool on solid ground.
     this.onFire=!(suited && (exposed ? this.suitHeat<1 : this.grounded)) && !wet &&
@@ -1641,7 +1649,8 @@ export class Game {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       if(monster.touches(shape,p)){
         monster.gargoyle?.retreat();
-        const cause=monster.breach ? 'sunfin' : monster.gargoyle || monster.kind==='dartFrog' ? 'bite' : monster.kind==='eel' ? 'shock' : monster.kind==='lavaFly' ? 'lavaFly' : 'spikes';
+        const cause=monster.kind==='rimebell' || monster.kind==='capling' || monster.kind==='cinderRay' ? monster.kind :
+          monster.breach ? 'sunfin' : monster.gargoyle || monster.kind==='dartFrog' ? 'bite' : monster.kind==='eel' ? 'shock' : monster.kind==='lavaFly' ? 'lavaFly' : 'spikes';
         this.knockBack(cause,Math.sign(p.x-monster.x) || monster.facing);
       }
       return;
@@ -1997,7 +2006,7 @@ export class Game {
     if(this.flood?.kind==='lava' && (input.vertical ?? 0)>0 && this.keyTarget()?.kind==='cistern')this.useKey();
     if (this.frame % 2 === 0) {
       if(!this.dead)this.flood?.rise(this.cave,2*STEP);
-      const listener=this.player.translation(),b=this.goldshaft?.branchAt(listener);
+      const listener=this.player.translation(),b=this.goldshaft?.flowAt(listener);
       if(!this.goldshaft || b && b.bottom>=1 && b.top<=this.cave.height)
         this.cave.flow(listener,this.tileOccupied,b);
       else this.cave.nearbyFlow.water=this.cave.nearbyFlow.lava=this.cave.nearbySand=0;

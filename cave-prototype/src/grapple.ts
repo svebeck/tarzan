@@ -63,6 +63,19 @@ export class Grapple {
     this.remainingPull=0;
   }
 
+  // The mine slides its physics window as the miner descends or reels up.
+  // Rebind bends to the shifted contour on the next syncTerrain call.
+  shift(dy:number){
+    if(!this.deployed)return;
+    for(const point of [this.anchor?.point,this.anchor?.contact,this.flight?.point,this.rebound?.point,this.previousEnd]){
+      if(point)point.y+=dy;
+    }
+    // Corners reference shared chunk vertices. Leave the terrain untouched.
+    const shifted=({x,y}:Point)=>({x,y:y+dy});
+    this.bends=this.bends.map(b=>({...b,point:shifted(b.point),outside:shifted(b.outside)}));
+    this.revision=-1;
+  }
+
   private syncTerrain() {
     if(this.revision===this.cave.revision) return;
     const corners=new Map<string,Corner>();

@@ -2,7 +2,7 @@ import type {Game} from './game.ts';
 import {Pad} from './controller.ts';
 import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './exploration.ts';
 import {Material as M} from './generator.ts';
-import {mapGlowcap as glowcap,mapAcid,mapQuicksand} from './survey.ts';
+import {mapGlowcap as glowcap,mapAcid,mapQuicksand,mapSpore} from './survey.ts';
 import {glowcaps} from './deep-materials.ts';
 import {portals,socketFor} from './relic-portals.ts';
 import {treasurePixels} from './exploration-art.ts';
@@ -17,6 +17,7 @@ import {locationAt} from './open-world.ts';
 import {upgrades} from './upgrades.ts';
 import {pixels} from './pixel-sheet.ts';
 import {bandHeight,liftX,type Goldshaft} from './goldshaft.ts';
+import {cavernRewards} from './mine-depths.ts';
 import {center,floor} from './tomb.ts';
 import {seals} from './royal-seals.ts';
 import {archState,fieldJournal,knownArch,surveyed,type Page} from './field-journal.ts';
@@ -28,13 +29,13 @@ const materials:[number,string,string][]=[
   [M.Stone,'Stone','#79657d'],[M.Bedrock,'Bedrock','#46384f'],[M.Foundation,'Masonry','#9c849b'],
   [M.Obsidian,'Obsidian','#54247a'],[M.Tungsten,'Tungsten','#21b6a4'],
   [M.Dirt,'Dirt','#995338'],[M.Clay,'Clay','#db7c48'],[M.Sand,'Sand','#f4c578'],
-  [M.Granite,'Granite','#b37e78'],[M.DenseObsidian,'Dense obsidian','#862de0'],[M.Starstone,'Starstone','#ffcb50'],
+  [M.Granite,'Granite','#b37e78'],[M.DenseObsidian,'Dense obsidian','#862de0'],[M.Starstone,'Starstone','#ffcb50'],[M.Uraninite,'Uraninite','#d6fa40'],
   [M.Gravel,'Gravel','#afa494'],[M.OilShale,'Oil shale','#41398a'],
   [M.Wood,'Wood','#bd904e'],[M.Grass,'Grass','#8dbc41'],[glowcap,'Glowcaps','#74ffbf'],
   [M.Crystal,'Crystal','#cb8aff'],[M.Glass,'Glass','#a4f6db'],[M.Snow,'Snow','#eff7ff'],
   [M.Ice,'Ice','#78e5ff'],[mapWater,'Water','#257ab2'],[mapMud,'Mud','#845a33'],
   [mapMarsh,'Swamp','#246851'],[mapLava,'Lava','#ff5521'],
-  [mapAcid,'Acid','#baff32'],[mapQuicksand,'Quicksand','#cc7125']
+  [mapSpore,'Toxic spores','#fa80ff'],[mapAcid,'Acid','#baff32'],[mapQuicksand,'Quicksand','#cc7125']
 ];
 const palette:string[]=[];
 palette[0]='#100b1b';palette[mapAir]='#302239';
@@ -97,13 +98,47 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   const outsideMine:number[]=[mapMud,mapMarsh];
   for(const [id,name,color] of materials){
     const swatch=document.createElement('span');
-    if(id===M.Granite || id===M.DenseObsidian || id===M.Starstone || id===mapAcid || id===mapQuicksand)swatch.className='mine-only';
+    if(id===M.Granite || id===M.DenseObsidian || id===M.Starstone || id===M.Uraninite || id===mapSpore || id===mapAcid || id===mapQuicksand)swatch.className='mine-only';
     if(outsideMine.includes(id))swatch.className='world-only';
     swatch.style.setProperty('--swatch',color);
     swatch.textContent=name;
     legend.append(swatch);
   }
   const gear=dialog.querySelector<HTMLElement>('#equipment')!,gearToggle=dialog.querySelector<HTMLButtonElement>('[data-act=gear]')!;
+  let sites:ReturnType<Goldshaft['cavernLog']>=[],siteIndex=-1;
+  function focusSite(i:number){
+    const mine=game.goldshaft,site=sites[i];
+    if(!mine || !site)return;
+    if(siteIndex>=0)gear.children[siteIndex+1].setAttribute('aria-pressed','false');
+    siteIndex=i;
+    const row=gear.children[i+1];
+    row.setAttribute('aria-pressed','true');
+    row.scrollIntoView({block:'nearest'});
+    cx=site.x;cy=mine.surface-site.depth+.5;
+    draw();
+  }
+  function listCaverns(mine:Goldshaft,pad:boolean){
+    sites=mine.cavernLog();siteIndex=-1;
+    const summary=document.createElement('div');
+    summary.textContent=sites.length ? mine.discoveries.size+'/'+Object.keys(cavernRewards).length+
+      ' upgrades · '+(pad?'LT / RT to locate':'Select a cavern to locate it') :
+      'Explore side tunnels to find permanent upgrades.';
+    gear.append(summary);
+    for(const [i,site] of sites.entries()){
+      const row=document.createElement('button'),title=document.createElement('strong');
+      title.textContent=site.name+' · '+site.depth+' m';
+      row.classList.toggle('claimed',site.claimed);
+      row.setAttribute('aria-pressed','false');
+      const state=site.claimed ? '✓ Collected' : site.cache ? 'Chest found' : 'Explore';
+      const reward=site.bonus ? cavernRewards[site.kind] : 'Supplies';
+      row.append(title,state+' · '+reward);
+      row.onclick=()=>focusSite(i);
+      gear.append(row);
+    }
+  }
+  function cycleSite(step:number){
+    if(sites.length)focusSite(siteIndex<0 ? (step>0 ? 0 : sites.length-1) : (siteIndex+step+sites.length)%sites.length);
+  }
   function showGear(show:boolean){
     gear.hidden=!show;gearToggle.setAttribute('aria-pressed',String(show));
     if(show)gear.scrollTop=0;
@@ -208,6 +243,16 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       ctx.fillStyle='#74ffcf';ctx.fillRect(x-1,start,3,mine.lineDepth*zoom);
     }
     const p=game.player.translation(),heroX=screenX(p.x),heroY=screenY(mine.surface-p.y);
+    for(const site of sites){
+      const x=screenX(site.x),y=screenY(site.depth-.5);
+      if(y<0 || y>canvas.height || x<0 || x>canvas.width)continue;
+      if(Math.abs(x-heroX)<18 && Math.abs(y-heroY)<26)continue;
+      if(site.cache && !site.claimed)ctx.drawImage(loot,x-12,y-8,24,16);
+      else if(zoom>=3 || !gear.hidden){
+        ctx.font='bold 16px monospace';
+        label(x,y,site.claimed?'✓':'◇',site.claimed?'#74ffcf':'#ffce68');
+      }
+    }
     for(const ore of mine.scannedOre(p)){
       const x=screenX(ore.x),y=screenY(ore.d);
       ctx.fillStyle='#653624';ctx.fillRect(x-1,y-1,3,3);
@@ -278,7 +323,8 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     ctx.restore();
     const d=mine.depth(cy),cell=mine.mapped(Math.floor(cx),mine.surface-1-Math.floor(cy));
     const material=legend.hidden ? undefined : materials.find(([id])=>id===cell)?.[1];
-    const area=material ?? (!cell ? 'Uncharted' : !d ? 'Surface' : mine.title(d));
+    const site=sites.find(s=>Math.abs(s.depth-d)<=2 && Math.abs(s.x-cx)<3);
+    const area=material ?? site?.name ?? (!cell ? 'Uncharted' : !d ? 'Surface' : mine.title(d));
     dialog.querySelector('header span')!.textContent=area+' · '+d+' m';
   }
   function draw(){
@@ -400,7 +446,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   function action(name:string){
     if(name==='close'){dialog.close();return;}
     if(name==='home'){home();return;}
-    if(name==='gear' && !game.goldshaft){showLegend(false);showGear(gear.hidden);}
+    if(name==='gear'){showLegend(false);showGear(gear.hidden);}
     if(name==='legend')showLegend(legend.hidden);
     if(name==='in')zoom=Math.min(24,zoom*2);
     if(name==='out')zoom=Math.max(1,Math.floor(zoom/2));
@@ -440,10 +486,12 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       dialog.querySelector<HTMLElement>('.ore-key')!.hidden=!mine?.hasScanner;
       dialog.setAttribute('aria-label',mine?'Mine map':'Field journal');
       dialog.querySelector('header strong')!.textContent=mine?'MINE MAP':'FIELD JOURNAL';
-      gearToggle.hidden=!!mine;
+      gear.setAttribute('aria-label',mine?'Cavern discoveries':'Equipment and portal artifacts');
       toggle.textContent=pad?'Materials (X)':'Materials (L)';
       if(mine){
         mine.survey(g.cave,g.player.translation());
+        gearToggle.textContent=pad?'Caverns (L3)':'Caverns (G)';
+        listCaverns(mine,pad);
         dialog.querySelector('small')!.textContent=pad?'LB/RB zoom · A pin · Y center':'Drag to pan · P pin · Scroll to zoom';
         dialog.showModal();home();return;
       }
@@ -499,6 +547,9 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     key(ev:KeyboardEvent){
       if(game.goldshaft && (ev.code==='Tab' || ev.code==='Enter' || ev.code==='Space'))return;
       ev.preventDefault();
+      if(game.goldshaft && !gear.hidden && (ev.code==='ArrowUp' || ev.code==='ArrowDown')){
+        cycleSite(ev.code==='ArrowDown'?1:-1);return;
+      }
       if(!gear.hidden && gear.scrollHeight>gear.clientHeight && (ev.code==='ArrowUp' || ev.code==='ArrowDown')){
         gear.scrollTop+=ev.code==='ArrowDown' ? 36 : -36;
         return;
@@ -514,6 +565,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       if(press&(Pad.map|Pad.menu|Pad.crouch))action('close');
       else if(press&Pad.roll)action('legend');
       else if(press&Pad.boots)action('gear');
+      else if(game.goldshaft && !gear.hidden && press&(Pad.use|Pad.jet))cycleSite(press&Pad.use?1:-1);
       else if(!game.goldshaft && press&Pad.targets)showPage((page+1)%pages.length);
       else if(!game.goldshaft && press&Pad.use)browse(1);
       else if(!game.goldshaft && press&Pad.jet)browse(-1);

@@ -23,6 +23,10 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
   depths.className='mine-depths';
   depths.innerHTML='<span>Depth</span><strong></strong><span>Best</span><strong></strong>';
   const [currentDepth,bestDepth]=depths.querySelectorAll('strong');
+  const warning=document.createElement('div');
+  warning.className='mine-warning';
+  warning.innerHTML='<strong></strong><div><i></i></div><span></span>';
+  const title=warning.querySelector('strong')!,bar=warning.querySelector('i')!,detail=warning.querySelector('span')!;
   dialog.setAttribute('aria-label','Mora’s shop');
   hud.hidden=button.hidden=true;
   dialog.innerHTML=`
@@ -166,7 +170,20 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     if(!button.hidden && button.textContent!==action)button.textContent=action;
     if(hud.hidden)return;
     if(mine){
-      if(mineBalance.parentNode!==hud)hud.replaceChildren(mineBalance,depths);
+      if(mineBalance.parentNode!==hud)hud.replaceChildren(mineBalance,depths,warning);
+      const {signal,hot,dose,suit,spores,cloud,sick,filter}=mine.exposure;
+      const radiation=signal>0 || dose>0;
+      warning.hidden=!radiation && !cloud && !spores;
+      if(!warning.hidden){
+        const label=radiation ? 'Geiger '+Math.ceil(signal*100)+'%' : sick ? 'Cave sickness' : 'Toxic spores';
+        const status=radiation ? suit ? 'Suit sealed' : hot ? 'Dose '+Math.floor(dose*100)+'%' : dose ? 'Recovering' : 'Radiation' :
+          filter ? 'Mask sealed' : cloud ? 'Find fresh air' : 'Recovering';
+        if(title.textContent!==label)title.textContent=label;
+        if(detail.textContent!==status)detail.textContent=status;
+        warning.classList.toggle('toxic',!radiation);
+        warning.classList.toggle('danger',radiation ? hot && !suit : sick);
+        bar.style.width=Math.ceil(16*(radiation ? signal : filter ? 1 : spores))*6.25+'%';
+      }
       const depth=mine.depth(g.player.translation().y)+' m',best=mine.best+' m';
       if(currentDepth.textContent!==depth)currentDepth.textContent=depth;
       if(bestDepth.textContent!==best)bestDepth.textContent=best;

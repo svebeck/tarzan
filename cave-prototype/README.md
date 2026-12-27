@@ -132,11 +132,49 @@ Dig into the earth east of the lodge. Watch for glints in the rock. Mined nugget
 
 At **25 m** bedrock interrupts the shaft. Follow the torchlight to a drop, look past it for supplies, then double back on the lower walk. Deeper crossings include flooded arches, lava pools and crystal steps. The other end of the shelf can offer a shortcut. Use the steel pick or a drill on granite, any drill on tungsten, a diamond or plasma drill on dense obsidian, and a plasma drill on starstone. Bedrock stays solid. In an existing mine the crossings start below the area you already explored.
 
-At **74 m** in a fresh mine, follow the lower passage past the supplies to the **Sunken Reservoir**. Dive beneath the rock fin to reach the far bank. Each deeper crossing has a side cavern with a cache of gold, fuel and torches. Watch for glowcaps, crystal spires, snowdrifts, quicksand, a buried dungeon and lakes of acid or lava. Later groups shuffle the nine cavern types. Existing saves gain these branches below explored ground.
+At **74 m** in a fresh mine, a 25–40 m granite shelf lies beneath the landing. Cut straight through with a steel pick or drill, or dig around its edges with a basic pick. Two open routes skirt the shelf. Follow the dry tunnel to the ledges at one end or swim under the rock fin in the **Sunken Reservoir** and continue past the cache at the other end. The seed sets the first waterline between **71 and 77 m** and shapes the banks, submerged ledges and cave roof. The paths meet underneath. The stepped shaft leads to the **Glowcap Forest** landing at **116 m**. The faster drop under the timber beam rejoins the main shaft at **109 m**. Brake with your jetpack or shoot the grappling hook up and reel down.
+
+Shelf widths and contours vary by mine. Look for clay fractures in the harder bands. Deeper shelves progress from tungsten (35–55 m wide) to dense obsidian (45–70 m) and mixed seams (60–100 m). Below 600 m some faults instead contain bedrock shelves up to 140 m wide.
+
+Look for more faults under deeper crossings. Crystal ribs, broken terraces and icy overhangs shelter veins along the lower galleries. Each side cavern has a cache of gold, fuel and torches. The passages slope up or down by up to three metres from the landing, depending on the seed. Look for mushroom shelves, crystal spires, snowdrifts, quicksand, a buried keep and lakes of acid or lava. Later groups shuffle the nine cavern types. Existing saves keep their explored chambers and use the new terrain deeper down.
+
+Small hollows in the rock can also hold water from 34 m, lava from 120 m and acid from 280 m. Wet pockets become more frequent with depth. Liquid can spill through gaps or follow tunnels you dig. Drained pockets stay drained when you return.
+
+Starting around 110 m, a gold-bearing clay seam behind a cavern cache can lead to the next cavern on the same side of the mine. Dig through with the shovel. **Crystal Stair** winds down between ore ledges. **The Blue Drop** has a clear central plunge into a deep pool. Brake with your jetpack if you have drained it. Rest on the torchlit shelves to recharge on the way back. Existing mines gain these passages below explored terrain.
+
+From 200 m in a new mine, follow the lower walk away from the usual cavern to find larger connected habitats. Each far shore has a supply chest with gold, a reserve refill and two torches. The water supply is finite. Digging and drainage change the route on return trips. Existing mines gain these areas below explored terrain.
+
+| First depth | Habitat | Route |
+| --- | --- | --- |
+| 200 m | Cascade Lakes | The upper lake spills into a deeper one. Dive under the ice fin and surface in the far chamber. |
+| 284 m | Drowned Gardens | Shovel through the clay bank to flood the toxic caps, or cross above the spores along the overhangs. |
+| 368 m | Steam Rift | Release the spring through its clay bed to turn lava into obsidian. Use the fins to rest between flights. |
+
+Watch the wildlife as you cross. **Rimebells** pulse upward and drift back down in the upper lake. **Caplings** tuck under their mushroom caps, then bolt away from the spot where they heard you. **Cinder Rays** skim the lava between two high turns. All three hurt on contact and leave you alone at a distance. Later habitats can also have the original toads, snails or lava flies.
+
+Open the mine map and choose **Caverns** (**G** or **L3**) to revisit a discovery on the map. Select a row, press Up or Down, or use LT and RT. A diamond marks the part you explored. Once you see the chest, its icon replaces the diamond. A check mark means you collected it. Discoveries made before buying the map count too.
+
+The first cache of each cavern type adds a permanent upgrade for this mine, even if you buy the matching equipment later. Already opened caches count in existing saves. Repeated caverns still give gold, a full reserve and two torches.
+
+| Cavern | Upgrade |
+| --- | --- |
+| The Sunken Reservoir | 3 extra seconds of air |
+| Glowcap Forest | 2 extra seconds of reserve fuel |
+| Pitch Kilns | 15% less drill heat |
+| Snowblind Hollow | 10% faster pickaxe |
+| The Buried Keep | 20 extra pickaxe hits between repairs |
+| The Sinking Dunes | 15% faster shovel |
+| Vitriol Baths | 12 extra blocks between drill repairs |
+| The Molten Sea | 3 extra seconds of Thermo Suit protection |
+| Echo Cathedral | 8 extra metres of ore scanner range |
 
 Use the shovel on snow, sand and clay. Hold Up to escape quicksand. At the Pitch Kilns, release water over lava to form obsidian. Lava can glaze sand into glass. A hot drill or jet exhaust can ignite exposed oil shale. Water douses it. In the Vitriol Baths, acid eats through clay and hurts on contact. Fresh water can dilute it. Reactions and drained pools are saved when you leave.
 
 Gold is always shown beside the player HUD. The sample bonus is separate until you land at the lodge. In a new mine the first lift landings are at 32, 74, 151 and 235 m. Each trip to the next landing is longer. Older mines keep their explored landings. Stand on the striped landing and use your tool to check the price and remaining gold. Confirm **Install lift** to pay for that stop. Some landings sit along the side passages. Rails extend from the lodge to the deepest installed stop. A passed station still needs its own connection. The first four installations cost 6, 16, 30 and 48 G in depth order. Each price increase grows by 4 G until the installation price reaches 500 G. Choose any connected stop for a free ride.
+
+Violet mushrooms in Glowcap Forest shed toxic spores. Four seconds of exposure causes **cave sickness**. Get into clean air to stop the damage and let the meter empty, or shovel out the roots. The **Spore mask** costs 24 G after reaching 76 m.
+
+Look for yellow-green **uraninite** in the Pitch Kilns, Buried Keep and Echo Cathedral. The Geiger counter clicks faster as you approach. Above 50%, your dose builds until you lose a heart. Back away or mine the vein for 32 G per tile. The **Rad Suit** costs 55 G after reaching 118 m. Both protections activate automatically and survive death.
 
 Each stall's sign shows the next item, its price and any depth requirement. Green depth numbers mean you've reached that depth. Buy the pickaxe first. Reach the required depth and return with enough gold to buy higher tiers.
 
@@ -150,7 +188,8 @@ The bars beneath your mining tools show their condition. At the **anvil just lef
 
 | Stall | Later upgrades |
 | --- | --- |
-| Torches | The far left stall sells four reusable wall torches for 5 G. Start with three. |
+| Grappling hook | Reach 32 m to unlock the hook at the far left stall for 18 G. Aim for wood or stone, then reel up or down. |
+| Torches | Buy four reusable wall torches for 5 G. Start with three. |
 | Spin Jump | Jump while moving to spin. Unlock at 32 m for 18 G. High spin at 102 m and Sky spin at 228 m add 12% and 24% launch speed for 48 and 115 G. |
 | Shovel | Iron, Steel and Sun spade cost 8, 24 and 70 G at 6, 46 and 144 m. They dig 30%, 60% and 100% faster. Each tier restores condition and adds 60 digs. Steel and above also stun regular enemies longer and hit harder against deep patrols from 76 m. |
 | Hearts | Buy up to five extra hearts for 24, 55, 110, 190 and 320 G. They unlock at 15, 76, 198, 370 and 570 m. |

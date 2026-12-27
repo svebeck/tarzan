@@ -93,6 +93,12 @@
 }
 .mine-depths strong {text-align:right;color:#fff4d8}
 .mine-depths strong:last-child {color:#ffc557}
+.mine-warning {margin-top:5px;padding-top:4px;border-top:1px solid #85513b;color:#d9ff65}
+.mine-warning.toxic {color:#ffacff}
+.mine-warning.danger {color:#ff8665}
+.mine-warning div {margin:3px 0;background:#483344;mask:repeating-linear-gradient(90deg,black 0 5%,transparent 5% 6.25%)}
+.mine-warning i {display:block;height:7px;background:currentColor}
+.mine-warning span {font-size:.92em;color:#fff4d8}
 #purse[data-mine] canvas {
   width:18px;height:18px;image-rendering:pixelated;filter:drop-shadow(0 0 3px #ffa01a99);
 }
