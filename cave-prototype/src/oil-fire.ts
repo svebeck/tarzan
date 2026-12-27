@@ -9,9 +9,14 @@ export class OilFire {
   private readonly cave:Cave;
   constructor(cave:Cave){
     this.cave=cave;
-    const {solid,width}=cave;
+    this.reindex(0);
+  }
+  reindex(dy:number){
+    const {solid,width}=this.cave;
+    const old=new Map(this.tiles);
+    this.tiles.clear();
     for(let i=solid.indexOf(Material.OilShale);i>=0;i=solid.indexOf(Material.OilShale,i+1)){
-      this.tiles.set(i,{index:i,x:i%width+.5,y:Math.floor(i/width)+1,age:0});
+      this.tiles.set(i,{index:i,x:i%width+.5,y:Math.floor(i/width)+1,age:old.get(i-dy*width)?.age ?? 0});
     }
   }
 

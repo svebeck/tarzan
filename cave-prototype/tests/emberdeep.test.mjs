@@ -134,6 +134,13 @@ test('mixed terrain keeps distinct shader masks on faces and exposed edges',()=>
     const a={x:1,y:2,material},b={x:2,y:2,material},c={x:2,y:1,material};
     const geometry=geology({faces:[[a,b,c]],edges:[[a,b]],version:0});
     const signature=[];
+    const deposit=geometry.getAttribute('deposits');
+    // Signed strata must reach the shader as -1, never 255.
+    const negative=[Material.Granite,Material.DenseObsidian,Material.Starstone].indexOf(material);
+    const positive=[Material.Tungsten,Material.Crystal,Material.OilShale,Material.Glass].indexOf(material);
+    for(let i=0;i<deposit.count;i++)for(let lane=0;lane<4;lane++){
+      assert.equal(deposit.array[i*4+lane],lane===negative?-1:lane===positive?1:0);
+    }
     for(const key of ['minerals','ground','weather','deposits']) {
       const mask=geometry.getAttribute(key);
       assert.equal(mask.count,geometry.getAttribute('position').count);

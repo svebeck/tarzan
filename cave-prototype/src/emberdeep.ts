@@ -270,7 +270,13 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
       vec3 stone=vec3(0.);
       if(cover.w+minerals.x+cover.y>0.){
         vec3 soil=terrainDetail==0 && minerals.x+cover.y==0. ? vec3(.35) : texture2D(earth,p/256.).rgb;
-        stone=soil*(minerals.x+cover.y*vec3(.68,.77,.88));
+        // Clay breaks into warm, compressed layers. Dirt keeps the loose soil grain.
+        stone=soil*cover.y*vec3(.68,.77,.88);
+        if(minerals.x>0.){
+          float layer=mod(p.y+floor(1.7*sin(p.x*.11)+sin(p.x*.25+p.y*.07)),12.);
+          float stripe=layer<1. ? .48 : layer<2. ? 1.26 : .91;
+          stone+=minerals.x*stripe*(soil*vec3(.72,.49,.43)+vec3(.16,.034,.014));
+        }
         if(cover.w>0.){
           vec3 rockColor=weatheredRock(map,p,soil.r);
           ${damDemo ? `
@@ -285,9 +291,16 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
         // Keep obsidian nearly black except for narrow violet reflections.
         vec3 glass=lum<.052 ? vec3(.002,.001,.006) : lum<.125 ? vec3(.011,.005,.028) :
                    lum<.24 ? vec3(.048,.019,.106) : vec3(.21,.105,.39);
+        // Obsidian breaks in wide, glassy flakes with short curved edges.
+        vec2 flake=vec2(p.x+floor(p.y*.35),p.y);
+        float arc=mod(flake.y+floor(5.*sin(flake.x*.16)),21.);
+        if(arc<2. && mod(flake.x,39.)<24.)glass+=vec3(.11,.055,.23)*(1.-arc*.55);
         stone+=glass*minerals.y;
       }
-      stone+=minerals.z*vec3(.81,.39,.085)*(.8+grit*.28+lum);
+      if(minerals.z>0.){
+        float drift=mod(p.y+floor(2.4*sin(p.x*.12+p.y*.19)),9.);
+        stone+=minerals.z*vec3(.81,.39,.085)*(.77+grit*.28+lum+.16*step(8.,drift));
+      }
       if(cover.x>0.){
         float tuft=grain(vec2(floor(p.x/2.),3.));
         vec3 grass=cover.x<.85 ? vec3(.034,.12,.019) : vec3(.18,.36,.017);
@@ -366,7 +379,13 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
           minerals.w=1.;
           minerals.x=cover.y=cover.w=0.;
         }
-        if(minerals.w>.0) stone=mix(stone,foundation(p,lum,grit),minerals.w);
+        // Keep authored cracked brick intact. Solid castle walls have a
+        // distinct dark block bond, separate from mineable foundation bricks.
+        if(minerals.w>.0){
+          vec3 blocks=foundation(p,lum,grit);
+          if(!masonry)blocks=foundation(vec2(p.x*.72,p.y*.65),lum,grit)*vec3(.72,.68,.85);
+          stone=mix(stone,blocks,minerals.w);
+        }
         stone*=mix(vec3(.36,.14,.33),vec3(1.23,.92,.89),clamp(minerals.x+cover.y+cover.w,0.,1.))*(.82+lum*1.3);
         float band=mod(p.y,44.);
         if(cover.z+minerals.w>.8 && band<3. && !(connected && rock.y>=${worldDepth+citadel.base-1}.)) stone=mix(stone,vec3(.69,.19,.018),.22+.33*grit);
@@ -387,6 +406,27 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
         }
       }
       float magic=exp(-distance(rock.xy,portal)*.95);
+      if(deposit.x<0.){
+        float chip=grain(floor((p+floor(grit*2.))/vec2(4.,3.)));
+        vec3 granite=chip<.18 ? vec3(.064,.034,.048) : chip<.78 ? vec3(.34,.14,.12) : vec3(.6,.35,.28);
+        granite=granite*(.71+.4*grit)+lum*.19+step(.96,grit)*.21;
+        stone=mix(stone,granite,-deposit.x);
+      }
+      if(deposit.y<0.){
+        // A stepped, violet chevron vein across black glass, visible in low light.
+        float fold=abs(mod(p.x+floor(p.y*.18),32.)-16.);
+        float vein=mod(p.y+floor(fold*.68)+floor(2.*sin(p.x*.12)),19.);
+        vec3 dense=vein<1. ? vec3(.58,.25,1.) : vein<3. ? vec3(.24,.048,.53) :
+          vein<7. ? vec3(.072,.012,.16) : vec3(.013,.005,.046);
+        dense+=lum*vec3(.18,.08,.28);
+        stone=mix(stone,dense,-deposit.y);
+      }
+      if(deposit.z<0.){
+        vec2 cell=floor(p/14.);
+        vec2 ray=abs(mod(p,14.)-floor(4.+vec2(grain(cell),grain(cell+2.))*6.));
+        float star=dot(ray,vec2(1.))<1.5 || (min(ray.x,ray.y)==0. && max(ray.x,ray.y)<4.) ? 1. : .31*step(.967,grit);
+        stone=mix(stone,vec3(.021,.036,.095)+lum*.28+vec3(1.,.66,.105)*star,-deposit.z);
+      }
       if(deposit.x>0.){
         float band=fract((p.x+p.y*1.6+floor(3.*sin(p.x*.21)))/24.);
         vec3 seam=band<.075 ? vec3(.24,.91,.77) : band<.24 ? vec3(.018,.19,.23) : vec3(.012,.036,.066);

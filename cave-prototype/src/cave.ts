@@ -1,6 +1,7 @@
 import { WIDTH, HEIGHT, SHELF, SANDBOX_SWAMP, Material, generate } from './generator.ts';
 import { CHUNK_SIZE, contour, type Chunk } from './contour.ts';
 import type {Chute} from './watercourses.ts';
+import { seamFor } from './mining-requirements.ts';
 import { pickaxeAim } from './tool-aim.ts';
 export { WIDTH, HEIGHT, SHELF, SPAWN, Material } from './generator.ts';
 export const PICKAXE_REACH = 1;
@@ -10,7 +11,8 @@ export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
   [Material.Air]:0,[Material.Bedrock]:4,[Material.Clay]:1,[Material.Stone]:2,[Material.Obsidian]:3,
   [Material.Grass]:.55,[Material.Dirt]:.75,[Material.Sand]:.4,[Material.Snow]:.25,[Material.Foundation]:2.7,
   [Material.Ice]:2,[Material.Wood]:1.25,[Material.Gravel]:.85,[Material.Tungsten]:3.8,
-  [Material.Crystal]:2.5,[Material.OilShale]:1.8,[Material.Glass]:1.3
+  [Material.Crystal]:2.5,[Material.OilShale]:1.8,[Material.Glass]:1.3,
+  [Material.Granite]:3,[Material.DenseObsidian]:4,[Material.Starstone]:4
 };
 export type DigTool = 'hands' | 'shovel' | 'pickaxe';
 export type DigMode = DigTool | boolean;
@@ -23,12 +25,13 @@ const DIG_STROKES:Readonly<Record<DigTool,Readonly<Record<number,number>>>> = {
   shovel:{[Material.Grass]:1,[Material.Dirt]:1,[Material.Sand]:1,[Material.Snow]:1,[Material.Clay]:1,[Material.Gravel]:1},
   pickaxe:{[Material.Grass]:2,[Material.Dirt]:2,[Material.Sand]:3,[Material.Snow]:3,[Material.Clay]:1,
     [Material.Stone]:2,[Material.Obsidian]:3,[Material.Foundation]:5,
-    [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2,[Material.Crystal]:3,[Material.OilShale]:2,[Material.Glass]:1}
+    [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2,[Material.Crystal]:3,[Material.OilShale]:2,[Material.Glass]:1,[Material.Granite]:3}
 };
 // Keep partial work when switching tools. Every strike count divides this value.
 const TILE_DAMAGE=60;
 type Liquid = 'water' | 'lava';
 type FlowListener = {x:number;y:number};
+type FlowArea={left:number;right:number;bottom:number;top:number};
 type SandOccupancy = (x:number,y:number)=>boolean;
 const FLOW_SOUND_RADIUS=12;
 const SAND_HEAT_THRESHOLD=.04;
@@ -38,6 +41,7 @@ export type CaveLayout = {
   width?:number; height?:number;
   solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array;
   waterline?:Uint8Array; chutes?:readonly Chute[];
+  miningGear?:{pickLevel:number;drillLevel:number};
   reinforced?:Map<number,number>;
 };
 
@@ -89,6 +93,7 @@ export class Cave {
   left=1;
   right:number;
   solid: Uint8Array;
+  private readonly miningGear?:CaveLayout['miningGear'];
   private readonly reinforced?:ReadonlyMap<number,number>;
   private damage:Uint8Array;
   private dirty = new Set<number>();
@@ -105,6 +110,7 @@ export class Cave {
   readonly nearbyFlow={water:0,lava:0};
   nearbySand=0;
   private settled = false;
+  private basin?:FlowArea;
   readonly chutes:readonly Chute[];
   private readonly spillways?:Uint8Array;
   private readonly waterline?:Uint8Array;
@@ -146,6 +152,7 @@ export class Cave {
       this.lava.set(layout.lava);
       if(layout.swamp) this.swamp.set(layout.swamp);
       this.reinforced=layout.reinforced;
+      this.miningGear=layout.miningGear;
       // Expedition saves contain full excavated terrain. Repair old holes in
       // the authored floor without overwriting excavations elsewhere.
       if(this.reinforced)for(const [i,material] of this.reinforced){
@@ -167,7 +174,10 @@ export class Cave {
   // Keep excavations and the sealed mineral pools aligned across a band shift.
   slideTerrain(dy:number){
     const shift=dy*this.width;
-    for(const a of [this.solid,this.damage,this.water,this.lava]){
+    this.hotSand.clear();
+    this.sandColumns=undefined;
+    this.settled=false;
+    for(const a of [this.solid,this.damage,this.water,this.lava,this.swamp]){
       if(shift>0){a.copyWithin(shift,0);a.fill(0,0,shift);}
       else {a.copyWithin(0,-shift);a.fill(0,Math.max(0,a.length+shift));}
     }
@@ -309,9 +319,14 @@ export class Cave {
     return this.isWaterAt(x,y) ? Math.min(1,this.swamp[cell]/this.water[cell]) : 0;
   }
 
-  private mineable(i:number,tool:DigTool|'drill'){
+  isReinforced(i:number){return !!this.reinforced?.has(i);}
+
+  mineable(i:number,tool:DigTool|'drill'){
     const material=this.solid[i];
-    return (tool==='drill' ? material>Material.Bedrock : !!DIG_STROKES[tool][material]) && !this.reinforced?.has(i);
+    if(!(material>Material.Bedrock) || this.isReinforced(i))return false;
+    const seam=seamFor[material];
+    if(tool==='drill')return !seam || (this.miningGear?.drillLevel ?? 0)>=seam.drill;
+    return !!DIG_STROKES[tool][material] && (!seam || (this.miningGear?.pickLevel ?? 0)>=seam.pick);
   }
 
   canDig(x: number, y: number, px: number, py: number, mode:DigMode='pickaxe') {
@@ -406,7 +421,13 @@ export class Cave {
   }
 
   // Sand falls before the liquids fall and level out. Lava moves less mass per step.
-  flow(listener?:FlowListener,sandOccupied?:SandOccupancy) {
+  flow(listener?:FlowListener,sandOccupied?:SandOccupancy,basin?:FlowArea) {
+    if(basin!==this.basin){
+      this.basin=basin;
+      this.hotSand.clear();
+      this.sandColumns=undefined;
+      this.settled=false;
+    }
     this.nearbyFlow.water=this.nearbyFlow.lava=0;
     // Keep the last reading between sand updates, which run at half the liquid rate.
     if(!this.odd) this.nearbySand=0;
@@ -501,20 +522,22 @@ export class Cave {
   }
 
   private fallSand(occupied?:SandOccupancy,listener?:FlowListener) {
+    const left=this.basin?.left ?? this.left,right=this.basin?.right ?? this.right;
+    const low=this.basin?.bottom ?? this.activeBottom,high=this.basin?.top ?? this.activeTop;
     if(!this.sandColumns) {
       // Seed from the layout once. Later terrain edits wake nearby columns.
       this.sandColumns=new Set();
-      for(let y=this.activeBottom;y<this.activeTop;y++)for(let x=this.left;x<=this.right;x++) {
+      for(let y=low;y<high;y++)for(let x=left;x<=right;x++) {
         const tile=x+y*this.width;
         if(this.solid[tile]===Material.Sand && !this.solid[tile-this.width]) this.sandColumns.add(tile%this.width);
       }
     }
     let water=false,lava=false;
     for(const x of this.sandColumns) {
-      if(x<this.left || x>this.right)continue;
+      if(x<left || x>right)continue;
       let active=false;
       // Visit lower rows first so each tile drops only one row per update.
-      for(let y=this.activeBottom;y<this.activeTop;y++) {
+      for(let y=low;y<high;y++) {
         let top=x+y*this.width;
         const below=top-this.width;
         if(this.solid[top]!==Material.Sand || this.solid[below] || this.sandAnchored(top,x)) continue;
@@ -557,10 +580,12 @@ export class Cave {
 
   private sweep(liquid:Liquid, fallRate:number, levelRate:number, listener?:FlowListener) {
     const mass=this[liquid];
+    const left=this.basin?.left ?? this.left,right=this.basin?.right ?? this.right;
+    const low=this.basin?.bottom ?? this.activeBottom,high=this.basin?.top ?? this.activeTop;
     let moved=false;
     // Visit lower rows first so new fluid cannot fall twice in one sweep.
-    for (let y=this.activeBottom;y<this.activeTop;y++) {
-      for (let x=this.left; x<=this.right; x++) {
+    for (let y=low;y<high;y++) {
+      for (let x=left; x<=right; x++) {
         const i = x + y * this.width;
         if(!mass[i]) continue;
         if(liquid==='lava' && mass[i]>=SAND_HEAT_THRESHOLD) {
@@ -573,9 +598,9 @@ export class Cave {
       }
     }
     // Alternate direction to avoid a permanent left/right bias.
-    for (let y=this.activeBottom;y<this.activeTop;y++) {
-      for (let n=this.left; n<this.right; n++) {
-        const x = this.odd ? this.right-1-(n-this.left) : n;
+    for (let y=low;y<high;y++) {
+      for (let n=left; n<right; n++) {
+        const x = this.odd ? right-1-(n-left) : n;
         const a = x + y * this.width, b = a + 1;
         const diff=(mass[a]-mass[b])*levelRate;
         if(diff>0 ? this.transfer(liquid,a,b,diff,listener) : diff<0 && this.transfer(liquid,b,a,-diff,listener))
@@ -586,6 +611,14 @@ export class Cave {
   }
 
   private transfer(liquid:Liquid, from:number, to:number, requested:number, listener?:FlowListener) {
+    // Goldshaft uses the dissolved fraction of water for acid. A clay
+    // plug consumes some of it. Clean water dilutes the rest as it flows.
+    if(this.basin && liquid==='water' && this.solid[to]===Material.Clay &&
+      requested>.1 && this.swamp[from]>.4 && !this.isReinforced(to)){
+      this.swamp[from]-=.4;
+      this.change(to%this.width,Math.floor(to/this.width),Material.Air);
+      this.onCooled?.(to);
+    }
     if(this.solid[to]) return false;
     const mass=this[liquid];
     if(liquid==='water' && this.swamp[from]>0) requested*=1-.76*Math.min(1,this.swamp[from]/mass[from]);

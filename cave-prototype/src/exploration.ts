@@ -1,4 +1,5 @@
 import { expeditionHealth } from './enemy-catalog.ts';
+import {surveyTiles} from './survey.ts';
 import {Abyss,lastFire,pit,crackFloor} from './abyss.ts';
 import {Tomb,tombRunes,atTomb} from './tomb.ts';
 import {Purveyor,sealGold} from './mora.ts';
@@ -68,8 +69,7 @@ export const arenas=[...([
   {id:'demon',x:266,y:3,rx:17,ry:7,reward:'crown'}
 ] as const;
 export type Encounter=typeof arenas[number];
-export const mapWater=240,mapLava=241,mapAir=242,mapMarsh=243,mapMud=244;
-const rays=Array.from({length:112},(_,i)=>({x:Math.cos(i*Math.PI/56),y:Math.sin(i*Math.PI/56)}));
+export {mapWater,mapLava,mapAir,mapMarsh,mapMud} from './survey.ts';
 
 // Only the local arena simulates a boss. Its prize stays at its pedestal,
 // independently of knockback, terrain edits or leaving the region.
@@ -357,15 +357,7 @@ export class Expedition {
     }
   }
   survey(game:Game,p:Point,echo=false) {
-    const {width,height,solid,water,lava,swamp}=game.cave;
-    for(const ray of rays)for(let d=0;d<=(echo ? 17 : 12);d+=.65){
-      const x=Math.floor(p.x+ray.x*d),y=Math.floor(p.y+ray.y*d);
-      if(x<0 || y<0 || x>=width || y>=height)break;
-      const i=x+y*width;
-      this.chart[i]=solid[i] || (lava[i]>.1 ? mapLava : water[i]<=.1 ? mapAir :
-        swamp[i]<=.1 ? mapWater : y<depth ? mapMud : mapMarsh);
-      if(solid[i] && (!echo || solid[i]===Material.Bedrock))break;
-    }
+    surveyTiles(game.cave,p,echo,(x,y,cell)=>{this.chart[x+y*game.cave.width]=cell;});
   }
   hint(game:Game,p:Point) {
     if((p.x>=283 && p.x<295 && p.y>=79 && p.y<88) || (p.x>=491 && p.x<506 && p.y>=81 && p.y<94)){

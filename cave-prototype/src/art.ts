@@ -51,7 +51,8 @@ export const strata:Record<number,number> = {
   [Material.Grass]:0x7d994d, [Material.Dirt]:0x956447, [Material.Sand]:0xc5a171,
   [Material.Snow]:0xd9e8e4, [Material.Foundation]:0x777368,
   [Material.Ice]:0x77bad1, [Material.Wood]:0xa46e40, [Material.Gravel]:0x88857d,[Material.Tungsten]:0x229899,
-  [Material.Crystal]:0xa784ff,[Material.OilShale]:0x524077,[Material.Glass]:0x87edcd
+  [Material.Crystal]:0xa784ff,[Material.OilShale]:0x524077,[Material.Glass]:0x87edcd,
+  [Material.Granite]:0xaf7875,[Material.DenseObsidian]:0x391553,[Material.Starstone]:0x97783a
 };
 
 // Materials can coexist on any map, including the Sandbox test chamber.
@@ -65,7 +66,10 @@ export function geology(chunk:Chunk,timberHull=false) {
   const minerals:number[]=[],ground:number[]=[],weather:number[]=[],deposits:number[]=[];
   function finish(m:number,count:number,edge=0) {
     for(let i=0;i<count;i++) {
-      deposits.push(Number(m===Material.Tungsten),Number(m===Material.Crystal),Number(m===Material.OilShale),Number(m===Material.Glass));
+      // Signed channels pair mutually exclusive strata without growing the mesh.
+      deposits.push(m===Material.Granite ? -1 : Number(m===Material.Tungsten),
+        m===Material.DenseObsidian ? -1 : Number(m===Material.Crystal),
+        m===Material.Starstone ? -1 : Number(m===Material.OilShale),Number(m===Material.Glass));
       minerals.push(Number(m===Material.Clay),Number(m===Material.Obsidian),edge,Number(m===Material.Sand));
       ground.push(Number(m===Material.Grass),Number(m===Material.Dirt),Number(m===Material.Foundation),Number(m===Material.Bedrock));
       weather.push(Number(m===Material.Snow),Number(m===Material.Ice),Number(m===Material.Wood),Number(m===Material.Gravel));
@@ -131,7 +135,7 @@ export function geology(chunk:Chunk,timberHull=false) {
   }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(f.positions,3));
-  geometry.setAttribute('deposits',new T.Uint8BufferAttribute(deposits,4));
+  geometry.setAttribute('deposits',new T.Int8BufferAttribute(deposits,4));
   geometry.setAttribute('minerals',new T.Float32BufferAttribute(minerals,4));
   geometry.setAttribute('ground',new T.Uint8BufferAttribute(ground,4));
   geometry.setAttribute('weather',new T.Uint8BufferAttribute(weather,4));
@@ -144,12 +148,13 @@ const WATER_COLORS=[0x358a97,0x91e2d9,0x55aaa9];
 const ICY_WATER_COLORS=[0x478cb1,0xc0e9f4,0x74b7d5];
 const SWAMP_COLORS=[0x5b412c,0xa28b5b,0x795b36];
 const MARSH_COLORS=[0x177747,0x87df84,0x44a463];
+const ACID_COLORS=[0x77ba17,0xf2ff73,0xbbff23];
 const LAVA_COLORS=[0xf66c2d,0xffdc81,0xffa345];
 const waterToSwamp=Array.from({length:17},(_,i)=>WATER_COLORS.map((color,j)=>
   new T.Color(color).lerp(new T.Color(SWAMP_COLORS[j]),i/16).getHex()));
 
 type WaterStyle=boolean | ((patch:FluidPatch)=>boolean);
-export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, cold:WaterStyle=false,green:WaterStyle=false) {
+export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, cold:WaterStyle=false,green:WaterStyle=false,acid=false) {
   const f = new Facets();
   const z=LIQUID_FRONT;
   const waterData:number[]=[];
@@ -158,7 +163,7 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
     const icy=typeof cold==='boolean' ? cold : cold(patch);
     const marsh=typeof green==='boolean' ? green : green(patch);
     const start=f.positions.length;
-    const [body,edge,top]=hot ? LAVA_COLORS : icy ? ICY_WATER_COLORS : marsh ? MARSH_COLORS :
+    const [body,edge,top]=hot ? LAVA_COLORS : acid && mud>.3 ? ACID_COLORS : icy ? ICY_WATER_COLORS : marsh ? MARSH_COLORS :
       waterToSwamp[Math.min(16,Math.round(mud*16))];
     f.polygon(face,z,body);
     if(lip) f.polygon(lip,z+.002,edge);

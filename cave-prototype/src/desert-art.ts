@@ -242,6 +242,31 @@ export function takeoffMarkers(root:T.Group,markers:readonly {takeoff:number;top
   }
 }
 
+export function quicksandArt(root:T.Group,left:number,right:number,y:number){
+  const x=(left+right)/2,width=right-left,w=width*16;
+  const sheet=strip(root,x,y-4.12,1.64,width,4.6,.89);
+  const r=sheet.rect;
+  return {x,radius:width/2,paint(t:number) {
+    sheet.clear();
+    r(0,0,w,59,'#784029');
+    for(let i=0;i<w;i++) {
+      const d=i-w*.5;
+      const lip=67+Math.round(Math.sin(Math.abs(d)*.24+t*4)-4*Math.exp(-d*d/110));
+      r(i,12,1,lip-12,'#aa5729');r(i,43,1,lip-43,'#c5732b');
+      r(i,lip-7,1,7,'#eca033');r(i,lip-2,1,2,'#ffdb68');
+      if((Math.floor(Math.abs(d)+t*18)%16)<6) r(i,lip-5,1,1,'#8e4222');
+    }
+    for(let i=0;i<w;i++) {
+      const u=(noise(i,2)*w+t*(i%2?7:-7)+w*1000)%w;
+      r(u,5+noise(i,8)*49,2+i%4,1,i%3?'#8f4728':'#e69740');
+    }
+    for(let i=0;i<6;i++) {
+      const f=(t*1.1+i*.36)%1;
+      r(noise(i,7)*w,65+Math.sin(f*Math.PI)*4,2,2,'#ffe291');
+    }
+  }};
+}
+
 export function desertArt(root:T.Group,plan:DesertPlan) {
   if(plan.jumps) takeoffMarkers(root,plan.jumps);
   for(const [x,y] of plan.markers ?? []) {
@@ -265,30 +290,7 @@ export function desertArt(root:T.Group,plan:DesertPlan) {
   }
   for(const ruin of plan.ruins) sanctuary(root,ruin);
   const animations:{x:number;radius:number;paint:(t:number)=>void}[]=[];
-  for(const {left,right,y} of plan.sand) {
-    const x=(left+right)/2,width=right-left,w=width*16;
-    const sheet=strip(root,x,y-4.12,1.64,width,4.6,.89);
-    const r=sheet.rect;
-    animations.push({x,radius:width/2,paint(t) {
-      sheet.clear();
-      r(0,0,w,59,'#784029');
-      for(let i=0;i<w;i++) {
-        const d=i-w*.5;
-        const lip=67+Math.round(Math.sin(Math.abs(d)*.24+t*4)-4*Math.exp(-d*d/110));
-        r(i,12,1,lip-12,'#aa5729');r(i,43,1,lip-43,'#c5732b');
-        r(i,lip-7,1,7,'#eca033');r(i,lip-2,1,2,'#ffdb68');
-        if((Math.floor(Math.abs(d)+t*18)%16)<6) r(i,lip-5,1,1,'#8e4222');
-      }
-      for(let i=0;i<w;i++) {
-        const u=(noise(i,2)*w+t*(i%2?7:-7)+w*1000)%w;
-        r(u,5+noise(i,8)*49,2+i%4,1,i%3?'#8f4728':'#e69740');
-      }
-      for(let i=0;i<6;i++) {
-        const f=(t*1.1+i*.36)%1;
-        r(noise(i,7)*w,65+Math.sin(f*Math.PI)*4,2,2,'#ffe291');
-      }
-    }});
-  }
+  for(const {left,right,y} of plan.sand)animations.push(quicksandArt(root,left,right,y));
   for(const oil of plan.oil) {
     const {left,right,y}=oil,x=(left+right)/2,width=right-left,w=width*16;
     const sheet=strip(root,x,y-.22,1.61,width,2,.97);
