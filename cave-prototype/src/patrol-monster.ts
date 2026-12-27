@@ -1,3 +1,7 @@
+import {ArenaTravel,localColumn,arenaFloor} from './mine-arenas.ts';
+import {castDuration,type DeepCaster} from './deep-attacks.ts';
+import {ART_PIXELS} from './render-scale.ts';
+import {bearPose,castLength,hartHeart,dreamerEye,dreamerEyePosition,emberEye,emberhornPose,lanternPose,mawLamp,mothEye,mothEyePosition,rootKingPose,rootMask,type Spell} from './guardian-attacks.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import type { Pickup } from './upgrades.ts';
 import { Material, type Cave } from './cave.ts';
@@ -43,7 +47,28 @@ const KNOCKBACK={
 export type MonsterAttack = keyof typeof KNOCKBACK;
 export type MonsterWeapon = Exclude<MonsterAttack,'bow'|'bombs'|'snowball'|'grapple'>;
 
+type DamageShape=RAPIER.Shape & {halfExtents:RAPIER.Vector};
+
+// The reach precheck uses the bounds. Actual hits use the pixel contour.
+function weakSpotContour({width,height}:{width:number;height:number},pixels:number[]):DamageShape{
+  const contour=Float32Array.from(pixels,px=>px/ART_PIXELS);
+  return Object.assign(new RAPIER.ConvexPolygon(contour,false),{
+    halfExtents:{x:width/(2*ART_PIXELS),y:height/(2*ART_PIXELS)}
+  });
+}
+
 export class PatrolMonster {
+  readonly travel?:ArenaTravel;
+  readonly caster?:DeepCaster;
+  spell?:Spell;
+  private alternate=false;
+  private breachNext=false;
+  private diveFrom=0;
+  diveTo=0;
+  get divingProgress(){return 1-this.dive/1.36;}
+  get preparingSpell(){return this.alternate && !this.spell;}
+  castX=0;
+  castY=0;
   nest?:NestPhase;
   silkTip=0;
   inverted=false;
@@ -57,7 +82,7 @@ export class PatrolMonster {
   crawler?:SurfaceCrawl;
   private orbit?:LavaOrbit;
   gargoyle?:Gargoyle;
-  get contactOnly(){return !!(this.crawler || this.orbit || this.gargoyle || this.hop || this.breach) || this.kind==='eel' || this.kind==='puffer' || this.kind==='thornBeetle';}
+  get contactOnly(){return !!(this.crawler || this.orbit || this.gargoyle || this.hop || this.breach) || this.kind==='eel' || this.kind==='puffer' || this.kind==='thornBeetle' || this.kind==='graveSnail' || this.kind==='eyeSpawn';}
   x:number;
   y:number;
   facing=-1;
@@ -85,7 +110,12 @@ export class PatrolMonster {
   }
   // Recovery belongs to the committed move. A hit here never cancels the
   // pause or turns it into a faster counterattack.
-  get opening(){
+  get opening():boolean{
+    if(this.spell)return this.attackElapsed!==null && this.attackElapsed>=this.rules.windup+castLength[this.spell];
+    if(this.caster)return this.attackElapsed!==null &&
+      this.attackElapsed>=this.rules.windup+castDuration(this.caster,this.attackPhase===2);
+    if(this.area.warden==='beetle' || this.area.warden==='hart')return this.slamOpening || (!this.pawSlam && this.attackElapsed!==null &&
+      this.attackElapsed>=this.rules.windup+this.rush+.08);
     if(this.arsenal?.resting || this.slamOpening || this.restingSpider || this.exposed)return true;
     if(this.attackElapsed===null || !this.expedition)return false;
     const after=this.attackElapsed-this.rules.windup;
@@ -95,8 +125,10 @@ export class PatrolMonster {
     return false;
   }
   get attackDuration(){
+    if(this.spell)return this.rules.windup+castLength[this.spell]+(this.attackPhase===2 ? 1.65 : 2.08);
     if(this.expedition){
       const late=this.attackPhase===2;
+      if(this.caster)return this.rules.windup+castDuration(this.caster,late)+(this.caster==='toad' ? late ? 1.42 : 1.72 : late ? 1.95 : 2.4);
       if(this.boss==='serpent')return late ? 3.15 : 3.5;
       if(this.boss==='pharaoh')return late ? 3.2 : 3.6;
       if(this.boss==='captain')return late ? 3.25 : 3.65;
@@ -130,12 +162,41 @@ export class PatrolMonster {
   private vx=0;
   private vy=0;
   private readonly hurtbox:RAPIER.Cuboid;
+  private readonly weakSpotBox?:DamageShape;
+  poseTime=0;
+  private get damageParts(){
+    const shape=this.weakSpotBox;
+    if(!shape)return;
+    if(this.area.warden==='moth'){
+      const {x,y}=mothEyePosition(this);
+      return [{shape,x,y},{shape,x:-x,y}];
+    }
+    const {x,y}=this.area.warden==='spore' ? dreamerEyePosition(this) :
+      this.area.warden==='hart' ? bearPose(this) :
+      this.area.warden==='elder' ? rootKingPose(this) :
+      this.area.warden==='toad' ? lanternPose(this) : emberhornPose(this);
+    return [{shape,x,y}];
+  }
+  get damageCenter(){
+    return this.weakSpotBox ? this.partCenter(this.damageParts![0]) : this.center;
+  }
+  damageCentersFrom(x:number){
+    if(this.area.warden!=='moth')return [this.damageCenter];
+    const points=this.damageParts!.map(part=>this.partCenter(part));
+    if((x-this.x)*this.facing<0)points.reverse();
+    return points;
+  }
+  private readonly mawParts?:{shape:RAPIER.Cuboid;x:number;y:number}[];
+  private partCenter(part:{x:number;y:number}){
+    return {x:this.x+this.facing*part.x,y:this.y+part.y};
+  }
   private readonly area:PatrolArea;
   readonly kind:EnemyKind;
   private nextStab=false;
   private drillHits=0;
   dive=0;
   get exposed() {
+    if(this.spell)return this.spell==='wyrm' && this.opening;
     return this.boss==='serpent' && this.attackElapsed!==null && this.attackElapsed>=this.rules.windup+this.rush;
   }
   private sabreMove:typeof overhead | typeof stab=overhead;
@@ -157,7 +218,7 @@ export class PatrolMonster {
     return this.charging ? 15 : 11;
   }
   get rush() {
-    if(this.pawSlam)return 0;
+    if(this.spell || this.pawSlam)return 0;
     if(this.charging)return .69;
     // Keep a dodged lunge within running distance of the exposed head.
     // Movement, pose, contact and the weak spot all use the same clock.
@@ -185,6 +246,7 @@ export class PatrolMonster {
     this.standard={...this.standard,hearts,speed:speed*pace,duration:windup+(duration-windup)/pace};
     // Leave room to jump the low sweep even when the army blocks retreat.
     if(this.boss==='pharaoh')this.standard.attackHeight=1.35;
+    if(this.area.warden==='bell')this.standard.windup=.96;
     // The wider Expedition nest also has to cover the 22-tile cable.
     if(this.kind==='webSpider')this.standard.trigger=24;
     if(this.boss==='bear')this.standard.duration=4.65;
@@ -207,6 +269,7 @@ export class PatrolMonster {
   readonly icicle?:FallingIcicle;
   inSnow=false;
   get concealed() {
+    if(this.area.warden==='elder' && this.travel?.moving)return true;
     return this.kind==='gnome' && this.inSnow && this.hearts>0 &&
       (this.attackElapsed===null || this.attackElapsed<.12 || this.attackElapsed>2.12);
   }
@@ -218,8 +281,13 @@ export class PatrolMonster {
 
   constructor(kind:EnemyKind,area:PatrolArea,roost?:Roost) {
     this.kind=kind;
+    if(area.arenaSide){
+      this.facing=-area.arenaSide;
+      if(area.warden!=='hart' && area.warden!=='wyrm' && area.warden!=='beetle')this.travel=new ArenaTravel();
+    }
+    if(area.warden==='elder' || area.warden==='moth' || area.warden==='toad')this.caster=area.warden;
     if(kind==='sunfin')this.breach={wait:0,airborne:false,surface:-1,splash:null};
-    if(kind==='crystalSlime' || kind==='dartFrog')this.hop={wait:.65,airborne:false,shortPause:false};
+    if(kind==='crystalSlime' || kind==='dartFrog' || kind==='wispToad')this.hop={wait:.65,airborne:false,shortPause:false};
     if(kind==='caveHopper' || kind==='vaultFiend')this.leap={target:area.x,airborne:false,impact:0};
     if(kind==='gargoyle')this.gargoyle=new Gargoyle();
     if(kind==='maggot')this.crawler=new SurfaceCrawl();
@@ -228,15 +296,31 @@ export class PatrolMonster {
     this.icy=area.icy ?? false;
     this.infernal=area.infernal ?? false;
     this.ceiling=this.ambush(area);
-    if(area.king)this.slam=new RoyalSlam(area.y,area.shockBounds ?? area);
+    if(area.king || area.warden==='bell')this.slam=new RoyalSlam(area.y,area.shockBounds ?? area);
     if(kind==='gunner') this.cannon=new Cannon(area.bowGun,area.mortar);
-    if(area.boss==='captain') this.arsenal=new CaptainArsenal();
+    if(area.boss==='captain') this.arsenal=new CaptainArsenal(area.warden==='spore');
     this.area=area;
+    this.alternate=area.warden==='beetle' && !!area.arenaSide;
     this.caveTroll=kind==='troll' && area.caveTroll===true;
     const rules=enemyRules(kind,area);
     this.standard=rules.standard;
     this.thrust=rules.thrust;
     this.hurtbox=new RAPIER.Cuboid(this.rules.halfWidth,this.rules.halfHeight);
+    const target=area.warden==='beetle' ? emberEye : area.warden==='spore' ? dreamerEye :
+      area.warden==='moth' ? mothEye : area.warden==='toad' ? mawLamp : undefined;
+    if(target)this.weakSpotBox=new RAPIER.Cuboid(target.width/(2*ART_PIXELS),target.height/(2*ART_PIXELS));
+    else if(area.warden==='elder')this.weakSpotBox=weakSpotContour(rootMask,[
+      -14,18,14,18,17,13,17,8,13,-1,8,-5,1,-18,-1,-18,-8,-5,-13,-1,-17,8,-17,13
+    ]);
+    else if(area.warden==='hart')this.weakSpotBox=weakSpotContour(hartHeart,[
+      -6,8,6,8,9,5,9,1,1,-8,-1,-8,-9,1,-9,5
+    ]);
+    // The haunches and jaw block movement. Only the pendant takes damage.
+    if(area.warden==='toad')this.mawParts=[
+      {shape:new RAPIER.Cuboid(2.64,.52),x:-.19,y:.55},
+      {shape:new RAPIER.Cuboid(2.46,.82),x:-.23,y:1.75},
+      {shape:new RAPIER.Cuboid(1.95,.38),x:.06,y:2.79}
+    ];
     this.hearts=this.rules.hearts;
     this.carriedPickup=area.carriedPickup;
     this.x=area.x;
@@ -271,7 +355,7 @@ export class PatrolMonster {
   get fish() { return !!this.breach || this.kind==='piranha' || this.kind==='shark' || this.kind==='eel' || this.kind==='puffer'; }
   get ready() { return this.hearts>0 && this.stagger===0; }
   get guarding() { return this.commanding || this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
-  get canAttack() { return !this.rise && !this.commanding && !this.contactOnly && this.ready && !this.guardTimer && !this.regroup && this.attackElapsed===null && !this.arsenal?.holdingGround; }
+  get canAttack() { return !this.travel?.moving && !this.rise && !this.commanding && !this.contactOnly && this.ready && !this.guardTimer && !this.regroup && this.attackElapsed===null && !this.arsenal?.holdingGround; }
   get countering() { return this.counter && this.attackElapsed!==null; }
   get blockFlash() { return Math.min(1,this.blockedTime/.13); }
   get guardPose() {
@@ -310,6 +394,9 @@ export class PatrolMonster {
   }
 
   resetBoss() {
+    this.spell=undefined;
+    this.breachNext=false;
+    this.alternate=this.area.warden==='beetle' && !!this.area.arenaSide;
     this.arsenal?.clear();
     this.nest=undefined;
     this.silkTip=0;
@@ -324,10 +411,11 @@ export class PatrolMonster {
     this.attackPhase=1;
     this.drillHits=this.dive=0;
     this.slam?.clear();
+    this.travel?.reset();
     this.x=this.area.x;
     this.y=this.area.y;
-    this.facing=-1;
-    this.vx=this.vy=this.stride=this.stagger=0;
+    this.facing=-(this.area.arenaSide ?? 1);
+    this.vx=this.vy=this.stride=this.stagger=this.poseTime=0;
     this.attackElapsed=null;
     this.attackSpent=this.counter=false;
     if(this.leap){this.leap.airborne=false;this.leap.impact=0;}
@@ -340,11 +428,21 @@ export class PatrolMonster {
 
   strikePoint(world:RAPIER.World,origin:RAPIER.Vector,direction:RAPIER.Vector) {
     if(Math.hypot(direction.x,direction.y)<.001) return null;
-    const {strikeY,halfWidth:w,halfHeight:h}=this.rules;
+    const parts=this.damageParts;
+    if(!parts)return this.strikeBox(world,origin,direction,this.hurtbox,{x:this.x,y:this.y+this.rules.strikeY});
+    let nearest:RAPIER.Vector|null=null;
+    for(const part of parts){
+      const hit=this.strikeBox(world,origin,direction,part.shape,this.partCenter(part));
+      if(hit && (!nearest || Math.hypot(hit.x-origin.x,hit.y-origin.y)<Math.hypot(nearest.x-origin.x,nearest.y-origin.y)))nearest=hit;
+    }
+    return nearest;
+  }
+
+  private strikeBox(world:RAPIER.World,origin:RAPIER.Vector,direction:RAPIER.Vector,box:DamageShape,center:RAPIER.Vector){
+    const {x:w,y:h}=box.halfExtents;
     const angle=this.crawler?.angle ?? 0;
     const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
     const halfWidth=c*w+s*h,halfHeight=c*h+s*w;
-    const center={x:this.x,y:this.y+strikeY};
     const x=center.x-origin.x,y=center.y-origin.y;
     const nearX=Math.sign(x)*Math.max(0,Math.abs(x)-halfWidth);
     const nearY=Math.sign(y)*Math.max(0,Math.abs(y)-halfHeight);
@@ -359,7 +457,7 @@ export class PatrolMonster {
     for(const angle of [aim,toward(x,y),toward(nearX,nearY)]) {
       const dx=Math.cos(angle),dy=Math.sin(angle);
       const ray=new RAPIER.Ray(origin,{x:dx,y:dy});
-      const distance=this.hurtbox.castRay(ray,center,this.crawler?.angle ?? 0,TOOL_REACH,true);
+      const distance=box.castRay(ray,center,this.crawler?.angle ?? 0,TOOL_REACH,true);
       if(distance>=0 && !world.castRay(ray,distance,true,RAPIER.QueryFilterFlags.ONLY_FIXED))
         return {x:origin.x+dx*distance,y:origin.y+dy*distance};
     }
@@ -367,11 +465,32 @@ export class PatrolMonster {
   }
 
   projectileHit(shape:RAPIER.Shape,origin:RAPIER.Vector,velocity:RAPIER.Vector,limit:number) {
+    const parts=this.damageParts;
+    if(parts){
+      let nearest:number|undefined;
+      for(const part of parts){
+        const hit=shape.castShape(origin,0,velocity,part.shape,this.partCenter(part),0,{x:0,y:0},0,limit,true);
+        if(hit && (nearest===undefined || hit.time_of_impact<nearest))nearest=hit.time_of_impact;
+      }
+      return nearest;
+    }
     const center={x:this.x,y:this.y+this.rules.strikeY};
     return shape.castShape(origin,0,velocity,this.hurtbox,center,this.crawler?.angle ?? 0,{x:0,y:0},0,limit,true)?.time_of_impact;
   }
 
+  mawEdge(away:number,foot:number,head:number){
+    let edge=0;
+    for(const part of this.mawParts!){
+      const h=part.shape.halfExtents;
+      if(foot<this.y+part.y+h.y && head>this.y+part.y-h.y)
+        edge=Math.max(edge,h.x+part.x*this.facing*away);
+    }
+    return edge;
+  }
+
   touches(shape:RAPIER.Shape,position:RAPIER.Vector) {
+    const parts=this.damageParts;
+    if(parts)return parts.some(p=>shape.intersectsShape(position,0,p.shape,this.partCenter(p),0));
     return shape.intersectsShape(position,0,this.hurtbox,this.center,this.crawler?.angle ?? 0);
   }
 
@@ -402,6 +521,7 @@ export class PatrolMonster {
   }
 
   hit(direction:number,weapon:MonsterAttack,enhanced=false) {
+    if(this.travel?.moving && (this.area.warden==='bell' || this.area.warden==='elder'))return false;
     if(!this.hearts || this.concealed || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
     const damage=this.damage(weapon,enhanced);
     // The Queen's shell deflects frontal blows while spinning silk.
@@ -429,11 +549,13 @@ export class PatrolMonster {
       this.startStagger(HIT_FLASH_SECONDS);
       return true;
     }
+    // Precise hits bypass the caster's guard without cancelling its attack.
+    const weakSpotHit=this.weakSpotBox && this.boss!=='bear';
     const duelist=this.boss==='pharaoh' || this.boss==='captain' ||
       this.kind==='wizard' || this.blackKnight || this.king;
-    if(this.expedition && duelist && (this.commanding || this.rise || this.attackElapsed!==null || this.arsenal?.holdingGround)){
+    if(weakSpotHit || this.expedition && duelist && (this.commanding || this.rise || this.attackElapsed!==null || this.arsenal?.holdingGround)){
       if(!this.ready)return false;
-      const open=this.opening || (this.rise>0 && !this.commanding);
+      const open=weakSpotHit || this.opening || (this.rise>0 && !this.commanding);
       if(!open)this.blockedTime=.16;
       this.hearts=Math.max(0,this.hearts-(open ? damage : Math.min(.5,damage)));
       this.startStagger(this.boss==='captain' ? .56 : open || this.commanding ? .45 : .3);
@@ -464,7 +586,7 @@ export class PatrolMonster {
     }
     if(this.boss==='bear') {
       // Neither a blocked hit nor a rear hit turns the bear mid-charge.
-      if(direction!==this.facing && !this.slamOpening) {
+      if(!this.weakSpotBox && direction!==this.facing && !this.slamOpening && !this.opening) {
         this.blockedTime=.16;
         return true;
       }
@@ -565,15 +687,24 @@ export class PatrolMonster {
     return true;
   }
 
+  beginSpell(player:RAPIER.Vector){
+    const style=this.area.warden;
+    if(!this.canAttack || !style || style==='spore' || !this.alternate)return;
+    this.beginAttack(Math.sign(player.x-this.x)||this.facing);
+    this.spell=style;
+    this.castX=player.x;
+    this.castY=player.y-this.y;
+  }
+
   beginAttack(towardPlayer:number,counter=false,distance=Infinity) {
     if(!this.canAttack) return;
     this.attackPhase=this.bossPhase;
     // Alternate a quick follow-up with a full recovery. Both attacks get
     // their own windup, and a web must leave the field before the next cast.
-    this.comboOpener=this.attackPhase===2 && !this.comboOpener &&
+    this.comboOpener=!this.area.warden && this.attackPhase===2 && !this.comboOpener &&
       (this.boss==='bear' || this.kind==='webSpider' || this.boss==='serpent');
     // The second roar in a late pair plants both paws instead of charging.
-    this.pawSlam=this.boss==='bear' && this.attackPhase===2 && !this.comboOpener;
+    this.pawSlam=!this.area.warden && this.boss==='bear' && this.attackPhase===2 && !this.comboOpener;
     // Commit at windup so the animation and hit test always use the same move.
     if(this.kind==='pirate') {
       this.sabreMove=counter || this.nextStab ? stab : overhead;
@@ -607,6 +738,7 @@ export class PatrolMonster {
   // Time is relative to impact, positive velocity is towards the target.
   // A step can be cut short by terrain, including a backwards step.
   private attackMotion(t:number){
+    if(this.spell || this.caster || this.area.arenaSide && this.area.warden==='bell')return 0;
     const lunge=(distance:number,duration=.19)=>stepDrive(t+duration-.035,duration,distance);
     if(this.sabre){
       // Leaving the captain on the boarding ladder would pin the player.
@@ -636,22 +768,40 @@ export class PatrolMonster {
   step(world:RAPIER.World,dt:number,cave?:Cave,player?:RAPIER.Vector) {
     this.justFading=false;
     if(!this.visible) return;
+    if(this.area.warden==='spore' || this.area.warden==='toad' || this.area.warden==='elder' || this.area.warden==='hart')this.poseTime+=dt;
+    if(this.area.warden==='moth'){
+      const winding=this.attackElapsed!==null && this.attackElapsed<this.rules.windup;
+      this.poseTime+=dt*(winding || this.travel?.moving ? 9 : 4);
+    }
     if(this.boss==='serpent' && this.hearts && player) {
       // Pin the breach point before surfacing so a runner can evade it.
       if(this.dive>0) {
         this.dive=Math.max(0,this.dive-dt);
+        if(this.area.warden==='wyrm'){
+          const u=Math.min(1,Math.max(0,(this.divingProgress-.24)/.48));
+          this.x=this.diveFrom+(this.diveTo-this.diveFrom)*u;
+        }
         if(!this.dive)this.beginAttack(Math.sign(player.x-this.x)||this.facing);
         return;
       }
-      const flank=this.comboOpener && this.bossPhase===2;
-      if(this.canAttack && player.x>=this.area.left-5 && (flank || Math.abs(player.x-this.x)>this.rules.trigger)) {
+      const flank=this.breachNext || this.comboOpener && this.bossPhase===2;
+      if(!this.preparingSpell && this.canAttack && (this.area.warden==='wyrm' || player.x>=this.area.left-5) && (flank || Math.abs(player.x-this.x)>this.rules.trigger)) {
         // Breach on the opposite side of the swimmer. The bubbles mark
         // a fixed spot for the entire dive, even if the player changes sides.
-        const x=flank ? player.x+(Math.sign(player.x-this.x)||this.facing)*3.2 : player.x;
-        this.x=Math.min(this.area.right-1,Math.max(this.area.left+1,x));
+        let x=flank ? player.x+(Math.sign(player.x-this.x)||this.facing)*3.2 : player.x;
+        if(this.area.arenaSide){
+          const col=localColumn(this.area,x);
+          // Surface on the wet side of the nearest bank, never through rock.
+          const channel=col<14 ? Math.max(7,Math.min(11,col)) : Math.max(17,Math.min(21,col));
+          x=this.area.x+(channel-16)*this.area.arenaSide;
+        }
+        this.diveFrom=this.x;
+        this.diveTo=Math.min(this.area.right-1,Math.max(this.area.left+1,x));
+        this.breachNext=false;
+        if(this.area.warden!=='wyrm')this.x=this.diveTo;
         this.y=this.area.y;
         this.vx=this.vy=0;
-        this.dive=.85;
+        this.dive=this.area.warden==='wyrm' ? 1.36 : .85;
         return;
       }
     }
@@ -691,7 +841,11 @@ export class PatrolMonster {
     const swimmer=this.fish || this.kind==='crocodile';
     const depthPatrol=!!this.breach || this.kind==='eel' || this.kind==='puffer';
     const surface=swimmer && cave ? cave.waterSurfaceAt(this.x,this.y+.1) : -1;
+    // The Wyrm swims across the channels. Emberhorn spans the furnace
+    // slots with its legs and never has to turn at a one-tile break.
+    const spansGaps=this.area.arenaSide && (this.area.warden==='beetle' || this.area.warden==='wyrm');
     const supported=(x:number)=>{
+      if(spansGaps)return true;
       if(surface>=0) return cave!.isWaterAt(x,this.y+.1);
       const ground=floorAt(x,this.y+.48,1);
       return ground && ground.normal.y>.65;
@@ -701,6 +855,7 @@ export class PatrolMonster {
     if(this.ready)this.regroup=Math.max(0,this.regroup-dt);
     this.blockedTime=Math.max(0,this.blockedTime-dt);
     if(this.leap)this.leap.impact=Math.max(0,this.leap.impact-dt);
+    const wasAttacking=this.attackElapsed!==null;
     if(this.attackElapsed!==null) {
       this.attackElapsed+=dt*this.attackRate;
       // Avoid delaying a throw by a tick when 90 steps add up to 1.4999999999999996.
@@ -712,6 +867,15 @@ export class PatrolMonster {
         this.attackElapsed=0;
         this.attackSpent=false;
       }else if(this.attackElapsed>=this.attackDuration && !this.leap?.airborne){this.attackElapsed=null;this.charging=this.pawSlam=false;}
+    }
+    if(wasAttacking && this.attackElapsed===null && this.area.warden && this.area.warden!=='spore'){
+      this.breachNext=this.spell==='wyrm';
+      this.alternate=!this.spell;
+      this.spell=undefined;
+    }
+    if(this.travel && this.hearts && player && this.travel.step(this,dt,wasAttacking && this.attackElapsed===null,player.x)){
+      this.vx=this.vy=0;
+      return;
     }
     // The silk owns vertical motion, including the inverted stance on the roof.
     if(this.nest && this.hearts)return;
@@ -740,7 +904,9 @@ export class PatrolMonster {
       if(!breach.airborne && (!this.ready || surface<this.y+this.rules.height-.05))breach.wait=0;
     }
     // Hold position through the shot, parrot dive and subsequent rest.
-    if(this.arsenal?.holdingGround && this.attackElapsed===null) {
+    if(this.travel && this.attackElapsed===null && this.hearts && this.area.warden!=='knocker'){
+      this.vx=0;
+    } else if(this.arsenal?.holdingGround && this.attackElapsed===null) {
       this.vx=0;
     } else if((this.kind==='cactus' || this.kind==='gnome' || this.kind==='cinderMaw') && this.hearts) {
       // The roots stay planted during a punch, but dug-out sand still drops the plant.
@@ -772,7 +938,7 @@ export class PatrolMonster {
         this.vx=0;
         hop.wait=Math.max(0,hop.wait-dt);
         if(!hop.wait){
-          const lift=this.kind==='dartFrog' ? 10.6 : 5.2;
+          const lift=this.kind==='dartFrog' ? 10.6 : this.kind==='wispToad' ? 7.8 : 5.2;
           const flight=2*lift/22-dt;
           const distance=Math.min(this.rules.speed*flight,this.area.right-this.area.left);
           const ahead=this.x+this.facing*distance;
@@ -794,13 +960,15 @@ export class PatrolMonster {
         this.vx=(this.leap.target-this.x)/(2*this.vy/22-dt);
       }
       if(!this.leap.airborne)this.vx=0;
-    } else if(this.pawSlam && this.attackElapsed!==null) {
+    } else if((this.spell || this.pawSlam) && this.attackElapsed!==null) {
       this.vx=0;
     } else if(this.rush && this.attackElapsed!==null) {
       const t=this.attackElapsed-this.rules.windup;
       this.vx=t>=0 && t<this.rush ? this.facing*this.rushSpeed : 0;
       const next=this.x+this.vx*dt;
-      if(next<this.area.left || next>this.area.right || !supported(next)) this.vx=0;
+      // Leave room for the horn and the miner inside the mine's fight boundary.
+      const inset=this.area.warden==='beetle' || this.area.arenaSide && this.area.warden==='hart' ? 1 : 0;
+      if(next<this.area.left+inset || next>this.area.right-inset || !supported(next)) this.vx=0;
       if(this.boss==='bear' && this.vx && cave) {
         const x=Math.floor(next+this.facing*1.35),y=Math.floor(this.y+.2);
         if(cave.solid[x+y*cave.width]===Material.Wood) cave.openGate(x,y,3);
@@ -852,7 +1020,15 @@ export class PatrolMonster {
     } else if(this.hop || breach?.airborne){
       this.facing=-horizontal.x;
       this.vx=0;
-    } else if(this.canAttack || depthPatrol || this.kind==='thornBeetle') this.facing*=-1;
+    } else if(this.canAttack || depthPatrol || this.kind==='thornBeetle' || this.kind==='graveSnail' || this.kind==='eyeSpawn') this.facing*=-1;
+    if(spansGaps && this.hearts){
+      this.y=this.area.y;
+      if(this.area.warden==='wyrm'){
+        if(arenaFloor(this.area,this.x)<this.area.y)this.y-=.24;
+      }
+      this.vy=0;
+      return;
+    }
     if(this.hearts && !breach?.airborne && surface>=0 && (!depthPatrol || surface>=this.y+this.rules.height-.05)) {
       if(depthPatrol){
         // Patrol at the authored depth. Follow a receding surface and

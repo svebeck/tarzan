@@ -20,6 +20,9 @@ const expeditionWindup={pistol:1.15,grenade:1.25};
 
 export class CaptainArsenal {
   expedition=false;
+  private readonly spore:boolean;
+  private doubleThrow=false;
+  constructor(spore=false){this.spore=spore;}
   private get warning(){return this.expedition ? expeditionWindup : windup;}
   private readonly pellet=new RAPIER.Ball(.075);
   private readonly bomb=new RAPIER.Ball(.22);
@@ -62,6 +65,7 @@ export class CaptainArsenal {
 
   clear() {
     this.action=this.shot=this.fired=this.impact=this.explosion=null;
+    this.doubleThrow=false;
     this.rest=0;this.flight=null;this.diving=false;this.birdCooldown=0;
     this.callOnShot=false;
     this.parry=false;this.hooks=this.sinceHook=0;
@@ -175,13 +179,23 @@ export class CaptainArsenal {
     if((this.sinceHook-=dt)<=0)this.hooks=0;
     this.fired=this.impact=this.explosion=null;
     const wasAttacking=!!this.shot || !!this.flight && this.flight.age<LIFT+SWOOP;
+    const wasResting=this.rest>0;
     this.rest=Math.max(0,this.rest-dt);
+    // Give the Dreamer a tick to leave its perch before acquiring another target.
+    if(this.spore && boss.travel && wasResting && !this.rest)return;
     const hit=this.shot ? this.advance(world,p,shape,dt) : undefined;
-    const peck=this.fly(world,boss,p,shape,dt);
+    const peck=this.spore ? undefined : this.fly(world,boss,p,shape,dt);
     // Start the whole opening after the last threat has passed, including
     // a phase-two parrot that follows the grenade or sabre.
-    if(this.expedition && wasAttacking && !this.shot && (!this.flight || this.flight.age>=LIFT+SWOOP))
-      this.rest=boss.bossPhase===2 ? 1.85 : 2.35;
+    if(this.expedition && wasAttacking && !this.shot && (!this.flight || this.flight.age>=LIFT+SWOOP)){
+      // The spore caster telegraphs each landing with a full throwing pose. At half
+      // health he follows the first blast with one more, then rests.
+      if(this.spore){
+        this.doubleThrow=boss.bossPhase===2 && !this.doubleThrow;
+        this.cooldown=this.doubleThrow ? .18 : 0;
+        this.rest=this.doubleThrow ? 0 : boss.bossPhase===2 ? 1.95 : 2.3;
+      }else this.rest=boss.bossPhase===2 ? 1.85 : 2.35;
+    }
     this.cooldown=Math.max(0,this.cooldown-dt);
     if(this.action) {
       const before=this.elapsed;
@@ -191,11 +205,11 @@ export class CaptainArsenal {
       if(this.elapsed>=release+.32)this.action=null;
     } else if(!this.shot && !this.cooldown && boss.canAttack) {
       const dx=p.x-boss.x,distance=Math.abs(dx);
-      if(distance>boss.rules.trigger && distance<=16 && p.y>=boss.y-.1 &&
+      if(distance>boss.rules.trigger && distance<=(this.spore ? 21 : 16) && p.y>=boss.y-(this.spore ? 1.15 : .1) &&
          (p.x>=boss.arenaLeft-3 || boss.hearts<boss.rules.hearts)) {
         boss.facing=Math.sign(dx);
         this.target=p.x;
-        this.action=this.next;
+        this.action=this.spore ? 'grenade' : this.next;
         this.callOnShot=boss.bossPhase===2;
         this.elapsed=0;
       }

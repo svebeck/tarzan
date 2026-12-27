@@ -14,6 +14,7 @@ const calls={
   imp:['chatter','claws'],monkey:['chatter'],bat:['squeak','flutter'],snake:['hiss','rustle'],cactus:['rustle'],
   crab:['claws','scuttle'],maggot:['squelch'],lavaFly:['buzz'],eel:['current'],
   thornBeetle:['rustle','scuttle'],puffer:['bubbles'],sunfin:['bubbles'],
+  eyeSpawn:['breath','squelch'],graveSnail:['rattle','drag'],wispToad:['chime','rustle'],
   crystalSlime:['squelch'],dartFrog:['chatter','rustle'],cinderMaw:['rumble'],
   piranha:['bubbles'],shark:['swish'],crocodile:['rumble','swish'],
 } as const satisfies Record<EnemyKind,readonly [string,string?]>;

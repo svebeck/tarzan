@@ -71,6 +71,18 @@ export function alignActorSprites(actor:T.Object3D) {
   });
 }
 
+// Stack hand-drawn panels on a common pixel grid before creating the texture.
+// Stationary details (moss, crystal clusters, seams) need no extra draw calls.
+export function pixelLayers(...layers:readonly [Rows,number,number][]){
+  const grid=Array.from({length:Math.max(...layers.map(([rows,,y])=>y+rows.length))},()=>[] as string[]);
+  for(const [rows,x,y] of layers)rows.forEach((row,j)=>{
+    const line=grid[y+j];
+    while(line.length<x)line.push('.');
+    for(let i=0;i<row.length;i++)if(row[i]!=='.')line[x+i]=row[i];
+  });
+  return grid.map(row=>Array.from(row,c=>c??'.').join(''));
+}
+
 export function recolor(rows:Rows,swap:Record<string,string>) {
   return rows.map(row=>row.replace(/[A-Za-z]/g,key=>swap[key]??key));
 }

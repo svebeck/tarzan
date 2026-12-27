@@ -15,8 +15,13 @@ import { lavaFlyModel } from './lava-fly-art.ts';
 import {sunfinModel} from './sunfin-art.ts';
 import { eelModel } from './eel-art.ts';
 import {spinyWildlife} from './spiny-wildlife.ts';
+import {mineWildlife} from './mine-wildlife.ts';
 import {cinderMaw,hoppingWildlife} from './cinder-wildlife.ts';
 import { iceGnome, snowRam } from './mountain-enemies.ts';
+import {spellArt} from './guardian-spell-art.ts';
+import {deepGuardian} from './deep-guardian-art.ts';
+import { mineSpirit } from './mine-spirits.ts';
+import {bristleback} from './bristleback-art.ts';
 import { desertEnemy } from './desert-enemies.ts';
 import { castleEnemy, arrowPixels } from './castle-enemies.ts';
 import { trollModel } from './troll-art.ts';
@@ -25,11 +30,12 @@ import { worldBossArt } from './world-boss-art.ts';
 import { islandEnemy } from './island-enemies.ts';
 
 type MonsterView=ReturnType<typeof patrolSpiderModel>;
-type Skin=Exclude<EnemyKind,'wizard'|'yeti'>|WorldBoss|'burrower'|'wildBear'|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll'|'demonBat'|'demonWolf'|'lavaMaggot';
+type Skin=NonNullable<PatrolMonster['spawnPoint']['warden']>|Exclude<EnemyKind,'wizard'|'yeti'>|WorldBoss|'burrower'|'wildBear'|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll'|'demonBat'|'demonWolf'|'lavaMaggot';
 
 // The demon, king, wizard and yeti have their own scene controllers.
 function skinFor(m:PatrolMonster):Skin|undefined{
   if(m.demon || m.king || m.kind==='wizard' || m.kind==='yeti')return;
+  if(m.spawnPoint.warden)return m.spawnPoint.warden;
   if(m.spawnPoint.burrows)return 'burrower';
   if(m.boss)return m.boss;
   if(m.kind==='bear')return 'wildBear';
@@ -49,7 +55,10 @@ function skinFor(m:PatrolMonster):Skin|undefined{
 
 export function enemyModel(skin:Skin):MonsterView{
   switch(skin){
-    case 'burrower':return worldBossArt('serpent',true);
+    case 'beetle':case 'toad':case 'moth':case 'elder':return deepGuardian(skin);
+    case 'knocker':case 'bell':case 'spore':return mineSpirit(skin);
+    case 'hart':return bristleback(true);
+    case 'wyrm':case 'burrower':return worldBossArt('serpent',true);
     case 'wildBear':case 'bear':case 'serpent':case 'captain':case 'pharaoh':return worldBossArt(skin);
     case 'bat':case 'iceBat':return batModel(skin==='iceBat');
     case 'caveHopper':case 'vaultFiend':return leaperModel(skin);
@@ -62,6 +71,7 @@ export function enemyModel(skin:Skin):MonsterView{
     case 'eel':return eelModel();
     case 'sunfin':return sunfinModel();
     case 'thornBeetle':case 'puffer':return spinyWildlife(skin);
+    case 'eyeSpawn':case 'graveSnail':case 'wispToad':return mineWildlife(skin);
     case 'crystalSlime':case 'dartFrog':return hoppingWildlife(skin);
     case 'cinderMaw':return cinderMaw();
     case 'gnome':return iceGnome();
@@ -94,7 +104,8 @@ export function enemyViews(scene:Scene){
       const index=used.get(skin) ?? 0;
       used.set(skin,index+1);
       if(!pool[index]){
-        const view=enemyModel(skin);
+        const actor=enemyModel(skin),style=monster.spawnPoint.warden;
+        const view=style && style!=='spore' ? spellArt(style,actor) : actor;
         alignActorSprites(view.group);
         pool.push(view);
         scene.add(view.group);

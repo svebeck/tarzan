@@ -4,6 +4,9 @@ export type WorldBoss=keyof typeof bosses;
 export type PatrolArea={
   x:number;y:number;left:number;right:number;
   eliteId?:string;
+  wanderer?:boolean;
+  arenaSide?:number;
+  warden?:'knocker'|'hart'|'wyrm'|'spore'|'bell'|'beetle'|'toad'|'moth'|'elder';
   icy?:boolean;caveTroll?:boolean;icicle?:boolean;infernal?:boolean;burrows?:boolean;
   carriedPickup?:Pickup;
   bowGun?:boolean;mortar?:boolean;
@@ -63,6 +66,12 @@ const monsters={
     windup:0,duration:0,halfWidth:.76,halfHeight:.21,strikeY:.25,centerY:.25},
   thornBeetle:{hearts:1,speed:1.32,height:.82,contact:0,trigger:0,reach:0,attackHeight:0,
     windup:0,duration:0,halfWidth:.48,halfHeight:.36,strikeY:.4,centerY:.4},
+  eyeSpawn:{hearts:1,speed:1.68,height:.86,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.45,halfHeight:.39,strikeY:.44,centerY:.44},
+  graveSnail:{hearts:2,speed:.66,height:.94,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.56,halfHeight:.41,strikeY:.46,centerY:.46},
+  wispToad:{hearts:1,speed:2.75,height:.82,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.45,halfHeight:.36,strikeY:.4,centerY:.4},
   puffer:{hearts:1,speed:1.12,height:.91,contact:0,trigger:0,reach:0,attackHeight:0,
     windup:0,duration:0,halfWidth:.44,halfHeight:.42,strikeY:.46,centerY:.46},
   sunfin:{hearts:1,speed:1.4,height:.78,contact:0,trigger:0,reach:0,attackHeight:0,
@@ -153,7 +162,11 @@ export function bossPatrol(boss:WorldBoss,area:Omit<PatrolArea,'boss'|'king'>):P
 }
 
 export function enemyRules(kind:EnemyKind,area:PatrolArea){
-  const standard=area.demon ? {...kingRules,halfWidth:1.55,halfHeight:2.08,strikeY:2.12,centerY:2.12,height:4.25} :
+  const standard=area.warden==='beetle' ? {...bosses.bear,halfWidth:1.75,halfHeight:1.32,centerY:1.35,height:2.7,trigger:20,reach:2.25,windup:1.32} :
+    area.warden==='elder' ? {...bosses.pharaoh,halfWidth:1.12,halfHeight:2.22,centerY:2.24,height:4.5,windup:1.24} :
+    area.warden==='toad' ? {...bosses.pharaoh,halfWidth:1.65,halfHeight:1.36,centerY:1.4,height:2.8,windup:1.05} :
+    area.warden==='moth' ? {...bosses.pharaoh,halfWidth:.96,halfHeight:1.95,centerY:2,height:4,windup:1.3} :
+    area.demon ? {...kingRules,halfWidth:1.55,halfHeight:2.08,strikeY:2.12,centerY:2.12,height:4.25} :
     area.blackKnight ? {...monsters.knight,speed:2.65,windup:.64,duration:1.92} :
     area.king ? kingRules : area.boss ? bosses[area.boss] :
     // The bats guard the air over lava. Let the player fight on the banks.
@@ -195,6 +208,7 @@ export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;infernal?:bool
     case 'bat':return m.infernal ? 5 : m.icy || deep ? 3 : 2;
     case 'maggot':return m.infernal ? 4 : deep ? 2 : 1;
     case 'lavaFly':return deep ? 2 : 1;
+    case 'eyeSpawn':case 'graveSnail':case 'wispToad':
     case 'thornBeetle':case 'sunfin':case 'puffer':case 'crystalSlime':case 'dartFrog':return deep ? 3 : 2;
     case 'cinderMaw':return deep ? 6 : 4;
     case 'piranha':return deep ? 2 : 1;

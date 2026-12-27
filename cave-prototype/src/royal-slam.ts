@@ -3,7 +3,7 @@ import type { PatrolMonster } from './patrol-monster.ts';
 // Both fronts of the impact follow the arena floor. They stop
 // at the walls, even when the door behind the player is still open.
 export class RoyalSlam {
-  readonly floor:number;
+  floor:number;
   readonly left:number;
   readonly right:number;
   constructor(floor:number,bounds:{left:number;right:number}){

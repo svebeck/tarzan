@@ -1,6 +1,8 @@
 import type {BossIntro} from './boss-intro.ts';
 import {BEAST_SCALE,beastPart,type BeastPart} from './beast-sprites.ts';
+import {groundCut} from './guardian-spell-art.ts';
 import * as T from 'three';
+import {pixelLayers} from './pixel-sheet.ts';
 import {pixelRig} from './forest-enemies.ts';
 import {deathFinish,fallPose,topple} from './death-art.ts';
 import {islandEnemy} from './island-enemies.ts';
@@ -9,11 +11,89 @@ import type {PatrolMonster,WorldBoss} from './patrol-monster.ts';
 import {panel} from './woodland-art.ts';
 import {bristleback} from './bristleback-art.ts';
 
+const wyrmInks={k:'#10091d',d:'#32162f',b:'#57204b',c:'#77397d',h:'#ac5ea9',
+  p:'#ec8aa4',s:'#874547',m:'#ddb182',w:'#fff4c4',l:'#deff57',g:'#73971b',y:'#ffb767'};
+const maw=[
+  '......kkk......kkkk',
+  '......kbckkk.kkchhckkkkk',
+  '....kkkchhcckchhccphhhcckk',
+  '..kkcbbhhhccchpkkkkpppchhck',
+  '.kbbbbcchcccpkksmmmkskkkphck',
+  'kbbddbbccccpkmskmwwkmmsskpck',
+  'kkdbbbchccpkmwmkkmmkwwkkmkhck',
+  '.kdbbcchccpkmwskkskkmskmwskpk',
+  'kdbbccbbcpksmskkkkkkkkkswskpk',
+  'kdbbckkkbpkkskkkkkkkkkkkkskck',
+  'kbbckglgkpkmmskkkkkkkkkkmskck',
+  'kbbcklwlkkkwwmskkkkkkkksmwkpck',
+  'kbbckglgkpkmskkkkkkkkkkkmmkpck',
+  '.kbbckkkcpkkkkkkkkkkkkkkkskck',
+  '.kbbccbbcpksmskkkkkkkkkkmmkck',
+  'kdbbbcbbcpkmwwskkkkkkksmwwkck',
+  'kkdbbbcccpksmmkkmskkmkkmskpck',
+  '..kdbbbcccpkkmkwmmkmwskkkpck',
+  '...kdbbbbccpkkmwwmkmmmkppck',
+  '....kkdbbcccphkkkkkkkkphck',
+  '......kkdbbccchhpppphhckk',
+  '........kkkbbccccchhckk',
+  '...........kkkbbbbckk',
+  '..............kkkkk'
+];
+// The plates face out along the curve. Use a separate drawing for each
+// bend and tail size so the luminous pits stay round as it uncoils.
+const crown=[
+  '.....kkkkkkkk','..kkkhhhhhhcchkk','kkhhccccchhcccbck',
+  '..kkcbbcccccccbbbk','....kcbcccbbccbcbbk','....kbcccbbdddccbbk',
+  '...kbcbbbdgggdbccbk','...kbbccdglllgdbcbk','...kbbcdglwwllgdbbk',
+  '....kbdglwwwllgdbbk','....kbcdgllwllgdbdk','....kbbcdglllgdbdk',
+  '.....kbbcdgggdbddk','......kdbccbbbddk','......ksdddbddssk',
+  '.......ksssssmmmk','........kmmwwwmk','.........ksssssk','..........kkkkk'
+];
+const turn=[
+  '.....kkkkkkkk','...kkhccccccckk','..khhhcccccbbbdkk',
+  '.khccccccbbbcbbbdkk','khhccbbccbbcbdddddkk',
+  'kkcbbdbcbbccbddsmmmk','..kbbdgggdbbdksmmwmk',
+  '..kbdglllgdbdksmwwmsk','..kcdglwlgdbdksmwwmsk',
+  '.kbcbdgggdbbdksmwmmsk','khcccbdddbcbddkssmmsk',
+  'kkcccccbbccbddkkdssk','..kkbbcbbcbddk..kkk',
+  '....kkbbbbddk','......kkkkkk'
+];
+const rump=[
+  '.........kkkkkk','......kkkmmwwmsk','....kkbbcddssmmsk','...kchhccbbddssmsk',
+  '..khcccccbbbdkksssk','.khcbbdbbbcbbbdkkk','khckbdggdbbccbbk',
+  'kkkbcgllgdbbbcbk','..kbcdggdbcccbbk','.khccbddbbccbbdk',
+  'khcccbbbbccbddk','kkkkccbbbbddkk','....kkkddkkk','.......kk'
+];
+const tail=[
+  '..kkkkkkkk','.khhcccccbkk','..kccbbcccbbk','.kcbdddbccbbk','kcbgggdbbbbdk',
+  'kbdglldbcbdsk','kkbdggdbddsmk','..kdbbbdssmk','...kkssmmmk','.....kkkkk'
+];
+const tip=['...kkkk','..khccckk','.kcbdbcbbk','kkbgldbdkk','..kdbddsk','...kkkkk'];
+const barb=[
+  '..........kkkkkkkk','........kkhhhhhhck','......kkhhccccckk','.....khhcccccbk',
+  '...kkhcccccbbk','..khhccccbbbdk','.khccccbbbdbdk','kccccbbbbbddbk',
+  'kkccbbbbbdddbbk','..kbbbbdddbbbbk','..kdbbdddbbbbbbk','...kdddbbbbbddk','....kkkkkkkkkk'
+];
+const face=pixelLayers([barb,1,1],[barb,10,0],[crown,0,9],[turn,4,19],[maw,9,7]);
+const collar=pixelLayers([barb,1,0],[crown,1,7]);
+const elbow=pixelLayers([turn,4,10],[barb,1,1],[turn,0,5]);
+const bellyPlate=pixelLayers([rump,2,9],[rump,0,0]);
+// Resting and extended positions, measured from the mouth along the spine.
+const spine=[
+  [collar,-16,66,-16,28],[collar,-27,65,-27,28],[collar,-38,62,-38,27],
+  [elbow,-47,59,-46,25],[elbow,-52,51,-54,23],[elbow,-53,43,-61,20],
+  [elbow,-51,36,-67,18],[elbow,-46,29,-72,16],[bellyPlate,-39,23,-77,14],
+  [bellyPlate,-33,17,-82,12],[bellyPlate,-27,13,-87,11],[rump,-21,8,-91,8],
+  [rump,-15,7,-95,7],[rump,-33,7,-99,7],[rump,-41,8,-104,7],
+  [tail,-48,9,-108,6],[tail,-55,11,-111,9],[tail,-62,9,-113,13],
+  [tail,-69,6,-117,17],[tip,-74,4,-121,18],[tip,-79,3,-125,17]
+] as const;
+
 export function worldBossArt(kind:WorldBoss|'wildBear',burrows=false) {
   if(kind==='bear')return bristleback();
   if(kind==='captain') return islandEnemy('pirate',true);
   if(kind==='pharaoh') return desertEnemy('mummy',true);
-  const {group,body,materials,piece}=pixelRig();
+  const {group,body,materials,piece}=pixelRig(burrows ? wyrmInks : undefined);
   const bear=kind==='wildBear';
   function part(name:BeastPart,x:number,y:number,z:number){
     const m=beastPart(name,x,y,z);
@@ -22,9 +102,12 @@ export function worldBossArt(kind:WorldBoss|'wildBear',burrows=false) {
   }
   const hump=bear ? part('hump',-1,12,0) : null;
   const legs=bear ? [-10,-7,4,8].map((x,i)=>part('paw',x,9,i===0||i===3 ? .015 : -.04)) : [];
-  const coils=bear ? [] : Array.from({length:17},(_,i)=>part('coil',0,0,-.01*i));
-  const head=part(bear?'grizzly':'viper',bear?9:0,13,.05);
+  const coils=bear ? [] : burrows ? spine.map(([rows],i)=>
+    piece(rows,0,0,-.01*i,Math.floor(Math.max(...rows.map(row=>row.length))/2),Math.floor(rows.length/2))) :
+    Array.from({length:17},(_,i)=>part('coil',0,0,-.01*i));
+  const head=burrows ? piece(face,0,0,.05,21,19) : part(bear?'grizzly':'viper',bear?9:0,13,.05);
   const claws=bear ? piece(['....www','..hh...','....www','..hh...','....www'],14,9,.09) : null;
+  const sink=burrows ? groundCut(materials) : undefined;
   const breach=bear ? [] : Array.from({length:11},()=>piece(burrows ?
     ['.kkk.','khymk','kcmbk','.kbk.'] : ['.ww.','w..L','L..G','.GG.'],0,0,.1,2));
   const finish=deathFinish(group);
@@ -33,7 +116,8 @@ export function worldBossArt(kind:WorldBoss|'wildBear',burrows=false) {
     if(!enemy?.visible) return;
     // Expedition can already have committed to a dive on its first tick.
     // Present the coiled head, then sink back into the real breach cue.
-    head.visible=!enemy.dive || !!intro && intro.progress<.78;
+    const wyrm=enemy.spawnPoint.warden==='wyrm';
+    head.visible=wyrm || !enemy.dive || !!intro && intro.progress<.78;
     for(const coil of coils)coil.visible=head.visible;
     breach.forEach((b,i)=>{
       b.visible=!head.visible;
@@ -49,15 +133,16 @@ export function worldBossArt(kind:WorldBoss|'wildBear',burrows=false) {
     const t=enemy.attackTime===null?-1:enemy.attackTime+acc*enemy.attackRate;
     const wind=intro ? intro.pose : t<0?0:Math.min(1,t/enemy.rules.windup)*(1-T.MathUtils.smoothstep(t,enemy.rules.windup-.06,enemy.rules.windup+.08));
     const smooth=T.MathUtils.smoothstep;
-    const drive=smooth(t,enemy.rules.windup-.06,enemy.rules.windup+.07)*
+    const drive=enemy.spell ? 0 : smooth(t,enemy.rules.windup-.06,enemy.rules.windup+.07)*
       (1-smooth(t,enemy.rules.windup+enemy.rush-.13,enemy.rules.windup+enemy.rush));
-    const recovery=smooth(t,enemy.rules.windup+enemy.rush,enemy.rules.windup+enemy.rush+.19)*
+    const drop=enemy.spell ? enemy.attackDuration-1.6 : enemy.rules.windup+enemy.rush;
+    const recovery=smooth(t,drop,drop+.19)*
       (1-smooth(t,enemy.attackDuration-.46,enemy.attackDuration));
     const stride=enemy.stride*.24;
     const breath=Math.sin(time*3.4);
     const flash=1+enemy.hitFlash*5;
     for(const mat of materials)mat.color.setScalar(flash);
-    const scale=bear ? 1.68 : BEAST_SCALE;
+    const scale=burrows ? 1 : bear ? 1.68 : BEAST_SCALE;
     group.position.set(enemy.x,enemy.y+(enemy.inSnow ? .26 : 0),1.05);
     group.scale.set(scale*enemy.facing,scale,1);
     group.rotation.z=enemy.stagger*enemy.facing*.3;
@@ -81,6 +166,26 @@ export function worldBossArt(kind:WorldBoss|'wildBear',burrows=false) {
         leg.position.y=(9+lift)/22;
         if(!near)leg.material.color.setScalar(flash*.48);
       });
+    }else if(burrows){
+      const fall=fallPose(enemy.collapse);
+      body.position.y=0;
+      sink?.(body,enemy.y,wyrm && enemy.dive ? enemy.divingProgress : 0,4.6);
+      const submerge=!wyrm && enemy.dive && intro ? smooth(intro.progress,.61,.78) : 0;
+      const rise=(intro?.landing ?? 1)*(1-fall)*(1-submerge);
+      const stretch=drive*(1-fall);
+      const lean=8*stretch-4*wind;
+      const arch=rise*(1-.63*recovery);
+      for(let i=0;i<spine.length;i++){
+        const [rows,x,y,tx,ty]=spine[i];
+        const bend=Math.max(0,1-i/12);
+        const base=Math.floor(rows.length/2);
+        const lift=(y-base)*arch+wind*bend*8;
+        const wiggle=Math.sin(time*5-i*.65)*rise;
+        coils[i].position.x=Math.round(x+(tx-x)*stretch+lean*bend+wiggle)/22;
+        coils[i].position.y=Math.round(base+lift+(ty-base-lift)*stretch+wiggle*bend)/22;
+      }
+      head.position.set(Math.round(lean)/22,Math.round(19+(42*arch+wind*9+breath*rise)*(1-stretch)+6*stretch)/22,.05);
+      if(enemy.exposed)head.material.color.setRGB(flash*2.7,flash*1.85,flash*.67);
     }else{
       // The neck folds back into an S, uncoils on the strike and sinks
       // towards the ground while the head is vulnerable.
@@ -90,16 +195,17 @@ export function worldBossArt(kind:WorldBoss|'wildBear',burrows=false) {
       const submerge=enemy.dive && intro ? smooth(intro.progress,.61,.78) : 0;
       const rise=(8*(intro?.landing ?? 1)+6*wind-4*drive-5*recovery)*(1-fall)*(1-submerge);
       const lean=4*drive-2*wind;
+      const pitch=1/22;
       coils.forEach((coil,i)=>{
         const neck=Math.max(0,1-i/6);
         const sway=Math.sin(time*6-i*.78)*(1-fall);
         const size=1-i*.038;
-        coil.position.x=(-i*(3.81-.053*i)*(1-.46*wind)+lean*neck-3*wind*Math.sin(Math.PI*neck))/22;
-        coil.position.y=(4*size+rise*neck+.84*(1+sway)*size)/22;
+        coil.position.x=(-i*(3.81-.053*i)*(1-.46*wind)+lean*neck-3*wind*Math.sin(Math.PI*neck))*pitch;
+        coil.position.y=(4*size+rise*neck+.84*(1+sway)*size)*pitch;
         coil.scale.setScalar(size);
         coil.rotation.z=.14*sway;
       });
-      head.position.set(lean/22,(6+rise+.85*breath*(1-fall))/22,.05);
+      head.position.set(lean*pitch,(6+rise+.85*breath*(1-fall))*pitch,.05);
       head.rotation.z=wind*.43-drive*.16-.21*recovery+.055*breath*(1-fall)-.48*fall;
       if(enemy.exposed)head.material.color.setRGB(flash*2.7,flash*1.85,flash*.67);
     }
