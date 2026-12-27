@@ -7,6 +7,7 @@ import {abyssArt} from './abyss-art.ts';
 import {explorationArt,treasurePixels,usurper} from './exploration-art.ts';
 import {arenas} from './mine-arenas.ts';
 import {Goldshaft,firstStop,type MiningTool} from './goldshaft.ts';
+import {airborne as cartFlying,lip as railLip,stoppedAtBreak} from './mine-carts.ts';
 import {mineLift} from './goldshaft-lift.ts';
 import {mineStorage} from './goldshaft-save.ts';
 import {goldshaftArt,marketSigns} from './goldshaft-art.ts';
@@ -1240,6 +1241,7 @@ async function start() {
   function updateToolAction() {
     const station=game.goldshaft?.station(game);
     const action=station!==undefined ? 'Lift' :
+      game.goldshaft?.carts.nearby(game) ? (game.goldshaft.carts.riding ? 'Exit' : 'Ride') :
       game.goldshaft?.chestAt(game.player.translation()) ? 'Open' :
       game.goldshaft?.atAnvil(game) ? 'Repair' :
       game.goldshaft?.stall(game.player.translation()) && game.grounded ? 'Buy' :
@@ -1364,6 +1366,15 @@ async function start() {
     priorPosition=game.player.translation();priorFoot=game.footOffset;
     game.onShatter=shatterTile;
     game.onCarBell=car=>playWorldEffect('hookHit',car,.55);
+    if(game.goldshaft)game.goldshaft.carts.onCollapse=(x,y,width,cart)=>{
+      playWorldEffect('landHard',{x,y},cart?1:.7);
+      burst(x,y,'wood');
+      for(let i=0;i<width && bursts.length<fragments.instanceMatrix.count;i++){
+        bursts.push({x:x-width/2+i+.5,y,z:1.15,color:sparkWhite,gravity:20,
+          vx:Math.random()-.5,vy:Math.random(),angle:Math.PI/2,spin:(Math.random()-.5)*8,
+          stretch:7,size:1.25,life:.55});
+      }
+    };
     game.rewards.inView=p=>Math.abs(p.x-camera.position.x)<halfWidth+2 &&
       Math.abs(p.y-camera.position.y+CAMERA_LIFT)<halfHeight+2;
     game.rewards.onAmmo=(p,kind)=>{
@@ -2161,6 +2172,13 @@ async function start() {
       });
       return;
     }
+    if(mine?.carts.use(game)){
+      keyPressHandled=true;
+      swing=queuedAim=undefined;drillTap=false;
+      audio.playEffect('plateClick',.6);
+      updateToolAction();
+      return;
+    }
     if(mine?.atAnvil(game)){
       keyPressHandled=true;
       openRepairs('anvil');
@@ -2535,13 +2553,14 @@ async function start() {
       const repair=mine.atAnvil(game) ? mine.repairQuote('all') : undefined;
       const stop=mine.station(game);
       const chest=mine.chestAt(p,true);
+      const cart=mine.carts.nearby(game);
       const connected=stop!==undefined && mine.stations.has(stop);
-      const use=usingPad?'RT':touch?(chest?'Tap Open':repair?'Tap Repair':'Tap Lift'):aimMode==='mouse'?'Left-click':'E';
+      const use=usingPad?'RT':touch?(chest?'Tap Open':repair?'Tap Repair':cart?'Tap Ride':'Tap Lift'):aimMode==='mouse'?'Left-click':'E';
       const title=chest ? 'Guardian chest · '+(chest.gold ? chest.gold+' G' : 'Opened') :
         repair ? 'Lodge anvil'+(repair.price ? ' · Repair All · '+repair.price+' G' : '') :
         stop!==undefined ? (stop ? 'Mine lift' : 'Lodge lift')+(connected?'':' · '+mine.stopPrice(stop)+' G') :
         stall ? (item ? item.name+' · '+item.price+' G'+('cores' in item?' + '+item.cores+' core'+(item.cores>1?'s':''):'') : stall.kind==='map' ? 'Ore scanner · Owned' : stall.stock[stall.stock.length-1].name+' · Max') :
-        boss?.spawnPoint.arenaSide ? arenas[boss.spawnPoint.warden!].name : depth<2?'Goldshaft':mine.branchAt(p)?.name ?? mine.ecosystemAt(p)?.name ?? mine.chimneyAt(p)?.name ?? mine.faultAt(p)?.name ?? mine.title(depth);
+        boss?.spawnPoint.arenaSide ? arenas[boss.spawnPoint.warden!].name : depth<2?'Goldshaft':mine.branchAt(p)?.name ?? mine.ecosystemAt(p)?.name ?? mine.ruinAt(p)?.name ?? mine.chimneyAt(p)?.name ?? mine.faultAt(p)?.name ?? mine.title(depth);
       const clue=mineError?'Local save unavailable · This session only':
         chest ? (chest.gold ? use+' to open the chest.' : 'Treasure collected.') :
         repair ? use+(mine.repairKit ? ' for repairs · Kit packed' : ' for repairs or a portable kit.') :
@@ -2549,6 +2568,11 @@ async function start() {
         lair ? lair.guardian.name+' · '+lair.d+' m '+(lair.side>0?'east':'west')+' gallery' :
         stop!==undefined ? (connected ? use+' to choose a destination.' :
           mine.gold<mine.stopPrice(stop) ? 'Need '+(mine.stopPrice(stop)-mine.gold)+' more gold to install this lift.' : use+' to view installation. Rides are free.') :
+        cart ? (!mine.carts.riding ? use+' to ride the cart.' :
+          stoppedAtBreak(cart) ? 'Broken track. Reverse or press Jump to hop out.' :
+          !cart.speed && cart.gaps.some(g=>Math.abs(g-cart.x)===railLip) ? 'Back up and build speed to jump the gap.' :
+          cart.gaps.some(g=>Math.abs(g-cart.x)<11) ? 'Keep your speed up. The cart jumps the gap.' :
+          'Steer Left or Right. Press Jump to hop out.') :
         stall ?
         (item ? (blocked || (usingPad?'RT to buy':touch?'Tap Buy':aimMode==='mouse'?'Left-click to buy':'E to buy'))+' · '+item.benefit :
           stall.kind==='map' ? 'Gold sparks mark nearby ore on the map.' : 'All upgrades installed.') :
@@ -2928,6 +2952,9 @@ async function start() {
       const islandOpen=game.island?.open,islandStage=game.island?.stage,plunge=game.island?.plunge;
       const plateWasPressed=game.cratePlatePressed;
       const ridingCable=game.zipline;
+      const cart=game.goldshaft?.carts.riding;
+      const railJoint=cart && Math.floor(cart.x/2);
+      const jumpingCart=cart && cartFlying(cart);
       const litBefore=game.litCables,wheelsBefore=game.wheelsLit;
       const pass=game.alpine,lit=pass?.lit.size,passOpen=pass?.open,passReleased=pass?.released;
       const trial=game.trial,wasOpen=trial?.open,wasReleased=trial?.released;
@@ -3033,6 +3060,10 @@ async function start() {
       if(landings!==game.landings) playWorldEffect('portalBlink',undefined,.5);
       if(!plateWasPressed && game.cratePlatePressed) playWorldEffect('plateClick',game.crateGate?.plate);
       if(!ridingCable && game.zipline) playWorldEffect('hookHit',game.player.translation(),.45);
+      if(cart && !cartFlying(cart)){
+        if(jumpingCart)playWorldEffect('plateClick',game.player.translation(),.6);
+        else if(Math.floor(cart.x/2)!==railJoint)playWorldEffect('plateClick',game.player.translation(),.16);
+      }
       if(game.litCables>litBefore)playWorldEffect('plateClick',game.player.translation(),.55);
       if(game.wheelsLit>wheelsBefore)playWorldEffect('portalBlink',game.player.translation(),.7);
       if(game===storyGame) {
@@ -4082,7 +4113,8 @@ async function start() {
     const idleDip=originalIdle ? originalIdle.dip*idleWeight : (pixelIdle?.dip ?? 0)/ART_PIXELS;
     let hipY=-.31-.355*crouchBlend-.05*aimDip*(1-crouchBlend)-idleDip;
     const climbing=game.climbing && !dead;
-    const walking=!climbing && game.grounded && stroke===null && !game.rolling && !dead && !game.drilling && !game.jetting && !game.spinning;
+    const inCart=!!game.goldshaft?.carts.riding;
+    const walking=!inCart && !climbing && game.grounded && stroke===null && !game.rolling && !dead && !game.drilling && !game.jetting && !game.spinning;
     const moving=dt>0 && !portalTravel && Math.abs(v.x)>.6;
     let targetHipAdjustment=0;
     let feet:{x:number;y:number;angle:number;hip:number}[]|undefined;
@@ -4143,6 +4175,7 @@ async function start() {
       !portalTravel && !ropeLean;
     const travel=freeStride && !stridePreview?.original ? walkCycle.travelPose(facing,tool!=='hands',crouchBlend) : undefined;
     function currentAction():Action|undefined {
+      if(inCart)return 'brace';
       if(pulling)return 'lift';
       if(idle || freeStride || climbing || game.rolling || portalTravel || watchingIntro) return;
       if(dead || game.knockdown) return 'down';
@@ -4167,7 +4200,7 @@ async function start() {
     }
     const action=currentAction();
     const posed=action && !stridePreview?.original ? actionPose(action,tool!=='hands',stroke) : undefined;
-    const stowed=action==='spin' || action==='hang' || action==='vine' || action==='swim' || action==='down' || action==='lift' || action==='wave';
+    const stowed=inCart || action==='spin' || action==='hang' || action==='vine' || action==='swim' || action==='down' || action==='lift' || action==='wave';
     // Let the original shoulder, grip and helmet turn together when aiming.
     // Keep the new leg cycle, but don't rock a held aim with every step.
     const legPose=travel ?? posed;
@@ -4560,7 +4593,7 @@ async function start() {
     const mineFight=game.goldshaft && (entrance || game.activeBoss || game.bossEnding);
     const lampDepth=mineFight ? 6 : T.MathUtils.lerp(depth,Math.min(depth,12),torchlight);
     const viewY=camera.position.y-CAMERA_LIFT;
-    mineArt.update(game,camera.position.x,viewY,halfWidth,halfHeight,time);
+    mineArt.update(game,camera.position.x,viewY,halfWidth,halfHeight,time,alpha);
     drawMarket(game,camera,screenWidth,screenHeight);
     drawChestAction();
     const exploring=!!(game.expedition || game.goldshaft);

@@ -924,7 +924,8 @@ export class Game {
   jump() {
     if(this.dead || this.stunned) return;
     this.jumpBuffer=.12;
-    if(this.grapple.attached || this.jungle?.held || this.zipline) {
+    if(this.grapple.attached || this.jungle?.held || this.zipline || this.goldshaft?.carts.riding) {
+      this.goldshaft?.carts.release();
       if(this.zipline?.transfer)
         this.transferTarget=this.ziplines[this.ziplines.indexOf(this.zipline)+1];
       this.releasedZipline=this.zipline;
@@ -1325,6 +1326,7 @@ export class Game {
   }
 
   private stopPlayer() {
+    this.goldshaft?.carts.release();
     this.jungle?.reset();
     this.projectiles.reset();
     for(const monster of this.monsters) monster.cannon?.clear();
@@ -2089,7 +2091,7 @@ export class Game {
     if(this.ladders.length) this.updateLadder(axis,input.vertical ?? 0,!wantsThrust && !this.drilling &&
       !this.grapple.deployed && !this.crates.carried && !this.stunned && !this.rollLatched && !temporaryRoll);
     const wanted=canRoll && (temporaryRoll || this.rollLatched) ? 'roll' :
-      (input.vertical ?? 0)<0 && !this.ladder ? 'crouch' : 'stand';
+      (input.vertical ?? 0)<0 && !this.ladder && !this.goldshaft?.carts.riding ? 'crouch' : 'stand';
     this.updateStance(wanted);
     const start=this.player.translation();
     this.grappleImpact=this.grapple.step(start,input.grappleReel ?? 0,STEP);
@@ -2121,7 +2123,8 @@ export class Game {
     const cableVelocity=this.ziplines.length ? this.rideCable(start,input.vertical ?? 0,
       !this.ladder && !this.rolling && !this.drilling && !this.jetting && !this.grapple.deployed &&
       !grappleJump && !inWater && !this.stunned && !this.crates.carried && !input.swing) : undefined;
-    const swingVelocity=cableVelocity ?? this.jungle?.swing(start,velocity,axis,input.vertical ?? 0,
+    const cartVelocity=this.goldshaft?.carts.step(this,start,axis,STEP);
+    const swingVelocity=cartVelocity ?? cableVelocity ?? this.jungle?.swing(start,velocity,axis,input.vertical ?? 0,
       !this.ladder && !this.grounded && !this.rolling && !this.drilling && !this.jetting && !this.grapple.deployed &&
       !grappleJump && !inWater && !this.stunned && this.attackRecovery<ATTACK_RECOVERY_TICKS-10,STEP,wind);
     const fast=this.rolling || this.rollFlight;

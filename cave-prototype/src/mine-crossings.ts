@@ -27,6 +27,12 @@ export function seamThickness(c:Crossing,t:number){
   return profile(c,t)>.65 ? 4 : 3;
 }
 
+// Cart stops need a level footing. Derive it from the original profile
+// so mining a tile later can't shuffle a track or move its parked cart.
+export function lowerDip(c:Crossing,t:number){
+  return t>=5 && t<c.turn-3 && c.index>0 && Math.sin(t*.35+c.phase)<-.4;
+}
+
 // The long route can always be retraced with the starter pack. The opposite
 // arm ends above a short drillable seam. Nothing checks route completion.
 export function carveCrossing(c:Crossing,put:(t:number,h:number,m:number,gold?:number,liquid?:number)=>void){
@@ -49,7 +55,7 @@ export function carveCrossing(c:Crossing,put:(t:number,h:number,m:number,gold?:n
     // A rounded sill under the drop breaks the fall before the lower walk.
     // Even an unpowered run off the lip should be safe.
     const bottom=shaft ? -5 : t===turn-1 || t===turn+3 ? -6 :
-      t>=5 && t<turn-3 && index>0 && Math.sin(t*.35+phase)<-.4 ? -8 : -7;
+      lowerDip(c,t) ? -8 : -7;
     const under=Math.abs(t)>4 && t<turn-2 && !bank ? -seamThickness(c,t) : -3;
     const shortcut=gate && t>=-seam-1 && t<=-seam+1;
     // Keep an irregular, solid spine right across the old vertical dig.

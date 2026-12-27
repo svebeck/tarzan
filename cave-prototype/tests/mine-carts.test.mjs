@@ -1,0 +1,242 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import RAPIER from '@dimforge/rapier2d-compat';
+import {Goldshaft,mineWidth as w,mineHeight} from '../src/goldshaft.ts';
+import {railY,grade,airborne,lip,wrecked,stoppedAtBreak} from '../src/mine-carts.ts';
+import {Game} from '../src/game.ts';
+await RAPIER.init();
+
+test('seeded rails vary in span, slope and starting end and have room for a rider',()=>{
+  const lengths=new Set(),directions=new Set(),ends=new Set();
+  for(let seed=0;seed<16;seed++)for(const offset of [0,128,384,640,1024,1216,1600]){
+    const mine=new Goldshaft(seed);
+    mine.offset=offset;
+    const {layout}=mine.level();
+    const {tracks}=mine.carts;
+    assert.equal(new Set(tracks.map(c=>c.id)).size,tracks.length);
+    for(const c of tracks){
+      lengths.add(c.right-c.left);
+      directions.add(Math.sign(c.rise));
+      ends.add(c.x===c.left);
+      if(c.floor<5 || c.floor>mineHeight-9)continue;
+      for(const x of [c.left-1,c.left,c.right,c.right+1]){
+        assert.ok(layout.solid[Math.floor(x)+(c.floor-1)*w],'floating buffer on '+c.id);
+      }
+      for(let x=c.left;x<=c.right;x+=.25){
+        if(!c.gaps.length)assert.ok(railY(c,x)-c.floor<=1);
+        const top=Math.floor(railY(c,x)+1.85);
+        for(let y=Math.floor(railY(c,x)+.22);y<=top;y++)
+          assert.equal(layout.solid[Math.floor(x)+y*w],0,'seed '+seed+' rail '+c.id+' at '+x);
+      }
+    }
+    const snapshot=structuredClone(tracks);
+    mine.level();
+    assert.deepEqual(mine.carts.tracks,snapshot);
+  }
+  assert.ok(lengths.size>=12);
+  assert.equal(directions.size,2);
+  assert.equal(ends.size,2);
+});
+
+function visit(t,depth=173,behind=0){
+  const mine=new Goldshaft(1479);
+  mine.offset=depth<=97 ? 0 : depth===123 ? 64 : 128;
+  // Test the short ore run after its guard has been cleared.
+  if(depth===123)mine.cleared.add('79/123');
+  const level=mine.level();
+  const cart=mine.carts.tracks.find(c=>mine.surface-c.floor===depth);
+  const dir=cart.x===cart.left?1:-1;
+  level.spawn={x:cart.x-dir*behind,y:cart.floor+.81};
+  const game=new Game(mine.seed,level);
+  t.after(()=>game.dispose());
+  for(let i=0;i<5;i++)game.step(0);
+  return {mine,game,cart,dir};
+}
+
+// Timber drift, Drowned Arch, a plain side gallery and both ruins tracks.
+for(const depth of [32,74,123,163,173])test('ride to both stops and get out at '+depth+' m',t=>{
+  const {game,mine,cart,dir}=visit(t,depth);
+  assert.ok(mine.carts.use(game));
+  const fuel=game.fuel;
+  for(const direction of [dir,-dir]){
+    for(let i=0;i<220;i++)game.step(direction);
+    const p=game.player.translation();
+    assert.equal(cart.x,direction>0?cart.right:cart.left);
+    assert.equal(cart.speed,0);
+    assert.ok(Math.abs(p.x-cart.x)<.01 && Math.abs(p.y-railY(cart,cart.x)-1.03)<.02);
+    assert.equal(mine.carts.riding,cart);
+    assert.equal(game.fuel,fuel);
+  }
+  assert.ok(mine.carts.use(game));
+  assert.equal(mine.carts.riding,undefined);
+  for(let i=0;i<35;i++)game.step(0);
+  assert.ok(game.grounded && game.hearts===game.maxHearts);
+});
+
+test('walk into a cart to push it, board, coast and jump clear with momentum',t=>{
+  const {game,mine,cart,dir}=visit(t,173,2);
+  const home=cart.x;
+  assert.ok(!mine.carts.use(game));
+  for(let i=0;i<45;i++)game.step(dir);
+  assert.ok((cart.x-home)*dir>2 && !mine.carts.riding);
+  assert.ok(mine.carts.use(game));
+  for(let i=0;i<30;i++)game.step(dir);
+  const before=cart.speed;
+  game.step(0);
+  assert.ok(cart.speed*dir>7 && Math.abs(cart.speed)<Math.abs(before));
+  game.jump();
+  game.step(dir);
+  assert.equal(mine.carts.riding,undefined);
+  assert.ok(game.player.linvel().y>7 && game.player.linvel().x*dir>7);
+});
+
+test('haul road links the stairs, gaining speed downhill and clearing both drops each way',t=>{
+  const {game,mine,cart,dir}=visit(t,97);
+  assert.ok(cart.right-cart.left>100);
+  assert.equal(cart.gaps.length,2);
+  assert.ok(mine.carts.use(game));
+  for(const direction of [dir,-dir]){
+    let jumps=0,downhill=0,uphill=0,peak=0;
+    const goal=direction>0?cart.right:cart.left;
+    for(let i=0;i<1300 && cart.x!==goal;i++){
+      const jumped=airborne(cart);
+      game.step(direction);
+      if(!jumped && airborne(cart))jumps++;
+      const slope=direction*grade(cart,cart.x);
+      if(slope<-.45)downhill=Math.max(downhill,Math.abs(cart.speed));
+      if(slope>.45)uphill++;
+      peak=Math.max(peak,railY(cart,cart.x)-cart.floor);
+      assert.equal(mine.carts.riding?.id,cart.id);
+      assert.ok(Math.abs(game.player.translation().x-cart.x)<.05);
+    }
+    assert.ok(peak>3 && downhill>12 && uphill>0);
+    assert.equal(jumps,2);
+    assert.equal(cart.x,goal);
+    assert.equal(game.hearts,game.maxHearts);
+  }
+});
+
+test('a slow cart stops before the gap, can retry and resumes a saved jump',t=>{
+  const {game,mine,cart,dir}=visit(t,97);
+  const gap=dir>0?Math.min(...cart.gaps):Math.max(...cart.gaps);
+  cart.x=cart.previous=gap-dir*(lip+.25);
+  game.player.setTranslation({x:cart.x,y:railY(cart,cart.x)+1.03},true);
+  assert.ok(mine.carts.use(game));
+  for(let i=0;i<45;i++)game.step(dir);
+  assert.equal(cart.x,gap-dir*lip);
+  assert.equal(cart.speed,0);
+  for(let i=0;i<38;i++)game.step(-dir);
+  for(let i=0;i<140 && !airborne(cart);i++)game.step(dir);
+  assert.ok(airborne(cart));
+  const saved=structuredClone(mine.save(game));
+  const loaded=new Goldshaft(mine.seed,saved);
+  const resumed=new Game(mine.seed,loaded.level(saved));
+  t.after(()=>resumed.dispose());
+  const flying=loaded.carts.riding;
+  assert.equal(flying.speed,cart.speed);
+  for(let i=0;i<60 && airborne(flying);i++)resumed.step(-dir);
+  assert.ok((flying.x-gap)*dir>=lip);
+  assert.equal(loaded.carts.save().flights.length,0);
+});
+
+test('pre-rail saves keep their explored gallery floors and get new haul roads deeper down',t=>{
+  const {game,mine}=visit(t,97);
+  const old={...mine.save(game),railsFrom:undefined,best:110};
+  const loaded=new Goldshaft(mine.seed,old);
+  loaded.level(old);
+  assert.equal(loaded.faults.find(f=>f.d===67).railway,false);
+  assert.ok(loaded.railsFrom>110);
+  for(let offset=128;offset<=1024;offset+=128){
+    loaded.offset=offset;
+    loaded.level();
+    if(loaded.carts.tracks.some(c=>c.gaps.length))return;
+  }
+  assert.fail('new galleries should still generate railways');
+});
+
+test('three missing supports hold, the fourth breaks the rail and drops its rider',t=>{
+  const {game,mine,cart}=visit(t,32);
+  const col=Math.floor(cart.left),floor=cart.floor;
+  assert.ok(mine.carts.use(game));
+  // A blast high above the clay cuts just the three uppermost tiles.
+  game.cave.blast(cart.left,floor+1.6);
+  assert.equal(cart.unsupported.size,3);
+  assert.equal(cart.broken.size,0);
+  for(let i=0;i<60;i++)game.step(1);
+  for(let i=0;i<60;i++)game.step(-1);
+  assert.equal(cart.x,cart.left);
+  assert.equal(mine.carts.riding,cart);
+  game.cave.blast(cart.left+1,floor+1.6);
+  assert.equal(cart.broken.size,4);
+  assert.ok(cart.broken.has(col) && wrecked(cart));
+  assert.equal(mine.carts.riding,undefined);
+  assert.ok(!mine.carts.use(game));
+  for(let i=0;i<24;i++)game.step(0);
+  assert.ok(game.player.translation().y<floor+.81);
+  const save=mine.save(game);
+  const loaded=new Goldshaft(mine.seed,save,mine.cuts);
+  loaded.level(save);
+  const restored=loaded.carts.tracks.find(c=>c.id===cart.id);
+  assert.deepEqual(restored.broken,cart.broken);
+  assert.ok(wrecked(restored));
+});
+
+test('a break ahead stops a cart from either side and leaves room to reverse',t=>{
+  for(const fromRight of [false,true]){
+    const {game,mine,cart}=visit(t,173);
+    const mid=(cart.left+cart.right)/2;
+    assert.ok(mine.carts.use(game));
+    if(fromRight)for(let i=0;i<220;i++)game.step(1);
+    const home=cart.x,dir=fromRight?-1:1;
+    game.cave.blast(mid,cart.floor+.2);
+    assert.ok(cart.broken.size>=4);
+    for(let i=0;i<200;i++)game.step(dir);
+    assert.ok((cart.x-home)*dir>3 && (mid-cart.x)*dir>2);
+    assert.equal(cart.speed,0);
+    assert.ok(stoppedAtBreak(cart));
+    assert.equal(mine.carts.riding,cart);
+    for(let i=0;i<200;i++)game.step(-dir);
+    assert.equal(cart.x,home);
+    mine.carts.release();
+    const offset=mine.offset;
+    mine.shift(game.cave,offset+512);
+    mine.shift(game.cave,offset);
+    assert.deepEqual(mine.carts.tracks.find(c=>c.id===cart.id).broken,cart.broken);
+  }
+});
+
+test('destroying the landing mid-jump releases the rider when the cart reaches it',t=>{
+  const {game,mine,cart,dir}=visit(t,97);
+  assert.ok(mine.carts.use(game));
+  for(let i=0;i<600 && !airborne(cart);i++)game.step(dir);
+  assert.ok(airborne(cart));
+  const gap=cart.gaps.find(g=>Math.abs(g-cart.x)<lip);
+  game.cave.blast(gap+dir*4.5,cart.floor+.15);
+  assert.ok(mine.carts.riding);
+  for(let i=0;i<60 && airborne(cart);i++)game.step(dir);
+  assert.ok(wrecked(cart));
+  assert.equal(mine.carts.riding,undefined);
+  assert.equal(mine.carts.save().flights.length,0);
+});
+
+test('parked carts persist through unloading and a mounted save resumes on the same rail',t=>{
+  const {game,mine,cart,dir}=visit(t);
+  mine.carts.use(game);
+  for(let i=0;i<42;i++)game.step(dir);
+  const saved=structuredClone(mine.save(game));
+  const loaded=new Goldshaft(1479,saved);
+  const resumed=new Game(1479,loaded.level(saved));
+  t.after(()=>resumed.dispose());
+  assert.equal(loaded.carts.riding.id,cart.id);
+  assert.equal(loaded.carts.riding.x,cart.x);
+  resumed.step(0);
+  assert.ok(Math.abs(resumed.player.translation().x-cart.x)<.01);
+  resumed.step(0,{jet:true});
+  assert.ok(!loaded.carts.riding && resumed.jetting);
+  mine.carts.release();
+  const offset=mine.offset;
+  mine.shift(game.cave,offset+512);
+  assert.ok(!mine.carts.tracks.some(c=>c.id===cart.id));
+  mine.shift(game.cave,offset);
+  assert.equal(mine.carts.tracks.find(c=>c.id===cart.id).x,cart.x);
+});

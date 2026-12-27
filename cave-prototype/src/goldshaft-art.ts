@@ -2,6 +2,9 @@ import * as T from 'three';
 import {bagPixels} from './mine-bags.ts';
 import {cloudRadius,inCloud,rooted} from './mine-exposure.ts';
 import {panel} from './woodland-art.ts';
+import {chainRun} from './cave-trial-art.ts';
+import {railY,grade,lip,wrecked,type Minecart} from './mine-carts.ts';
+import {snapActor} from './render-scale.ts';
 import {cart,millWheel,mineFrame,mushroom} from './underworld-art.ts';
 import {quicksandArt} from './desert-art.ts';
 import {spritePart,spriteMap,recolor} from './pixel-sheet.ts';
@@ -339,11 +342,6 @@ function alcove(kind:number){
   else if(kind===0 || kind===3){
     mineFrame(group,6,5,.64).position.set(0,2.5,-.87);
     if(kind===3)millWheel(group,0,2.4,3.8,.72);
-    else {
-      const wagon=spritePart([cart,55,Math.round(55*cart.length/cart[0].length),28,Math.round(55*cart.length/cart[0].length)]);
-      wagon.position.set(1.45,0,-.55);
-      group.add(wagon);
-    }
   }else{
     const {rect:r}=panel(group,0,0,-.6,6,5,22);
     for(const [x,h,w] of [[21,63,14],[110,42,12],[114,20,7],[37,29,9],[9,17,6]]){
@@ -414,8 +412,10 @@ function liftLine(root:T.Group){
 }
 
 // The jammed shoe covers the five solid columns above the drill passage.
-function orePress(root:T.Group){
-  const {rect:r}=panel(root,13,0,.84,5,6,22);
+function orePress(root:T.Group,working=false){
+  const x=working?0:13,z=working?-.65:.84;
+  const frame=panel(root,x,0,z,5,6,22);
+  let r=frame.rect;
   const ink='#170f1d',shadow='#302035',iron='#574150',rim='#997266',gold='#e89b41';
   function plate(x:number,y:number,w:number,h:number){
     r(x,y,w,h,ink);r(x+1,y+2,w-2,h-3,shadow);r(x+2,y+4,w-4,h-6,iron);
@@ -428,14 +428,106 @@ function orePress(root:T.Group){
     r(x,16,16,116,ink);r(x+2,16,12,116,iron);r(x+4,16,3,116,rim);
     for(let y=34;y<122;y+=26)plate(x-4,y,24,12);
   }
-  r(34,24,42,90,ink);r(36,24,38,90,shadow);r(40,24,26,90,rim);
-  r(45,24,6,90,'#e1ae80');r(53,24,2,90,'#ffe2a2');
+  if(working){
+    const ram=panel(root,x,0,z-.01,5,6,22);
+    ram.mesh.name='ram';
+    ram.mesh.userData.rest=ram.mesh.position.y;
+    r=ram.rect;
+  }
+  const length=working?65:90;
+  r(34,24,42,length,ink);r(36,24,38,length,shadow);r(40,24,26,length,rim);
+  r(45,24,6,length,'#e1ae80');r(53,24,2,length,'#ffe2a2');
+  if(working)plate(12,21,86,13);
+  r=frame.rect;
   r(26,68,58,64,ink);r(28,68,54,64,'#6d3329');r(33,68,36,64,'#a24e28');
   r(39,68,8,64,gold);r(48,68,2,64,'#ffcb71');
   for(const y of [65,85,110])plate(23,y,64,14);
-  plate(12,21,86,13);plate(0,0,110,23);
+  if(!working)plate(12,21,86,13);
+  plate(0,0,110,23);
   r(12,6,86,11,ink);
   for(let i=0;i<10;i++)for(let x=14;x<90;x+=15)r(x+i,6+i,6,1,i<3?'#ac5725':gold);
+}
+
+// The ore heap occupied the top six rows. Keep the original cart body
+// and wheels at native resolution, with the rim in front of the rider.
+const emptyCart=cart.slice(6);
+// Shift entire pixel columns for the pitch of the wheelbase. Keep the
+// rim solid and both wheels on the rail without resampling the sprite.
+const pitchedCarts=new Map<number,T.Texture>();
+function cartPose(pitch:number){
+  let map=pitchedCarts.get(pitch);
+  if(!map){
+    const rows=Array.from({length:emptyCart.length+24},(_,i)=>
+      Array.from({length:35},(_,x)=>emptyCart[i-12+Math.round((x-17)*pitch/17)]?.[x] ?? '.').join(''));
+    map=spriteMap(rows);
+    pitchedCarts.set(pitch,map);
+  }
+  return map;
+}
+function trackArt(root:T.Group){
+  const tub=new T.Mesh(new T.PlaneGeometry(35/22,(emptyCart.length+24)/22),
+    new T.MeshBasicMaterial({map:cartPose(0),alphaTest:.5}));
+  tub.geometry.translate(.5/22,emptyCart.length/44,0);
+  root.add(tub);
+  // Size the canvas to the run. Only the long cavern rides need tall strips.
+  const {mesh,rect}=panel(root,0,0,.32,1,1,22);
+  const map=mesh.material.map!;
+  const context=(map.image as HTMLCanvasElement).getContext('2d')!;
+  let track:Minecart|undefined;
+  let lostSupports=0;
+  function draw(c:Minecart){
+    track=c;
+    lostSupports=c.unsupported.size;
+    const width=c.right-c.left+2,rows=c.gaps.length?8:3;
+    const end=width*22;
+    context.canvas.width=end;
+    context.canvas.height=rows*22;
+    mesh.scale.set(width,rows,1);
+    mesh.position.x=(c.left+c.right)/2;
+    mesh.position.y=c.floor+rows/2-1+mesh.position.z/7;
+    const world=(i:number)=>c.left-1+i/22;
+    const height=(i:number)=>22+Math.round(22*(railY(c,world(i))-c.floor));
+    const missing=(i:number)=>c.broken.has(Math.floor(world(i))) ||
+      c.gaps.some(g=>Math.abs(world(i)-g)<lip-.54);
+    for(let i=0;i<end;i+=22){
+      if(missing(i-5)||missing(i+5))continue;
+      const h=height(i),base=h-7;
+      rect(i-5,base,10,6,'#211421');
+      rect(i-4,base+1,8,4,'#713923');
+      rect(i-4,base+3,8,1,'#ce8346');
+      rect(i-2,base+3,2,1,'#f1ba6d');
+      const toe=22+22*c.ground[i/22];
+      if(toe<base && !c.unsupported.has(Math.floor(world(i)))){
+        rect(i-2,toe-2,4,base-toe+2,'#231727');
+        rect(i-1,toe,2,base-toe,'#895135');
+      }
+    }
+    for(let i=0;i<end;i++){
+      if(missing(i))continue;
+      const h=height(i);
+      rect(i,h-3,1,3,'#211927');
+      rect(i,h-2,1,1,'#635666');
+      rect(i,h-1,1,1,c.gaps.some(g=>Math.abs(world(i)-g)<4.4)?'#ffbb46':'#d7c1ae');
+    }
+    for(const i of [1,end-7]){
+      if(missing(i))continue;
+      const h=height(i),base=21;
+      rect(i,base,6,h+10-base,'#170e1b');rect(i+1,base+1,4,h+8-base,'#8e4528');
+      rect(i+1,h+6,4,2,'#ffbd50');rect(i+2,h+1,2,2,'#e6965c');
+    }
+    map.needsUpdate=true;
+  }
+  return (c:Minecart|undefined,riding:boolean,alpha:number)=>{
+    mesh.visible=!!c;
+    tub.visible=!!c && !wrecked(c);
+    if(!c)return;
+    if(c!==track || c.unsupported.size!==lostSupports)draw(c);
+    if(!tub.visible)return;
+    const x=c.previous+(c.x-c.previous)*alpha,z=riding?1.62:.56;
+    tub.material.map=cartPose(Math.max(-12,Math.min(12,Math.round(grade(c,x)*17))));
+    tub.position.set(x,railY(c,x)+z/7,z);
+    snapActor(tub);
+  };
 }
 
 export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T.Texture;basalt:T.Texture},glow:T.Texture){
@@ -626,6 +718,7 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
   // Reuse the Expedition mine timbers, ore cart and drowned aqueduct.
   // Clone only the transform for repeated rooms in the current window.
   const scenery=new Map<number,T.Group[]>();
+  const tracks:ReturnType<typeof trackArt>[]=[];
   // Give the tallest caps their own full-resolution gills and stalk.
   const clump=new T.Group(),tall=new T.Group();
   const toxic=spritePart([recolor(mushroom,{a:'U',L:'Q',l:'n',q:'v',G:'u',A:'U'}),22,22,11,22]);
@@ -667,7 +760,25 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
       mesh.position.set(x,y,-.8);
       group.add(mesh);
     }
-    if(zone===7){
+    if(zone===0){
+      mineFrame(group,9,7,.68).position.set(0,3.5,-.87);
+      chainRun(group,false,-.7)(-1.6,-1.3,6.1);
+      chainRun(group,false,-.7)(1.6,1.3,3.5);
+      millWheel(group,0,3,3.6,.88);
+    }else if(zone===1){
+      mineFrame(group,5,5,.65).position.set(0,2.5,-.87);
+    }else if(zone===2){
+      mineFrame(group,7,4,.58).position.set(0,2,-.87);
+      relic(unpowered,0,0,62/22,.68);
+    }else if(zone===3){
+      arcade(group,0,0,7,9,true);
+      orePress(group,true);
+    }else if(zone===8){
+      arcade(group,0,0,5,5,true);
+      relic(forge,0,0,54/22,.95);
+    }else if(zone===9){
+      arcade(group,0,0,9,13);
+    }else if(zone===7){
       for(const x of [4,11,18,25,32])arcade(group,x,0,7,12);
     }else if(zone===4){
       for(const x of [6.5,12.5,18.5])arcade(group,x,-4,7,8);
@@ -676,7 +787,6 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
       millWheel(group,5,.45,3,.8);
       mineFrame(group,5,7,.5).position.set(18,.5,-.87);
       millWheel(group,18,.3,2.4,.61);
-      relic(cart,3.35,0,2.4,.82);
       orePress(group);
     }else{
       arcade(group,6,0,5,5,true);
@@ -686,11 +796,15 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
     return group;
   }
   const matrix=new T.Matrix4();
+  const presses:{ram:T.Object3D;rest:number;hearth:number}[]=[];
   let last:Game|undefined,lastFloor=-1,revision=-1,ox=0,oy=0,cacheCount=-1;
-  function update(game:Game,cx:number,cy:number,hw:number,hh:number,time:number){
+  function update(game:Game,cx:number,cy:number,hw:number,hh:number,time:number,alpha=1){
     const mine=game.goldshaft;
     root.visible=!!mine;
     if(!mine)return;
+    const carts=mine.carts;
+    while(tracks.length<carts.tracks.length)tracks.push(trackArt(root));
+    for(let i=0;i<tracks.length;i++)tracks[i](carts.tracks[i],carts.tracks[i]===carts.riding,alpha);
     const floor=mine.surface;
     let count=0;
     spores.count=haze.count=0;
@@ -813,10 +927,16 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
       icons.forEach((icon,index)=>icon.visible=stocked && index===slot);
     });
     const {x,y}=game.player.translation();
+    for(const {ram,rest,hearth} of presses){
+      const hot=game.cave.lava[hearth-1]>.25 || game.cave.lava[hearth+1]>.25;
+      const lift=hot ? Math.round(32*Math.pow(Math.sin(time*1.6),2)) : 0;
+      ram.position.y=rest+lift/22;
+    }
     if(last===game && revision===game.cave.revision && cacheCount===mine.caches.length &&
        Math.abs(x-ox)<12 && Math.abs(y-oy)<12 && !game.bossEnding)return sparkle(game,cx,cy,hw,hh,time);
     if(last!==game || floor!==lastFloor){
       lastFloor=floor;
+      presses.length=0;
       for(const pool of scenery.values())for(const group of pool)group.visible=false;
       function place(zone:number,side:number,x:number,y:number){
         let pool=scenery.get(zone);
@@ -830,6 +950,26 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
         group.visible=true;
         group.scale.x=side;
         group.position.set(x,y,0);
+        return group;
+      }
+      for(const r of mine.ruins){
+        if(r.flow.top<=0 || r.flow.bottom>=mineHeight)continue;
+        const part=(zone:number,u:number,h:number)=>place(zone,r.side,r.x(u)+.5,r.landing+h);
+        if(r.kind==='mine'){
+          part(0,r.mid,0);
+          part(1,r.mid-6,0);
+          part(2,r.mid,-r.drop);
+          part(1,r.width-8,-r.drop);
+        }else if(r.kind==='forge'){
+          const ram=part(3,r.mid,0).getObjectByName('ram')!;
+          const hearth=r.x(r.mid)+(r.landing-4)*mineWidth;
+          presses.push({ram,rest:ram.userData.rest,hearth});
+          part(8,r.width-6,2);
+        }else{
+          part(9,r.mid,-r.drop);
+          part(9,r.width-4,-5);
+          part(11,2,0);
+        }
       }
       for(const room of mine.frontierRooms())place(room.zone,room.side,mineWidth/2+.5,room.floor);
       for(const b of mine.branches)if(b.kind==='keep')place(7,b.side,b.x(0)+.5,b.floor);

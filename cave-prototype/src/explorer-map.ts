@@ -130,8 +130,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       row.classList.toggle('claimed',site.claimed);
       row.setAttribute('aria-pressed','false');
       const state=site.claimed ? '✓ Collected' : site.cache ? 'Chest found' : 'Explore';
-      const reward=site.bonus ? cavernRewards[site.kind] : 'Supplies';
-      row.append(title,state+' · '+reward);
+      row.append(title,state+' · '+site.reward);
       row.onclick=()=>focusSite(i);
       gear.append(row);
     }

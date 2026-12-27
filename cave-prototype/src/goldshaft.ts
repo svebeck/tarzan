@@ -1,5 +1,5 @@
 import {bagSite,safeFooting,type GoldBag} from './mine-bags.ts';
-import {carveCrossing,crossing,seamThickness,firstFold,foldGap,lowerWalk} from './mine-crossings.ts';
+import {carveCrossing,crossing,seamThickness,firstFold,foldGap,lowerWalk,lowerDip} from './mine-crossings.ts';
 import {arenas,arenaTile,vault} from './mine-arenas.ts';
 import type {AuthoredLevel,Game} from './game.ts';
 import {Material as M} from './generator.ts';
@@ -11,10 +11,12 @@ import type {Upgrade} from './upgrades.ts';
 import {mapAir,mapWater,mapMud,mapMarsh,mapAcid,mapGlowcap,mapSpore,mapQuicksand,surveyTiles} from './survey.ts';
 import {MineExposure,type ExposureSave} from './mine-exposure.ts';
 import {branch,carveBranch,caps,ground,cavernRewards,type Branch} from './mine-depths.ts';
-import {fault,carveFault,shelfHint,type Fault} from './mine-faults.ts';
+import {fault,carveFault,shelfHint,haulHeight,type Fault} from './mine-faults.ts';
 import {MinePools,type PoolSave} from './mine-pools.ts';
 import {chimney,carveChimney,type Chimney} from './mine-chimneys.ts';
 import {ecosystem,carveEcosystem,gardenCaps,resident,type Ecosystem} from './mine-ecosystems.ts';
+import {ruin,carveRuin,type Ruin} from './mine-ruins.ts';
+import {MineCarts,type CartSave} from './mine-carts.ts';
 
 export const mineWidth=240, bandHeight=64, mineHeight=4*bandHeight;
 // Leave enough sky for a full 7.5 s flight at 8 tiles per second,
@@ -132,7 +134,7 @@ const caveWildlife:readonly (readonly PatrolKind[])[]=[
   ['swordsman','axeman','spider','graveSnail','wispToad'],
   ['mummy','scorpion','spider','eyeSpawn','graveSnail']
 ];
-type Cache=Position & {id:string;gold:number;supplies?:boolean;cavern?:Branch['kind']};
+type Cache=Position & {id:string;gold:number;supplies?:boolean;cavern?:Branch['kind'];ruin?:Ruin['kind']};
 type Trophy=Position & {depth:number;side:number;flagX:number;gold:number};
 const seams=[
   {name:'Root beds',gem:'Gold',value:2,rock:M.Clay,guard:'spider',alternate:'caveHopper'},
@@ -146,6 +148,9 @@ const seams=[
 type Position={x:number;y:number};
 type LooseOre=Position & {vx:number;vy:number;age:number;depth:number;gem:number;gold:number};
 export type MineSave={
+  carts?:CartSave;
+  ruinsFrom?:number;
+  railsFrom?:number;
   ecosystemsFrom?:number;
   chimneysFrom?:number;
   pools?:PoolSave;
@@ -256,6 +261,10 @@ export class Goldshaft {
   readonly faultsFrom:number;
   readonly chimneysFrom:number;
   readonly ecosystemsFrom:number;
+  readonly ruinsFrom:number;
+  readonly railsFrom:number;
+  ruins:Ruin[]=[];
+  readonly carts:MineCarts;
   ecosystems:Ecosystem[]=[];
   chimneys:Chimney[]=[];
   faults:Fault[]=[];
@@ -375,6 +384,7 @@ export class Goldshaft {
   depth(y:number){return Math.max(0,Math.round(this.surface+.8-y));}
   constructor(seed:number,save?:MineSave,cuts:Excavations=new Map(),chart=new Map<number,Uint8Array>()){
     this.seed=seed;
+    this.carts=new MineCarts(save?.carts);
     let explored=(save?.best ?? 0)+14;
     for(const d of save?.stations ?? [])explored=Math.max(explored,d);
     this.pools=new MinePools(mineWidth,mineHeight,bandHeight,save ? explored : 0,save?.pools);
@@ -386,6 +396,9 @@ export class Goldshaft {
     this.faultsFrom=save ? save.faultsFrom ?? explored+20 : 0;
     this.chimneysFrom=save ? save.chimneysFrom ?? explored+24 : 0;
     this.ecosystemsFrom=save ? save.ecosystemsFrom ?? explored+24 : 0;
+    this.ruinsFrom=save ? save.ruinsFrom ?? explored+40 : 0;
+    // Keep old gallery floors under existing saves and their excavations.
+    this.railsFrom=save ? save.railsFrom ?? explored : 0;
     for(const [d,changes] of save?.basins ?? [])this.basins.set(d,changes);
     this.hasScanner=!!save?.hasScanner;
     const lastOldStop=Math.floor((explored-firstStop)/minStopGap);
@@ -659,20 +672,39 @@ export class Goldshaft {
     return branch(c,center,this.surface,n=>hash(this.seed+205,n,n<10 ? Math.floor((c.index-1)/9) : c.index),
       c.d>=this.reservoirsFrom,c.d>=this.cavernsFrom);
   }
+  private faultFor(b:Branch,index:number){
+    if(index%2===0 || b.d<this.faultsFrom)return;
+    const guaranteed=index<=3 || index<=7 && b.d>=this.ruinsFrom;
+    if(guaranteed || hash(this.seed+214,0,index)>.24)
+      return fault(b,this.crossingAt(b.d+foldGap)!,n=>hash(this.seed+215,n,index));
+  }
+  private ruinFor(f:Fault,index:number){
+    if(f.d>=this.ruinsFrom)return ruin(f,index,this.surface,this.pools,n=>hash(this.seed+263,n,index));
+  }
   // Reconstruct surveyed locations from the same seed, including unloaded
   // caverns. A lift ride can skip thousands of completely uncharted bands.
   cavernLog(){
     const depths=new Set<number>();
     for(const band of this.chart.keys()){
       const start=band*bandHeight;
-      const first=Math.max(1,Math.ceil((start-firstFold-lowerWalk-10)/foldGap));
+      const first=Math.max(1,Math.ceil((start-firstFold-30)/foldGap));
       for(let d=firstFold+first*foldGap;d<start+bandHeight+10;d+=foldGap)depths.add(d);
     }
-    for(const id of this.opened)if(id.startsWith('deep/'))depths.add(Number(id.slice(5)));
+    for(const id of this.opened)if(id.startsWith('deep/') || id.startsWith('ruin/'))depths.add(Number(id.slice(5)));
     const entries=[];
     for(const d of [...depths].sort((a,b)=>a-b)){
       const c=this.crossingAt(d),b=c && this.sideCavern(c);
-      if(!b)continue;
+      if(!b || !c)continue;
+      const f=this.faultFor(b,c.index),r=f && this.ruinFor(f,c.index);
+      if(r){
+        const claimed=this.opened.has(r.id);
+        const depth=d+r.step-r.cache,x=r.x(r.width-3);
+        const cache=claimed || this.mapped(x,depth-1)>=mapWater;
+        if(cache || this.mapped(r.x(2),d+r.step-1)>=mapWater){
+          entries.push({name:r.name,kind:r.kind,x:(cache ? x : r.x(2))+.5,
+            depth:cache ? depth : d+r.step,claimed,cache,reward:r.reward});
+        }
+      }
       const id='deep/'+d,claimed=this.opened.has(id);
       const bonus=!this.discoveries.has(b.kind) || this.discoveries.get(b.kind)===id;
       // Start at the cache, then look back towards the entrance. Only
@@ -680,7 +712,8 @@ export class Goldshaft {
       for(let u=b.width-3;u>=0;u--){
         const x=b.x(u),floor=this.surface-b.floor-(u===b.width-3 ? b.cache : ground(b,u));
         if(!claimed && this.mapped(x,floor-1)<mapWater && this.mapped(x,floor-2)<mapWater)continue;
-        entries.push({name:b.name,kind:b.kind,x:x+.5,depth:floor,claimed,bonus,cache:u===b.width-3});
+        entries.push({name:b.name,kind:b.kind,x:x+.5,depth:floor,claimed,bonus,cache:u===b.width-3,
+          reward:bonus ? cavernRewards[b.kind] : 'Supplies'});
         break;
       }
     }
@@ -691,6 +724,7 @@ export class Goldshaft {
     this.faults=[];
     this.chimneys=[];
     this.ecosystems=[];
+    this.ruins=[];
     let upper:Branch|undefined;
     // Include both ends even if only a chimney roof or an exit overlaps
     // the incoming strip. Nearby galleries need the same clearance too.
@@ -701,9 +735,14 @@ export class Goldshaft {
       if(c.index>=4 && c.index%2===0 && c.d>=this.ecosystemsFrom)
         this.ecosystems.push(ecosystem(c,center,this.surface,this.pools,
           n=>hash(this.seed+251,n,n===0 ? Math.floor((c.index-4)/6) : c.index)));
-      if(c.index%2 && c.d>=this.faultsFrom && (c.index<=3 || hash(this.seed+214,0,c.index)>.24)){
+      const f=this.faultFor(b,c.index);
+      if(f){
         b.outlet=true;
-        this.faults.push(fault(b,this.crossingAt(c.d+foldGap)!,n=>hash(this.seed+215,n,c.index)));
+        // A lift pad can occupy the same vertical band as the rail.
+        if(f.d+24<this.railsFrom || !this.stopsBetween(f.d+25,f.d+34).next().done)f.railway=false;
+        this.faults.push(f);
+        const r=this.ruinFor(f,c.index);
+        if(r)this.ruins.push(r);
       }
       if(c.index%2===0)upper=b;
       else if(upper && upper.d>=this.chimneysFrom){
@@ -715,6 +754,37 @@ export class Goldshaft {
       }
       if(b.bottom<mineHeight+12 && b.top>=-18)this.branches.push(b);
     }
+    this.carts.load(this.surface,mineHeight,(d,n)=>hash(this.seed+271,n,d),track=>{
+      for(const f of this.faults)if(f.railway){
+        track(this.surface-f.d-30,f.x(2-f.dry),f.x(f.far-2),{
+          gaps:[f.x(0)+.5,f.x(f.outlet)+.5],
+          height:x=>haulHeight(f,(x-f.x(0)-.5)*f.side)
+        });
+      }
+      for(const r of this.ruins)if(r.kind==='mine'){
+        track(r.landing,r.x(2),r.x(r.mid-5));
+        track(r.landing-r.drop,r.x(3),r.x(r.width-5));
+      }
+      for(const c of this.crossings()){
+        // The lower passage already has clearance, even under the pools.
+        // Keep ordinary runs short of the lift pad and shaft entrance.
+        if(c.kind!==0 && c.index!==1 && hash(this.seed+272,0,c.index)>.32)continue;
+        const end=c.turn-(c.index===0?3:7);
+        track(this.surface-c.d-lowerWalk,center+c.side*7,center+c.side*end,
+          {footing:column=>!lowerDip(c,(column-center)*c.side)});
+      }
+      // Short ore runs in ordinary side galleries use the existing floor
+      // and leave a tile clear of the rich end wall for the pickaxe.
+      for(const {floor,x,d,side,radius} of this.rooms(0,mineHeight)){
+        if(Math.abs(x-center)<25 || hash(this.seed+273,x,d)>.18)continue;
+        track(floor,x-2*side,x+(radius-1)*side);
+      }
+      for(const room of this.frontierRooms())if(room.zone===5)
+        track(room.floor,center+room.side*3,center+room.side*9);
+    },(x,y)=>{
+      const depth=this.surface-y-1,band=Math.floor(depth/bandHeight);
+      return this.cuts.get(band)?.has((depth-band*bandHeight)*mineWidth+x) ?? false;
+    });
     this.growths=this.branches.flatMap(caps);
     for(const e of this.ecosystems)for(const g of gardenCaps(e))
       if(g.y>=1 && g.y<mineHeight)this.growths.push(g);
@@ -723,9 +793,13 @@ export class Goldshaft {
     return this.ecosystems.find(e=>p.y>=e.flow.bottom && p.y<e.flow.top &&
       (p.x-center-.5)*e.side>=e.start-3 && (p.x-center-.5)*e.side<=e.start+e.width+1);
   }
+  ruinAt(p:Position){
+    return this.ruins.find(r=>p.y>=r.flow.bottom && p.y<r.flow.top &&
+      p.x>=r.flow.left && p.x<r.flow.right+1);
+  }
   flowAt(p:Position){
     // Let the entire catchment run while either shore is in view.
-    return this.branchAt(p) ?? this.ecosystemAt(p)?.flow ?? this.pools.nearby(p.x,p.y);
+    return this.branchAt(p) ?? this.ecosystemAt(p)?.flow ?? this.ruinAt(p)?.flow ?? this.pools.nearby(p.x,p.y);
   }
   branchAt(p:Position){
     return this.branches.find(b=>p.y>b.bottom && p.y<b.top && p.x>=b.left && p.x<b.right+1);
@@ -787,6 +861,8 @@ export class Goldshaft {
         const reach=6+Math.floor(hash(this.seed+22,lane,n)*5);
         const x=24+lane*48+side*reach;
         if(this.ecosystems.some(e=>Math.abs(d-e.d-lowerWalk)<=26 && (x-center)*e.side>=e.start-17))continue;
+        if(this.ruins.some(r=>floor>=r.flow.bottom-10 && floor<=r.flow.top+10 &&
+          x>=r.flow.left-16 && x<=r.flow.right+16))continue;
         if(this.chimneys.some(c=>d>=c.top-12 && d<=c.bottom+16 &&
           (x-center)*c.side>=Math.min(c.from,c.to)-15))continue;
         if(this.faults.some(f=>{
@@ -812,6 +888,15 @@ export class Goldshaft {
 
   galleryTorches(){
     const lights=[];
+    for(const r of this.ruins){
+      const light=(u:number,h:number)=>lights.push({x:r.x(u)+.5,y:r.landing+h});
+      light(2,1.5);
+      if(r.kind==='mine'){
+        light(r.mid-4,2.5);
+        light(r.mid+4,2.5-r.drop);
+      }else if(r.kind==='temple')light(r.mid+4,2.5);
+      light(r.width-2,r.kind==='temple' ? 1.5 : r.cache+2.5);
+    }
     for(const e of this.ecosystems){
       for(let u=e.mouth+2;u<0;u+=10)lights.push({x:e.x(u)+.5,y:e.landing+1.5});
       if(e.kind===0){
@@ -831,8 +916,28 @@ export class Goldshaft {
       c.ledges.forEach((d,i)=>lights.push({x:center+.5+c.side*(c.axis+(i%2?-3:3)),y:this.surface-d+1.5}));
     }
     for(const f of this.faults){
+      // Mark both lips and space lamps along the approaches.
+      if(f.railway){
+        // A lit stair at each terminus gives riders room to dismount.
+        for(const [edge,sign,top] of [[-f.dry,-1,lowerWalk],[f.far,1,f.lip]]){
+          const steps=Math.ceil((30-top)/5);
+          for(let n=1;n<steps;n++){
+            const depth=top+Math.round(n*(30-top)/steps);
+            lights.push({x:f.x(edge+sign*(n%2===0 ? 2 : 6))+.5,y:this.surface-f.d-depth+1.6});
+          }
+        }
+        const a=Math.min(0,f.outlet),b=Math.max(0,f.outlet);
+        for(const [from,to] of [[-f.dry,a-4],[a+4,b-4],[b+4,f.far]]){
+          const spans=Math.ceil((to-from)/12);
+          for(let i=0;i<=spans;i++){
+            const t=from+Math.round((to-from)*i/spans);
+            lights.push({x:f.x(t)+.5,y:this.surface-f.d-28.25+Math.round(haulHeight(f,t)*4)/4});
+          }
+        }
+      }
+      const lower=f.railway ? [] : [[-f.dry,30],[f.far,30],[f.outlet+3,30],[3,30]];
       for(const [t,h] of [[-f.dry+3,7],[-f.dry-6,12],[f.far+2,f.lip],[f.far+6,f.lip+5],
-        [-f.dry,30],[f.far,30],[f.outlet+3,30],[3,30]]){
+        ...lower]){
         lights.push({x:f.x(t)+.5,y:this.surface-f.d-h+1.6});
       }
     }
@@ -913,6 +1018,12 @@ export class Goldshaft {
     const patrols:Patrol[]=[];
     this.refreshTrophies();
     this.caches=[];
+    for(const r of this.ruins){
+      const y=r.landing+r.cache;
+      if(y>0 && y<mineHeight-3 && !this.opened.has(r.id))this.caches.push({
+        x:r.x(r.width-3)+.5,y,id:r.id,ruin:r.kind,gold:r.kind==='temple'?90:30
+      });
+    }
     for(const e of this.ecosystems){
       const id='wild/'+e.d,y=e.landing;
       if(y>0 && y<mineHeight-3 && !this.opened.has(id))this.caches.push({
@@ -989,8 +1100,20 @@ export class Goldshaft {
       this.reserve=this.reserveLimit;
       this.torchStock+=2;
     }
-    const reward=first ? 'Permanent · '+cavernRewards[first] :
+    let reward=first ? 'Permanent · '+cavernRewards[first] :
       cache.supplies ? 'Reserve full · +2 torches' : 'Hidden cache';
+    if(cache.ruin==='mine'){
+      if(this.repairKit){
+        this.torchStock+=4;
+        reward='Miner’s stash · +4 torches';
+      }else{
+        this.repairKit=true;
+        reward='Miner’s repair kit';
+      }
+    }else if(cache.ruin==='forge'){
+      for(const tool of miningTools)this.wear[tool]=0;
+      reward='Smith’s cache · Tools restored';
+    }else if(cache.ruin==='temple')reward='Temple gold';
     this.award(reward,cache.gold);
     this.onTreasure?.({x:cache.x,y:cache.y+.5},0);
   }
@@ -1105,6 +1228,8 @@ export class Goldshaft {
     if(air.sick)return 'Cave sickness · Get to fresh air until the meter clears.';
     if(air.cloud && !air.filter)return 'Toxic spores · Dig under the violet caps or wear a mask.';
     if(air.hot && !air.suit)return 'Radiation · Mine the yellow-green vein or wear a Rad Suit.';
+    const site=this.ruinAt(p);
+    if(site)return this.opened.has(site.id) ? 'Cache collected.' : site.hint;
     const area=this.ecosystemAt(p);
     if(area)return this.opened.has('wild/'+area.d) ? 'Cache collected.' : area.hint;
     const b=this.branchAt(p);
@@ -1434,18 +1559,17 @@ export class Goldshaft {
         water[i]=wet;lava[i]=swamp[i]=0;
       });
     }
-    for(const e of this.ecosystems){
-      if(e.flow.bottom>=end || e.flow.top<=begin)continue;
-      carveEcosystem(e,(x,y,m,gold=0,wet=0,hot=0)=>{
-        if(y<begin || y>=end)return;
-        const i=y*w+x,d=this.surface-y-1;
-        const mined=this.cuts.get(Math.floor(d/bandHeight))?.has(d%bandHeight*w+x);
-        this.pools.reserve(i);
-        solid[i]=mined ? M.Air : m;
-        this.ore[i]=mined ? 0 : gold;
-        water[i]=wet;lava[i]=hot;swamp[i]=0;
-      });
-    }
+    const paint=(x:number,y:number,m:number,gold=0,wet=0,hot=0)=>{
+      if(y<begin || y>=end)return;
+      const i=y*w+x,d=this.surface-y-1;
+      const mined=this.cuts.get(Math.floor(d/bandHeight))?.has(d%bandHeight*w+x);
+      this.pools.reserve(i);
+      solid[i]=mined ? M.Air : m;
+      this.ore[i]=mined ? 0 : gold;
+      water[i]=wet;lava[i]=hot;swamp[i]=0;
+    };
+    for(const e of this.ecosystems)if(e.flow.bottom<end && e.flow.top>begin)carveEcosystem(e,paint);
+    for(const r of this.ruins)if(r.flow.bottom<end && r.flow.top>begin)carveRuin(r,paint);
     // Clip to the incoming strip, including when a station straddles a
     // stream boundary. The pad must not obstruct either walk.
     for(const d of this.stopsBetween(this.surface-end,this.surface-begin+3)){
@@ -1489,6 +1613,7 @@ export class Goldshaft {
     if(!seen)this.cuts.set(band,seen=new Set());
     seen.add((d-band*bandHeight)*mineWidth+x);
     this.dirty.add(band);
+    this.carts.excavate(x,y);
     if(this.ore[i]){
       const gem=this.oreGem(this.ore[i],d);
       const gold=this.ore[i]+(gem>=seams.length ? 0 : Math.min(8,Math.max(0,Math.floor((d-214)/84))));
@@ -1793,7 +1918,7 @@ export class Goldshaft {
       legacyStops:this.legacyStops,unclaimed:[...this.unclaimed],
       exposure:this.exposure.save(),
       torchStock:this.torchStock,repairKit:this.repairKit,shovelLevel:this.shovelLevel,spinLevel:this.spinLevel,
-      ecosystemsFrom:this.ecosystemsFrom,chimneysFrom:this.chimneysFrom,faultsFrom:this.faultsFrom,branchesFrom:this.branchesFrom,reservoirsFrom:this.reservoirsFrom,
+      carts:this.carts.save(),railsFrom:this.railsFrom,ruinsFrom:this.ruinsFrom,ecosystemsFrom:this.ecosystemsFrom,chimneysFrom:this.chimneysFrom,faultsFrom:this.faultsFrom,branchesFrom:this.branchesFrom,reservoirsFrom:this.reservoirsFrom,
       cavernsFrom:this.cavernsFrom,basins:[...this.basins],pools:this.pools.save(),
       foldsFrom:this.foldsFrom,hasScanner:this.hasScanner,hasMap:this.hasMap,pins:this.pins.map(pin=>({...pin})),wear:{...this.wear},
       torches:game.torches.placed.slice(),pocketsFrom:this.pocketsFrom,protection:this.protection,

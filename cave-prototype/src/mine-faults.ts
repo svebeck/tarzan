@@ -29,6 +29,7 @@ export function fault(b:Branch,next:Crossing,random:(stream:number)=>number){
   const name=['Crystal Rift','Broken Causeway','Frost Chimneys'][kind];
   const x=(t:number)=>b.x(t-b.start);
   return {d:b.d,side:b.side,kind,name,x,far,dry,outlet,phase:random(2)*Math.PI*2,
+    railway:b.d===67 || random(10)<.48,
     shelf:shelf(b.d+8,dry,far,random),
     mouth:b.start+b.mouth,start:b.start,lip:lowerWalk-b.cache-b.rise,contoured:b.contoured};
 }
@@ -59,6 +60,25 @@ function carveShelf(f:Fault,t:number,put:(t:number,row:number,m:number)=>void){
   const tier=s.mixed && Math.abs(t)>3 ? Math.max(0,s.tier-1+Math.round(wave*.8)) : s.tier;
   const material=s.bedrock ? M.Bedrock : soft ? M.Clay : seams[tier].material;
   for(let k=top;k<=bottom;k++)put(t,k,k>=first && k<=last ? material : M.Stone);
+}
+
+// The long haul joins both stairs. Fit whole hills between the landings
+// and the two drops, leaving level ground to brake and turn around.
+export function haulHeight(f:Fault,t:number){
+  const r=Math.abs(t);
+  if(r<=22){
+    if(r<=5 || r>=15)return 0;
+    return -Math.sin((r-5)*Math.PI/5)*Math.sin((r-5)*Math.PI/10);
+  }
+  const edge=t>0 ? f.far : f.dry;
+  const outlet=Math.sign(t)===Math.sign(f.outlet) ? Math.abs(f.outlet) : Infinity;
+  const low=r<outlet ? 22 : outlet+5;
+  const high=Math.min(edge-3,r<outlet ? outlet-5 : edge);
+  if(r<=low || r>=high || high-low<8)return 0;
+  const count=Math.max(1,Math.round((high-low)/(18+4*Math.sin(f.phase))));
+  const width=(high-low)/count,u=(r-low)/width;
+  const peak=Math.min(4,width*.19)*(1+.18*Math.sin(f.phase+Math.floor(u)*4));
+  return peak*Math.sin(u*Math.PI)**2;
 }
 
 // Higher ribs of crystal, crumbling terraces and hanging teeth of ice.
@@ -98,11 +118,13 @@ export function carveFault(f:Fault,put:(t:number,row:number,m:number,gold?:numbe
       for(let k=floor;k<8;k++)put(t,k,M.Stone);
     }
 
-    const {roof,floor,rock}=gallery(f,t);
+    const natural=gallery(f,t),rock=natural.rock;
+    const floor=f.railway ? 30-Math.floor(haulHeight(f,t)) : natural.floor;
+    const roof=f.railway ? Math.min(natural.roof,floor-5) : natural.roof;
     if(r>22 && (roof>18 || t<f.mouth && roof>13))put(t,roof-1,rock);
     for(let k=roof;k<floor;k++)put(t,k,M.Air);
     for(let k=floor;k<=Math.max(floor,30);k++)put(t,k,rock);
-    if(r>25 && Math.abs(t-outlet)>5 && floor-roof>=8){
+    if(!f.railway && r>25 && Math.abs(t-outlet)>5 && floor-roof>=8){
       const u=(r+Math.floor(phase))%13;
       if(f.kind===0 && u<4){
         const height=[1,3,4,2][u];
@@ -141,9 +163,10 @@ export function carveFault(f:Fault,put:(t:number,row:number,m:number,gold?:numbe
   }
   // A timber lintel above the fast drop gives the hook a reliable grip.
   // The dry, stepped alternative reaches the supplies one walk deeper.
+  const lintel=f.railway ? 25 : 26;
   for(let t=-3;t<=3;t++){
-    for(let k=22+Math.abs(t);k<26;k++)put(t,k,M.Stone);
-    put(t,26,M.Wood);
+    for(let k=22+Math.abs(t);k<lintel;k++)put(t,k,M.Stone);
+    put(t,lintel,M.Wood);
     if(Math.abs(t)<=2)for(let k=30;k<foldGap;k++)put(t,k,M.Air);
   }
   for(const t of [-4,4])put(t,26,M.Stone);

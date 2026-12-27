@@ -365,8 +365,8 @@ function quarryWheel(root:T.Group,x:number,y:number){
 
 // Each run repeats a pair of interlocked links. Retract from either end
 // without stretching the links or creating a mesh for every link.
-function chainRun(root:T.Group,horizontal=false){
-  const {mesh,rect:r}=panel(root,0,0,.84,7/22,12/22,22);
+export function chainRun(root:T.Group,horizontal=false,z=.84){
+  const {mesh,rect:r}=panel(root,0,0,z,7/22,12/22,22);
   r(0,1,7,8,ink);r(1,0,5,10,ink);
   r(1,2,5,6,'#ad5931');r(2,1,3,8,gold);r(2,3,3,4,ink);
   r(1,4,1,4,light);r(2,8,3,1,light);
