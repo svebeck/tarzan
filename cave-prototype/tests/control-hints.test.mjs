@@ -28,7 +28,7 @@ test('mouse buttons and keyboard shortcuts are rendered as icons',()=>{
   assert.deepEqual(hintParts('Hold F or the right mouse button to fly.','mouse'),
     ['Hold ',{key:'F'},' or ',{mouse:'right'},' to fly.']);
   assert.deepEqual(icons('Left click / Right click'),[{mouse:'left'},{mouse:'right'}]);
-  assert.deepEqual(icons('Restart cave (Ctrl+R)'),[{key:'Ctrl'},{key:'R'}]);
+  assert.deepEqual(icons('Reset current level (Ctrl+R)'),[{key:'Ctrl'},{key:'R'}]);
 });
 
 test('directions and actions follow the active controls without styling ordinary verbs',()=>{

@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/emberdeep.css">
   <link rel="stylesheet" href="/src/world-map.css">
+  <link rel="stylesheet" href="/src/touch-hud.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a282c'/%3E%3Cpath d='m7 23 10-12-5-3 9 2 5 7-7-4-10 12z' fill='%23f8bd73'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -45,13 +46,16 @@
         </div>
       </div>
       <div class="tools">
+        <button id="toggle-hints" type="button" data-tip="" aria-controls="objective" aria-expanded="false" aria-keyshortcuts="H" aria-label="Show level hints">
+          <kbd class="pad-only">Y</kbd>
+        </button>
         <button type="button" id="aim-mode" aria-label="Mouse aim" aria-pressed="false" data-tip="Keyboard aim. Click to switch to mouse aim.">
           <svg class="keyboard-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1m4 0h1m3 0h1M7 14h1m3 0h6"/></svg>
           <svg class="mouse-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></svg>
           <span>Keyboard aim</span>
         </button>
         <button id="new-cave" aria-label="New world" title="Generate a new world"><span>New world</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h.1m3.9 4h.1m3.9 4h.1"/></svg></button>
-        <button id="restart" data-tip="Restart cave (Ctrl+R)" aria-label="Restart cave" aria-keyshortcuts="Control+R"><svg viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 1.2 7M4.5 4v6H10"/></svg></button>
+        <button id="restart" data-tip="Reset current level (Ctrl+R)" aria-label="Reset current level" aria-keyshortcuts="Control+R"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 10a7.5 7.5 0 1 1 1.2 7M4.5 4v6H10"/></svg></button>
         <button type="button" id="game-menu-button" aria-label="Game menu" data-tip="Game menu (Esc)" aria-keyshortcuts="Escape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button>
       </div>
     </header>
@@ -62,10 +66,6 @@
       <div class="mission-label">
         <i></i><span id="objective-label" aria-live="polite">OBJECTIVE</span>
         <time id="map-timer" role="timer" aria-label="Map time" aria-live="off">0:00.0</time>
-        <button id="toggle-hints" type="button" data-tip="" aria-controls="objective" aria-expanded="false" aria-keyshortcuts="H" aria-label="Show level hints">
-          <kbd class="pad-only">Y</kbd>
-          <svg aria-hidden="true" viewBox="0 0 14 8"><path fill="currentColor" d="M0 0h4v2h2v2h2V2h2V0h4v2h-2v2h-2v2H8v2H6V6H4V4H2V2H0z"/></svg>
-        </button>
       </div>
       <p id="objective" aria-live="polite" hidden></p>
       <label id="boss-health" hidden>
@@ -104,7 +104,20 @@
     <div id="hero-speech" class="sr-only" role="status" aria-atomic="true"></div>
     <div id="speech-bubble" aria-hidden="true"></div>
     <button type="button" id="skip-intro" hidden><kbd class="pad-only">A</kbd> Skip intro</button>
-    <div class="touch"><div><button data-key="KeyA" aria-label="Move left">◂</button><button data-key="KeyD" aria-label="Move right">▸</button><button data-key="KeyW" aria-label="Stand, aim up, or swim up">▴</button><button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked.">▾</button></div><div><button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button><button data-key="KeyF" data-gear="jet" hidden>Fly</button><button id="touch-tool" data-key="KeyE">Use hands</button><button id="touch-jump" data-key="Space">Jump</button></div></div>
+    <div class="touch">
+      <div class="touch-pad" role="group" aria-label="Move and aim">
+        <button data-key="KeyW" aria-label="Stand, aim up, or swim up"></button>
+        <button data-key="KeyA" aria-label="Move left"></button>
+        <button data-key="KeyD" aria-label="Move right"></button>
+        <button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked."></button>
+      </div>
+      <div class="touch-actions">
+        <button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button>
+        <button data-key="KeyF" data-gear="jet" hidden>Fly</button>
+        <button id="touch-tool" data-key="KeyE">Use</button>
+        <button id="touch-jump" data-key="Space">Jump</button>
+      </div>
+    </div>
     <dialog id="game-menu" aria-labelledby="menu-title" aria-describedby="mode-summary">
       <h1 id="menu-title" class="wordmark">Basalt Hollow</h1>
       <div id="game-mode" role="group" aria-label="Game mode">
@@ -169,7 +182,7 @@
         </div>
       </details>
       <div class="game-options">
-        <label><input type="checkbox" id="game-hints" checked> <span id="game-hints-label">Context hints</span></label>
+        <label><input type="checkbox" id="game-hints" checked> Context hints</label>
         <label><input type="checkbox" id="game-sound" checked> Game audio</label>
         <label><input type="checkbox" id="game-music" checked> Music</label>
       </div>

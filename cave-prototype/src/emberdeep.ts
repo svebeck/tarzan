@@ -763,21 +763,23 @@ export const lanternPixels=[
   '..kgk..','.kBBbk.','kgggggk','kbywybk','kgywygk','kbyyybk','kBBBBBk','.kkkkk.'
 ];
 
-// Two idle frames at the same pixel scale as the playable rig. Keep boots planted
-// while the selected character breathes, even when the game itself is paused.
 export function mapHero(id:Character,armour=baseArmour) {
-  return characterPreview(characters.find(c=>c.id===id)!,true,armour);
+  const hero=document.createElement('span');
+  hero.className='atlas-sprite';
+  hero.append(characterSheet(characters.find(c=>c.id===id)!,true,4,armour));
+  return hero;
 }
-function characterPreview(c:typeof characters[number],map=false,armour=baseArmour) {
+function characterPreview(c:typeof characters[number]) {
   const portrait=document.createElement('span');
-  portrait.className=map ? 'atlas-sprite' : 'portrait';
-  portrait.append(characterSheet(c,map,map ? 4 : 2,armour));
+  portrait.className='portrait';
+  // Keep each idle pose inside the card, including on narrow phone screens.
+  portrait.append(characterSheet(c,false,1,baseArmour),characterSheet(c,false,1,baseArmour,1));
   return portrait;
 }
 export function journalHero(id:Character,armour=baseArmour) {
   return characterSheet(characters.find(c=>c.id===id)!,true,1,armour);
 }
-function characterSheet(c:typeof characters[number],map:boolean,frames:number,armour:HeroArmour) {
+function characterSheet(c:typeof characters[number],map:boolean,frames:number,armour:HeroArmour,firstFrame=0) {
   const sheet=document.createElement('canvas');
   // Extra scenery on the sides fills the wider cards on short screens.
   sheet.width=map ? 48 : 144;sheet.height=48*frames;
@@ -800,10 +802,11 @@ function characterSheet(c:typeof characters[number],map:boolean,frames:number,ar
     ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/2);
     ctx.drawImage(arm,0,0);ctx.restore();
   }
-  for(let frame=0;frame<frames;frame++){
+  for(let row=0;row<frames;row++){
+    const frame=firstFrame+row;
     const step=frame===2 ? 1 : frame===3 ? -1 : 0;
     const bob=frame%2;
-    ctx.setTransform(1,0,0,1,map ? 0 : 48,48*frame);
+    ctx.setTransform(1,0,0,1,map ? 0 : 48,48*row);
     if(!map) {
       ctx.drawImage(scene,0,scene.height*.12,scene.width,scene.height*.78,-48,0,144,48);
       ctx.fillStyle='#160b29a6';ctx.fillRect(-48,0,144,48);

@@ -154,14 +154,12 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 #oxygen[data-low] { color:#ffd2af }
 @media(max-width:860px) { #gear { right:17px;top:69px } }
 @media(max-width:540px), (max-height:480px) { #gear { right:12px; top:auto; bottom:82px; padding:5px 8px; font-size:10px }.touch button { font-size:11px } }
-@media(pointer:coarse) { .touch > div { max-width:48%; display:flex; align-items:end; flex-wrap:wrap } .touch > div:last-child { justify-content:flex-end } #gear { top:64px;bottom:auto } }
 @media(pointer:coarse) { #tool-select { --tool-width:44px; --tool-height:44px } }
 @media (max-width: 860px) { #stage { --results-clearance:58px } footer { flex-wrap: wrap; padding: 14px 18px }.controls { gap: 10px } header { padding: 16px 17px }.mission { --mission-left:17px; --mission-top:69px } }
 @media (max-width: 640px) { .controls .tool-cycle-hint { display:none } }
 @media (max-width: 620px) { .tools #aim-mode { width:39px; padding:0 } #aim-mode span { display:none } }
 @media (max-height: 480px) { #stage { --results-clearance:46px; --touch-bottom:30px } header { padding:10px 15px }.mission { --mission-top:66px; --mission-left:15px; padding:7px 12px }.mission p { margin:4px 0 } footer { padding:8px 15px } }
-@media (pointer:coarse) { #stage { --results-clearance:calc(var(--touch-bottom) + 52px) } footer { display:none }.touch { display:flex; position:absolute; bottom:var(--touch-bottom); left:14px; right:14px; justify-content:space-between; pointer-events:none }.touch button { min-width:44px; height:44px; margin:2px; touch-action:none; user-select:none } }
-@media (pointer:coarse) and (max-width: 440px) { #stage { --results-clearance:calc(var(--touch-bottom) + 100px) } }
+@media (pointer:coarse) { footer { display:none } }
 @media (max-height: 380px) {
   #stage[data-story-results] .progress { display:none }
   #stage[data-story-results] #story-results { margin-top:5px; padding-top:4px }

@@ -155,7 +155,6 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 #stage[data-controller] #map-list button:focus {outline-offset:-3px}
 #stage[data-controller] #game-menu {scroll-padding:8px}
 #stage[data-controller][data-debug] #map-list {height:clamp(115px,calc(100dvh - 596px),394px)}
-#stage[data-controller] #toggle-hints {padding:2px}
 #stage[data-controller]:not([data-story-results]) .mission {
   top:auto;bottom:15px;left:50%;transform:translateX(-50%);max-width:94%;
 }
@@ -214,8 +213,6 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 #stage kbd[data-pad="→"] {transform:rotate(90deg)}
 #stage[data-controller] :is(#status,#objective):has(kbd) {line-height:1.9;text-wrap:balance}
 #stage[data-controller] #skip-intro {font:bold 16px Consolas,monospace}
-#stage[data-controller] #toggle-hints svg {display:none}
-#stage[data-controller] #toggle-hints {letter-spacing:0}
 @media(max-width:649px) {
   #stage #tool-select kbd[data-pad] {display:none}
 }
@@ -347,18 +344,14 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   padding:8px 15px;
 }
 [data-emberdeep] .mission-label { color:#ffb144;font:700 12px/1.1 Consolas,monospace;letter-spacing:2px }
-#toggle-hints {
-  flex:none;width:30px;height:28px;margin:-7px -10px -7px 0;padding:7px;
-  color:#ffc064;background:transparent;border:0;border-radius:0;touch-action:manipulation;
-}
-#toggle-hints svg {display:block;width:14px;margin:auto}
-#toggle-hints[aria-expanded="false"] svg {transform:rotate(180deg)}
-#toggle-hints:is(:hover,:focus-visible) {color:#fff3cb;background:#59324b}
+#toggle-hints {position:relative;font:bold 22px/1 monospace;touch-action:manipulation}
+#toggle-hints[hidden] {display:none}
+#toggle-hints::before {content:'?'}
+#toggle-hints[aria-expanded=true]::before {content:'×'}
+#toggle-hints kbd {position:absolute;right:-5px;bottom:-5px;font:bold 12px/1 monospace;padding:2px 4px;background:#ffca58;color:#26152a}
 #toggle-hints:focus-visible {outline:2px solid #ffc064}
-[data-emberdeep] .mission:has(#objective[hidden]) .progress b {flex-basis:0;width:0}
-@media (pointer:coarse) {
-  #toggle-hints {width:38px;height:36px;margin:-9px -12px -9px 0}
-}
+#stage:not([data-story-results]) .mission:has(#objective[hidden]) :is(.mission-label,.progress),
+#stage:not([data-story-results]) .mission:has(#objective[hidden]):has(#boss-health[hidden]):has(#map-result[hidden]) {display:none}
 [data-emberdeep] .mission p { margin:4px 0 0;font:700 13px/1.2 Consolas,monospace }
 #boss-intro:not([hidden]) {
   position:absolute;z-index:3;left:0;right:0;top:71%;pointer-events:none;
@@ -454,10 +447,11 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   height:min(25vw,clamp(76px,100dvh - 550px,144px));margin-bottom:9px;background:#1a1025;
 }
 .portrait canvas {
-  display:block;position:absolute;left:50%;translate:-50% 0;height:200%;width:auto;
+  display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
 }
-#character-picker label:has(:checked) canvas {animation:breathe 1.65s steps(1) infinite}
-@keyframes breathe {50%{transform:translateY(-50%)}}
+.portrait canvas + canvas {opacity:0}
+#character-picker input:checked + .portrait canvas + canvas {animation:breathe 1.65s steps(1) infinite}
+@keyframes breathe {50%{opacity:1}}
 #character-picker label:has(:enabled):hover {border-color:#e8a96d}
 #character-picker label:has(:disabled) {
   color:#c0aabe;border-color:#52394f;background:#211326;cursor:default;
@@ -606,9 +600,6 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   #character-picker label {letter-spacing:-.4px}
   [data-emberdeep] #game-menu .menu-actions button {font-size:14px}
 }
-@media (pointer:coarse) {
-  [data-emberdeep] .mission { top:70px;bottom:auto;left:12px;transform:none;max-width:52% }
-}
 @media (max-width:600px) {
   [data-emberdeep] .vitals { position:absolute;top:56px;left:9px;gap:3px }
   .ability canvas {width:20px}
@@ -619,9 +610,6 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   [data-emberdeep] .tools :is(button,#aim-mode,#new-cave) { width:30px;height:30px;padding:4px }
   [data-emberdeep] .mission { top:auto;bottom:12px;left:50%;transform:translateX(-50%);max-width:93% }
   [data-emberdeep] #gear { top:58px;right:9px;bottom:auto;max-width:60% }
-}
-@media (pointer:coarse) and (max-width:510px) {
-  [data-emberdeep] .mission { bottom:calc(var(--touch-bottom) + 108px) }
 }
 @media (max-height:400px) {
   [data-emberdeep] .mission:has(#boss-health:not([hidden])) {padding:5px 9px}

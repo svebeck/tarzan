@@ -79,12 +79,6 @@
 @media (max-width:860px) {
   #stage #purse[data-mine] {top:104px}
 }
-/* Touch controls put hints at the top. Leave the sides clear for depth and fuel. */
-@media (pointer:coarse) and (min-width:511px) {
-  #stage:has(#purse[data-mine]) .mission {
-    left:50%;transform:translateX(-50%);max-width:min(54%,calc(100% - 340px));
-  }
-}
 
 .mine-balance {display:flex;align-items:center;gap:7px}
 .mine-depths {

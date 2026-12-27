@@ -107,6 +107,7 @@ import { COURT_SECONDS, ENTRY, THRONE, upperMaps } from './upper-castle.ts';
 import { Controller, Pad, readControllers } from './controller.ts';
 import { controllerMenu } from './controller-menu.ts';
 import { graphicsSettings } from './graphics-settings.ts';
+import { bindTouchControls } from './touch-controls.ts';
 
 const stage=document.querySelector<HTMLElement>('#stage')!;
 const previewParams=new URLSearchParams(location.search);
@@ -305,38 +306,32 @@ async function start() {
   };
   const hintsKey='basalt-hollow-level-hints';
   const hintsChoice=document.querySelector<HTMLInputElement>('#game-hints')!;
-  const hintsLabel=document.querySelector<HTMLElement>('#game-hints-label')!;
   const hintsButton=document.querySelector<HTMLButtonElement>('#toggle-hints')!;
   try { hintsChoice.checked=localStorage.getItem(hintsKey)!=='off'; } catch { /* Storage is optional. */ }
-  // Story objectives are opt-in per level. Keep the saved preference for
-  // contextual clues and the Expedition panel independent of this toggle.
-  let storyHintOpen=false;
-  const storyHints=()=>chapter!==null && !standalone;
+  // Opening the current objective never changes the saved contextual clues preference.
+  let objectiveOpen=false;
+  const compactHud=matchMedia('(max-width: 600px), (max-height: 500px), (pointer: coarse)');
+  const updateHudSize=()=>stage.toggleAttribute('data-compact',compactHud.matches);
+  compactHud.addEventListener('change',updateHudSize);
+  updateHudSize();
   function updateHints() {
     hintsButton.hidden=game===storyGame && storySave?.chapter===LAST_CHAPTER;
-    const show=hintsButton.hidden || (storyHints() ? storyHintOpen : hintsChoice.checked);
+    const show=hintsButton.hidden || objectiveOpen;
     const action=show ? 'Hide level hints' : 'Show level hints';
     objective.hidden=!show;
     hintsButton.setAttribute('aria-expanded',String(show));
     hintsButton.setAttribute('aria-label',action);
     hintsButton.dataset.tip=action+(usingPad ? ' (Y)' : ' (H)');
   }
-  function saveHints() {
-    updateHints();
+  hintsChoice.onchange=()=>{
     audio.playMenu('select');
     try { localStorage.setItem(hintsKey,hintsChoice.checked ? 'on' : 'off'); } catch { /* Storage is optional. */ }
-  }
+  };
   function toggleHints() {
-    if(storyHints()){
-      storyHintOpen=!storyHintOpen;
-      updateHints();
-      audio.playMenu('select');
-    }else{
-      hintsChoice.checked=!hintsChoice.checked;
-      saveHints();
-    }
+    objectiveOpen=!objectiveOpen;
+    updateHints();
+    audio.playMenu('select');
   }
-  hintsChoice.onchange=saveHints;
   hintsButton.onclick=()=>{
     toggleHints();
     canvas.focus({preventScroll:true});
@@ -351,6 +346,7 @@ async function start() {
   const modeSummary=document.querySelector<HTMLElement>('#mode-summary')!;
   const modeButtons=document.querySelectorAll<HTMLButtonElement>('[data-mode]:enabled');
   const newCaveButton=document.querySelector<HTMLButtonElement>('#new-cave')!;
+  const resetButton=document.querySelector<HTMLButtonElement>('#restart')!;
   const storySpeech=document.querySelector<HTMLElement>('#story-speech')!;
   const heroSpeech=document.querySelector<HTMLElement>('#hero-speech')!;
   const speechBubble=document.querySelector<HTMLElement>('#speech-bubble')!;
@@ -1068,7 +1064,8 @@ async function start() {
 
   // Measure only when the HUD changes. Keep the notice in a stable slot while
   // the camera moves, switching sides only if the player needs the space.
-  const hud=[stage.querySelector('header')!,stage.querySelector('.vitals')!,gearPanel,stage.querySelector('.mission')!,stage.querySelector('.touch')!];
+  const mission=stage.querySelector<HTMLElement>('.mission')!;
+  const hud=[stage.querySelector('header')!,stage.querySelector('.vitals')!,gearPanel,shop.hud,mission,stage.querySelector('.touch')!];
   let noticeHeight=0,upperSlot=0,lowerSlot=0,playerY=0,belowPlayer=false;
   function placeNotice() {
     if(!noticeHeight) return;
@@ -1086,6 +1083,10 @@ async function start() {
     if(status.style.top!==position) status.style.top=position;
   }
   const noticeLayout=new ResizeObserver(()=>{
+    // Reserve only the height required for the current hint, split or boss bar.
+    const height=mission.offsetHeight;
+    const inset=height ? height+7+'px' : '0px';
+    if(stage.style.getPropertyValue('--panel-space')!==inset)stage.style.setProperty('--panel-space',inset);
     noticeHeight=status.offsetHeight;
     if(!noticeHeight) { belowPlayer=false;return; }
     const margin=(screenWidth-status.offsetWidth)/2;
@@ -1102,6 +1103,7 @@ async function start() {
   for(const element of [stage,status,...hud]) noticeLayout.observe(element);
 
   const held=new Set<string>(),raycaster=new T.Raycaster();
+  const clearTouch=bindTouchControls(stage,controlsLocked,keyDown,code=>held.delete(code));
   const useKeys=['KeyE','ControlLeft','ControlRight'];
   const pointer=new T.Vector2(),hit=new T.Vector3(),facePlane=new T.Plane(new T.Vector3(0,0,1),-.66);
   const aimModeButton=document.querySelector<HTMLButtonElement>('#aim-mode')!;
@@ -1262,7 +1264,7 @@ async function start() {
       game.goldshaft?.atAnvil(game) ? 'Repair' :
       game.goldshaft?.stall(game.player.translation()) && game.grounded ? 'Buy' :
       game.machinery.nearby(game) ? 'Use' : game.keyTarget() ? 'Unlock' :
-      tool==='hands' ? game.crates.carried ? 'Drop' : game.holdingSnowball ? 'Throw' : 'Use hands' :
+      tool==='hands' ? game.crates.carried ? 'Drop' : game.holdingSnowball ? 'Throw' : 'Use' :
       tool==='drill' ? game.goldshaft?.drillBroken ? 'Broken' : game.drillCoolingDown ? 'Cooling…' : 'Drill' :
       tool==='bow' ? 'Shoot' : tool==='bombs' ? 'Throw' :
       tool==='grapple' ? game.grapple.deployed ? 'Release' : 'Hook' : 'Dig';
@@ -1319,7 +1321,8 @@ async function start() {
     cycleTool(direction);
   },{passive:false});
   function activateGame(next:Game,nextChapter:StoryChapter|null) {
-    storyHintOpen=false;
+    objectiveOpen=false;
+    clearTouch();
     pad.consume();
     digHints.clear();
     playingEnding=undefined;portalTravel=null;playerWarp.reset();arrivalBlink.mesh.visible=false;hitStop=0;
@@ -1469,6 +1472,10 @@ async function start() {
     }
     dungeonLights.visible=!chapter && !game.surface && !game.goldshaft;
     newCaveButton.hidden=!game.expedition || debug || tombPreview;
+    const resetAction=game.goldshaft ? 'Open Goldshaft menu' :
+      game.expedition && !debug && !tombPreview ? 'Open Expedition reset confirmation' : 'Reset current level';
+    resetButton.setAttribute('aria-label',resetAction);
+    resetButton.dataset.tip=resetAction+' (Ctrl+R)';
     const remembered=equippedTools.get(game);
     const startingTools=[chapter?.preferredTool,'pickaxe','shovel','grapple','drill'] as const;
     tool=remembered==='hands' || remembered && game.owned.has(remembered) ? remembered :
@@ -1659,7 +1666,6 @@ async function start() {
     if(game!==cottagePreview.game) activateGame(cottagePreview.game,cottagePreview.chapter);
   }
   function updateMenu() {
-    hintsLabel.textContent=!standalone && (debug || selectedMode==='story') ? 'Context hints' : 'Level hints';
     atlasButton.hidden=standalone || selectedMode!=='story' || !!replayReturn;
     atlasButton.textContent=inStoryZone() ? 'Zone map' : 'World map';
     document.querySelector<HTMLElement>('#game-mode')!.hidden=!!replayReturn;
@@ -2337,6 +2343,7 @@ async function start() {
   function controllerMode(enabled:boolean) {
     if(enabled===usingPad) return;
     usingPad=enabled;
+    clearTouch();
     held.clear();
     pressed=pointerKnown=mouseJetHeld=drillMouseMoved=drillTap=false;
     queuedAim=undefined;
@@ -2525,6 +2532,7 @@ async function start() {
   });
   window.addEventListener('keyup',e=>held.delete(e.code));
   function clearInput() {
+    clearTouch();
     torchHold=railHold=gearHold=undefined;
     pad.consume();
     held.clear();pressed=mouseJetHeld=drillTap=drillMouseMoved=false;queuedAim=undefined;
@@ -2584,15 +2592,7 @@ async function start() {
   canvas.addEventListener('contextmenu',e=>{
     if(aimMode==='mouse' && !controlsLocked()) e.preventDefault();
   });
-  for(const button of document.querySelectorAll<HTMLButtonElement>('[data-key]')){
-    const code=button.dataset.key!;
-    button.onpointerdown=e=>{
-      if(controlsLocked()) return;
-      e.preventDefault();button.setPointerCapture(e.pointerId);keyDown(code,e.timeStamp);
-    };
-    button.onlostpointercapture=()=>held.delete(code);
-  }
-  document.querySelector<HTMLButtonElement>('#restart')!.onclick=reset;
+  resetButton.onclick=reset;
   newCaveButton.onclick=()=>{
     if(game.expedition && !debug)replaceWorld('new');
   };
@@ -3768,7 +3768,8 @@ async function start() {
     supplies.hidden=!game.goldshaft;
     if(game.goldshaft){
       const mine=game.goldshaft;
-      const text=(mine.reserve ? 'Reserve '+(Math.ceil(mine.reserve*10)/10)+' / '+mine.reserveLimit+' s' : 'Slow refill')+
+      const seconds=Math.ceil(mine.reserve*10)/10;
+      const text=(mine.reserve ? compactHud.matches ? seconds+'s' : 'Reserve '+seconds+' / '+mine.reserveLimit+' s' : 'Slow refill')+
         (mine.emergencyLimit?' · SOS ×'+mine.emergency:'');
       if(reserve.textContent!==text)reserve.textContent=text;
       reserve.toggleAttribute('data-empty',!mine.reserve);
@@ -3997,9 +3998,11 @@ async function start() {
     const raft=game.island?.id===202 ? game.island.pads[0] : undefined;
     const dropping=raft && Math.abs(raft.x-renderX)<3 && Math.abs(raft.y-renderY)<2 &&
       (game.island?.plunge==='rapids' || game.island?.plunge==='fall');
+    // Leave room under the miner to see the landing between the thumb controls.
+    const cameraLeadY=touch && !usingPad && screenHeight<520 ? .8 : 1.5;
     const followY=dropping ? renderY+1.5-4.9*T.MathUtils.smoothstep(raft.x,58,68) :
       packExit ? Math.min(packExit.y+1.5,renderY+halfHeight-2) :
-      game.zipline || ridingSlide ? renderY+Math.min(0,v.y)*.21 : renderY+1.5;
+      game.zipline || ridingSlide ? renderY+Math.min(0,v.y)*.21 : renderY+cameraLeadY;
     if(!drop || followY>=cameraFloor) focus+=(follow-focus)*ease;
     focusY+=(Math.max(followY,cameraFloor)-focusY)*ease;
     // Keep the hero in view while revealing the near end of the settling bridge.
