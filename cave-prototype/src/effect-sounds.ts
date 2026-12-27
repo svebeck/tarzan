@@ -1,4 +1,6 @@
 export const effectSounds={
+  goldPickup:{url:new URL('./assets/audio/effects/gold-pickup.mp3',import.meta.url),gain:.52},
+  crystalPickup:{url:new URL('./assets/audio/effects/crystal-pickup.mp3',import.meta.url),gain:.74},
   eelShock:{url:new URL('./assets/audio/effects/eel-shock.wav',import.meta.url),gain:.65},
   gateCreak:{url:new URL('./assets/audio/effects/gate-creak.wav',import.meta.url),gain:.65},
   pistol:{url:new URL('./assets/audio/effects/pistol.wav',import.meta.url),gain:.56},

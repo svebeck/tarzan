@@ -45,6 +45,7 @@ export class GameAudio {
   private submergedBus?:EffectsBus;
   private caveEcho?:{input:BiquadFilterNode;level:GainNode};
   private nextDrip=0;
+  private nextMineral=0;
   private underwater=false;
   private buffers=new Map<Sound,Promise<AudioBuffer|undefined>>();
   private scene?:SceneSound;
@@ -226,6 +227,14 @@ export class GameAudio {
     this.chime([[0,660],[.072,990]],submerged);
   }
 
+  mineral(crystal:boolean,submerged:boolean){
+    const ctx=this.context;
+    if(!ctx || this.paused || this.muted || ctx.currentTime<this.nextMineral)return;
+    // A drill can release several drops together. Give the cluster one clear clink.
+    this.nextMineral=ctx.currentTime+.135;
+    this.playEffect(crystal ? 'crystalPickup' : 'goldPickup',1,submerged);
+  }
+
   pickup(major:boolean){
     // Use the audio clock while the world is frozen. The high note lands
     // as the wrist straightens, then a soft fifth rings out under the sparkle.
@@ -383,6 +392,7 @@ export class GameAudio {
     source.buffer=buffer;
     source.loop=loop;
     if(sound==='thunder') source.playbackRate.value=.91+.18*Math.random();
+    if(sound==='goldPickup' || sound==='crystalPickup') source.playbackRate.value=.95+.10*Math.random();
     gain.gain.setValueAtTime(0,now);
     gain.gain.linearRampToValueAtTime(sounds[sound].gain*strength,now+fade);
     source.connect(gain).connect(destination);
