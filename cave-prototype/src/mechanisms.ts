@@ -39,7 +39,9 @@ export class Machinery {
     const x=m.target.x+(m.id==='chute'?m.width/2:m.id==='bell'?1.5:0);
     const y=m.id==='bell'?32-6*m.progress:m.deck.y+offset;
     return {x,y,
-      pan:pan*(near && !rider ? .55 : 1),rider,tick,stop:delay+Math.round(duration*.74)};
+      pan:pan*(near && !rider ? .55 : 1),rider,tick,
+      start:delay+Math.floor(duration*.29),stop:delay+Math.ceil(duration*.74)-1,
+      closing:m.id==='toolGate' && this.motion.from===1};
   }
   available(g:Game,m:Device){
     if(m.id==='toolGate')return g.grounded && !g.rolling && !g.crouching && !g.crates.carried && !g.grapple.deployed;

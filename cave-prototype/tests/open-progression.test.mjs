@@ -1262,6 +1262,8 @@ for(const gate of portals){
     continue;
   }
   play('install '+relic.label+' at '+from.name+' and travel both ways after discovery',(g,e,step,place)=>{
+    const power=[];
+    e.onPortalPower=linked=>power.push(linked);
     place(from.x,from.y+.9);step(8);
     assert.ok(e.discovered.has(from.id));
     e.relics.add('coral');
@@ -1272,6 +1274,7 @@ for(const gate of portals){
     place(from.x,from.y+.9);step(8);
     assert.equal(e.usePortal(g),undefined);
     assert.ok(e.installed.has(relic.id));
+    assert.deepEqual(power,[!!to.shortcut]);
     assert.equal(e.findsCount,2);
     e.survey(g,to,true);
     if(to.shortcut){
@@ -1286,6 +1289,7 @@ for(const gate of portals){
       place(to.x,to.y+.9);step(8);
     }
     assert.ok(e.linked(gate));
+    assert.deepEqual(power,to.shortcut?[true]:[false,true]);
     g.hearts=2;
     for(const end of [from,to]){
       const trip=e.usePortal(g);

@@ -252,7 +252,17 @@ test('the wall lever moves with the miner, reverses and saves the actual shutter
     assert.ok(open ? delta<-.7 : delta>.7);
     assert.equal(door.extension,Number(open));
     checkGate(g,!open);
-    while(g.machinery.busy)g.step(0);
+    let seats=0;
+    while(g.machinery.busy){
+      const view=g.machinery.preview;
+      assert.equal(view.closing,!open);
+      g.step(0);
+      if(view.tick===view.stop){
+        seats++;
+        checkGate(g,open);
+      }
+    }
+    assert.equal(seats,1);
     checkGate(g,open);
     assert.deepEqual(tool,start);
     assert.ok(!g.owned.has('pickaxe'));

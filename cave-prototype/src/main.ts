@@ -30,6 +30,7 @@ import { bindControlTips, pickupHint, renderHint, type HintInput } from './contr
 import {stoneEgg} from './river-art.ts';
 import { debugMaps, debugStart, mapPicker } from './debug-maps.ts';
 import { meltBasin, meltGate } from './alpine-pass.ts';
+import { GateFeedback,PuzzleReveal,type RevealKind } from './puzzle-reveal.ts';
 import { chapterAction, hasZoneMap, worldTransition } from './atlas.ts';
 import { worldMap } from './world-map.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
@@ -77,7 +78,7 @@ import { heroRoster } from './hero-roster.ts';
 import {
   AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER, FROSTFANG_CHAPTER,
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
-  PORTAL_PACK_SECONDS, PORTAL_PACK_WARP, portalPackInView, familyEscapeTime,
+  PORTAL_PACK_SECONDS, PORTAL_PACK_WARP, portalPackInView, familyEscapeTime, TWIN_SLUICES_CHAPTER,
   STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, emberSceneFor, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
   atStoryPortal, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
@@ -985,9 +986,27 @@ async function start() {
 
   let focus=game.spawn.x+1, focusY=game.spawn.y+1.5, halfWidth=18, halfHeight=10;
   const peek=new CameraPeek();
-  let gatePreviewTicks=0;
-  const gatePreviewSeconds=2.65;
-  const cratePanStart={x:0,y:0};
+  const reveal=new PuzzleReveal();
+  const cooledBasins=new Set<number>();
+  const gateFeedback=new GateFeedback();
+  function checkFloatGate(){
+    // Both reservoirs must have actually lifted the shutter above standing height.
+    const clearance=meltBasin.floor-meltGate.bottom+1.75;
+    if(gateFeedback.update(game.alpine!.gateRise,true,clearance)==='solved')audio.puzzle('solved',game.inWater);
+  }
+  function showResult(id:string,target:{x:number;y:number},kind:RevealKind='result'){
+    if(game.dead || game.activeBoss || game.bossEnding || game.rewardReveal || introductions.current ||
+      portalTravel || game.machinery.busy || game.zipline || game.goldshaft?.carts.riding)return false;
+    if(kind==='result' && (!game.grounded || game.rolling || game.jetting || game.grapple.attached))return false;
+    const center={x:camera.position.x,y:camera.position.y-CAMERA_LIFT};
+    if(!reveal.start(id,target,kind,center,halfWidth,halfHeight))return false;
+    clearToolInput();
+    swing=queuedAim=undefined;
+    return true;
+  }
+  function confirmResult(id:string,target:{x:number;y:number}){
+    if(!showResult(id,target))audio.puzzle('solved',game.inWater);
+  }
   function placeCamera(look=0) {
     let center=focus;
     if(game===cottagePreview?.game) center=COTTAGE_X+halfWidth*.47;
@@ -1009,9 +1028,9 @@ async function start() {
       const shake=graphics.settings.shake ? .09*impact*Math.sin(entrance.age*76) : 0;
       const x=T.MathUtils.clamp(entrance.cameraX(halfWidth),halfWidth+left,game.cave.width-terrainInset);
       positionPixelCamera(camera,T.MathUtils.lerp(center,x,weight),T.MathUtils.lerp(floorView,focus.y,weight)+shake);
-    }else if(game.rewardReveal && graphics.settings.pans){
+    }else if(game.rewardReveal){
       const {age,x,y}=game.rewardReveal;
-      const back=T.MathUtils.smoothstep(age,.08,revealSeconds);
+      const back=graphics.settings.pans ? T.MathUtils.smoothstep(age,.08,revealSeconds) : Number(age>.3);
       positionPixelCamera(camera,T.MathUtils.lerp(x,center,back),T.MathUtils.lerp(y+.8,floorView,back));
     }else if(game.bossEnding){
       const {age,duration,point}=game.bossEnding;
@@ -1166,7 +1185,7 @@ async function start() {
   function itemUseHeld() { return !game.zipline && (padHeld(Pad.use) || pressed || useKeys.some(code=>held.has(code))); }
   function jetHeld() { return padHeld(Pad.jet) || held.has('KeyF') || mouseJetHeld; }
   function jumping() { return padHeld(Pad.jump) || held.has('Space'); }
-  function controlsLocked() { return !!introductions.current || !!game.bossEnding || !!game.rewardReveal || !!game.expedition?.abyss.busy || !!game.expedition?.tomb.busy || game.machinery.busy || !!game.trial?.hoistPreview || !!lift || shaft.dialog.open || shop.dialog.open || chart.open || menu.open || gatePreviewTicks>0 || portalTravel!==null || (chapter!==null && introTime!==null); }
+  function controlsLocked() { return !!introductions.current || !!game.bossEnding || !!game.rewardReveal || !!game.expedition?.abyss.busy || !!game.expedition?.tomb.busy || game.machinery.busy || !!game.trial?.hoistPreview || !!lift || shaft.dialog.open || shop.dialog.open || chart.open || menu.open || !!reveal.current || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
     pad.consume(Pad.use);
     pressed=drillTap=keyPressHandled=false;
@@ -1369,11 +1388,19 @@ async function start() {
     equippedTools.set(game,tool);
     if(game!==next && (game===connected.game || game===mineGame))saveWorld();
     if(next.expedition)next.expedition.tomb.play=audio.playEffect.bind(audio);
+    if(next.expedition)next.expedition.onPortalPower=linked=>{
+      audio.playEffect('latch',.72);
+      audio.puzzle(linked?'solved':'progress');
+    };
     if(game!==next){
       introductions.current=undefined;
       bossCard.hidden=true;
     }
     game=next;chapter=nextChapter;cooledTiles.length=0;oilAudible=false;
+    const doorCleared=()=>audio.puzzle('solved',game.inWater);
+    if(game.keyDoor)game.keyDoor.onClear=doorCleared;
+    for(const door of game.castle?.doors ?? [])door.onClear=doorCleared;
+    for(const {door} of game.expedition?.shortcuts ?? [])door.onClear=doorCleared;
     game.cave.onCooled=i=>cooledTiles.push(i);
     progressTrack.style.display=game.surface || game.goldshaft ? 'none' : '';
     if(jungleView) jungleView.group.visible=false;
@@ -1459,7 +1486,7 @@ async function start() {
       pickupEffects.flyToSlot(kind,pickupSlots[kind],(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2);
       playWorldEffect('plateClick',p,.8);
     };
-    if(game.goldshaft)game.goldshaft.onTreasure=(p,gem,source)=>{
+    if(game.goldshaft)game.goldshaft.onTreasure=(p,gem,source,site)=>{
       if(source){
         const chest=source==='chest';
         if(chest){
@@ -1467,6 +1494,15 @@ async function start() {
           audio.playEffect('gateCreak',.43,game.inWater,{rate:1.35,delay:.13});
         }
         audio.playEffect('coinSpill',chest?1:.76,game.inWater,{rate:chest?.95:1.2,delay:chest?.33:0});
+        if(site){
+          if(site.kind==='mine'){
+            audio.playEffect('chain',.72,game.inWater);
+            confirmResult(site.id,{x:site.hoist.x,y:(site.hoist.bottom+site.hoist.top)/2});
+          }else{
+            audio.playEffect(site.kind==='forge'?'hammer':'waterEnter',.68,game.inWater);
+            audio.puzzle('solved',game.inWater);
+          }
+        }
         glints(p.x,p.y,chest?24:10);
         if(chest)flashImpact(p.x,p.y,.9);
       }else audio.mineral(gem!==0,game.inWater);
@@ -1494,7 +1530,9 @@ async function start() {
     for(const mesh of sections.values()){terrain.remove(mesh);mesh.geometry.dispose();}
     peek.reset();shadowMix=undefined;
     sections.clear();focusY=game.player.translation().y+1.5;
-    gatePreviewTicks=0;
+    reveal.reset();
+    gateFeedback.update(0,false);
+    cooledBasins.clear();
     seenRevision=-1;lastPhase=-1;focus=game.player.translation().x+1;pressed=mouseJetHeld=drillMouseMoved=pointerKnown=false;held.clear();
     for(const visual of crateMeshes.values()) removeCrateVisual(visual);
     crateMeshes.clear();
@@ -2277,6 +2315,7 @@ async function start() {
       },()=>{
         audio.playEffect('hammer',.8);
         audio.playEffect('chain',.8,false,{delay:.09});
+        audio.puzzle('solved');
         saveMine();
       });
       return;
@@ -3009,6 +3048,7 @@ async function start() {
         }
       }
       if(game.rewardReveal){
+        if(!game.rewardReveal.age)audio.puzzle('solved');
         game.step(0);
         acc-=STEP;
         continue;
@@ -3040,9 +3080,12 @@ async function start() {
       }
       if(game.expedition?.tomb.busy || game.expedition?.abyss.busy){
         const scene=game.expedition.abyss;
+        const vault=game.expedition.tomb,slots=vault.fitted.size,opened=vault.opened;
         const age=scene.age;
         if(scene.busy && !age)clearInput();
         game.step(0);
+        if(vault.fitted.size>slots)audio.puzzle('progress');
+        if(!opened && vault.opened)audio.puzzle('solved');
         if(age<1.7 && scene.age>=1.7)audio.playEffect('gateCreak');
         if(age<2.7 && scene.age>=2.7)audio.playEffect('wizardLaugh');
         if(age<5.96 && scene.age>=5.96){audio.playEffect('thunder');audio.playEffect('landHard');}
@@ -3062,7 +3105,10 @@ async function start() {
           if(crossed(lanternRig.chainStart))audio.playEffect('plateClick');
           if(crossed(lanternRig.liftStart))audio.playEffect('gateCreak');
         }else if(crossed(1.6))audio.playEffect('gateCreak');
-        if(motion<1 && game.trial.open)audio.playEffect('landHard',.75);
+        if(motion<1 && game.trial.open){
+          audio.playEffect('landHard',.75);
+          audio.puzzle('solved',game.inWater);
+        }
         priorPosition=game.player.translation();
         acc-=STEP;
         continue;
@@ -3070,27 +3116,31 @@ async function start() {
       if(game.machinery.busy){
         const view=game.machinery.preview!;
         if(!view.tick){clearInput();audio.playEffect('plateClick');}
-        if(view.tick===view.stop)audio.playEffect('gateCreak');
+        if(view.tick===view.start)audio.playEffect('gateCreak');
         game.machinery.tick(game);
+        if(view.tick===view.stop){
+          audio.playEffect('latch',.68);
+          if(!view.closing)audio.puzzle('solved',game.inWater);
+        }
         priorPosition=game.player.translation();
         acc-=STEP;
         continue;
       }
-      if(gatePreviewTicks>0){
-        if(game.crateGate){
-          const reveal=Math.round(.92/STEP);
-          if(gatePreviewTicks===reveal && game.crateGateLift<1)audio.playEffect('gateCreak');
-          if(gatePreviewTicks>=reveal)game.raiseCrateGate();
-        }else if(game.alpine){
-          if(gatePreviewTicks%2===0)game.cave.flow();
+      if(reveal.current){
+        const shot=reveal.step();
+        if(shot.kind==='crate'){
+          const before=game.crateGateLift;
+          if(shot.tick===shot.travel && before<1)audio.playEffect('gateCreak');
+          if(shot.tick>=shot.travel)game.raiseCrateGate();
+          if(gateFeedback.update(game.crateGateLift,true)==='solved')audio.puzzle('solved');
+          if(!reveal.current)dialogue.say('plate');
+        }else if(shot.kind==='drain' && game.alpine){
+          if(shot.tick%2===0)game.cave.flow();
           flowFrame++;
           game.alpine.floatGate(game,STEP);
-          if(gatePreviewTicks===Math.round(.75/STEP))audio.playEffect('gateCreak');
-        }
-        if(++gatePreviewTicks*STEP>=gatePreviewSeconds){
-          gatePreviewTicks=0;
-          if(game.crateGate)dialogue.say('plate');
-        }
+          if(shot.tick===shot.travel)audio.playEffect('gateCreak');
+          checkFloatGate();
+        }else if(shot.tick===shot.travel)audio.puzzle('solved',game.inWater);
         acc-=STEP;
         continue;
       }
@@ -3139,7 +3189,7 @@ async function start() {
       const wasThrown=game.yeti?.thrown;
       const wasStolen=game.stolenPickup;
       const releasing=game.flood?.released,quenched=game.flood?.stopped;
-      const cooled=game.cave.cooled,hadCrateOnPlate=game.crateOnPlate;
+      const cooled=game.cave.cooled;
       const islandOpen=game.island?.open,islandStage=game.island?.stage,plunge=game.island?.plunge;
       const plateWasPressed=game.cratePlatePressed;
       const ridingCable=game.zipline;
@@ -3149,6 +3199,11 @@ async function start() {
       const litBefore=game.litCables,wheelsBefore=game.wheelsLit;
       const pass=game.alpine,lit=pass?.lit.size,passOpen=pass?.open,passReleased=pass?.released;
       const trial=game.trial,wasOpen=trial?.open,wasReleased=trial?.released;
+      const shutterLit=trial?.kind==='lantern' && trial.lights.some(Boolean);
+      const grove=game.grove,groveOpen=grove?.open,progress=grove?.progress;
+      const river=game.river,riverOpen=river?.open,riverStage=river?.stage;
+      const keyY=game.key?.y;
+      const cooledStart=cooledTiles.length;
       const bridgeCaught=trial?.bridgeCaught;
       const braceAge=trial?.quarryAge ?? 0;
       const lastFire=game.camp,previousThrone=game.duel?.throne;
@@ -3199,25 +3254,82 @@ async function start() {
             const raft=game.island.pads[0];
             splash(raft.x-2,falls.pool,1,true,-9,-22);
             splash(raft.x+2,falls.pool,1,true,13,-22);
+            audio.puzzle('solved');
           }
         } else if(!islandOpen && open && blast) {
           playWorldEffect('grenade',blast);
+          confirmResult('blast',blast);
           flashImpact(blast.x,blast.y,2);
           for(let i=0;i<5;i++)burst(blast.x,blast.y+i-2,'earth');
-        } else if(id===209 && stage!==islandStage)playWorldEffect('portalBlink');
-        else if((!islandOpen && open) || stage!==islandStage)playWorldEffect('plateClick');
+        } else if(stage!==islandStage || (!islandOpen && open)){
+          if(id===209 && stage!==islandStage)playWorldEffect('hookPlink');
+          else playWorldEffect('plateClick');
+          if(id!==218)audio.puzzle(open?'solved':'progress',game.inWater);
+        }
       }
-      if(game.flood?.released && !releasing)playWorldEffect('plateClick');
+      if(river && !game.dead){
+        if(!riverStage && river.stage && [142,145,146].includes(river.id)){
+          playWorldEffect('woodThud');
+          audio.puzzle('progress',game.inWater);
+        }
+        if(!riverOpen && river.open){
+          if(river.id===154){
+            playWorldEffect('plateClick');
+            confirmResult('scales',river.pads[0]);
+          }else if(river.id===147 || river.id===143){
+            audio.playEffect(river.id===147?'lockSnap':'woodThud',.75);
+            audio.puzzle('progress');
+          }else if(river.id===145)confirmResult('ribs',{x:45,y:29});
+        }
+        if(river.id===147 && game.key && keyY && keyY>26.85 && game.key.y===26.85 && !game.hasKey)
+          confirmResult('cage',game.key);
+      }
+      if(grove && !game.dead){
+        if(!groveOpen && grove.open){
+          switch(grove.kind){
+            case 'lift':
+              playWorldEffect('plateClick');
+              confirmResult('basket',grove.supports[0]);
+              break;
+            case 'cage':case 'branch':
+              playWorldEffect(grove.kind==='cage'?'chain':'woodThud');
+              audio.puzzle('progress');
+              break;
+            case 'sluice':confirmResult('sluice',grove.supports[0]);break;
+            case 'bridge':
+              audio.playEffect('landHard',.78);
+              confirmResult('bridge',{x:49,y:28});
+              break;
+            case 'oak':confirmResult('oak',{x:73,y:36});break;
+          }
+        }
+        if(grove.kind==='branch' && progress!==1 && grove.progress===1){
+          playWorldEffect('landHard');
+          confirmResult('ramp',{x:62,y:47});
+        }
+        if(grove.kind==='cage' && game.key && keyY && keyY>44.9 && game.key.y===44.9 && !game.hasKey)
+          confirmResult('pulley',game.key);
+      }
+      if(game.flood?.released && !releasing){
+        playWorldEffect('plateClick');
+        audio.puzzle('progress');
+      }
       if(game.flood?.stopped && !quenched) {
         playWorldEffect('steamHiss');
         playWorldEffect('hookHit',undefined,.65);
         for(let x=43.5;x<48;x++)burst(x,49,'steam');
         status.textContent='Lava stopped · Drawbridge lowered';
+        confirmResult('drawbridge',{x:45.5,y:49});
         messageUntil=time+2;
       }
       if(trial){
+        if(trial.kind==='lantern' && !shutterLit && trial.lights.some(Boolean) && !trial.released){
+          audio.playEffect('hookPlink',.48);
+          audio.puzzle('progress');
+        }
         if(trial.kind==='quarry' && trial.braceCutAt.includes(braceAge))audio.playEffect('gateCreak',.65);
         if(trial.kind==='quarry' && !bridgeCaught && trial.bridgeCaught){
+          audio.puzzle('progress');
           playWorldEffect('landHard',{x:22,y:36},.75);
           for(const x of [21.3,31.7])burst(x,36,'earth');
         }
@@ -3226,6 +3338,7 @@ async function start() {
           swing=queuedAim=undefined;
           audio.playEffect(trial.kind==='lantern'?'hookHit':'waterEnter',.75);
         } else if(trial.open && !wasOpen && (trial.kind==='quarry' || trial.kind==='fault')){
+          audio.puzzle('solved');
           const x=trial.kind==='quarry'?26:23,y=trial.kind==='quarry'?32:46;
           playWorldEffect('landHard',{x,y});
           if(trial.kind==='fault')audio.playEffect('thunder',.55);
@@ -3236,19 +3349,24 @@ async function start() {
                 life:.38,size:.52,color:collapseDustColor});
             }
           }
+        } else if(trial.kind==='bell' && !wasOpen && trial.open){
+          audio.playEffect('hookPlink',.85,true,{rate:.64});
+          audio.puzzle('solved',true);
         } else if(trial.kind!=='basin' && ((trial.open && !wasOpen) || (trial.released && !wasReleased)))playWorldEffect('plateClick');
       }
       if(pass){
         if(!passReleased && pass.released) playWorldEffect(pass.id===125?'landHard':'plateClick');
         if(pass.id===121 && lit!==pass.lit.size){
           playWorldEffect('waterEnter');
-          if(!lit)gatePreviewTicks=1;
-          else audio.playEffect('gateCreak',.75);
+          audio.puzzle('progress',game.inWater);
+          if(!showResult('drain'+pass.lit.size,{x:meltGate.x,y:meltBasin.floor+3},'drain'))
+            audio.playEffect('gateCreak',.75);
         }else if(!passOpen && pass.open || lit!==pass.lit.size)
-          playWorldEffect('portalBlink',undefined,.65);
+          audio.puzzle(pass.open?'solved':'progress',game.inWater);
+        if(pass.id===121)checkFloatGate();
       }
       if(!sealOpen && game.sealOpen) playWorldEffect('plateClick');
-      if(landings!==game.landings) playWorldEffect('portalBlink',undefined,.5);
+      if(landings!==game.landings && game.island?.id!==216) playWorldEffect('portalBlink',undefined,.5);
       if(!plateWasPressed && game.cratePlatePressed) playWorldEffect('plateClick',game.crateGate?.plate);
       if(!ridingCable && game.zipline) playWorldEffect('hookHit',game.player.translation(),.45);
       if(cart && !cartFlying(cart)){
@@ -3265,16 +3383,27 @@ async function start() {
       if(game.litCables>litBefore)playWorldEffect('plateClick',game.player.translation(),.55);
       if(game.wheelsLit>wheelsBefore)playWorldEffect('portalBlink',game.player.translation(),.7);
       if(game===storyGame) {
-        if(storySave?.chapter===2 && !cooled && game.cave.cooled) dialogue.say('bridge');
-        if(!hadCrateOnPlate && game.crateOnPlate && game.crateGate && !game.dead){
+        if(storySave?.chapter===2 && !cooled && game.cave.cooled){
+          dialogue.say('bridge');
+          audio.puzzle('solved');
+        }
+        // Twin Sluices can cool dozens of tiles in either order. Signal each pool once.
+        if(storySave?.chapter===TWIN_SLUICES_CHAPTER && cooledBasins.size<2){
+          for(let j=cooledStart;j<cooledTiles.length;j++){
+            const x=cooledTiles[j]%game.cave.width,basin=x<43?0:1;
+            if(cooledBasins.has(basin))continue;
+            cooledBasins.add(basin);
+            const cue=cooledBasins.size===2?'solved':'progress';
+            const target={x:x+.5,y:Math.floor(cooledTiles[j]/game.cave.width)+1};
+            if(cue==='solved')confirmResult('cooled',target);
+            else audio.puzzle(cue);
+          }
+        }
+        if(game.crateGate && !game.dead){
+          const cue=gateFeedback.update(game.crateGateLift,game.crateOnPlate);
           const {x,y,height}=game.crateGate.tiles;
-          const offscreen=Math.abs(x+.5-camera.position.x)+.5>halfWidth ||
-            Math.abs(y+height/2-(camera.position.y-CAMERA_LIFT))>halfHeight;
-          if(offscreen){
-            cratePanStart.x=focus;
-            cratePanStart.y=focusY;
-            gatePreviewTicks=1;
-          }else dialogue.say('plate');
+          if(cue==='preview' && !showResult('crate',{x:x+.5,y:y+height/2},'crate'))dialogue.say('plate');
+          if(cue==='solved')audio.puzzle('solved');
         }
       }
       for(const blast of game.blasts)if(blast.age===0)explosionEffect(blast);
@@ -3293,7 +3422,10 @@ async function start() {
         }
       }
       if(game.expedition?.openedShortcut)playWorldEffect('gateCreak',game.expedition.openedShortcut);
-      if(game.expedition?.boltClick && game.keyDoor)playWorldEffect('hookHit',game.keyDoor,.75);
+      if(game.expedition?.boltClick && game.keyDoor){
+        playWorldEffect('hookHit',game.keyDoor,.75);
+        audio.puzzle('progress');
+      }
       if(game.keyDoorOpened && game.keyDoor) playWorldEffect('hookHit',game.keyDoor,.86);
       if(!hadKey && game.hasKey) {
         keyPickup=game.key ?? treasures.find(t=>t.id==='key');
@@ -4157,7 +4289,8 @@ async function start() {
       const {door,prismX,receiverY,mirrorY,warmStart,chainStart,liftStart,returnStart,previewSeconds}=lanternRig;
       const t=game.trial.hoistTime;
       // Follow the horizontal run before looking down the gate rails.
-      const move=(start:number,end:number)=>T.MathUtils.smoothstep(t,start,end);
+      const move=(start:number,end:number)=>graphics.settings.pans ?
+        T.MathUtils.smoothstep(t,start,end) : Number(t>=(start+end)/2);
       const pan=move(0,warmStart)*(1-move(returnStart,previewSeconds));
       lanternPan=pan;
       const along=move(chainStart+.28,liftStart+.15);
@@ -4167,31 +4300,23 @@ async function start() {
     }else if(game.trial?.hoistPreview){
       const {door,wheel,previewSeconds}=basinRig;
       const t=game.trial.hoistTime;
-      const lift=T.MathUtils.smoothstep(t,1.04,2.38);
-      const pan=T.MathUtils.smoothstep(t,0,.53)*(1-T.MathUtils.smoothstep(t,3.28,previewSeconds));
+      const lift=graphics.settings.pans ? T.MathUtils.smoothstep(t,1.04,2.38) : Number(t>=1.71);
+      const pan=graphics.settings.pans ? T.MathUtils.smoothstep(t,0,.53)*(1-T.MathUtils.smoothstep(t,3.28,previewSeconds)) :
+        Number(t>=.26 && t<(3.28+previewSeconds)/2);
       focus=T.MathUtils.lerp(follow,T.MathUtils.lerp(wheel.x,door.x,lift),pan);
       focusY=T.MathUtils.lerp(followY,T.MathUtils.lerp(wheel.y+1.6,(door.top+door.bottom)/2,lift),pan);
     }
     const machineView=game.machinery.preview;
     if(machineView){
       const {x,y,pan}=machineView;
-      focus=T.MathUtils.lerp(follow,x,pan);
-      focusY=T.MathUtils.lerp(Math.max(followY,cameraFloor),y,pan);
+      const weight=graphics.settings.pans || machineView.rider ? pan : Number(pan>=.5);
+      focus=T.MathUtils.lerp(follow,x,weight);
+      focusY=T.MathUtils.lerp(Math.max(followY,cameraFloor),y,weight);
     }
-    if(gatePreviewTicks>0){
-      const gatePreview=gatePreviewTicks*STEP;
-      const pan=T.MathUtils.smoothstep(gatePreview,.08,.92)*
-        (1-T.MathUtils.smoothstep(gatePreview,1.81,gatePreviewSeconds));
-      if(game.crateGate){
-        const {x,y,height}=game.crateGate.tiles;
-        focus=T.MathUtils.lerp(cratePanStart.x,x+.5,pan);
-        focusY=T.MathUtils.lerp(cratePanStart.y,y+height/2,pan);
-      }else{
-        // Wide screens can frame the portal beyond the shutter as well.
-        const lead=Math.min(8.5,Math.max(0,halfWidth-4));
-        focus=T.MathUtils.lerp(follow,meltGate.x+lead,pan);
-        focusY=T.MathUtils.lerp(followY,meltBasin.floor+3,pan);
-      }
+    if(reveal.current){
+      const pan=reveal.weight(graphics.settings.pans);
+      focus=T.MathUtils.lerp(follow,reveal.current.x,pan);
+      focusY=T.MathUtils.lerp(Math.max(followY,cameraFloor),reveal.current.y,pan);
     }
     // Keep the landing in view even as the player outruns the camera on a long fall.
     if(game.trial?.kind==='fault'){
@@ -4881,9 +5006,9 @@ async function start() {
     const exploring=!!(game.expedition || game.goldshaft);
     if(exploring){
       // Keep attack tells and remote mechanism reveals readable.
-      const reveal=entrance || game.activeBoss || game.bossEnding || game.rewardReveal ||
+      const revealing=reveal.current || entrance || game.activeBoss || game.bossEnding || game.rewardReveal ||
         game.machinery.busy || game.expedition?.abyss.busy || game.expedition?.tomb.busy;
-      const target=reveal ? 0 : T.MathUtils.smoothstep(depth,5,70)*(1-torchlight);
+      const target=revealing ? 0 : T.MathUtils.smoothstep(depth,5,70)*(1-torchlight);
       shadowMix ??= target;
       shadowMix+=(target-shadowMix)*(1-Math.exp(-dt*7));
       if(Math.abs(target-shadowMix)<.001)shadowMix=target;

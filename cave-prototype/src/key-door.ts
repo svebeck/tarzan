@@ -7,6 +7,7 @@ export class KeyDoor {
   readonly y:number;
   private readonly height:number;
   unlocked=false;
+  onClear?:()=>void;
   lift=0;
   needsKey=false;
   private readonly barrier:RAPIER.Collider;
@@ -51,7 +52,10 @@ export class KeyDoor {
     }
     if(this.unlocked && this.lift<1) {
       this.lift=Math.min(1,this.lift+dt*2.7);
-      if(this.lift===1) this.barrier.setEnabled(false);
+      if(this.lift===1) {
+        this.barrier.setEnabled(false);
+        this.onClear?.();
+      }
       else {
         this.barrier.setHalfExtents({x:halfWidth,y:height*(1-this.lift)/2});
         this.barrier.setTranslation({x:this.x,y:this.y+height*(1+this.lift)/2});

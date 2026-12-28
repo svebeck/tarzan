@@ -92,6 +92,7 @@ export class Expedition {
   openedShortcut?:KeyDoor;
   readonly discovered=new Set<string>();
   readonly installed=new Set<typeof finds[number]['id']>();
+  onPortalPower?:(linked:boolean)=>void;
   readonly chart:Uint8Array;
   readonly pins:Point[]=[];
   readonly visited=new Set<number>();
@@ -205,7 +206,10 @@ export class Expedition {
     if(this.discovered.has(gate.from.id))return;
     this.discovered.add(gate.from.id);
     this.revision++;
-    if(this.linked(gate) && !this.unknownReturn(gate))this.notice='Portal linked · '+gate.to.name;
+    if(this.linked(gate) && !this.unknownReturn(gate)){
+      this.notice='Portal linked · '+gate.to.name;
+      this.onPortalPower?.(true);
+    }
   }
   portalHint(game:Game,gate:Passage){
     const {relic,to}=gate;
@@ -229,6 +233,7 @@ export class Expedition {
     const {relic,to}=gate;
     if(!gate.from.returnOnly && !this.installed.has(relic.id) && this.relics.has(relic.id)){
       this.installed.add(relic.id);
+      this.onPortalPower?.(this.linked(gate));
       this.revision++;
       this.notice=relic.label+' installed · '+(this.unknownReturn(gate) ? 'Shortcut ready' :
         (this.linked(gate)?'Linked to ':'Find the portal in ')+to.name);

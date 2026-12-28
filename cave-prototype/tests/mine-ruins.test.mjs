@@ -65,6 +65,8 @@ for(const [kind,name] of ['Abandoned Mineshaft','Dwarven Forge','Sunken Temple']
     const game=new Game(mine.seed,level);
     t.after(()=>game.dispose());
     if(kind===1)mine.wearTool('shovel',12);
+    const reveals=[];
+    mine.onTreasure=(_p,_gem,_source,site)=>{if(site)reveals.push(site.id);};
     const u=()=>(game.player.translation().x-x(0)-.5)*side;
     const h=()=>game.player.translation().y-landing;
     let refilled=false,dived=false;
@@ -96,6 +98,7 @@ for(const [kind,name] of ['Abandoned Mineshaft','Dwarven Forge','Sunken Temple']
       game.step(dir*side,{vertical,jet});
     }
     assert.ok(mine.opened.has(r.id) && u()<-2,'u='+u()+' h='+h()+' '+mine.notice);
+    assert.deepEqual(reveals,[r.id]);
     assert.equal(game.hearts,game.maxHearts);
     if(!kind)assert.ok(mine.repairKit);
     if(kind===1)assert.equal(mine.wear.shovel,0);

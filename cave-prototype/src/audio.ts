@@ -327,6 +327,26 @@ export class GameAudio {
     this.playEffect(crystal ? 'crystalPickup' : 'goldPickup',1,submerged);
   }
 
+  // A soft glass tap for an intermediate step, a brighter resolving pair
+  // when the mechanism seats. Leave the leading transient to the foley.
+  private lastPuzzle=-Infinity;
+  private lastSolve=-Infinity;
+  puzzle(cue:'progress'|'solved',submerged=false){
+    const ctx=this.context;
+    if(!ctx || this.paused || this.muted)return;
+    const now=ctx.currentTime;
+    if(now-this.lastSolve<.48 || (cue==='progress' && now-this.lastPuzzle<.22))return;
+    this.lastPuzzle=now;
+    if(cue==='progress'){
+      this.chime([[.045,622,.24,.065],[.05,1868,.12,.021]],submerged);
+      return;
+    }
+    this.lastSolve=now;
+    this.background?.duck(.32);
+    this.chime([[.08,622,.24,.077],[.085,1868,.13,.024],
+      [.205,932,.5,.082],[.21,466,.53,.053],[.22,2332,.2,.018]],submerged);
+  }
+
   pickup(major:boolean){
     if(major)this.background?.duck(.56);
     // Use the audio clock while the world is frozen. The high note lands
@@ -438,6 +458,7 @@ export class GameAudio {
   }
 
   clearEffects() {
+    this.lastPuzzle=this.lastSolve=-Infinity;
     this.background?.reset();
     this.nextAccent=4+Math.random()*5;
     this.ambience=new EnemyAmbience();

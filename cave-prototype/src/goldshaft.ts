@@ -317,7 +317,7 @@ export class Goldshaft {
   readonly seed:number;
   readonly ore=new Uint8Array(size);
   readonly looseOre:LooseOre[]=[];
-  onTreasure?:(p:Position,gem:number,source?:'chest'|'cache'|'bag')=>void;
+  onTreasure?:(p:Position,gem:number,source?:'chest'|'cache'|'bag',site?:Ruin)=>void;
   private readonly legacyUntil:number;
   private readonly cleared=new Set<string>();
   private encounterTime=0;
@@ -1219,7 +1219,7 @@ export class Goldshaft {
       reward='Tools restored · Forge open';
     }else if(cache.ruin==='temple')reward='Healing spring uncovered';
     this.award(reward,cache.gold);
-    this.onTreasure?.({x:cache.x,y:cache.y+.5},0,'cache');
+    this.onTreasure?.({x:cache.x,y:cache.y+.5},0,'cache',cache.ruin ? this.ruins.find(r=>r.id===cache.id) : undefined);
   }
   private award(label:string,gold:number){
     this.gold+=gold;
