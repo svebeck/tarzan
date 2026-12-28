@@ -6,7 +6,7 @@ export function strikeSound(tool:'shovel'|'pickaxe',material:number,ore:boolean)
   if(ore || material===M.Tungsten || material===M.Uraninite)return 'oreHit';
   switch(material){
     case M.Ice:case M.Glass:return 'iceSplit';
-    case M.Crystal:case M.Starstone:return 'gemTap';
+    case M.Blaststone:case M.Crystal:case M.Starstone:return 'gemTap';
     case M.Wood:return 'woodThud';
     case M.Snow:return 'snowStep';
     case M.Sand:case M.Gravel:return 'grit';

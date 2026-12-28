@@ -12,7 +12,7 @@ export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
   [Material.Grass]:.55,[Material.Dirt]:.75,[Material.Sand]:.4,[Material.Snow]:.25,[Material.Foundation]:2.7,
   [Material.Ice]:2,[Material.Wood]:1.25,[Material.Gravel]:.85,[Material.Tungsten]:3.8,
   [Material.Crystal]:2.5,[Material.OilShale]:1.8,[Material.Glass]:1.3,
-  [Material.Granite]:3,[Material.DenseObsidian]:4,[Material.Starstone]:4,[Material.Uraninite]:2.5
+  [Material.Granite]:3,[Material.DenseObsidian]:4,[Material.Starstone]:4,[Material.Uraninite]:2.5,[Material.Blaststone]:1
 };
 export type DigTool = 'hands' | 'shovel' | 'pickaxe';
 export type DigMode = DigTool | boolean;
@@ -25,7 +25,7 @@ const DIG_STROKES:Readonly<Record<DigTool,Readonly<Record<number,number>>>> = {
   shovel:{[Material.Grass]:1,[Material.Dirt]:1,[Material.Sand]:1,[Material.Snow]:1,[Material.Clay]:1,[Material.Gravel]:1},
   pickaxe:{[Material.Grass]:2,[Material.Dirt]:2,[Material.Sand]:3,[Material.Snow]:3,[Material.Clay]:1,
     [Material.Stone]:2,[Material.Obsidian]:3,[Material.Foundation]:5,
-    [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2,[Material.Crystal]:3,[Material.OilShale]:2,[Material.Glass]:1,[Material.Granite]:3,[Material.Uraninite]:3}
+    [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2,[Material.Crystal]:3,[Material.OilShale]:2,[Material.Glass]:1,[Material.Granite]:3,[Material.Uraninite]:3,[Material.Blaststone]:1}
 };
 // Keep partial work when switching tools. Every strike count divides this value.
 const TILE_DAMAGE=60;
@@ -276,9 +276,15 @@ export class Cave {
     }
   }
 
+  blastable(i:number){
+    const material=this.solid[i];
+    return material!==Material.Foundation && material!==Material.Obsidian &&
+      !seamFor[material] && this.mineable(i,'pickaxe');
+  }
+
   // Spread through adjoining air and ordinary diggable tiles. A blast can't
   // jump a closed door, a reinforced floor or a special mining seam.
-  blast(x:number,y:number) {
+  blast(x:number,y:number,onReach?:(i:number)=>void) {
     const radius=2.5;
     const visited=new Set<number>();
     const spread=(col:number,row:number)=>{
@@ -288,10 +294,10 @@ export class Cave {
       visited.add(i);
       const material=this.solid[i];
       if(material!==Material.Air){
-        if(material===Material.Foundation || material===Material.Obsidian ||
-           seamFor[material] || !this.mineable(i,'pickaxe'))return;
+        if(!this.blastable(i))return;
         this.breakTile(i);
       }
+      onReach?.(i);
       spread(col-1,row);
       spread(col+1,row);
       spread(col,row-1);

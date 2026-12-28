@@ -31,9 +31,9 @@ export class OilFire {
     if(tile.age===0 || tile.age < -delay)tile.age=-delay;
   }
 
-  // A hot bit cuts the shale away immediately. Sparks catch the oil
+  // Hot drills and blasts cut the shale away immediately. Sparks catch the oil
   // still on the cut edges, never an empty space left by the drill.
-  drill(i:number){
+  igniteEdges(i:number){
     this.spark(i-1);
     this.spark(i+1);
   }

@@ -99,8 +99,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34;
-export const worldVersion=34;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35;
+export const worldVersion=35;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -669,6 +669,16 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(version>=19)recessPools(level.layout,(left,right,top)=>
       (top===drownedCity.top && left<drownedCity.right && right>drownedCity.left) ||
       !!level.driftwood?.some(log=>Math.floor(log.y)===top && log.x>=left && log.x<right));
+    // Powder left in the mine, with small seams on the lips of the deeper drifts.
+    // Replace ordinary rock only, after the room and boss protections are final.
+    if(version>=35){
+      for(const [x,y] of [[171,176],[201,175],[181,162],[245,161],[130,158],[129,157],
+        [194,130],[89,110],[91,111],[47,108],[440,107],[407,163],[506,162],[566,111],
+        [145,107],[165,47],[333,57],[510,25],[509,24]]){
+        const i=x+y*width;
+        if(layout.solid[i]===M.Stone && !layout.reinforced?.has(i))layout.solid[i]=M.Blaststone;
+      }
+    }
     return {surface:level.surface!,level};
   }
   return {surface,level};

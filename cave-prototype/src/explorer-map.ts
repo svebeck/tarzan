@@ -29,7 +29,7 @@ const materials:[number,string,string][]=[
   [M.Stone,'Stone','#79657d'],[M.Bedrock,'Bedrock','#46384f'],[M.Foundation,'Masonry','#9c849b'],
   [M.Obsidian,'Obsidian','#54247a'],[M.Tungsten,'Tungsten','#21b6a4'],
   [M.Dirt,'Dirt','#995338'],[M.Clay,'Clay','#db7c48'],[M.Sand,'Sand','#f4c578'],
-  [M.Granite,'Granite','#b37e78'],[M.DenseObsidian,'Dense obsidian','#862de0'],[M.Starstone,'Starstone','#ffcb50'],[M.Uraninite,'Uraninite','#d6fa40'],
+  [M.Blaststone,'Blaststone','#ff5533'],[M.Granite,'Granite','#b37e78'],[M.DenseObsidian,'Dense obsidian','#862de0'],[M.Starstone,'Starstone','#ffcb50'],[M.Uraninite,'Uraninite','#d6fa40'],
   [M.Gravel,'Gravel','#afa494'],[M.OilShale,'Oil shale','#41398a'],
   [M.Wood,'Wood','#bd904e'],[M.Grass,'Grass','#8dbc41'],[glowcap,'Glowcaps','#74ffbf'],
   [M.Crystal,'Crystal','#cb8aff'],[M.Glass,'Glass','#a4f6db'],[M.Snow,'Snow','#eff7ff'],

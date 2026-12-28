@@ -67,6 +67,7 @@ import { burstAt,revealSeconds } from './boss-ending.ts';
 import { pickupPose } from './pickup-pose.ts';
 import { armourFor,baseArmour } from './hero-armour.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
+import {powderView} from './powder-art.ts';
 import {oilFireView} from './desert-art.ts';
 import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
 import {rangedArt} from './ranged-art.ts';
@@ -218,7 +219,7 @@ const AMBUSH_WARP_TIMES=[...AMBUSH_WARP_START.trolls,AMBUSH_WARP_START.wizard];
 const GLIMPSE_WARP_TIMES=[PORTAL_GLIMPSE_SECONDS*PORTAL_GLIMPSE_WARP_FRACTION];
 const PACK_WARP_TIMES=[...PORTAL_PACK_WARP.trolls,PORTAL_PACK_WARP.wizard];
 const FLOW_VOLUME_BLEND=1-Math.exp(-STEP*7);
-type ToolTarget = {x:number;y:number;crate?:Crate;monster?:PatrolMonster;thorn?:{x:number;y:number}};
+type ToolTarget = {x:number;y:number;barrel?:boolean;crate?:Crate;monster?:PatrolMonster;thorn?:{x:number;y:number}};
 type CrateVisual = {mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;fire?:ReturnType<typeof lavaBurnEffect>};
 type Aim = ToolAim;
 
@@ -595,7 +596,8 @@ async function start() {
   }
   const lavaBurn=lavaBurnEffect(texture);
   const oilView=oilFireView(texture);
-  scene.add(oilView.root);
+  const powderArt=powderView(texture);
+  scene.add(oilView.root,powderArt.root);
   let oilAudible=false;
   const rollingMiner=rollingMinerModel(texture),rollBall=rollingMiner.group;
   const ballFade=deathFinish(rollBall);
@@ -883,9 +885,15 @@ async function start() {
   }
 
   const sporeColors=[new T.Color(0xeaff58),new T.Color(0x54f99e)];
+  function blastGain(source:{x:number;y:number}){
+    const p=game.player.translation();
+    return combatGain(Math.hypot(source.x-p.x,source.y-p.y),false);
+  }
   function explosionEffect(explosion:{x:number;y:number},spore=false){
     const {x,y}=explosion;
-    playWorldEffect(spore ? 'portalWarp' : 'grenade',explosion);
+    const gain=game.powder && !spore ? blastGain(explosion) : 1;
+    if(!gain)return;
+    playWorldEffect(spore ? 'portalWarp' : 'grenade',explosion,gain);
     flashImpact(x,y,1.8);
     if(spore)impactFlash.material.color.copy(sporeColors[0]);
     for(let i=0;i<graphics.count(32) && bursts.length<fragments.instanceMatrix.count;i++) {
@@ -1510,6 +1518,10 @@ async function start() {
     stage.toggleAttribute('data-story',!!chapter);
     priorPosition=game.player.translation();priorFoot=game.footOffset;
     game.onShatter=shatterTile;
+    if(game.powder)game.powder.onIgnite=p=>{
+      const gain=blastGain(p);
+      if(gain)playWorldEffect('steamHiss',p,gain);
+    };
     game.onCarBell=car=>playWorldEffect('hookHit',car,.55);
     if(game.goldshaft)game.goldshaft.corruption.onWake=({x})=>{
       const pan=T.MathUtils.clamp((x-game.player.translation().x)/7,-.7,.7);
@@ -2251,6 +2263,8 @@ async function start() {
   function toolTarget({direction,keyboard}:Aim):ToolTarget|null {
     if(game.dead || game.stunned || game.crates.carried || usesAmmo(tool) || tool==='grapple' || tool==='hands' && game.holdingSnowball) return null;
     if(tool==='pickaxe' || tool==='shovel') {
+      const keg=game.powder?.target(game.player.translation(),direction);
+      if(keg)return keg;
       const target=game.monsterTarget(direction,tool,keyboard);
       if(target) return target;
     }
@@ -2274,7 +2288,7 @@ async function start() {
   function startSwing(aim:Aim) {
     if(game.stunned || usesAmmo(tool) || tool==='drill' || tool==='grapple' || swing || game.rolling || game.crates.carried || game.digCooldown>0) return false;
     const t=toolTarget(aim);
-    const objectTarget=t?.crate || t?.monster || t?.thorn;
+    const objectTarget=t?.barrel || t?.crate || t?.monster || t?.thorn;
     const corner=aimsAtPickaxeCorner(aim) && !objectTarget;
     let strike=aim.direction;
     let facing=Math.abs(strike.x)>.12 ? Math.sign(strike.x) : game.facing;
@@ -2359,6 +2373,11 @@ async function start() {
         return;
       }
       if(tool==='pickaxe' || tool==='shovel') {
+        const keg=game.powder?.strike(game.player.translation(),swing.aim.direction);
+        if(keg){
+          flashImpact(keg.x,keg.y,.7);
+          return;
+        }
         const hit=game.strikeMonster(swing.aim.direction,tool,swing.aim.keyboard);
         if(hit) {
           swing.blocked=hit.monster.blockFlash>0;
@@ -2375,7 +2394,7 @@ async function start() {
           return;
         }
       }
-      const t=tool==='hands' || tool==='shovel' || swing.target?.monster ? toolTarget(swing.aim) : swing.target ?? toolTarget(swing.aim);
+      const t=tool==='hands' || tool==='shovel' || swing.target?.monster || swing.target?.barrel ? toolTarget(swing.aim) : swing.target ?? toolTarget(swing.aim);
       if(t?.crate && tool==='hands' && game.crates.grab(t.crate)) {
         playWorldEffect('handsLift',t);
         swing=queuedAim=undefined;
@@ -2408,7 +2427,7 @@ async function start() {
           hitStop=2;
         }
       }
-      else if(!t?.crate && !t?.monster) digSwing(swing.aim,t);
+      else if(!t?.crate && !t?.monster && !t?.barrel) digSwing(swing.aim,t);
     }
     if(swing.tick>=SWING_TICKS) swing=undefined;
   }
@@ -4117,6 +4136,7 @@ async function start() {
         tide:'The tide swept you away. Jump the wave when the bell rings.',
         pinch:'A giant crab caught you.',sabre:game.expedition && game.defeatedByBoss?'Duck under the Helmsman’s blade.':'A pirate cut you down.',cannon:'A cannonball knocked you out.',
         stab:'A pirate ran you through.',pistol:'Duck under the captain’s pistol shot.',
+        blast:'Back away when the fuse starts to hiss.',
         grenade:'Move clear of the captain’s grenade.',parrot:'Duck when the parrot swoops down.',
         hazard:'You fell into the abyss.'
       }[game.respawnReason];
@@ -4379,6 +4399,7 @@ async function start() {
         carryGrips.instanceMatrix.needsUpdate=true;
       }
     }
+    powderArt.update(game.powder,p.x,p.y,game.simulationTime);
     const nearOil=oilView.update(game.oil,p.x,p.y,game.simulationTime);
     if(nearOil && !oilAudible && !game.onFire && !portalTravel)playWorldEffect('burnIgnite',p,.65);
     oilAudible=nearOil;
@@ -5084,20 +5105,21 @@ async function start() {
     const aimHidden=!!riding || !!portalTravel || tool==='drill' && (game.drillCoolingDown || game.goldshaft?.drillBroken);
     const t=aimHidden || (showAimTiles && tool==='drill') ? null :
       (tool==='hands' || tool==='shovel' ? null : pending?.target) ?? toolTarget(previewAim);
-    const objectTarget=t?.crate || t?.monster || t?.thorn;
+    const objectTarget=t?.barrel || t?.crate || t?.monster || t?.thorn;
     const activeCrate=t?.crate && game.crates.active.has(t.crate.collider.handle) ? t.crate : null;
     const activeMonster=t?.monster?.hearts ? t.monster : null;
+    const activeKeg=t?.barrel ? t : null;
     const activeThorn=t?.thorn && game.jungle?.hasThorn(t.thorn,game.cave.solid) ? t : null;
     const diagonalHits=t && !objectTarget && aimsAtPickaxeCorner(previewAim)
       ? game.diagonalDigHits(t.x,t.y,previewAim.direction,p) : undefined;
     const targetTiles=diagonalHits?.map(hit=>hit.tile) ?? (t && !objectTarget
       ? game.digTiles(t.x,t.y,terrainTool(),previewAim.direction,previewAim.keyboard,p) : []);
     const primaryTile=targetTiles[0];
-    reticle.visible=t!==null && (objectTarget ? !!(activeCrate || activeMonster || activeThorn) :
+    reticle.visible=t!==null && (objectTarget ? !!(activeCrate || activeMonster || activeThorn || activeKeg) :
       !showAimTiles && primaryTile!==undefined);
     reticle.scale.set(activeThorn ? 1.12 : objectTarget ? .86 : 1,objectTarget ? .86 : 1,1);
-    if(activeCrate || activeMonster || activeThorn) {
-      const point=activeThorn ?? (activeCrate ? activeCrate.body.translation() : activeMonster!.center);
+    if(activeCrate || activeMonster || activeThorn || activeKeg) {
+      const point=activeKeg ?? activeThorn ?? (activeCrate ? activeCrate.body.translation() : activeMonster!.center);
       reticle.position.set(point.x,point.y,1.30);
     } else if(primaryTile!==undefined) reticle.position.set(primaryTile%game.cave.width+.5,Math.floor(primaryTile/game.cave.width)+.5,.71);
     tileGizmos.visible=false;

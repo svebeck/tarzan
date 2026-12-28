@@ -13,6 +13,7 @@ import { CRATE_HALF, Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
 import { capacity,readAmmo,starterAmmo,usesAmmo,type Ammo,type AmmoType,FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
 import { drillAim, pickaxeAim } from './tool-aim.ts';
+import { Powder } from './powder.ts';
 import { OilFire } from './oil-fire.ts';
 import type {Flood} from './flood.ts';
 import {meltGate, quarryLift, tarnValve, type AlpinePass} from './alpine-pass.ts';
@@ -93,7 +94,7 @@ const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
-type DamageCause = 'vaultKey' | 'radiation' | 'sickness' | 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
+type DamageCause = 'blast' | 'vaultKey' | 'radiation' | 'sickness' | 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
   | 'pinch' | 'sabre' | 'tide' | 'spark' | 'horn' | 'seed' | 'stab' | 'cannon' | 'pistol' | 'grenade' | 'parrot' | 'cactus' | 'mummy' | 'snowball'
   | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'knight' | 'skeleton' | 'vampire' | 'ram' | 'lavaFly' | 'shock' | 'fireball' | 'sunfin'
   | 'rimebell' | 'capling' | 'cinderRay';
@@ -227,6 +228,7 @@ export class Game {
       this.rememberCheckpoint();
     }
   }
+  readonly powder?:Powder;
   readonly oil:OilFire;
   physics = new RAPIER.World({ x: 0, y: -25 });
   player: RAPIER.RigidBody;
@@ -551,7 +553,9 @@ export class Game {
     this.goldshaft=level?.goldshaft;
     if(this.goldshaft)this.hearts=this.maxHearts;
     this.torches=new WallTorches(level?.torches,seed);
+    if(this.surface || this.goldshaft)this.powder=new Powder(this.cave,this.goldshaft);
     this.cave.onTileBroken=(x,y,m)=>{
+      this.powder?.broken(x,y);
       this.goldshaft?.excavate(x,y);
       this.onShatter?.(x,y,m);
     };
@@ -1157,19 +1161,27 @@ export class Game {
     return true;
   }
 
-  private explode(p:RAPIER.Vector){
+  private explode(p:RAPIER.Vector,powder=false){
+    const player=this.player.translation();
+    if(powder && !this.dead && !this.attackRecovery && this.brew!=='ghost' &&
+       Math.hypot(player.x-p.x,player.y-p.y)<2.6 && this.powder?.clear(p,player)){
+      this.knockBack('blast',Math.sign(player.x-p.x) || this.facing);
+    }
     this.blasts.push({x:p.x,y:p.y,age:0});
     for(const enemy of this.monsters){
       if(!enemy.hearts || enemy.dive || enemy.concealed)continue;
       for(const target of enemy.damageCentersFrom(p.x)){
         const dx=target.x-p.x,dy=target.y-p.y;
-        if(Math.hypot(dx,dy)>3 || this.physics.castRay(new RAPIER.Ray(p,{x:dx,y:dy}),1,true,RAPIER.QueryFilterFlags.ONLY_FIXED))continue;
+        if(Math.hypot(dx,dy)>3)continue;
+        if(powder ? !this.powder?.clear(p,target) :
+           this.physics.castRay(new RAPIER.Ray(p,{x:dx,y:dy}),1,true,RAPIER.QueryFilterFlags.ONLY_FIXED))continue;
         this.damageMonster(enemy,Math.sign(dx) || this.facing,'bombs');
         break; // One blast can reach both eyes, but only deals damage once.
       }
     }
     // Resolve cover against the intact wall before opening the passage.
-    this.cave.blast(p.x,p.y);
+    if(this.powder)this.powder.blast(p,this.oil);
+    else this.cave.blast(p.x,p.y);
   }
 
   private updateMissiles(){
@@ -1185,6 +1197,13 @@ export class Game {
       const limit=wall?.time_of_impact ?? STEP;
       const hit=this.projectileTarget(shape,shot,v,limit);
       const elapsed=hit?.elapsed ?? limit;
+      if(!bomb && this.powder){
+        const speed=Math.hypot(v.x,v.y) || 1;
+        if(this.powder.strike(shot,{x:v.x/speed,y:v.y/speed},speed*elapsed+.34)){
+          this.missiles.splice(i,1);
+          continue;
+        }
+      }
       shot.x+=v.x*elapsed;
       shot.y+=v.y*elapsed;
       if(bomb && !hit && shot.remaining>0){
@@ -1300,6 +1319,7 @@ export class Game {
     }
     this.drillDirection=dir;
     const struck=this.strikeMonster(dir,'drill')?.monster;
+    if(!struck)this.powder?.strike(this.player.translation(),dir,1.3);
     if(!submerged && this.expedition && struck && (struck.king || struck.demon || struck.blackKnight)){
       // The bit heats against royal armour even when it hits no terrain.
       this.drillHeat+=this.expedition.relics.has('cooler') ? .14 : .22;
@@ -1310,7 +1330,7 @@ export class Game {
     const removed=this.cave.drillAhead(p.x,p.y,dir.x,dir.y,(material,i)=>{
       if(MATERIAL_HARDNESS[material]>MATERIAL_HARDNESS[cutMaterial]) cutMaterial=material;
       if(!submerged) this.heatDrill(material);
-      if(!submerged && material===Material.OilShale && this.drillHeatFraction>=.7)this.oil.drill(i);
+      if(!submerged && material===Material.OilShale && this.drillHeatFraction>=.7)this.oil.igniteEdges(i);
     });
     if(removed)this.goldshaft?.wearTool('drill',removed);
     this.drillImpact=face ?? (removed ? {x:p.x+dir.x*1.05,y:p.y+dir.y*1.05,material:cutMaterial} : null);
@@ -1440,6 +1460,7 @@ export class Game {
       const shift=-this.goldshaft.offset;
       this.goldshaft.shift(this.cave,0);
       this.oil.reindex(shift);
+      this.powder?.reindex(shift);
       this.monsters=this.goldshaft.residents(this.cave,[],0);
       this.pickedUp.length=0;
     }else this.restoreStoryProgress();
@@ -2456,6 +2477,7 @@ export class Game {
       this.worldBoss.commanding=!!this.expedition && this.army.some(m=>m.hearts>0);
     }
     this.updateMissiles();
+    this.powder?.step(STEP,this.oil,c=>this.explode(c,true));
     this.updateSnowballs();
     let p=this.player.translation(), v=this.player.linvel();
     const stopped=axis!==0 && v.x*axis<vx*axis*.45;

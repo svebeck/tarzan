@@ -444,6 +444,18 @@ export class Goldshaft {
   readonly feedback:MineFeedback;
   readonly newStock:Set<number>;
   get surface(){return surface+this.offset;}
+  // Use world depth so revisiting a streamed shelf always gives the same site.
+  *powderShelves(){
+    // Abandoned charges beside the rich end wall can free its ore.
+    for(const {floor,x,side,radius,d} of this.rooms(0,mineHeight)){
+      if(hash(this.seed+413,x,d)<.55)yield [x+side*radius,floor-1] as const;
+    }
+    const first=Math.max(0,Math.ceil((this.surface-mineHeight-18)/28));
+    for(let n=first;18+n*28<this.surface;n++){
+      const d=18+n*28;
+      yield [center+(hash(this.seed+412,0,n)<.5 ? -2 : 2),this.surface-d-1] as const;
+    }
+  }
   get fuelLimit(){return 3+Math.min(3,this.tanks)*1.5;}
   depth(y:number){return Math.max(0,Math.round(this.surface+.8-y));}
   constructor(seed:number,save?:MineSave,cuts:Excavations=new Map(),chart=new Map<number,Uint8Array>()){
@@ -1593,6 +1605,10 @@ export class Goldshaft {
           material=M.Tungsten;
           ore=row===4 && r===0 ? seam.value+4 : 0;
         }
+        // Natural powder pockets outside the main bore. Later carving still
+        // takes precedence for rooms, arena floors and reinforced seams.
+        if(d>22 && Math.abs(r)>6 && material===M.Stone && !ore &&
+           hash(seed+411,Math.floor(x/2),d)<.018)material=M.Blaststone;
         // Sample before applying cuts. Player tunnels can drain a pocket,
         // but must never become new sources when the window reloads.
         this.pools.sample(i,d>=34 && Math.abs(r)>32 && material===M.Air);
@@ -1828,6 +1844,7 @@ export class Goldshaft {
     this.shift(game.cave,offset);
     game.grapple.shift(dy);
     game.oil.reindex(dy);
+    game.powder?.reindex(dy);
     game.monsters=this.residents(game.cave,game.monsters,dy);
     for(const drop of game.rewards.drops)drop.y+=dy;
   }
