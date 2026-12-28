@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {depthArt,enhancements} from './depths-art.ts';
+import {buriedShell} from './mine-echo-art.ts';
+import {pit} from './abyss.ts';
 import {glow} from './art.ts';
 import {spriteMap,spritePart} from './pixel-sheet.ts';
 import {alignActorSprites} from './pixel-sheet.ts';
@@ -148,6 +150,8 @@ export function treasurePixels(t:typeof treasures[number]){
 
 export function explorationArt(texture:T.Texture){
   const group=new T.Group();
+  const crown=treasures.find(item=>item.id==='crown')!;
+  const shell=buriedShell(group,texture,crown.x,pit.floor-.9);
   const vaultTrim=royalSockets(),depths=depthArt(group);
   group.add(vaultTrim.group);
   const shutters=bolts.map(({x,y,inside,height})=>{
@@ -233,9 +237,10 @@ export function explorationArt(texture:T.Texture){
   const wing=pixelRig();
   wing.piece(icons.glider,0,0,0,8,7);
   wing.group.scale.set(3.2,2.4,1);group.add(wing.group);
-  return {group,update(g:Game,x:number,y:number,time:number,pickupFrames:boolean){
+  return {group,shell,update(g:Game,x:number,y:number,time:number,pickupFrames:boolean){
     const e=g.expedition;
     group.visible=!!e;if(!e)return;
+    shell(e.relics.has('crown') && e.newReward?.id!=='crown' ? Infinity : -1);
     vaultTrim.update(g,x,y);
     depths(g,x,y,time);
     shutters.forEach((show,i)=>show(e.shortcuts[i].door.lift));

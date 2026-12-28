@@ -1,4 +1,6 @@
-import type * as T from 'three';
+import * as T from 'three';
+import {glow} from './art.ts';
+import {resonance,shellBeats} from './heartbeat.ts';
 import {spritePart,recolor} from './pixel-sheet.ts';
 import type {MineEchoes} from './mine-echoes.ts';
 
@@ -260,7 +262,51 @@ export const gazeFrames=[0,2,4,6,8,10,12].map(open=>socket.map((row,y)=>{
   }).join('');
 }));
 
-export function echoArt(root:T.Group){
+// Three brass cuts in the lip of the shell. Their spacing follows the
+// spiral rather than floating a separate symbol over the collectible.
+function shellStamp(root:T.Group,texture:T.Texture){
+  const group=new T.Group();
+  const cut=['.kk.','kywk','kgck','kcbk','.kk.'];
+  const inlays=[[-6,-7],[0,-9],[6,-7]].map(([x,y])=>{
+    const mesh=spritePart([cut,4,5,2,2]);
+    mesh.position.set(x/22,y/22,.04);
+    group.add(mesh);
+    return mesh;
+  });
+  const light=glow(texture,0x52ffe3,3,3,0,0,.01,0);
+  group.add(light);
+  root.add(group);
+  return (x:number,y:number,age:number)=>{
+    group.visible=age>=0;
+    if(!group.visible)return;
+    group.position.set(x,y+1.12/7,1.12);
+    const {count,pulse}=resonance(age);
+    light.material.opacity=.23+.68*pulse;
+    inlays.forEach((cut,i)=>{
+      cut.visible=i<count;
+      cut.material.color.setScalar(i===count-1?1+pulse*3:1);
+    });
+  };
+}
+
+export function buriedShell(root:T.Group,texture:T.Texture,x:number,y:number){
+  const stone=spritePart([singingShell,22,22,11,11]);
+  stone.position.set(x,y+1/7,1);
+  stone.material.transparent=true;
+  stone.material.alphaTest=.01;
+  stone.material.depthWrite=false;
+  root.add(stone);
+  const stamp=shellStamp(root,texture);
+  return (age:number)=>{
+    stone.visible=age>-.58;
+    stone.material.opacity=T.MathUtils.smoothstep(age,-.58,0);
+    stamp(x,y,age);
+    if(stone.visible)stone.material.color.setScalar(.85+resonance(age).pulse);
+  };
+}
+
+export function echoArt(root:T.Group,texture:T.Texture){
+  const stamp=shellStamp(root,texture);
   const art=fossils.map(rows=>spritePart([rows,rows[0].length,rows.length,rows[0].length/2,11]));
   const pool:typeof art=[];
   const tip=spritePart([barb,16,11,8,11]);
@@ -273,6 +319,7 @@ export function echoArt(root:T.Group){
   root.add(eye,tip,...limbs);
   return (e:MineEchoes,cx:number,cy:number,hw:number,hh:number,time:number)=>{
     let n=0;
+    stamp(e.shell?.x??0,e.shell?.y??0,e.lit ? e.song-shellBeats[0] : -1);
     for(const s of e.sites.values()){
       if(Math.abs(s.x-cx)>hw+1 || Math.abs(s.y-cy)>hh+1)continue;
       const singing=e.lit && s===e.shell;

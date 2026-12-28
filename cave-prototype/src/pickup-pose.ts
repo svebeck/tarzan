@@ -238,7 +238,10 @@ export function pickupPose(texture:T.Texture){
         item.position.set(wrist.x/22,(wrist.y+3)/22,.08);
         light.position.set(item.position.x,item.position.y+rows.length*item.scale.y/44,0);
       }
-      halo.material.opacity=shine*1.25;
+      // Only the crown is held past the usual lift. Keep a soft light on
+      // the prize while the three cuts wake up under the player's feet.
+      const hold=T.MathUtils.smoothstep(t,.8,1.3);
+      halo.material.opacity=shine*1.25+hold*(.38+.12*Math.sin(t*5));
       core.material.opacity=shine;
       const angle=.42*t;
       rays.forEach((ray,i)=>{

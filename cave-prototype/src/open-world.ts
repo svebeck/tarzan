@@ -1,4 +1,5 @@
 import {coastalPass} from './coastal-pass.ts';
+import {foundry,carveBorerGallery} from './iron-centipede.ts';
 import {firstDescent} from './first-descent.ts';
 import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
 import {galleryRoosts,populateCaverns} from './cavern-life.ts';
@@ -51,6 +52,7 @@ export function alpineAt(x:number,y:number) {
   return y>88+depth && surfaceRegion(x).sky==='snow';
 }
 export function locationAt(surface:Uint8Array,x:number,y:number) {
+  if(x>=210 && x<=242 && y>=foundry.y-1 && y<foundry.y+7)return 'The Iron Gallery';
   if(x>=253 && x<349 && y>=3 && y<10)return x<283?'The Hollow Heart':'Ashen Crossing';
   if(insideVault({x,y}))return 'Royal vault';
   if(x>=389 && x<393 && y>=burialChamber.y && y<179)return 'Tomb lift';
@@ -58,7 +60,7 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
   if(y<depth+3)return settlementAt(x,y)?.name ?? deepName(x,y);
   const ground=surface[Math.max(0,Math.min(surface.length-1,Math.floor(x)))]-depth;
   y-=depth;
-  if(x>=285 && x<310 && y>=39 && y<49)return 'Wizard’s gallery';
+  if(x>=285 && x<310 && y>=39 && y<49)return 'Locksmith’s gallery';
   if(x>=290 && x<304 && y>=49 && y<66)return 'Bell shaft';
   if(x>=citadel.left && x<citadel.right && y>=keep.top && y<citadel.base) return 'Castle stairs';
   if(x>=citadel.left && x<citadel.right && y>=citadel.base && y<124) {
@@ -79,8 +81,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
   if(x>=565 && x<594 && y>=111)return 'Mirror lake';
   if(x>=593 && x<618 && y>=137)return 'Sky ledges';
   if(x>=594 && x<613 && y>=119)return 'High camp';
-  if(x>=613 && y>=122)return 'Yeti summit';
-  if(x<30 && y>=94)return y>=100 ? 'Crow’s nest' : 'The Black Gale';
+  if(x>=613 && y>=122)return 'Bellwing summit';
+  if(x<30 && y>=94)return y>=100 ? 'Crow’s nest' : 'The Silent Bell';
   if(x>=30 && x<46 && y>80 && y<93)return 'Sunken vault';
   if(x>=30 && x<68 && y>=91)return 'Smuggler’s cove';
   if(y>=ground-3) return surfaceRegion(x).name;
@@ -97,8 +99,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33;
-export const worldVersion=33;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34;
+export const worldVersion=34;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -588,12 +590,11 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const sunKing=version>=21 ? {...burialChamber,y:burialChamber.y-depth} : oldSunKing;
   patrols.push(
     bossPatrol('bear',version>=30 ? lair : {x:198,y:118,left:188,right:204}),
-    bossPatrol('captain',{x:16,y:95,left:8,right:27}),
-    bossPatrol('pharaoh',{...sunKing,left:369,right:381}),
-    bossPatrol('serpent',{...riverCoil,left:440,right:455}),
-    {kind:'knight',king:true,shockBounds:vault,x:throneX,y:13,left:321,right:347},
-    ...[330,340].map(x=>({kind:'knight' as const,blackKnight:true,x,y:13,left:320.8,right:347})),
-    ...[380,372,378,370].map(x=>({kind:'mummy' as const,summon:true,x,y:sunKing.y,left:369,right:381}))
+    bossPatrol('captain',{x:16,y:95,left:8,right:27,haunted:version>=34}),
+    bossPatrol('pharaoh',{...sunKing,left:370,right:380,guardian:'scarab'}),
+    bossPatrol('serpent',{...riverCoil,left:439,right:455,guardian:'orchid'}),
+    {kind:'knight',king:true,echoKing:true,shockBounds:vault,x:throneX,y:13,left:321,right:347},
+    ...(['lance','bellHammer'] as const).map((sentry,i)=>({kind:'knight' as const,blackKnight:true,sentry,x:330+10*i,y:13,left:320.8,right:347})),
   );
   if(version>=18){
     patrols.push(mineSpider);
@@ -609,8 +610,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   }
   const level:AuthoredLevel={rollPassages,
     mangrove:river ? mangrove : undefined,
-    wizard:{floor:39+depth,west:288,east:302},keyDoor:{x:318.5,y:13},
-    yeti:highPass ? summit : {x:630,y:122,landing:{x:614,y:113}},
+    locksmith:{x:302,y:39+depth,left:286,right:309},keyDoor:{x:318.5,y:13},
+    yeti:highPass ? {...summit,bellwing:true} : {x:630,y:122,landing:{x:614,y:113}},
     webSpider:{x:163,y:39,left:151,right:174,arenaLeft:148,dropSpots:[{x:151,y:39.8},{x:174,y:39.8}]},
     surface,layout:{width,height,solid,water,lava,swamp},ladders,patrols,crates:[],
     spawn:{x:141.5,y:99},startingGear:[],
@@ -654,12 +655,13 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(version>=27)carveSettlements(level);
     if(version>=32)carveCampDescent(level);
     if(version>=33)carveSecrets(level);
+    if(version>=34)carveBorerGallery(level);
     // Mark structural tiles after all carving. The other bosses stand on
     // bedrock, including the court floor opened by the scripted breach.
     const {layout}=level;
     reinforceFloor(layout,6,29,90+depth,95+depth); // hull and deck
     reinforceFloor(layout,15,25,100+depth,105+depth); // grapple route off the ship
-    reinforceFloor(layout,284,286,39+depth,40+depth); // west step in the wizard's hall
+    reinforceFloor(layout,284,286,39+depth,40+depth); // west step in the locksmith's hall
     reinforceFloor(layout,432,457,riverCoil.y+depth-2,riverCoil.y+depth+2);
     reinforceFloor(layout,613,638,summit.landing.y+depth-2,summit.y+depth+3);
     if(version>=21)reinforceFloor(layout,361,382,burialChamber.y-2,burialChamber.y);

@@ -3,7 +3,7 @@ import {arenas,type Point} from './exploration.ts';
 import {portals,relicClues,safeLanding,socketFor,type Passage} from './relic-portals.ts';
 import {seals} from './royal-seals.ts';
 import {center,floor,tombRunes,type RuneId} from './tomb.ts';
-import {upgrades} from './upgrades.ts';
+import {isUpgrade,upgrades} from './upgrades.ts';
 import {palette} from './pixel-palette.ts';
 
 type Lead={text:string;focus?:Point};
@@ -42,7 +42,7 @@ function runeClue(game:Game,id:RuneId){
   const e=game.expedition!;
   switch(id){
     case 'tideRune':return e.relics.has('tank') ? 'Dive below the flooded cathedral. Breathe under the dome.' :
-      'The River Coil guards an air tank for the flooded dive.';
+      'The Orchid Viper guards an air tank for the flooded dive.';
     case 'emberRune':return e.relics.has('thermo') ? 'Dive west under the basalt. Cool off on the islands.' :
       'Find the Thermo Suit at the foot of the caldera’s east ladder.';
     case 'frostRune':return game.owned.has('jet') ? 'Fly up the ice shelves. Land between flights to refuel.' :
@@ -83,7 +83,7 @@ function objective(game:Game){
   if(e.sealCount<seals.length)return 'Select a region for a guardian clue.';
   if(!e.tomb.opened)return 'Find the three runes for the Old King’s Tomb.';
   if(game.hasKey)return 'Bring the key and seals to the Royal Vault.';
-  return e.won.has('wizard') ? 'Pick up the key in the wizard’s gallery.' : 'Defeat the wizard for the vault key.';
+  return e.won.has('wizard') ? 'Pick up the key in the Locksmith’s gallery.' : 'Defeat the Royal Locksmith for the vault key.';
 }
 
 function sealPage(game:Game):Page{
@@ -97,7 +97,7 @@ function sealPage(game:Game):Page{
     if(earned && reward && reward!=='key' && reward!=='crown'){
       if(reward==='tank' || reward==='bearskin'){
         if(!e.relics.has(reward))unclaimed=reward==='tank' ? 'Air tank' : 'Bearskin Armour';
-      }else if(!game.owned.has(reward))unclaimed=upgrades[reward].name;
+      }else if(isUpgrade(reward) && !game.owned.has(reward))unclaimed=upgrades[reward].name;
     }
     const lead=!earned ? {text:s.route,focus:surveyed(game,a.x,a.y+1)?{x:a.x,y:a.y+1}:undefined} :
       unclaimed ? {text:unclaimed+' left behind · Return to the guardian’s arena.',focus:{x:a.x,y:a.y+.8}} :

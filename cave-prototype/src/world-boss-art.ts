@@ -235,48 +235,72 @@ export function driftwoodArt(scene:T.Scene) {
   }};
 }
 
+// A salt-stained sail hangs in strips from its yard. Tears expose the sky
+// and rigging, leaving the hook's lantern as the only warm light overhead.
+function wreckedSail(r:ReturnType<typeof panel>['rect'],x:number,top:number){
+  for(let n=-73;n<=73;n++){
+    const fold=Math.abs((n+93)%31-15);
+    const tear=Math.abs((n+83+x)%39-18);
+    const edge=12+Math.round(9*Math.sin(.11*n+x))+(n*n>>8);
+    const length=84-edge-Math.max(0,34-4*tear)-Math.abs(n*11+x)%6;
+    const cloth=fold<2 ? '#749293' : fold<5 ? '#527484' : fold<10 ? '#39536c' : '#263752';
+    const split=Math.abs(n+(x===320?18:-21));
+    const hole=split<10 ? 12-split : 0;
+    r(x+n,top-length,1,length,'#19213b');
+    if(hole && length>38){
+      // Frayed, dark slit with a narrow salt crust.
+      r(x+n,top-23+hole,1,23-hole,cloth);
+      r(x+n,top-length+2,1,length-25-hole,cloth);
+      r(x+n,top-24-hole,1,2,'#83a7a5');
+    }else r(x+n,top-length+2,1,length-2,cloth);
+    if(n%7===0)r(x+n,top-length-5,1,7,'#527484');
+  }
+}
+
 export function galleon(root:T.Group,coastal=false) {
   // The sandbox cutter has a shorter hull. Keep the source pixel grid
   // intact and fit its rail to the deck at y=95.
   const {rect:r}=coastal ? panel(root,17.5,90,-.52,24,15,24) : panel(root,75,20,-.52,48,30,12);
-  const ink='#21152b',gold='#ecaa43';
+  const ink=coastal?'#16162b':'#21152b',gold=coastal?'#9e8960':'#ecaa43';
   for(let i=0;i<90;i++) {
     const inset=Math.round((90-i)**2/115);
     r(16+inset,10+i,544-2*inset,1,ink);
-    r(21+inset,10+i,534-2*inset,1,i%10<2?'#442039':'#7e3940');
+    r(21+inset,10+i,534-2*inset,1,coastal ? (i%10<2?'#1f2038':'#3e3647') : i%10<2?'#442039':'#7e3940');
   }
   for(const x of [140,320,463]) {
     const h=x===320?334:284;
     r(x-6,97,13,h-97,ink);r(x-4,97,6,h-97,'#874539');
-    for(let i=0;i<78;i++) {
+    if(coastal)wreckedSail(r,x,h-42);
+    else for(let i=0;i<78;i++) {
       const s=Math.floor(11*Math.sin(i/25));
       r(x-69-s,h-43-i,138+2*s,1,ink);
       r(x-66-s,h-43-i,132+2*s,1,i%26===0?'#532136':i>62?'#8f2139':'#bd3043');
       r(x-63-s,h-43-i,4,1,'#fc7e48');
     }
-    if(coastal){
-      for(const a of [-1,1])for(let i=0;i<78;i++){
-        const w=Math.round(66+11*Math.sin(i/25));
-        const edge=x+a*w;
-        r(edge-(a>0?9:0),h-43-i,10,1,a>0?'#781e39':'#e54738');
-        r(x+a*(w-15),h-43-i,2,1,'#88203b');
-        r(x+a*(24+Math.round(4*Math.sin(i/25))),h-43-i,2,1,'#9b223b');
-        if(i>57)r(edge-(a>0?20:0),h-43-i,20,1,'#692039');
-      }
-    }
     r(x-85,h-42,170,7,ink);r(x-84,h-39,168,2,gold);
     const flag=coastal && x===463 ? x : x-70;
-    r(flag,h-8,70,31,ink);
+    if(coastal){
+      for(let j=0;j<28;j++){
+        const w=30+Math.round(16*Math.abs(Math.sin(j*.27)))+j%5;
+        r(x===463?x:x-w,h-8+j,w,1,j===27?'#56687b':ink);
+      }
+    }else r(flag,h-8,70,31,ink);
     for(let i=0;i<2;i++) {
       const a=i?1:-1;
       for(let j=0;j<90;j++) r(x+a*j,h-41-j*2,2,3,ink);
-      for(let j=0;j<20;j++) r(x-37+a*(j-10)*2,h-34+j,3,2,'#ede3be');
+      if(!coastal)for(let j=0;j<20;j++) r(x-37+a*(j-10)*2,h-34+j,3,2,'#ede3be');
     }
-    for(const [j,row] of ['..#####..','.#######.','##..#..##','##..#..##','.#######.','..#.#.#..'].entries())
+    if(!coastal)for(const [j,row] of ['..#####..','.#######.','##..#..##','##..#..##','.#######.','..#.#.#..'].entries())
       [...row].forEach((p,i)=>{if(p==='#')r(flag+20+i*3,h+14-j*3,3,3,'#ffe9b6');});
   }
-  for(let x=34;x<550;x+=26) {r(x,100,6,22,ink);r(x,120,7,4,gold);}
-  r(34,116,512,5,ink);r(34,119,512,2,gold);
+  for(let x=34;x<550;x+=26) {
+    const split=coastal && (x===112 || x===242 || x===398);
+    r(x,100,6,split?9:22,ink);
+    if(split){r(x+1,108,2,6,gold);continue;}
+    r(x,120,7,4,gold);
+    if(coastal && x<528){r(x,116,26,5,ink);r(x,119,26,2,gold);}
+  }
+  if(!coastal){r(34,116,512,5,ink);r(34,119,512,2,gold);}
   // The rear plane is hidden by the solid deck. Fit the gunwale and ports
   // to the front of the reinforced timber, below the diggable top course.
   const {rect:trim}=coastal ? panel(root,17.5,93,.72,21.5,1,44) : panel(root,75.5,26,.72,43,2,22);
@@ -287,7 +311,7 @@ export function galleon(root:T.Group,coastal=false) {
     trim(x,3,7,40,ink);trim(x+1,4,4,38,'#473449');trim(x+1,4,1,38,'#805766');
     for(const y of [6,14,30,38]) trim(x+2,y,2,2,gold);
     if(x+50>=944) break;
-    for(const [radius,color] of [[12,ink],[10,'#b7612b'],[9,gold],[7,ink],[5,'#24324c']] as const) {
+    for(const [radius,color] of [[12,ink],[10,'#b7612b'],[9,gold],[7,ink],[5,coastal && x%4===0?'#218c91':'#24324c']] as const) {
       for(let j=-radius;j<=radius;j++) {
         const w=Math.round(Math.sqrt(radius*radius-j*j));
         trim(x+36-w,22+j,2*w+1,1,color);

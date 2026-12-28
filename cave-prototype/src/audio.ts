@@ -1,3 +1,4 @@
+import {vaultBeats} from './heartbeat.ts';
 import { effectSounds, type ActiveEffect, type EffectSound } from './effect-sounds.ts';
 import {Soundtrack} from './music.ts';
 import {EnemyAmbience,type EnemyCue} from './enemy-ambience.ts';
@@ -25,7 +26,7 @@ type Sound=keyof typeof sounds;
 type PlayingSound={source:AudioScheduledSourceNode;gain:GainNode};
 type Loop=ActiveEffect|'woodlandBirds';
 type ActiveSound={strength:number;submerged:boolean;rate:number;playing?:PlayingSound};
-type Playback={rate?:number;delay?:number;pan?:number;ambient?:boolean};
+type Playback={rate?:number;delay?:number;pan?:number;ambient?:boolean;fadeAfter?:number};
 const varied=new Set<Sound>([
   'shovelDirt','shovelHard','pickaxeDirt','pickaxeHard','shovelSwing','pickaxeSwing','landSoft','landHard',
   'woodThud','rockKnock','oreHit','gemTap','hammer','iceSplit','snowStep','grit','wetStep','scuff','lockSnap','chain'
@@ -232,6 +233,16 @@ export class GameAudio {
     this.playEffect(Math.random()<.55 ? 'caveDripPool' : 'caveDripStone',.70+Math.random()*.30,false,{ambient:true});
   }
 
+  preloadMorning(){
+    if(!this.context)return;
+    for(const cue of ['dad','fallingRocks'] as const)void this.load(cue,this.context);
+  }
+
+  childCry(age:number){
+    if(this.paused || this.muted)return;
+    this.play('dad',false,age);
+  }
+
   preloadRaid() {
     if(!this.context) return;
     for(const cue of ['raid','trollGrunt','help','dad','mum','wizardLaugh'] as const) void this.load(cue,this.context);
@@ -269,8 +280,13 @@ export class GameAudio {
       if(age>.17 || age*rate>=buffer.duration) return;
       if(sound==='drillOverheat' || sound==='hurt' || sound==='drown' || sound==='eelShock')
         this.background?.duck(.36);
-      this.startSound(sound,buffer,Math.max(0,age*rate),false,.004,this.effects,
+      const playing=this.startSound(sound,buffer,Math.max(0,age*rate),false,.004,this.effects,
         strength*(vary ? .92+Math.random()*.16 : 1),this.effectDestination(submerged,options.ambient),rate,Math.max(0,-age),options.pan);
+      if(options.fadeAfter!==undefined){
+        const fadeAt=requested+options.fadeAfter;
+        playing.gain.gain.setTargetAtTime(0,fadeAt,.06);
+        playing.source.stop(fadeAt+.32);
+      }
     });
   }
 
@@ -357,6 +373,68 @@ export class GameAudio {
     ] : [[0,880,.16,.09],[.064,1319,.24,.085]],false);
   }
 
+  stomp(index:number){
+    // Use the quake's first impact, fading out before the loose rocks
+    // clatter. Leave a gap for the next footfall and the child's cry.
+    this.background?.duck(.48);
+    this.rumble(.76+.08*index,.89+.18*index);
+    this.playEffect('fallingRocks',.63+.14*index,false,{rate:.92-.06*index,fadeAfter:.32});
+  }
+
+  tremor(index:number,home=false){
+    this.rumble(home ? .58 : 1.24+.38*index,(home ? .42 : .85)*(1+.4*index));
+    if(!home){
+      this.background?.duck(.65);
+      this.playEffect('fallingRocks',.55+.33*index,false,{rate:.76+.08*index,delay:.1});
+    }
+  }
+
+  // A low rolling impact plus a rougher band audible on small speakers.
+  private rumble(duration:number,volume:number){
+    const ctx=this.context;
+    if(!ctx || this.paused || this.muted)return;
+    const buffer=ctx.createBuffer(1,Math.ceil(duration*ctx.sampleRate),ctx.sampleRate);
+    const samples=buffer.getChannelData(0);
+    const filter=(hz:number)=>1-Math.exp(-2*Math.PI*hz/ctx.sampleRate);
+    const bass=filter(85),body=filter(230),sub=filter(29);
+    let low=0,roll=0,mid=0,grit=0,dc=0;
+    for(let i=0;i<samples.length;i++){
+      const t=i/ctx.sampleRate,n=Math.random()*2-1;
+      low+=bass*(n-low);
+      roll+=bass*(low-roll);
+      dc+=sub*(roll-dc);
+      mid+=body*(n-mid);
+      grit+=body*(mid-grit);
+      const envelope=Math.min(1,t/.038)*(1-t/duration)**1.35;
+      const surge=1+.22*Math.sin(16*t)+.18*Math.sin(29*t+duration);
+      samples[i]=envelope*surge*(3.7*(roll-dc)+1.2*(grit-roll));
+    }
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=buffer;
+    gain.gain.value=volume;
+    source.connect(gain).connect(this.effectDestination(false));
+    const playing={source,gain};
+    this.effects.add(playing);
+    source.onended=()=>{this.effects.delete(playing);source.disconnect();gain.disconnect();};
+    source.start();
+  }
+
+  shellKnock(pan=0){
+    if(this.paused || this.muted)return;
+    this.background?.duck(.36);
+    this.playEffect('familyKnock',.85,false,{rate:.76,pan});
+    this.vaultKnock();
+  }
+
+  vaultKnock(delay=0){
+    this.chime([[delay,96,.24,.14],[delay,191,.15,.066],[delay,648,.05,.034]],false);
+  }
+  vaultKnocks(){
+    for(const delay of vaultBeats)this.vaultKnock(delay);
+  }
+  shipBell(){
+    this.chime([[0,316,.95,.12],[0,637,.63,.064],[0,851,.43,.042],[.012,1570,.21,.023]],false);
+  }
   private chime(notes:[number,number,number?,number?][],submerged:boolean){
     const ctx=this.context;
     if(!ctx || this.paused || this.muted)return;
@@ -504,7 +582,7 @@ export class GameAudio {
       const offset=loop ? 0 : now-requested;
       if(offset>=buffer.duration) return;
       const fade=sound==='woodland' || sound==='woodlandBirds' ? .14 : loop ? .42 : .025;
-      const voice=this.scene==='raid' && sound!=='raid';
+      const voice=sound==='dad' || (this.scene==='raid' && sound!=='raid');
       if(voice)this.background?.duck(buffer.duration-offset);
       this.startSound(sound,buffer,offset,loop,fade,this.playing,1,
         sound==='raid' ? this.musicBus : voice ? this.master : this.background?.ambient);

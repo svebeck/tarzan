@@ -6,6 +6,7 @@ import {Purveyor,sealGold} from './mora.ts';
 import {chambers} from './forgotten-depths.ts';
 import {glassHeart,settlementAt} from './lost-settlements.ts';
 import {passageCamps} from './deep-passages.ts';
+import {stairs} from './deep-world.ts';
 import {depth,raised,deepCamps} from './world-depth.ts';
 import type { Game } from './game.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
@@ -20,6 +21,8 @@ import {lookout,lairFire,lair} from './forest-canopy.ts';
 import {mineFire,mineHeart} from './shovel-mine.ts';
 import {finds,silkCamp} from './underworld.ts';
 import { Material } from './generator.ts';
+import {foundry} from './iron-centipede.ts';
+import {isUpgrade} from './upgrades.ts';
 
 export type Point={x:number;y:number};
 export const coveFire={x:41,y:95};
@@ -50,9 +53,10 @@ export const treasures=[...([
   {id:'heart4',x:31,y:34.8,label:'Heart container'},
   {id:'heart5',x:597,y:94.8,label:'Heart container'},
   ...chambers,glassHeart,
+  {id:'heart13',x:foundry.x,y:foundry.y+.8,label:'Heart container'},
   {id:'heart11',x:293,y:83.8,label:'Heart container'},
   {id:'heart12',x:495.5,y:89.8,label:'Heart container'},
-  {id:'crown',x:260,y:3.8,label:'The crown is yours · Keep exploring!'}
+  {id:'crown',x:260,y:3.8,label:'The crown is yours.'}
 ] as const;
 export type Relic=typeof treasures[number]['id'];
 export const heartContainers=treasures.filter(t=>t.id.startsWith('heart'));
@@ -65,6 +69,7 @@ export const arenas=[...([
   {id:'wizard',x:298,y:39,rx:14,ry:12,reward:'key'},
   ] as const).map(raised),
   {id:'pharaoh',...burialChamber,rx:7,ry:7,reward:'drill'},
+  {id:'centipede',...foundry,rx:11,ry:6.99,reward:'heart13'},
   {id:'king',x:339,y:13,rx:19,ry:8,reward:undefined},
   {id:'demon',x:266,y:3,rx:17,ry:7,reward:'crown'}
 ] as const;
@@ -102,7 +107,9 @@ export class Expedition {
   notice='';
   revision=0;
   gliding=false;
-  wizardFled=false;
+  heardLocksmith=false;
+  readonly answered=new Set<number>();
+  get descentComplete(){return this.answered.size===stairs.length;}
   private echoAt=0;
   constructor(game:Game) {
     this.tomb=new Tomb(game);
@@ -161,7 +168,7 @@ export class Expedition {
     }
     if(arena.id==='demon')this.abyss.clear();
     const kind=arena.reward;
-    if(kind && kind!=='key' && kind!=='bearskin' && kind!=='tank' && kind!=='crown')
+    if(kind && isUpgrade(kind))
       game.pickups.push({kind,x:arena.x,y:arena.y+.8});
     this.revision++;
   }
@@ -179,7 +186,6 @@ export class Expedition {
       }
     }
     if(arena.id==='yeti')game.yeti?.clear();
-    if(arena.id==='wizard')game.duel?.reset();
     boss.slam?.clear();
     if(arena.id==='king' || arena.id==='demon')this.abyss.clear();
     if(arena.id==='king' && boss.hearts)
@@ -306,9 +312,14 @@ export class Expedition {
         continue;
       }
       if(a.id==='demon' && (!this.won.has('king') || p.y>=10 || p.x<pit.left || p.x>=pit.right || p.y<pit.floor))continue;
+      // Wait until the climber is actually in the gallery, below the bell shaft.
+      if(a.id==='wizard' && this.active!==boss &&
+        (p.y<a.y || p.y>a.y+4 || p.x<286 || p.x>309))continue;
       if((a.id==='pharaoh' || a.id==='captain') && p.y<a.y)continue;
-      // Keep damage through a toss and the climb back out of the bowl.
-      const bottom=a.id==='yeti' ? summit.landing.y+depth-1 : a.y-3;
+      // Wait until the climber is on the lip. Falling into the bowl
+      // still lets them climb back without resetting the fight.
+      if(boss.guardian?.kind==='bellwing' && this.active!==boss && (p.x<a.x-9 || p.y<a.y))continue;
+      const bottom=a.id==='yeti' ? summit.landing.y+depth-1 : a.id==='centipede' ? a.y-1 : a.y-3;
       if(boss.hearts && Math.abs(p.x-a.x)<=a.rx && p.y>=bottom && p.y<=a.y+a.ry) {
         next=boss;break;
       }
@@ -317,14 +328,20 @@ export class Expedition {
       this.leave(game);
       this.active=next;
     }
-    if(game.duel && !this.wizardFled && (this.active===game.duel.boss || p.x>=288 && p.x<=314 && p.y>=103+depth && p.y<112+depth)) {
-      this.wizardFled=true;
-      game.duel.courtWarp=this.active===game.duel.boss ? 1 : 0;
+    if(!this.heardLocksmith && !this.won.has('wizard') && p.x>=288 && p.x<=314 && p.y>=103+depth && p.y<112+depth){
+      this.heardLocksmith=true;
       this.revision++;
-      if(this.active!==game.duel.boss && !this.won.has('wizard'))this.notice='The wizard fled below with the vault key!';
+      this.notice='Three knocks from the bell shaft below…';
     }
-    if(game.duel && game.duel.courtWarp>=0)game.duel.courtWarp=Math.min(1,game.duel.courtWarp+1/65);
-    const fire=camps.findIndex(c=>Math.hypot(c.x-p.x,c.y+.8-p.y)<1.25);
+    if(game.hasKey && this.tomb.opened && Math.abs(p.x-275)<3.5){
+      const step=stairs.findIndex(f=>Math.abs(p.y-(f.y-2))<3.8);
+      if(step>=0 && !this.answered.has(step)){
+        this.answered.add(step);
+        this.revision++;
+      }
+    }
+    // The cottage spawn is just east of the hearth, clear of the flames.
+    const fire=camps.findIndex((c,i)=>Math.hypot(c.x-p.x,c.y+.8-p.y)<(i===0?1.65:1.25));
     if(fire!==this.resting){
       this.resting=fire;
       if(fire>=0 && !this.active){
@@ -385,16 +402,23 @@ export class Expedition {
         if(missing.length===1)return missing[0].route;
         return 'Missing seals · '+missing.map(s=>s.region).join(', ');
       }
-      return this.won.has('wizard') ? 'The key is in the wizard’s gallery.' : 'The wizard holds the royal vault key.';
+      return this.won.has('wizard') ? 'The key is in the Locksmith’s gallery.' : 'The Royal Locksmith holds the vault key.';
+    }
+    if(this.active?.centipede)return 'Dig out the soft floor to jam it. Hit the bright joints.';
+    if(this.active?.ghost){
+      const ghost=this.active.ghost;
+      if(ghost.open)return 'The ghost is solid. Strike!';
+      return ghost.phase==='toll' || ghost.phase==='tide' ? 'Jump the tide when the bell rings.' :
+        'Duck under the high sabre cut.';
     }
     if(this.active?.kind==='webSpider')return 'Dodge three webs. Strike when she settles.';
-    if(this.active?.kind==='wizard')return 'Dodge his bolts. He carries the royal vault key.';
-    if(this.active?.boss==='pharaoh')return this.active.commanding ? 'Cut down the guard to break his ward.' : 'Jump his sweep. Strike as his arms drop.';
-    if(this.active?.king)return this.abyss.seated ? 'Leap over the knights as they charge.' : 'Back away from the mace. Jump the shockwave.';
+    if(this.active?.guardian)return this.active.guardian.hint;
+    if(this.active?.king)return this.abyss.seated ? 'Jump the charge and the bell wave. Duck a high thrust.' : 'Jump the sceptre strike. Duck when the sapphire shines.';
     if(this.won.has('king') && p.x>=253 && p.x<348 && p.y<11){
       if(this.won.has('demon'))return this.relics.has('crown') ? 'The crown is yours. The world is open.' : 'Claim the crown in the ashes.';
       if(!this.active?.demon)return 'Follow the demon west across the lava.';
-      switch(this.abyss.round%3){
+      switch(this.abyss.movement){
+        case 3:return this.abyss.enraged ? 'Duck twice, then jump the last voice.' : 'Duck when the masks sing.';
         case 0:return 'Dodge the slam. Jump the shockwave.';
         case 1:return 'Slip behind him when his hand glows.';
         default:return 'Move off glowing cracks.';
@@ -405,7 +429,7 @@ export class Expedition {
     if(p.x>=357 && p.x<393 && p.y>=burialChamber.y && p.y<179){
       if(p.x>=389)return p.y>=175 ? 'Step west to the jungle ladder.' : 'Ride the chain lift up to the jungle ladder.';
       if(p.y<66 && p.x>=361){
-        if(!this.won.has('pharaoh'))return 'Defeat the Sun King beneath the winged sun.';
+        if(!this.won.has('pharaoh'))return 'Defeat the Sun Scarab beneath the winged sun.';
         return game.owned.has('drill') ? 'Drill east to the chain lift.' : 'Take the drill beneath the sun disk.';
       }
       if(!this.won.has('pharaoh') && p.y>=66 && p.x<389){
@@ -499,10 +523,10 @@ export class Expedition {
     if(p.x>=282 && p.x<332 && p.y>=38 && (p.y<73 || p.x<318 && p.y<88)){
       if(p.x<294 && p.y>=83 && p.y<88)return 'The stairs are through the east gate.';
       if(p.y>=73)return 'Descend the stairs to the west.';
-      if(p.y>=65)return p.x<303 ? 'The bell shaft drops to the wizard’s gallery.' : 'The east ladder leads to the gallery.';
-      if(p.y>=51)return 'Descend the bell shaft to the wizard’s gallery.';
-      if(!this.won.has('wizard'))return 'The wizard is west of the ladder.';
-      if(!game.hasKey)return 'Take the key in the wizard’s gallery.';
+      if(p.y>=65)return p.x<303 ? 'The bell shaft drops to the Locksmith’s gallery.' : 'The east ladder leads to the gallery.';
+      if(p.y>=51)return 'Descend the bell shaft to the Locksmith’s gallery.';
+      if(!this.won.has('wizard'))return 'The Royal Locksmith is west of the ladder.';
+      if(!game.hasKey)return 'Take the key in the Locksmith’s gallery.';
       if(!game.keyDoor?.unlocked)return 'Descend the ladder east of the key.';
     }
     if(this.active?.boss==='captain'){
@@ -516,7 +540,6 @@ export class Expedition {
     }
     if(this.active?.boss==='bear')return this.active.pawSlam ?
       'Jump the paw slam. Hit his lowered head.' : 'Jump his charge. Strike from behind.';
-    if(this.active?.boss==='serpent')return 'Dodge the lunge. Strike the glowing head.';
     if(this.active?.kind==='yeti'){
       if(game.yeti?.grabbing || game.yeti?.thrown)return '';
       if(p.y<132)return 'Climb the ladder on the east wall.';
@@ -536,7 +559,7 @@ export class Expedition {
       if(p.x<564 && p.y>=125 && this.relics.has('glider'))return 'Hold Jump to glide across the lake.';
       if(p.x>=565 && p.x<586 && p.y<121)return 'Jump between the floes to stay warm.';
       if(!this.won.has('yeti') && p.x>=586){
-        if(p.x>=605)return 'Beyond the snowbank, climb to the Yeti.';
+        if(p.x>=605)return 'Beyond the snowbank, climb to the summit.';
         if(p.y<132)return 'Rest at the fire above the lake.';
       }
     }
@@ -557,7 +580,7 @@ export class Expedition {
         if(p.y<108 && p.x>=470)return game.jungle?.held ? 'Jump toward the west branch.' : 'Swing west from the ladder.';
         return 'Climb to the glider in the crown.';
       }
-      if(!this.won.has('serpent') && p.x<457)return 'The River Coil guards an air tank.';
+      if(!this.won.has('serpent') && p.x<457)return 'The Orchid Viper guards an air tank.';
       if(!this.relics.has('tank') && p.x<457)return 'Collect the air tank in the middle of the shrine.';
       if(p.x>=479 && !this.relics.has('glider'))return p.y<94 && !game.weighted ? 'Swim up to the ladder.' : 'The ladder leads to the glider.';
       if(p.x>=457 && p.y<94){
@@ -645,8 +668,8 @@ export class Expedition {
       if(p.x>329 && p.x<336 && !this.won.has('pharaoh'))return 'Descend the well beside the oasis.';
     }
     if(p.y<25 && p.x>294 && p.x<315 && game.hasKey && !game.keyDoor?.unlocked)return 'The vault lies east behind a vein of tungsten.';
-    if(p.x>=286 && p.x<=315 && p.y>=103 && p.y<114 && this.wizardFled && !this.won.has('wizard'))
-      return 'Follow the wizard down the east stairs into the dungeons.';
+    if(p.x>=286 && p.x<=315 && p.y>=103 && p.y<114 && this.heardLocksmith && !this.won.has('wizard'))
+      return 'Follow the knocks down the east stairs.';
     if(p.y<30 && p.x>=183 && p.x<244 && !this.relics.has('whistle'))
       return game.ballBoost ? 'Roll east off the ore ramp.' : 'The ore ramp needs a faster launch.';
     if(p.y<26 && p.x>=438 && p.x<493 && !this.relics.has('mill'))

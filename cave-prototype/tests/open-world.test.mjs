@@ -1,3 +1,4 @@
+import {defeatGuardian} from './defeat-guardian.mjs';
 import {finishBoss} from './finish-boss.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -505,17 +506,17 @@ function coastRoute(game,step,advance,place,heart=false){
     let sawOpening=false;
     for(let f=0;f<7200 && captain.hearts;f++){
       const dx=captain.x-pos().x;
-      const guns=captain.arsenal;
-      const t=captain.attackTime,cut=t!==null && t<captain.rules.windup+.15;
-      const duck=guns.action==='pistol' || guns.shot?.kind==='pistol' || guns.flight && !guns.resting ||
-        cut && captain.sabre.move==='stab';
+      const ghost=captain.ghost;
+      const duck=ghost.phase==='draw' || ghost.phase==='cut';
+      const approaching=ghost.waves.some(w=>!w.spent && (pos().x-w.x)*w.dir>0 && Math.abs(pos().x-w.x)<2.7);
+      if(game.grounded && approaching)game.jump();
       if(captain.opening){
         sawOpening=true;
         if(f%21===6)game.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
       }
-      const retreat=(cut && !duck || guns.shot?.kind==='grenade') && Math.abs(dx)<4.65;
-      const approach=Math.abs(dx)>1.6 && (!cut || duck) && guns.shot?.kind!=='grenade';
-      step(retreat ? -Math.sign(dx) : approach ? Math.sign(dx) : 0,{vertical:duck ? -1 : 0});
+      const gap=ghost.open ? 1.25 : 4;
+      step(duck || ghost.phase==='drift' ? 0 : Math.abs(dx)>gap+.15 ? Math.sign(dx) :
+        Math.abs(dx)<gap-.15 ? -Math.sign(dx) : 0,{vertical:duck ? -1 : 0});
     }
     finishBoss(game);
     assert.ok(sawOpening && game.expedition.won.has('captain'));
@@ -690,7 +691,7 @@ for(const [seed,bearFirst,hearts,cache] of [[1479,true,true,false],[42,false,fal
   });
 }
 
-test('walk from the forest, defeat the Spider Queen, roll back through the roots and reach the Sun King via the castle without warping',()=>{
+test('walk from the forest, defeat the Spider Queen, roll back through the roots and reach the Sun Scarab via the castle without warping',()=>{
   fromMine((game,step,advance,place)=>{
     const {e,walkTo}=silkHollow(game,step,advance,place);
     walkTo(165);
@@ -789,22 +790,10 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     const king=game.activeBoss;
     assert.equal(king?.boss,'pharaoh');
     assert.ok(!game.owned.has('drill'));
-    const summoned=new Set();
-    for(let i=0;i<4200 && king.hearts;i++){
-      const army=game.monsters.filter(m=>m.summoned && m.hearts);
-      for(const m of army)summoned.add(m);
-      if(king.hearts>king.rules.hearts*.75)assert.ok(summoned.size<=1);
-      const foes=(army.length ? army : [king]).sort((a,b)=>Math.abs(a.x-pos().x)-Math.abs(b.x-pos().x));
-      const nearest=foes[0];
-      const dx=nearest.x-pos().x;
-      const aim={x:Math.sign(dx),y:0};
-      if(i%21===6 && !game.monsterTarget(aim,'pickaxe',true)?.monster.guarding)game.strikeMonster(aim,'pickaxe',true);
-      if(game.grounded && foes.some(m=>m.attackTime>.32 && m.attackTime<.56 && Math.abs(m.x-pos().x)<3))game.jump();
-      step(Math.abs(dx)>1.65 ? Math.sign(dx) : 0);
-    }
-    assert.equal(summoned.size,game.monsters.filter(m=>m.summoned).length);
+    const phases=defeatGuardian(game,'scarab',step);
+    assert.ok(phases.has('plunge') && phases.has('rush'));
     finishBoss(game);
-    assert.ok(summoned.size>1 && e.won.has('pharaoh'));
+    assert.ok(e.won.has('pharaoh'));
     walkTo(375);
     advance(10);
     assert.ok(game.owned.has('drill'));

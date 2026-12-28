@@ -1,3 +1,4 @@
+import {stairs} from './deep-world.ts';
 import {tombRunes,type RuneId} from './tomb.ts';
 import {depth,upperHeight} from './world-depth.ts';
 import {toolGate} from './shovel-mine.ts';
@@ -10,13 +11,14 @@ import {arenas,type Relic,type Point,type Encounter,camps} from './exploration.t
 import {type Upgrade,type Tool,upgrades} from './upgrades.ts';
 
 export type WorldSave={
+  cottageIntro?:boolean;
   bearskin?:number;bearskinPending?:boolean;
   purse?:import('./mora.ts').Purse;
   version:WorldVersion;bootsOff?:boolean;unbolted?:string[];seed:number;elapsed:number;tool:Tool;
   machines?:string[];
   clearedElites?:string[];
   ammo?:import('./upgrades.ts').Ammo;
-  gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;
+  gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;answered?:number[];
   discovered?:string[];installed?:string[];
   torches?:import('./wall-torches.ts').Torch[];
   oilFires?:[number,number][];
@@ -38,7 +40,7 @@ export function snapshot(game:Game,seed:number,elapsed:number,tool:Tool):WorldSa
     clearedElites:game.monsters.flatMap(m=>m.eliteId && !m.hearts ? [m.eliteId] : []),
     ...e.progress(),oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
     discovered:[...e.discovered],vaultSeen:e.vaultSeen,visited:[...e.visited],camp:e.camp,
-    wizardFled:e.wizardFled,opened:!!game.keyDoor?.unlocked};
+    answered:[...e.answered],wizardFled:e.heardLocksmith,opened:!!game.keyDoor?.unlocked};
 }
 
 export function resumeWorld(seed:number,save?:WorldSave) {
@@ -99,8 +101,8 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     }
     game.bootsOff=!!save.bootsOff;
     e.resumeCamp(save.camp);
-    e.wizardFled=save.wizardFled;
-    if(game.duel && e.wizardFled)game.duel.courtWarp=1;
+    for(const i of save.answered ?? [])if(Number.isInteger(i) && stairs[i])e.answered.add(i);
+    e.heardLocksmith=save.wizardFled; // Legacy field for the upper court encounter.
     for(const i of save.visited)e.visited.add(i);
     for(const id of save.relics)e.relics.add(id);
     // Do not strand explorers who passed the old, unsealed staircase.

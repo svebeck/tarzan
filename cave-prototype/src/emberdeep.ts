@@ -28,7 +28,7 @@ import {bootFrame,gravitySteps,travelArt,travelGrip,type TravelPose} from './tra
 
 const art:Record<string,T.Texture>={};
 
-export function mineBackdrop(){return {valley:art.start.clone(),cottage:art.cottage,basalt:art.basalt.clone()};}
+export function mineBackdrop(){return {valley:art.start.clone(),cottage:art.cottage,basalt:art.basalt.clone(),earth:art.earth as T.DataTexture};}
 
 function trailUrl(environment:Environment) {
   return new URL(`./assets/emberdeep/${environment}.png`,import.meta.url);

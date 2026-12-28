@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { PatrolMonster } from './patrol-monster.ts';
 
 type Point=RAPIER.Vector;
-export type Summit={x:number;y:number;landing:Point};
+export type Summit={x:number;y:number;landing:Point;bellwing?:boolean};
 type Boulder={position:Point;velocity:Point;age:number};
 export const BOULDER_RADIUS=.72;
 const LIFT=.62, GRAVITY=24;

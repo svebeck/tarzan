@@ -1,3 +1,4 @@
+import {ease,floorY,helpAt,homeReply,morningShake,shudder,stomps} from './cottage.ts';
 import {snapActor} from './render-scale.ts';
 import {alignActorSprites} from './pixel-sheet.ts';
 import * as T from 'three';
@@ -87,7 +88,7 @@ export function storyArt(texture:T.Texture) {
   bagShovel.rotation.z=1.94;bagShovel.position.set(-.21,-.19,0);
   toolBag.add(bagPickaxe,bagShovel);
 
-  function person(tunic:number,hair:number,size:number) {
+  function person(tunic:number,hair:number,size:number,parent=actors) {
     const group=new T.Group();group.scale.setScalar(size);
     const skin=0xe7b088;
     part(group,tunic,0,.77,0,.53,.58,.40);
@@ -110,7 +111,7 @@ export function storyArt(texture:T.Texture) {
       part(knee,0x38403b,.035,-.24,.015,.25,.13,.23);
       group.add(arm,leg);arms.push(arm);legs.push(leg);knees.push(knee);
     }
-    actors.add(group);
+    parent.add(group);
     return {group,head,arms,legs,knees};
   }
   const wife=person(0x9b5260,0x52382c,1.02),child=person(0xcea74f,0x583e2c,.73);
@@ -458,7 +459,31 @@ export function storyArt(texture:T.Texture) {
     }
   }
   const family=familyArt(root,person);
-  return {root,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1,hookAscent=false,arrival=0) {
+  // Reuse the family's clothes and gestures without carrying Story's warp transforms into the mine.
+  const garden=new T.Group();
+  const mother=person(0x9b5260,0x52382c,1.02,garden),kid=person(0xcea74f,0x583e2c,.73,garden);
+  dressFamily(mother,kid);
+  alignActorSprites(garden);
+  function morning(t:number|null,time:number){
+    const now=t??Infinity,age=now-helpAt;
+    const startle=Math.min(1,Math.abs(morningShake(now)));
+    const cry=ease(age,-.12,.1)*(1-ease(age,.68,1.12));
+    const retreat=ease(age,.24,1.08);
+    walk(mother,142.78,0,now<stomps[0] ? -1 : 1,time,0);
+    walk(kid,144.12-.49*retreat,.09*startle+.16*Math.sin(Math.PI*ease(age,-.1,.3)),age<1.08 ? -1 : 1,time,.64*Math.sin(retreat*Math.PI));
+    mother.head.rotation.z=.04*Math.sin(time*2)+.18*startle;
+    mother.arms[1].rotation.z=.34+.65*retreat;
+    kid.head.rotation.z=.14*Math.sin(time*3)+.29*startle;
+    kid.arms[0].rotation.z-=2.38*cry;
+    kid.arms[1].rotation.z=now<stomps[0] ? 1.7+.45*Math.sin(time*8) : .24+startle+2.14*cry;
+    if(age>=0 && age<1.22)say('Help!',kid.group.position.x,floorY+kid.group.position.y+1.28);
+    for(const actor of [mother,kid]){
+      actor.group.position.z=.42;
+      snapActor(actor.group);
+    }
+  }
+
+  return {root,garden,morning,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1,hookAscent=false,arrival=0) {
     speech.text='';
     root.visible=!!chapter;
     if(court) court.group.visible=false;
@@ -475,11 +500,6 @@ export function storyArt(texture:T.Texture) {
         wife.group.visible=child.group.visible=spider.visible=false;
         for(const troll of trolls)troll.group.visible=false;
         showDuel(duel,time,0,arrival);
-        if(duel.courtWarp<1){
-          wizard.position.set(301.5,202.08,1.08);
-          wizard.scale.x=-1;
-          wizardWarp.update(T.MathUtils.smoothstep(duel.courtWarp,.32,1),301.5,203,1);
-        }
       }
       return;
     }
@@ -582,7 +602,11 @@ export function storyArt(texture:T.Texture) {
         walk(child,18.3,SURFACE_Y,-1,time,.20);
         toy.position.x=18-COTTAGE_X;
         child.arms[1].rotation.z=.99-.63*knocking;
-        child.head.rotation.z=-.12*knocking;
+        const rumble=Math.abs(shudder(familyTime-homeReply));
+        child.head.rotation.z=-.12*knocking+.32*rumble;
+        wife.head.rotation.z=.18*rumble;
+        toy.position.y+=.16*rumble;
+        toy.rotation.z-=.23*rumble;
       } else if(escape?.kind==='child' && chapter.portal) {
         const troll=trolls[1];
         const {x,y}=chapter.portal;

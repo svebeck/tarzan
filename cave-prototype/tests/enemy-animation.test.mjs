@@ -11,6 +11,7 @@ import {YetiFight} from '../src/yeti.ts';
 import {yetiArt} from '../src/yeti-art.ts';
 import {islandEnemy} from '../src/island-enemies.ts';
 import {Abyss,demonTiming} from '../src/abyss.ts';
+import {echoKing} from '../src/echo-king-art.ts';
 import {abyssArt} from '../src/abyss-art.ts';
 import {enemyModel} from '../src/enemy-art.ts';
 import {usurper} from '../src/exploration-art.ts';
@@ -50,6 +51,9 @@ test('redrawn monsters share the hero pixel pitch in their resting pose',()=>{
   const king=usurper();
   king.update(new PatrolMonster('knight',{x:0,y:0,left:-5,right:5,king:true}),0);
   check('king',king.group);
+  const echo=echoKing();
+  echo.update(new PatrolMonster('knight',{x:0,y:0,left:-5,right:5,king:true,echoKing:true}),0,false,-1,0);
+  check('Echo King',echo.group);
   const yeti=yetiArt();
   const fight=new YetiFight({x:10,y:15,landing:{x:0,y:1}});
   yeti.update({boss:fight.boss,windup:1,lift:0,recovery:0,release:fight.release},1,0);

@@ -11,9 +11,11 @@ export type EnemyPlan={
   roosts?:readonly Roost[];
   // Older authored rooms also specify single enemies.
   spider?:PatrolArea;
+  centipede?:PatrolArea;
   troll?:PatrolArea;
   webSpider?:PatrolArea & {arenaLeft:number;dropSpots:readonly Vector[]};
   wizard?:boolean|WizardArena;
+  locksmith?:PatrolArea;
   yeti?:Summit;
 };
 
@@ -37,17 +39,23 @@ export function generatedEnemies(cave:Cave):EnemyPlan{
 // or game mode is required to construct the same roster in another room.
 export function spawnEnemies(plan:EnemyPlan,icyAt:(x:number,y:number)=>boolean=()=>false){
   const monsters:PatrolMonster[]=[];
-  function spawn(kind:Patrol['kind']|'webSpider',area:PatrolArea){
+  function spawn(kind:Patrol['kind']|'webSpider'|'centipede'|'yeti'|'wizard',area:PatrolArea){
     const m=new PatrolMonster(kind,{...area,icy:area.icy ?? icyAt(area.x,area.y)});
     monsters.push(m);
     return m;
   }
   const spider=plan.webSpider && spawn('webSpider',plan.webSpider);
+  if(plan.centipede)spawn('centipede',plan.centipede);
   for(const area of plan.patrols ?? [])spawn(area.kind,area);
   if(plan.troll)spawn('troll',plan.troll);
   if(plan.spider)spawn('spider',plan.spider);
+  // The key and saved victory still belong to the original 'wizard' slot.
+  if(plan.locksmith)spawn('wizard',{...plan.locksmith,guardian:'locksmith'});
   const duel=plan.wizard ? new WizardDuel(plan.wizard===true ? undefined : plan.wizard) : null;
-  const yeti=plan.yeti ? new YetiFight(plan.yeti) : null;
+  // Keep the summit encounter ID for existing Frost seals and rewards.
+  const peak=plan.yeti;
+  if(peak?.bellwing)spawn('yeti',{x:peak.x,y:peak.y,left:peak.x-9,right:peak.x+8,guardian:'bellwing'});
+  const yeti=peak && !peak.bellwing ? new YetiFight(peak) : null;
   if(duel)monsters.push(duel.boss);
   if(yeti)monsters.push(yeti.boss);
   for(const home of plan.roosts ?? [])monsters.push(PatrolMonster.fromRoof(home,icyAt(home.x,home.roof-1)));

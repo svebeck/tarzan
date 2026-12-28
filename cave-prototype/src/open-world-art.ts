@@ -69,6 +69,13 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
         float span=mix(3.5,8.,smoothstep(3.,14.,rise));
         float blend=smoothstep(-span,span,p.x-border-ridge+1.);
         vec3 color=mix(texture2D(west,coord).rgb,texture2D(east,coord).rgb,blend);
+        // The Silent Bell sits in a bank of cold mist beyond the pier.
+        if(p.x<53.){
+          float dusk=1.-smoothstep(27.,53.,p.x);
+          float mist=1.-smoothstep(91.,106.,p.y);
+          vec3 night=color*vec3(.09,.12,.19)+vec3(.006,.009,.038);
+          color=mix(color,night+mist*vec3(.006,.024,.026),dusk);
+        }
         if(depth>0.) {
           vec2 gate=min(p-castleBounds.xy,castleBounds.zw-p);
           float hall=smoothstep(-3.,3.,min(gate.x,gate.y));

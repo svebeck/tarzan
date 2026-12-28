@@ -4,6 +4,7 @@ import type {Cave} from './cave.ts';
 
 // First sound can play at rest. The second is reserved for movement.
 const calls={
+  centipede:['steel','mail'],
   spider:['hiss','scuttle'],webSpider:['hiss','scuttle'],scorpion:['rattle','scuttle'],
   troll:['grunt'],yeti:['grunt'],bear:['growl'],wolf:['growl'],ram:['snort'],
   mummy:['moan','drag'],vampire:['breath','flutter'],wizard:['chime'],gnome:['chatter'],
@@ -76,7 +77,9 @@ export class EnemyAmbience {
       if(strength<.08)continue;
       const submerged=cave.isWaterAt(enemy.x,player.y+dy);
       if(enemy.fish && !submerged)continue;
-      const [rest,step]=calls[enemy.kind];
+      const [rest,step]=enemy.guardian?.kind==='bellwing' ? ['chime'] as const :
+        enemy.guardian?.kind==='scarab' || enemy.guardian?.kind==='locksmith' ? ['steel','mail'] as const :
+        enemy.ghost ? ['moan'] as const : calls[enemy.kind];
       const stepChance=enemy.kind==='mummy' ? .28 : .7;
       const sound=moving && step && this.random()<stepChance ? step : rest;
       const weight=strength*(.7+this.random()*.3)*(sound===this.lastSound ? .66 : 1);

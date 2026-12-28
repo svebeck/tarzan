@@ -22,13 +22,13 @@ export function expeditionTheme(surface:Uint8Array,x:number,y:number):Theme{
   switch(locationAt(surface,x,y)){
     case 'Castle gate':case 'Castle stairs':case 'Royal chambers':case 'Battlements':
     case 'Throne room':case 'Castle dungeons':case 'Royal vault':case 'Royal Catacombs':
-    case 'Royal haulway':case 'Wizard’s gallery':case 'Bell shaft':return 'castle';
+    case 'Royal haulway':case 'Locksmith’s gallery':case 'Bell shaft':return 'castle';
     case 'Drowned City':case 'Sunken Aqueduct':case 'Drowned Chapel':case 'Coral Grotto':
     case 'Jade Aqueduct':case 'Sunken vault':case 'Bellkeeper’s Vault':return 'flooded';
     case 'Molten Abyss':case 'Ember Vein':case 'Cinder Reef':case 'Royal foundry':return 'molten';
     case 'Glacier Run':case 'Mirror lake':case 'Silver pass':return 'snow';
     case 'Tomb lift':case 'Tomb of the Sun':case 'Sand vault':case 'Sun causeway':return 'desert';
-    case 'The Black Gale':case 'Crow’s nest':return 'ship';
+    case 'The Silent Bell':case 'Crow’s nest':return 'ship';
     // The west end of the cove is the approach to the boarding ladder.
     case 'Smuggler’s cove':return x<46 ? 'ship' : 'island';
     case 'Root spring':return 'swamp';

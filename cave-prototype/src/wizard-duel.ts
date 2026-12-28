@@ -19,8 +19,6 @@ export class WizardDuel {
   fired=false;
   blink=0;
   engaged=false;
-  // In Open World the same wizard escapes the throne room, then fights below.
-  courtWarp=-1;
   rescue=0;
   throne:'wizard'|'key'|'guards'|'king'|'won'='wizard';
   private blinks=0;

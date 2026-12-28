@@ -525,7 +525,7 @@ test('changing rooms reuses enemy models and hides leftover actors and shots',t=
   t.after(()=>game.dispose());
   const scene=new Scene(),views=enemyViews(scene);
   views.bind(game.monsters);
-  assert.equal(views.active.length,game.monsters.length-4); // Demon, King, wizard and yeti have separate rigs.
+  assert.equal(views.active.length,game.monsters.length-2); // Demon and King have separate rigs.
   for(const {monster,view} of views.active)view.update(monster,1,0);
   const actors=scene.children.length;
   views.bind([]);

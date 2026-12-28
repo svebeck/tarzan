@@ -844,7 +844,7 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
   const crack=localSprite(fissure);
   const lids=watchingSeam.map(rows=>spritePart([rows,22,22,11,11]));
   const veinTip=spritePart([tendril,22,22,11,11]);
-  const echoes=echoArt(root);
+  const echoes=echoArt(root,glow);
   const eyes:typeof veinTip[]=[],veins:typeof veinTip[]=[];
   function tile(pool:typeof eyes,n:number,source:typeof veinTip,x:number,y:number,brightness:number){
     if(!pool[n]){

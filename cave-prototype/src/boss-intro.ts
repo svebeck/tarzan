@@ -1,3 +1,4 @@
+import {echoName,choirName} from './abyss.ts';
 import {bossNames,type BossId} from './enemy-catalog.ts';
 import type {Game} from './game.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
@@ -5,6 +6,7 @@ import type {PatrolMonster} from './patrol-monster.ts';
 type Act=BossId|'guards';
 
 const titles:Record<Act,string>={
+  centipede:'Borer of the Forgotten Kingdom',
   bear:'Lord of the High Boughs',serpent:'Terror of the Mangroves',captain:'Scourge of the Shallows',
   pharaoh:'Keeper of the Sun Tomb',webSpider:'Mistress of Silk',yeti:'Guardian of the Summit',
   wizard:'The Crown’s Conjurer',guards:'The King’s Last Defence',king:'Lord of the Stolen Throne',
@@ -42,10 +44,12 @@ export class BossIntro {
     this.act=act;
     this.actors=act==='guards' ? blackKnights(game) : [game.activeBoss!];
     const mine=game.goldshaft?.guardian(this.actors[0]);
-    this.name=mine?.name ?? (act==='guards' ? 'Black Knights' : act==='webSpider' && game.expedition ? 'Spider Queen' : bossNames[act]);
-    this.title=mine?.title ?? titles[act];
+    const guardian=this.actors[0].guardian ?? this.actors[0].ghost;
+    const royal=game.expedition && (act==='king' || act==='demon');
+    this.name=royal ? act==='king'?echoName:choirName : guardian?.name ?? mine?.name ?? (act==='guards' ? game.expedition?'The Vault Sentries':'Black Knights' : act==='webSpider' && game.expedition ? 'Spider Queen' : bossNames[act]);
+    this.title=royal ? act==='king'?'The Last Oath':'The Stolen Voices' : guardian?.title ?? mine?.title ?? (act==='guards' && game.expedition ? 'The Lance and the Bell' : titles[act]);
     const {x,y}=this.actors[0];
-    const lift=act==='bear' || act==='yeti' || act==='demon' ? 2.2 : act==='webSpider' ? 1.8 : 1.55;
+    const lift=royal ? act==='king'?2.15:2.9 : act==='bear' || act==='yeti' || act==='demon' ? 2.2 : act==='webSpider' ? 1.8 : 1.55;
     this.focus={x:this.actors.reduce((sum,m)=>sum+m.x,0)/this.actors.length,y:y+lift};
     const {solid,width,height}=game.cave;
     let roof=Math.ceil(y+2);
@@ -55,6 +59,7 @@ export class BossIntro {
   cameraX(halfWidth:number){
     // On portrait screens the space between the guards can fill the whole
     // shot. Cut from one knight to the other on the sword salute.
+    if(this.actors[0].centipede)return this.focus.x+Math.min(3,halfWidth*.42);
     if(this.act!=='guards' || halfWidth>=6.5)return this.focus.x;
     return this.actors[this.progress<.56 ? 0 : 1].x;
   }

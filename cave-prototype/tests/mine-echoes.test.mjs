@@ -133,17 +133,31 @@ test('torchlight wakes a choir shell and reveals real deposits in distance order
     if(i)assert.ok(n.delay>=echoes.notes[i-1].delay);
   }
   assert.equal(echoes.gaze,0);
-  assert.deepEqual(sounds,['song']);
+  assert.deepEqual(sounds,['song','knock','knock','knock']);
   game.torches.toggle(game);
   run(1);
   assert.equal(echoes.notes.length,0);
+});
+
+test('removing the torch interrupts the reply and relighting starts a fresh sequence',t=>{
+  const {game,echoes,run,sounds}=visit(t,3,512,159,146);
+  game.torches.toggle(game);
+  run(36);
+  assert.deepEqual(sounds,['song','knock']);
+  game.torches.toggle(game);
+  run(75);
+  assert.equal(echoes.song,0);
+  assert.deepEqual(sounds,['song','knock']);
+  game.torches.toggle(game);
+  run(83);
+  assert.deepEqual(sounds,['song','knock','song','knock','knock','knock']);
 });
 
 test('the Sleeper answers deep shells and mining the shell ends the vision permanently',t=>{
   const {game,mine,echoes,run,sounds}=visit(t,1479,1024,129,96);
   game.torches.toggle(game);
   run(177);
-  assert.deepEqual(sounds,['song','answer']);
+  assert.deepEqual(sounds,['song','knock','knock','knock','answer']);
   assert.equal(echoes.gaze,1);
   const s=echoes.shell,x=Math.floor(s.x),y=Math.floor(s.y),i=x+y*w;
   assert.equal(mine.mapped(x,s.depth),mapShell);

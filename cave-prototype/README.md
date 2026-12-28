@@ -13,11 +13,15 @@ pnpm dev
 
 Open the local URL printed by Vite in a browser with WebGL 2 support.
 
+Append `?centipede`, `?ghost-ship`, `?scarab`, `?orchid`, `?bellwing`, `?locksmith`, `?sentries`, `?echo-king` or `?choir` to the development URL to try an Expedition encounter in its own room. The Locksmith preview includes the three tomb runes so you can also try the Seven Flights. Reload to retry. These previews leave campaign saves untouched.
+
+The **Iron Centipede** guards an extra heart in the Old Timberworks. After winning Ball Roll from the Spider Queen, roll east through the drain off the ladder. Dig a soft seam to jam the engine or dodge its jaws and strike the exposed turquoise joints.
+
 ## Play
 
-Choose **Story** or **Expedition** on the start screen. Press **Esc** to switch modes. Story begins at the cottage. Portals carry your gear between chapters, and Continue restores your chapter and equipment. Expedition saves its connected world separately.
+Choose **Story**, **Expedition** or **Goldshaft** on the start screen. Press **Esc** to switch modes. Story begins at the cottage. Portals carry your gear between chapters, and Continue restores your chapter and equipment. Expedition saves its connected world separately. Goldshaft is an endless mine with a surface market and its own save. See the [lore notes](LORE.md) for the connections between the three journeys.
 
-Start as the **Hearthkeeper**. Bring your family home in Story to unlock the **Wayfarer**, or defeat the Usurper King in Expedition to unlock the **Tinkerer**. You can earn either character first and use them in both modes. Unlocks stay in this browser when you restart or generate a new world.
+Start as the **Hearthkeeper**. Bring your family home in Story to unlock the **Wayfarer**, or defeat the Choir Below in Expedition to unlock the **Tinkerer**. You can earn either character first and use them in both modes. Unlocks stay in this browser when you restart or generate a new world.
 
 The Long Seam, the Drowned Grotto, and the Ember Crossing are adapted from Unity Levels 3, 5, and 6. Their terrain comes from the original scene seeds. The web route adds diggable seams, a submerged arch with air on both sides, and rock ledges spaced for the miner's regular jump.
 
@@ -39,7 +43,9 @@ The miner has three hearts. In the Long Seam, strike the patrolling spider twice
 
 ### Expedition
 
-Expedition starts at a forest camp between two rocky bluffs. Head right to the shovel, descend to the first landing, then dig right through the dirt for the map. Follow the roots east, climb down and double back west to the next ladder. Descend again and head east through the sand and the flooded cutting. Take the quarry ladder down and follow the lower track west past the camp and across the starting shaft. Climb up to the tool room, collect the pickaxe and break through to the shaft. Mine down to reach the first cave gallery or return to camp and cut through either bluff to explore the surface.
+Expedition starts by the cottage fire between two forest bluffs. Three heavy footsteps scatter the birds and your child cries for help. Three stronger tremors shake the cottage. Dirt breaks away in waves to expose the tunnels under the house, and the boards over the shaft give way. This glimpse leaves your exploration map untouched. Your hero then walks over to collect the shovel. Skip intro takes you straight to the walk. You can play either mode first. Continue returns you to camp.
+
+Head right to the ladder, descend to the first landing, then dig right through the dirt for the map. Follow the roots east, climb down and double back west to the next ladder. Descend again and head east through the sand and the flooded cutting. Take the quarry ladder down and follow the lower track west past the camp and across the starting shaft. Climb up to the tool room, collect the pickaxe and break through to the shaft. Mine down to reach the first cave gallery or return to camp and cut through either bluff to explore the surface.
 
 Enemy strength is fixed by the encounter. Early wolves have 3 HP, the upper castle's black knights have 10 and the royal guards have 12. Knights brace as soon as they recover. Wait for the shield to drop, strike from behind or use the drill. A blocked swing only deals half a heart.
 
@@ -50,7 +56,7 @@ Enemy strength is fixed by the encounter. Early wolves have 3 HP, the upper cast
 | Drill | 2 | 2.5 with Frostbite |
 | Grappling hook | 0.5 | 1 with Longshot |
 
-The bear's back and the serpent's exposed head take extra damage from ordinary picks and hooks. The yeti's fur absorbs most melee damage. Try snowballs or the hook there.
+Strike the bear’s back and the Viper’s glowing venom gland. The Bellwing’s exposed clapper takes four damage from a snowball or upgraded hook, three from a regular hook.
 
 <details>
 <summary>Expedition enemy health by habitat</summary>
@@ -60,13 +66,13 @@ The bear's back and the serpent's exposed head take extra damage from ordinary p
 | Caves | Bat 2, spider 2 (lower galleries 3), troll 6 |
 | Forest | Wolf 3, bandit 4, valley bear 8 |
 | Coast | Crab 3, pirate 4, gunner 4, shark 5 |
-| Desert | Scorpion 4, living cactus 4, mummy 5, summoned mummy 2 |
+| Desert | Scorpion 4, living cactus 4, mummy 6 |
 | Jungle | Piranha 1, monkey 4, snake 4, crocodile 6 |
 | Mountains | Ice bat 3, ice gnome 4, small cave troll 4, ice spider 5, snow ram 6 |
 | Castle | Skeleton archer 4, swordsman 5, axeman 7, vampire 8, black knight 10 |
 | Deep tunnels and dungeons | Piranha 2, spider 4, bandit 6, snake 6, swordsman 7, axeman 9, royal guard 12 |
 
-The six guardians are the Spider Queen (12 HP), Bear Ridge bear (12), pirate captain (16), Pharaoh (18), river serpent (20) and yeti (22). The wizard has 24 HP and the Usurper King has 30. Only the bear on Bear Ridge awards a seal.
+The six seal guardians are the Spider Queen (42 HP), Old Bristleback (44), the Last Helmsman (48), the Sun Scarab (54), the Orchid Viper (64) and the Bellwing (80). The optional Iron Centipede has 36 HP. The Royal Locksmith has 96 HP, the Echo King has 120 and the Choir Below has 174.
 
 </details>
 
@@ -76,29 +82,33 @@ At the foot of the starter shaft, look east for the wooden hatch. Break through 
 
 With the pickaxe, climb out of the mine and head east to the forest ladders. Cross the hanging bridge west, chop through the trunk and ride the cable to the camp on Bear Ridge. Jump over the charging bear and hit it from behind to earn **Spin Jump**. A running leap takes you to the heart container and the cable to the desert. If you miss, follow the lower bridge back to the ladder.
 
-Head west to **Smuggler’s Cove**. Cross on sinking logs or swim to the island camp. The ladder by the island leads down to the gravity boots. The ship’s ladder leads up to Captain Black Gale. Defeat him and collect the **grappling hook** under the lantern. Fire straight up, reel in, jump right onto the spar and catch the zipline back to the pier.
+Head west to **Smuggler’s Cove**. Cross on sinking logs or swim to the island camp. Dive for Gravity Boots and walk against the current to board **The Silent Bell**. Jump the Last Helmsman’s waves, duck his high cut and strike when he becomes solid. At half health the bell rings twice. Collect the **grappling hook** under the lantern. Fire straight up, reel in, jump right onto the spar and catch the zipline back to the pier.
 
 East of the castle, climb down the oasis well. Shovel west through the **Sand Vault** and take the ladder down to the camp. Roll east through the low passage to pick up **Ball Boost**. Build speed until the trail lights up and jump at the gold marks. If you miss, climb back up for another run or dig east underneath the gap.
 
-You can also dig into the causeway from the dune between the obelisks. Follow the east ladder down through the dungeon galleries. At the Bottomless Shaft, ride the cable and jump back across the timbers or take the ladders along the west wall. Rest at the fire beneath the last ladder. Defeat the **Sun King** under the winged sun, take the drill and bore east through the turquoise tungsten. The chain lift returns to the jungle ladder.
+You can also dig into the causeway from the dune between the obelisks. Follow the east ladder down through the dungeon galleries. At the Bottomless Shaft, ride the cable and jump back across the timbers or take the ladders along the west wall. Rest at the fire beneath the last ladder. Jump the **Sun Scarab’s** sparks and charge, then strike its furnace when the shell opens. Take the drill and bore east through the turquoise tungsten. The chain lift returns to the jungle ladder.
 
-Swing across **Mangrove Crossing** by holding Up in the air near each vine and jumping off on the forward swing. If you miss, swim to the rungs. Rest by the jungle arch, then head east. Jump the River Coil’s lunge and strike while it recovers. Take the air tank at the shrine and let it fill before diving beneath the roots. Gravity boots let you walk along the bottom to the far ladder.
+Swing across **Mangrove Crossing** by holding Up in the air near each vine and jumping off on the forward swing. If you miss, swim to the rungs. Rest by the jungle arch, then head east. Dodge the **Orchid Viper’s** venom, duck its bite and strike the glowing gland beneath its jaw. Take the air tank at the shrine and let it fill before diving beneath the roots. Gravity boots let you walk along the bottom to the far ladder.
 
 Climb out of the spring, swing west from the wet ladder and climb to the **glider** in the treetop. Hold Jump while falling to glide east into the mountains.
 
-At Silver Pass, drill through the seam to reach Mirror Lake or climb the ladder, spin jump onto the ridge and glide over the ice. Rest at High Camp before climbing to the Yeti. Dodge between the ice and snow, then throw snowballs or fire the hook. If he throws you back down, climb out of the snowbank to resume the fight. Take the **jet pack** from the summit and fly west, stopping on the high ice ledge to refuel on your way to the heart.
+At Silver Pass, drill through the seam to reach Mirror Lake or climb the ladder, spin jump onto the ridge and glide over the ice. Rest at High Camp before climbing to the **Bellwing**. Jump the three ice waves and duck under the talons. Below half health the owl swoops twice. When it lands, throw snowballs or fire the hook at the glowing clapper. If you fall, climb out of the snowbank to resume the fight. Take the **jet pack** from the summit and fly west, stopping on the high ice ledge to refuel on your way to the heart.
 
 Eight heart containers can raise your maximum health from three to eleven. The first is on the quarry ledge in the shovel mine. Look for two gold chests along the way to the pickaxe. The echo crystal helps you survey hidden chambers.
 
 Find the **Sled bearing** below the summit and fit it into the arch on the Sky ledges beside the heart. The arch leads to a hidden chapel. Walk east to unbolt the door from inside, descend the stairs to the west and drop down the broken bell shaft east of the campfire.
 
-Dodge the wizard’s bolts and collect the **royal vault key** in his gallery. Take the east ladder down and rest at the crypt fire. West of the fire, a split floor covers the staircase to the Old King’s Tomb. Approach it to fit your runes. Empty sockets stay visible until you return with the rest. The map’s Gear panel tracks each rune.
+In the Locksmith’s gallery, move as soon as each spectral key appears overhead. Jump the low throw, duck its return and strike the glowing keyhole between attacks. After the Locksmith falls, collect the **royal vault key** where he stood. Take the east ladder down and rest at the crypt fire. West of the fire, a split floor covers the staircase to the Old King’s Tomb. Approach it to fit your runes. Empty sockets stay visible until you return with the rest. The map’s Gear panel tracks each rune. As you carry the key down the Seven Flights, the brass stamps light up and sound in turn. They mark your descent and can be skipped.
 
 - **Tide** lies underwater beyond the air dome in the Sunken Cathedral.
 - **Ember** rests on a cooling island in the western Molten Abyss. Collect the Thermo Suit at the foot of the caldera ladder before diving beneath the basalt.
 - **Frost** sits on the narrow ice shelf just below the top of the Frozen Observatory.
 
-When the floor opens, descend the spiral stairs. Dive beneath the two lava siphons, cooling off on the island between them. Drill east through the tungsten. Approach the door with the key. Jump or fly over the Usurper King’s shockwaves and claim the crown between the banners. You can keep exploring after the fight.
+When the floor opens, descend the spiral stairs. Dive beneath the two lava siphons, cooling off on the island between them. Drill east through the tungsten. Approach the door with the key. The Vault Sentries take turns. Jump over the low lance charge, duck the high thrust and jump the bell’s ground wave. Strike during recovery. When both fall, the Echo King rises. Jump the sceptre strike and duck the sapphire bolts. At half health the King casts twice, so stay low for the second pulse. Follow the breach west to face the Choir Below.
+
+Collect the **crown** to see Expedition’s ending. Listen for three knocks and watch the stone beneath your feet. You can keep exploring after the scene. The shell stays in the floor on return visits.
+
+Run clear of the leap and jump the landing wave. Cross behind the glowing hand during the volley and move off rising stones before they erupt. When the three masks sing, duck the high notes. At half health, the furnace flares before the last note. Jump it and strike during the recovery. You can keep exploring after the fight.
 
 You can also reach the castle on foot. At the desert moat, cross the drawbridge and jump from the raised landing onto the stairs to the throne room. Double back up the tower stairs through the royal chambers to reach the battlements. The east wing stairs lead down to the dungeons. Look for cracked masonry near the gate for a shortcut. You can also reach the dungeons from the forest by climbing down the first ladder and heading east through the caves.
 
@@ -204,7 +214,7 @@ From **640 m** an open eye also weakens gravity. You can jump higher and fall mo
 
 #### The choir below
 
-From **520 m**, turquoise spirals appear in the walls. Place a torch near a **Choir shell** to hear it sing. Nearby ore glints through the stone, starting with the closest deposits. Keep the shell intact to use it again, or mine it for a **Tide emerald worth 30 G**.
+From **520 m**, turquoise spirals appear in the walls. Place a torch near a **Choir shell** to hear it sing. Three knocks light the brass marks on its rim, just like the shell beneath the lost crown in Expedition. Nearby ore glints through the stone, starting with the closest deposits. Keep the shell intact to use it again, or mine it for a **Tide emerald worth 30 G**.
 
 From **720 m**, listen for a rattle overhead. A **Ceiling maw** bares its teeth for 1.1 seconds and lashes straight down, up to five metres. Step aside, light a torch or put rock or liquid between yourself and the tongue. The barb is harmless as it retracts. Mine the maw for a **Sunstone worth 24 G**.
 

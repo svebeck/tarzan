@@ -29,7 +29,8 @@ test('Expedition patrols have their own health and do not duplicate guardian rew
     assert.deepEqual(variants('maggot'),[1,2,4]);
     assert.deepEqual(variants('imp'),[6]);
     assert.deepEqual(variants('snake'),[4,8]);
-    assert.deepEqual(variants('mummy'),[2,6]);
+    assert.deepEqual(variants('mummy'),[6]);
+    assert.ok(!patrols.some(m=>m.summoned && m.kind==='mummy'));
     assert.deepEqual(variants('troll'),[4,6]);
     assert.deepEqual(variants('cactus'),[4]);
     assert.deepEqual(variants('bear'),[8]);
@@ -44,13 +45,14 @@ test('Expedition patrols have their own health and do not duplicate guardian rew
   }finally{g.dispose();}
 });
 
-test('only wounded veterans and the captain catch the quick second swing',()=>{
+test('only wounded veterans catch the quick second swing',()=>{
   const {game:g}=resumeWorld(1479);
   try{
     const captain=g.monsters.find(m=>m.boss==='captain');
+    assert.ok(captain.ghost && !captain.arsenal);
     const recruit=g.monsters.find(m=>m.kind==='swordsman' && m.y>96);
     const veterans=['swordsman','axeman'].map(kind=>g.monsters.find(m=>m.kind===kind && m.y<96));
-    for(const m of [recruit,...veterans,captain]){
+    for(const m of [recruit,...veterans]){
       for(const wounded of [false,true]){
         m.resetBoss();
         if(wounded)m.hearts=m.rules.hearts/2+1;
@@ -64,7 +66,7 @@ test('only wounded veterans and the captain catch the quick second swing',()=>{
         assert.equal(m.countering,parry);
       }
     }
-    assert.equal(captain.sabre.move,'stab');
+    assert.ok(captain.hit(1,'pickaxe') && captain.blockFlash);
     captain.resetBoss();
     assert.ok(!captain.guarding && !captain.countering);
   }finally{g.dispose();}

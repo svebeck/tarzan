@@ -1,0 +1,7 @@
+# The Royal Locksmith
+
+[Concept](royal-locksmith.png) generated with OpenAI imagegen for the Expedition gallery. The playable sprite, key attacks and stair seals are hand-plotted in `src/locksmith-art.ts`.
+
+## Generation prompt
+
+Original pixel art sprite concept of The Royal Locksmith, haunted automaton guarding an ancient buried kingdom in Basalt Hollow, a 16-bit pixel platform game. One imposing figure only. Full body three quarter stance facing LEFT, two feet planted. Compact stocky heavy clockwork knight, massive layered antiqued brass pauldrons with stepped crenellations, dark violet iron segments, ragged deep red royal mantle and scarf, chunky iron gauntlets. A cathedral tower-shaped brass and iron crowned helmet, menacing black featureless interior with two tiny glowing mint eyes. Center chest is a very distinct oversized round gilt vault lock escutcheon with a single brightly glowing turquoise KEYHOLE silhouette. In his forward fist he wields an enormous detailed golden skeleton key like a giant warhammer upright to the left of the body with three heavy bitted teeth and a large loop grip. A few dark metal chain links. Readable bold dark silhouette at 80 pixels tall, gorgeous crisp clusters, square hard pixels, rich gold against dark claret cloak and blackened iron. Slightly asymmetrical, no horns, no skulls, no lettering, no background art, no lighting effects or scenery, no extra characters. Flat muted blue-grey background.

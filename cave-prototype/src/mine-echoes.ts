@@ -2,6 +2,7 @@ import type {Game} from './game.ts';
 import type {Goldshaft} from './goldshaft.ts';
 import {Material as M} from './generator.ts';
 import {approach} from './mine-corruption.ts';
+import {knockBeats,shellBeats} from './heartbeat.ts';
 
 type Point={x:number;y:number};
 type Relic=Point & {depth:number;kind:'maw'|'shell'};
@@ -19,7 +20,7 @@ export class MineEchoes {
   readonly notes:Note[]=[];
   song=0;
   sleeper?:Point;
-  onSound?:(at:Point,sound:'rattle'|'snap'|'song'|'answer')=>void;
+  onSound?:(at:Point,sound:'rattle'|'snap'|'song'|'knock'|'answer')=>void;
 
   // Choose from original stone within one streaming strip. Cuts can remove
   // a site but must never promote a different stone on the next visit.
@@ -157,6 +158,7 @@ export class MineEchoes {
       if(lit && !this.lit){this.song=0;this.sing(game,edge);}
       this.lit=lit;
       if(lit){
+        knockBeats(this.song,this.song+dt,shellBeats,()=>this.onSound?.(shell,'knock'));
         if(this.sleeper && this.song<1.6 && this.song+dt>=1.6)this.onSound?.(shell,'answer');
         this.song+=dt;
       }else{

@@ -11,6 +11,12 @@ import { gargoyleModel } from './gargoyle-art.ts';
 import { impModel } from './imp-art.ts';
 import { batModel } from './bat-art.ts';
 import { maggotModel } from './maggot-art.ts';
+import {ironCentipedeModel} from './iron-centipede-art.ts';
+import {sentryModel} from './vault-sentries-art.ts';
+import {locksmithModel} from './locksmith-art.ts';
+import {bellwingModel} from './bellwing-art.ts';
+import {sealGuardianModel} from './seal-guardian-art.ts';
+import {helmsmanModel} from './helmsman-art.ts';
 import { lavaFlyModel } from './lava-fly-art.ts';
 import {sunfinModel} from './sunfin-art.ts';
 import { eelModel } from './eel-art.ts';
@@ -31,10 +37,13 @@ import { worldBossArt } from './world-boss-art.ts';
 import { islandEnemy } from './island-enemies.ts';
 
 type MonsterView=ReturnType<typeof patrolSpiderModel>;
-type Skin=NonNullable<PatrolMonster['spawnPoint']['warden']>|Exclude<EnemyKind,'wizard'|'yeti'>|WorldBoss|'burrower'|'wildBear'|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll'|'demonBat'|'demonWolf'|'lavaMaggot';
+type Skin=NonNullable<PatrolMonster['spawnPoint']['warden']>|Exclude<EnemyKind,'wizard'|'yeti'>|WorldBoss|'burrower'|'wildBear'|'iceBat'|'iceSpider'|'iceWebSpider'|'caveTroll'|'demonBat'|'demonWolf'|'lavaMaggot'|'helmsman'|'scarab'|'orchid'|'bellwing'|'locksmith'|'lance'|'bellHammer';
 
-// The demon, king, wizard and yeti have their own scene controllers.
+// The demon, king, wizard and Story yeti have their own scene controllers.
 function skinFor(m:PatrolMonster):Skin|undefined{
+  if(m.spawnPoint.sentry)return m.spawnPoint.sentry;
+  if(m.guardian)return m.guardian.kind;
+  if(m.ghost)return 'helmsman';
   if(m.demon || m.king || m.kind==='wizard' || m.kind==='yeti')return;
   if(m.spawnPoint.warden)return m.spawnPoint.warden;
   if(m.spawnPoint.burrows)return 'burrower';
@@ -56,6 +65,12 @@ function skinFor(m:PatrolMonster):Skin|undefined{
 
 export function enemyModel(skin:Skin):MonsterView{
   switch(skin){
+    case 'centipede':return ironCentipedeModel();
+    case 'lance':case 'bellHammer':return sentryModel(skin);
+    case 'locksmith':return locksmithModel();
+    case 'bellwing':return bellwingModel();
+    case 'orchid':case 'scarab':return sealGuardianModel(skin);
+    case 'helmsman':return helmsmanModel();
     case 'beetle':case 'toad':case 'moth':case 'elder':return deepGuardian(skin);
     case 'knocker':case 'bell':case 'spore':return mineSpirit(skin);
     case 'hart':return bristleback(true);

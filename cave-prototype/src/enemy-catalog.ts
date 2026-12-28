@@ -4,13 +4,15 @@ export type WorldBoss=keyof typeof bosses;
 export type PatrolArea={
   x:number;y:number;left:number;right:number;
   eliteId?:string;
+  haunted?:boolean;
+  guardian?:import('./seal-guardian.ts').Guardian|'bellwing'|'locksmith';
   wanderer?:boolean;
   arenaSide?:number;
   warden?:'knocker'|'hart'|'wyrm'|'spore'|'bell'|'beetle'|'toad'|'moth'|'elder';
   icy?:boolean;caveTroll?:boolean;icicle?:boolean;infernal?:boolean;burrows?:boolean;
   carriedPickup?:Pickup;
   bowGun?:boolean;mortar?:boolean;
-  boss?:WorldBoss;king?:boolean;blackKnight?:boolean;demon?:boolean;summon?:boolean;
+  boss?:WorldBoss;king?:boolean;echoKing?:boolean;blackKnight?:boolean;sentry?:'lance'|'bellHammer';demon?:boolean;summon?:boolean;
   shockBounds?:{left:number;right:number};
   // Optional encounter boundaries, in world coordinates.
   attackFromX?:number;vulnerableFromX?:number;
@@ -124,6 +126,8 @@ const monsters={
   troll:{hearts:3,speed:1.15,height:1.22,contact:.79,trigger:2.05,reach:1.85,attackHeight:1.13,
     windup:TROLL_BASH_WINDUP,duration:TROLL_BASH_DURATION,halfWidth:.55,halfHeight:.78,strikeY:.83,centerY:.83},
   // The hook can hit the near edge of her body from 15 tiles away.
+  centipede:{hearts:36,speed:7,height:1.48,contact:1,trigger:22,reach:0,attackHeight:0,
+    windup:1.15,duration:2.45,halfWidth:.54,halfHeight:.51,strikeY:.74,centerY:.74},
   webSpider:{hearts:6,speed:1.4,height:1.16,contact:1.02,trigger:17,reach:0,attackHeight:0,
     windup:BOSS_WEB_WINDUP,duration:BOSS_WEB_DURATION,halfWidth:1.28,halfHeight:1.03,strikeY:1.17,centerY:1.15},
 };
@@ -147,7 +151,7 @@ const captainStab={...bosses.captain,windup:stab.windup,duration:stab.duration,r
 export type MonsterRules=(typeof monsters)[keyof typeof monsters];
 
 export type EnemyKind=keyof typeof monsters;
-export type ArenaBoss='webSpider'|'wizard'|'yeti';
+export type ArenaBoss='webSpider'|'wizard'|'yeti'|'centipede';
 export type BossId=WorldBoss|ArenaBoss|'king'|'demon';
 export type PatrolKind=Exclude<EnemyKind,ArenaBoss>;
 export type Patrol=PatrolArea & {kind:PatrolKind};
@@ -172,8 +176,9 @@ export function enemyRules(kind:EnemyKind,area:PatrolArea){
     area.warden==='elder' ? {...bosses.pharaoh,halfWidth:1.12,halfHeight:2.22,centerY:2.24,height:4.5,windup:1.24} :
     area.warden==='toad' ? {...bosses.pharaoh,halfWidth:1.65,halfHeight:1.36,centerY:1.4,height:2.8,windup:1.05} :
     area.warden==='moth' ? {...bosses.pharaoh,halfWidth:.96,halfHeight:1.95,centerY:2,height:4,windup:1.3} :
-    area.demon ? {...kingRules,halfWidth:1.55,halfHeight:2.08,strikeY:2.12,centerY:2.12,height:4.25} :
-    area.blackKnight ? {...monsters.knight,speed:2.65,windup:.64,duration:1.92} :
+    area.demon ? {...kingRules,halfWidth:1.65,halfHeight:2.36,strikeY:2.42,centerY:2.42,height:4.85} :
+    area.blackKnight ? {...monsters.knight,speed:2.65,windup:area.sentry==='bellHammer'?1.18:area.sentry?.94:.64,duration:1.92} :
+    area.echoKing ? {...kingRules,height:3.85,halfHeight:1.88,centerY:1.92,strikeY:1.92} :
     area.king ? kingRules : area.boss ? bosses[area.boss] :
     // The bats guard the air over lava. Let the player fight on the banks.
     area.infernal && kind==='bat' ? {...monsters.bat,trigger:3.25} :
@@ -186,10 +191,11 @@ export function bossId(kind:EnemyKind,area:PatrolArea):BossId|undefined{
   if(area.demon)return 'demon';
   if(area.king)return 'king';
   if(area.boss)return area.boss;
-  if(kind==='webSpider' || kind==='wizard' || kind==='yeti')return kind;
+  if(kind==='webSpider' || kind==='wizard' || kind==='yeti' || kind==='centipede')return kind;
 }
 
 export const bossNames:Record<BossId,string>={
+  centipede:'Iron Centipede',
   bear:'Old Bristleback',serpent:'The River Coil',captain:'Captain Black Gale',pharaoh:'The Sun King',
   webSpider:'Giant Spider',yeti:'Yeti',wizard:'Wizard',king:'The Usurper King',demon:'Vharos, the Hollow Hunger'
 };
@@ -197,6 +203,7 @@ export const bossNames:Record<BossId,string>={
 // Fixed by the encounter and spawn, never by what the player has found.
 // The deeper galleries share enemies with the surface and get hardier variants.
 const guardianHealth:Record<BossId,number>={
+  centipede:36,
   webSpider:42,bear:44,captain:48,pharaoh:54,serpent:64,yeti:80,wizard:96,king:120,demon:174
 };
 export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;infernal?:boolean;icy:boolean;caveTroll:boolean;summoned:boolean},heightAboveDeepCaves:number):number{
@@ -237,6 +244,6 @@ export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;infernal?:bool
     case 'axeman':return deep ? 12 : 9;
     case 'vampire':return 10;
     case 'knight':return deep ? 16 : 12;
-    case 'webSpider':case 'wizard':case 'yeti':return guardianHealth[m.kind];
+    case 'webSpider':case 'wizard':case 'yeti':case 'centipede':return guardianHealth[m.kind];
   }
 }

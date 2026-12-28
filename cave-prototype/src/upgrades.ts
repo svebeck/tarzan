@@ -15,6 +15,7 @@ export const upgrades = {
 } as const;
 
 export type Upgrade = keyof typeof upgrades;
+export const isUpgrade=(id:string):id is Upgrade=>Object.hasOwn(upgrades,id);
 export const ammoTypes=['bow','bombs'] as const;
 export type AmmoType=typeof ammoTypes[number];
 export type Ammo=Record<AmmoType,number>;

@@ -8,6 +8,11 @@ import { ENTRY, THRONE } from './upper-castle.ts';
 // The miner knows the pits and misses home. The climber reads the trail.
 // The inventor built the family's gadgets and can't leave a puzzle alone.
 const lines={
+  crown:{
+    hearthkeeper:"That's the sound we heard at home.",
+    wayfarer:"There's another hollow below us.",
+    tinkerer:"Three knocks. Inside that shell!"
+  },
   oldMine:{
     hearthkeeper:"Dad left his shovel by that tree.",
     wayfarer:"Fresh tracks. Right past that shovel.",

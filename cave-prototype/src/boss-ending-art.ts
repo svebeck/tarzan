@@ -7,6 +7,7 @@ import type {BossId} from './enemy-catalog.ts';
 
 // Pale cores, saturated edges. Each scattering motif is plotted at native scale.
 const motifs={
+  centipede:[0x17cfd3,0xffcf67,['.hhh.','hccch','hcwch','hccch','.hhh.']],
   bear:    [0xff9430,0xffde60,['....w','..wwh','.wwhh','whhc.','hc...']],
   webSpider:[0xb061ff,0xf5c0ff,['..w..','.whh.','wh.ch','.hhc.','..c..']],
   serpent: [0x13d99b,0xc0ff63,['..w..','.whh.','whchh','.hhc.','..c..']],

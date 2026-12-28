@@ -1,3 +1,4 @@
+import {defeatGuardian,defeatLocksmith} from './defeat-guardian.mjs';
 import {finishBoss} from './finish-boss.mjs';
 import {mantleFor} from '../src/hero-armour.ts';
 import test from 'node:test';
@@ -467,8 +468,8 @@ play('the demon commits to the telegraphed side for every shot of a volley',(g,e
   }
 });
 
-play('all nine arenas have local fights, reset on retreat and pay out once',(g,e,step,place)=>{
-  assert.equal(e.bosses.size,9);
+play('all ten arenas have local fights, reset on retreat and pay out once',(g,e,step,place)=>{
+  assert.equal(e.bosses.size,10);
   for(const [boss,a] of e.bosses){
     place(a.x-3,a.y+.9);
     assert.equal(g.activeBoss,boss,a.id);
@@ -723,18 +724,13 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   walk(293);step(105,0,glide);
   assert.ok(g.grounded && pos().y>147 && pos().y<148);
   walk(304);step(154,0,glide);
-  const wizard=g.duel.boss;
-  assert.equal(g.activeBoss,wizard);
-  let blinked=false;
-  for(let i=0;i<7200 && wizard.hearts && !g.dead;i++){
-    const dx=wizard.x-pos().x,dir=Math.sign(dx);
-    if(!wizard.guarding && i%21===6)g.strikeMonster({x:dir,y:0},'pickaxe',true);
-    if(g.duel.charge>.78 && g.grounded)g.jump();
-    step(1,Math.abs(dx)>1.65?dir:0);
-    if(g.duel.blink>0)blinked=true;
-  }
+  const keeper=g.activeBoss;
+  assert.equal(keeper?.guardian?.kind,'locksmith');
+  const phases=defeatLocksmith(g,step);
+  assert.ok(phases.has('drop') && phases.has('recall'));
+  assert.ok(!e.won.has('wizard') && !g.hasKey);
   finishBoss(g);
-  assert.ok(blinked && e.won.has('wizard'));
+  assert.ok(e.won.has('wizard'));
   walk(302);step(22);
   assert.equal(g.keysCarried,1);
   assert.ok(!g.keyDoor.unlocked);
@@ -746,6 +742,7 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   walk(288);step(15);step(12,-1);step(450);
   assert.ok(e.tomb.opened);
   for(let i=0;i<7;i++){walk(i%2 ? 287 : 263,{},true);step(23);}
+  assert.equal(e.answered.size,7);
   walk(261);assert.ok(e.relics.has('thermo'));
   walk(268);step(200,0,{vertical:-1});
   walk(272);step(90,0,{vertical:-1});
@@ -766,7 +763,7 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   const king=g.activeBoss;
   assert.ok(king.king);
   const court=[...e.abyss.guards,king];
-  const charges=new Set();
+  const sentries=new Set();
   let bitWarm=false;
   let impacts=0,flyPast=0;
   for(let i=0;i<7200 && king.hearts && !g.dead;i++){
@@ -774,19 +771,24 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
     const nearest=court.filter(m=>m.hearts && (!m.king || !e.abyss.seated)).sort((a,b)=>distance(a)-distance(b))[0];
     const dir=Math.sign(nearest.x-pos().x),t=king.attackTime;
     const gap=Math.abs(king.slam.origin-pos().x)-king.slam.radius;
-    const overhead=t!==null && t>.46 && t<.61 && distance(king)<6;
-    const rush=nearest.charging && distance(nearest)<5.4 && nearest.attackTime>.55 && nearest.facing===-dir;
+    const overhead=!king.echoCast && t!==null && t>.46 && t<.61 && distance(king)<6;
+    const [lance,bell]=e.abyss.guards;
+    const wave=bell.slam;
+    const waveGap=Math.abs(wave.origin-pos().x)-wave.radius;
+    const rush=lance.charging && distance(lance)<5.4 && lance.attackTime>.85 && lance.facing===Math.sign(pos().x-lance.x);
+    if(g.grounded && wave.radius>=0 && waveGap>0 && waveGap<2.8)g.jump();
     if(g.grounded && (rush || overhead || king.slam.radius>0 && gap>0 && gap<3))g.jump();
     // Use Stonebreaker against the king and while the stock drill cools.
     const usePick=nearest.king || g.drillCoolingDown;
     if(usePick && !nearest.guarding && i%21===5)g.strikeMonster({x:dir,y:0},'pickaxe',true);
     // At the doorway, vault over the king instead of retreating out of the arena.
-    if(nearest.king && t!==null && t<.1 && pos().x<326 && dir>0)flyPast=45;
-    const retreat=nearest.king && t!==null && t<.79 && distance(king)<4.4 && pos().x>320;
+    if(nearest.king && !king.echoCast && t!==null && t<.1 && pos().x<326 && dir>0)flyPast=45;
+    const retreat=nearest.king && !king.echoCast && t!==null && t<.79 && distance(king)<4.4 && pos().x>320;
     const axis=flyPast>0?1:retreat?-dir:distance(nearest)>1.45?dir:0;
-    step(1,axis,{jet:flyPast>20,drill:!usePick,drillAim:{x:dir,y:0}});
+    step(1,axis,{vertical:nearest.king && king.echoCast && t!==null && t<1.6?-1:0,jet:flyPast>20,drill:!usePick,drillAim:{x:dir,y:0}});
     if(flyPast>0)flyPast--;
-    for(const guard of e.abyss.guards)if(guard.charging && Math.abs(guard.vx)>10)charges.add(guard);
+    if(lance.charging && Math.abs(lance.vx)>10)sentries.add(lance);
+    if(wave.impact)sentries.add(bell);
     if(e.abyss.seated){
       assert.equal(king.x,throneX);
       assert.equal(king.hearts,king.rules.hearts);
@@ -795,7 +797,7 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
     bitWarm ||= g.drillHeat>0;
     if(king.slam.impact)impacts++;
   }
-  assert.equal(charges.size,2);
+  assert.equal(sentries.size,2);
   assert.ok(bitWarm);
   assert.ok(impacts>=2 && e.won.has('king'));
   assert.ok(!e.relics.has('crown'));
@@ -833,7 +835,7 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
   const finalStart=g.simulationTime;
   const patterns=new Set();
   for(let i=0;i<7200 && demon.hearts && !g.dead;i++){
-    const a=e.abyss,dx=demon.x-pos().x,dir=Math.sign(dx)||1,mode=a.round%3;
+    const a=e.abyss,dx=demon.x-pos().x,dir=Math.sign(dx)||1,mode=a.movement;
     if(a.wave>=0 || a.bolts.length || a.marks.length)patterns.add(mode);
     const avoid=mode===2 && a.clock<1.78 && a.marks.some(x=>Math.abs(x-pos().x)<1.36);
     if(mode===0 && a.clock>1.46 && a.clock<1.62 && g.grounded)g.jump();
@@ -843,17 +845,21 @@ play('from the sled bearing to the crown via the hidden stair chapel and bell sh
       mode===0 && a.clock>.67 && a.clock<1.57 ? (a.target>268?-1:1) :
       mode===1 && a.aim && a.clock<2 && (a.aim.x-demon.x)*dx<0 ? dir :
       avoid ? (pos().x>270?-1:1) : Math.abs(dx)>1.35?dir:0;
-    step(1,axis);
+    if(mode===3 && a.enraged && a.clock>2.46 && a.clock<2.66 && g.grounded)g.jump();
+    step(1,axis,{vertical:mode===3 && a.clock<2.46?-1:0});
   }
-  assert.deepEqual([...patterns],[0,1,2]);
+  assert.deepEqual([...patterns],[0,1,2,3]);
   assert.ok(g.simulationTime-finalStart>=50 && g.simulationTime-finalStart<=120);
   finishBoss(g);
   assert.ok(e.won.has('demon'));
   walk(260);step(15);
   assert.ok(e.relics.has('crown') && !g.dead && !g.respawns);
+  assert.equal(e.newReward?.id,'crown');
   const {game}=resumeWorld(1479,structuredClone(snapshot(g,1479,66,'pickaxe')));
   try{
     assert.ok(game.expedition.relics.has('crown'));
+    assert.equal(game.expedition.newReward,undefined);
+    assert.ok(!game.expedition.available('crown'));
     assert.equal(game.monsters.find(m=>m.king).hearts,0);
     assert.equal(game.expedition.abyss.demon.hearts,0);
     assert.equal(game.expedition.checkpoint.x,lastFire.x);
@@ -950,7 +956,7 @@ play('a key alone cannot enter the vault, and each regional seal only releases i
   g.owned.add('drill');step(45,1,{drill:true,drillAim:{x:1,y:0}});step(45,1);
   assert.ok(g.keyDoor.needsKey && !g.keyDoor.unlocked);
   assert.ok(g.player.translation().x<318);
-  place(298,136);g.duel.boss.hearts=0;step();
+  place(298,136);g.activeBoss.hearts=0;step();
   place(302,135.8);
   assert.equal(g.keysCarried,1);
   assert.equal(g.keyDoor.unlocked,false);
@@ -976,7 +982,7 @@ play('a key alone cannot enter the vault, and each regional seal only releases i
   const restored=resumeWorld(1479,structuredClone(snapshot(g,1479,45,'drill'))).game;
   try{
     assert.equal(restored.keyDoor.lift,1);
-    assert.equal(restored.duel.boss.hearts,0);
+    assert.equal(restored.monsters.find(m=>m.guardian?.kind==='locksmith').hearts,0);
     assert.equal(restored.keysCarried,0);
     assert.equal(restored.cave.solid[314+13*640],0);
   }finally{restored.dispose();}
@@ -993,7 +999,7 @@ play('all six seals can be fitted before finding the key and do not consume port
   }
   assert.equal(clicks,6);
   assert.ok(e.vaultReady && e.relics.has('amber') && !g.keyDoor.unlocked);
-  assert.match(e.hint(g,g.player.translation()),/wizard/);
+  assert.match(e.hint(g,g.player.translation()),/Locksmith/);
   e.victory(g,arenas.find(a=>a.id==='wizard'));
   place(302,135.8);
   assert.equal(g.keysCarried,1);
@@ -1020,7 +1026,7 @@ play('an older save credits defeated guardians and preserves a previously opened
 
 play('an early vault visit has a return climb through the bell shaft without flight',(g,e,step,place)=>{
   g.owned.add('drill');g.owned.add('pickaxe');
-  g.duel.boss.hearts=0;
+  g.monsters.find(m=>m.guardian?.kind==='locksmith').hearts=0;
   e.victory(g,arenas.find(a=>a.id==='wizard'));
   place(302,135.8);
   place(313.5,13.8);step(45,1,{drill:true,drillAim:{x:1,y:0}});step(120,1);
@@ -1209,18 +1215,20 @@ play('the dry shelf stops Ball, while the nearby shaft bolt opens only from the 
   assert.ok(gate.door.unlocked && g.player.translation().x>gate.x);
 });
 
-play('the captain aims before both shots, with time to duck and leave the blast',(g,e,step,place)=>{
+play('the Helmsman raises the bell before a jumpable tide, then draws a duckable sabre',(g,e,step,place)=>{
   place(26,191.84);
-  const arms=g.activeBoss.arsenal;
-  let pistol=0,grenade=0;
-  for(let i=0;i<500 && !arms.explosion;i++){
-    if(arms.action==='pistol' && !arms.shot)pistol++;
-    if(arms.action==='grenade' && !arms.shot)grenade++;
-    assert.ok(!arms.flight);
-    const dodge=(arms.action==='grenade' || arms.shot?.kind==='grenade') && g.player.translation().x>22.5;
-    step(1,dodge ? -1 : 0,{vertical:dodge ? 0 : -1});
+  const ghost=g.activeBoss.ghost;
+  assert.ok(!g.activeBoss.arsenal);
+  let toll=0,draw=0,cut=0;
+  for(let i=0;i<660;i++){
+    if(ghost.phase==='toll')toll++;
+    if(ghost.phase==='draw')draw++;
+    if(ghost.phase==='cut')cut++;
+    if(cut && ghost.open)break;
+    if(g.grounded && ghost.waves.some(w=>w.dir===1 && Math.abs(w.x-g.player.translation().x)<2.7))g.jump();
+    step(1,0,{vertical:ghost.phase==='draw' || ghost.phase==='cut' ? -1 : 0});
   }
-  assert.ok(pistol>=66 && grenade>=70 && arms.explosion,JSON.stringify({pistol,grenade}));
+  assert.ok(toll>=70 && draw>=60 && cut>0 && ghost.open);
   assert.equal(g.hearts,3);
 });
 
@@ -1617,7 +1625,7 @@ function recoverCanopy(g,e,step){
   assert.ok(!e.available('tank'));
 }
 
-play('swing from the tomb exit, defeat the River Coil, dive for the roost and glide to the mountains',(g,e,step,place)=>{
+play('swing from the tomb exit, defeat the Orchid Viper, dive for the roost and glide to the mountains',(g,e,step,place)=>{
   const pos=()=>g.player.translation();
   function cross(x){
     const dir=Math.sign(x-pos().x);
@@ -1648,26 +1656,9 @@ play('swing from the tomb exit, defeat the River Coil, dive for the roost and gl
   cross(429);
   g.jump();
   step(42,1);
-  const serpent=g.monsters.find(m=>m.boss==='serpent');
-  let dodges=0;
-  for(let i=0;i<4500 && serpent.hearts;i++){
-    const dx=serpent.x-pos().x,d=Math.abs(dx),t=serpent.attackTime;
-    let axis=d>1.5 ? Math.sign(dx) : 0;
-    if(!e.active || serpent.dive)axis=1;
-    else if(t!==null && !serpent.exposed){
-      axis=0;
-      if(g.grounded && t>=.29 && d<4 && t<.97){
-        g.jump();
-        dodges++;
-        axis=Math.sign(dx);
-      }
-      if(!g.grounded)axis=-serpent.facing;
-    }
-    if(serpent.exposed && i%20===5)g.strikeMonster({x:Math.sign(dx),y:0},'pickaxe',true);
-    step(1,axis);
-  }
+  const phases=defeatGuardian(g,'orchid',(axis,input)=>step(1,axis,input));
   finishBoss(g);
-  assert.ok(dodges && e.won.has('serpent'));
+  assert.ok(phases.has('spit') && phases.has('snap') && e.won.has('serpent'));
   assert.equal(g.hearts,3);
   cross(447);
   step(44);
@@ -1855,39 +1846,44 @@ play('spin over the mountain seam, glide across the lake and recover a missed ju
   assert.equal(g.respawns,0);
 });
 
-play('a Yeti throw lands on snow even with Jump held and preserves damage through the climb',(g,e,step,place)=>{
-  e.relics.add('glider');
-  place(625.9,232.9);step(9);
-  const boss=g.yeti.boss;
-  boss.hit(1,'grapple');
-  const hp=boss.hearts;
-  step(65,1,{stroke:true});
-  assert.ok(g.yeti.thrown && !e.gliding);
-  step(69,1,{stroke:true});
-  assert.ok(g.grounded && Math.abs(g.player.translation().x-615)<.2);
-  assert.equal(g.groundMaterial,Material.Snow);
-  assert.equal(g.hearts,3);
+play('Bellwing waits for the summit and the ladder lets a fallen climber return',(g,e,step,place)=>{
+  place(615,222.9);step(9);
+  assert.ok(!g.activeBoss);
+  hike(g,step,620);step(155,0,{vertical:1});
+  hike(g,step,622);
+  const boss=g.activeBoss;
+  assert.equal(boss.guardian.kind,'bellwing');
+  place(615,222.9);step(12);
+  assert.equal(g.activeBoss,boss);
   hike(g,step,620);step(155,0,{vertical:1});
   assert.ok(g.player.translation().y>233 && g.activeBoss===boss);
-  assert.equal(boss.hearts,hp);
 });
 
-for(const grapple of [false,true])play('beat the summit Yeti with '+(grapple?'the hook':'snowballs')+' and fly to the heart',(g,e,step,place)=>{
+for(const grapple of [false,true])play('beat the Bellwing with '+(grapple?'the hook':'snowballs')+' and fly to the heart',(g,e,step,place)=>{
   e.relics.add('glider');
   if(grapple){g.owned.add('spin');g.owned.add('grapple');}
   place(606,226.9);step(9);
   hike(g,step,620);step(155,0,{vertical:1});
-  hike(g,step,622);step(8);
+  hike(g,step,626);step(8);
   assert.ok(!g.pickups.some(p=>p.kind==='jet'));
-  let target=622.2;
-  for(let i=0;i<7200 && g.yeti.boss.hearts;i++){
-    if(g.yeti.event==='windup'){target=target<624?625.5:622.2;g.jump();}
-    const dx=target-g.player.translation().x;
-    if(grapple){
-      if(g.grounded && !g.grapple.deployed)g.useGrapple({x:1,y:0});
-    }else if(i%25===0 && g.scoopSnowball())g.throwSnowball({x:1,y:0});
-    step(1,Math.abs(dx)<.35?0:Math.sign(dx));
+  const boss=g.activeBoss,b=boss.guardian;
+  const phases=new Set();
+  for(let i=0;i<7200 && boss.hearts && !g.respawns;i++){
+    phases.add(b.phase);
+    const p=g.player.translation();
+    if(g.grounded && b.shots.some(s=>s.x>p.x && s.x-p.x<2.2 && s.vx<0))g.jump();
+    if(b.open && boss.ready && g.grounded){
+      if(grapple){
+        if(!g.grapple.deployed)g.useGrapple({x:1,y:0});
+      }else if(!g.snowballs.length && g.scoopSnowball())g.throwSnowball({x:1,y:0});
+    }
+    const duck=b.phase==='rise'||b.phase==='swoop';
+    step(1,0,{vertical:duck?-1:0});
   }
+  assert.equal(boss.hearts,0);
+  assert.equal(phases.size,6);
+  assert.equal(g.hearts,3);
+  assert.ok(!g.pickups.some(p=>p.kind==='jet'));
   finishBoss(g);
   hike(g,step,630);step(15);
   assert.ok(e.won.has('yeti') && g.owned.has('jet'));

@@ -3,12 +3,13 @@ import {Material as M} from './generator.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 import {smooth} from './tomb.ts';
 
+export const echoName='The Echo King',choirName='The Choir Below';
 export const lastFire={x:288,y:4};
 export const pit={left:253,right:283,floor:3};
 // The windups and impact frames drive both the poses and damage.
 export const demonTiming={
   leap:.65,land:1.53,aim:.32,volley:[.86,1.65],fury:[.8,1.35,1.9],
-  erupt:1.18,extinguish:1.78
+  erupt:1.18,extinguish:1.78,voices:[.95,1.8,2.65]
 } as const;
 export const breach={left:331,right:337};
 export const throneX=343;
@@ -35,7 +36,7 @@ export function carveAbyss(level:AuthoredLevel){
   // under the keels even after the hot and cold fluids have settled.
   box(200,16,2,21);box(219,15,2,22);box(202,36,17,1);
   box(200,10,21,1);box(207,11,7,9);
-  // Keep the wizard's blink lanes and floor intact.
+  // Keep the Locksmith’s gallery floor intact.
   box(284,134,26,1);
 
   // The old bedrock plinth has space for a second, sealed floor below it.
@@ -75,8 +76,10 @@ export class Abyss {
   clock=0;
   round=0;
   enraged=false;
+  get movement(){return this.round%4;}
   get resting(){
-    switch(this.round%3){
+    switch(this.movement){
+      case 3:return this.clock>demonTiming.voices[2]+.35;
       case 0:return this.clock>demonTiming.land+.68;
       case 1:return this.clock>this.volleyTimes[this.volleyTimes.length-1]+.65;
       default:return this.clock>demonTiming.extinguish;
@@ -91,12 +94,19 @@ export class Abyss {
   // The fireballs form on the side the demon has committed to attacking.
   // All shots in that burst follow this aim, even if the hero runs past.
   aim?:{x:number;y:number};
+  private turn=0;
+  private breathingRoom=0;
+  private approachTime=0;
+  get bell(){return this.guards.find(g=>g.spawnPoint.sentry==='bellHammer' && g.hearts);}
   get seated(){return this.guards.some(m=>m.hearts>0);}
   constructor(game:Game){
     this.guards=game.monsters.filter(m=>m.blackKnight);
     this.demon=game.monsters.find(m=>m.demon);
   }
   clear(){
+    this.turn=this.breathingRoom=this.approachTime=0;
+    for(const g of this.guards)g.approaching=false;
+    this.bell?.slam?.clear();
     this.enraged=false;
     this.clock=this.round=this.blast=this.volley=0;
     this.wave=-1;
@@ -131,41 +141,70 @@ export class Abyss {
     }
   }
   private volleyAt(m:PatrolMonster,p:{x:number;y:number},spread:number,speed:number){
-    const y=m.y+(m.demon?2.45:1.75);
+    const y=m.y+2.45;
     const aim=Math.atan2(p.y-y,p.x-m.x);
     for(const a of spread ? [-spread,0,spread] : [0]){
       this.bolts.push({x:m.x,y,vx:speed*Math.cos(aim+a),vy:speed*Math.sin(aim+a)});
     }
   }
+  private pulse(m:PatrolMonster,height:number,speed:number){
+    for(const dir of [-1,1])this.bolts.push({x:m.x,y:m.y+height,vx:dir*speed,vy:0});
+  }
+  // A full recovery separates the two weapons. If either falls, its
+  // partner takes the next turn. Never interrupt a committed attack.
+  private defend(x:number,foot:number,dt:number){
+    const bell=this.bell;
+    const wave=bell?.slam;
+    const hit=bell && wave ? wave.step(bell,x,foot,dt) : 0;
+    const current=this.guards.find(g=>g.hearts && g.attackTime!==null);
+    if(current && !current.opening)return hit;
+    const g=this.guards[this.turn]?.hearts ? this.guards[this.turn] : this.guards.find(g=>g.hearts);
+    if(!g || g===current)return hit;
+    const dx=x-g.x;
+    // Bring the windup into the portrait view. A player running away
+    // can still bait the attack instead of being chased indefinitely.
+    this.approachTime+=dt;
+    g.approaching=Math.abs(dx)>5.15 && this.approachTime<3.8;
+    if(current || (wave && wave.radius>=0))return hit;
+    this.breathingRoom=Math.max(0,this.breathingRoom-dt);
+    if(this.breathingRoom || g.approaching || !g.canAttack)return hit;
+    this.approachTime=0;
+    g.beginAttack(Math.sign(dx)||g.facing,false,Math.abs(dx));
+    this.turn=1-this.guards.indexOf(g);
+    this.breathingRoom=this.guards.every(m=>m.hearts) ? .55 : .18;
+    return hit;
+  }
   // Return the direction of knockback. The game owns player damage,
   // invulnerability frames and the consequences of death.
   fight(m:PatrolMonster,p:{x:number;y:number},foot:number,dt:number){
-    if(!m.hearts || m.king && this.seated)return 0;
+    if(!m.hearts)return 0;
+    if(m.king && this.seated)return this.defend(p.x,foot,dt);
     let hit=0;
     if(m.demon && !this.clock)this.enraged=m.bossPhase===2;
     this.clock+=dt;
     this.blast=Math.max(0,this.blast-dt);
     if(m.king){
-      // Fire along with a distant windup. A volley cannot start halfway
-      // through the opening left by a missed slam.
-      const swing=m.attackTime;
-      if(swing!==null && swing<m.rules.windup && (this.volley || Math.abs(m.x-p.x)>5)){
-        this.volley=swing+dt;
-      }else{
-        if(this.volley && swing!==null && swing>=m.rules.windup)this.volleyAt(m,p,0,8);
-        this.volley=0;
+      // The sapphire echoes the sentries' high thrust, on both sides.
+      // Its second pulse is committed at windup, even across half health.
+      const t=m.echoCast ? m.attackTime : null;
+      this.volley=t!==null && t<m.rules.windup ? t+dt : 0;
+      if(t!==null){
+        for(const delay of m.attackPhase===2 ? [0,.62] : [0]){
+          const cue=m.rules.windup+delay;
+          if(t>=cue && t-dt<cue)this.pulse(m,1.63,9);
+        }
       }
     }else{
       const t=this.clock;
       if(t<demonTiming.leap && !this.aim){
         m.facing=Math.sign(p.x-m.x)||m.facing;
         this.launch=m.x;
-        this.target=Math.max(255,Math.min(281,p.x));
+        this.target=Math.max(256.8,Math.min(279.2,p.x));
       }
-      switch(this.round%3){
+      switch(this.movement){
         case 0:{
           const f=smooth((t-demonTiming.leap)/(demonTiming.land-demonTiming.leap));
-          m.y=pit.floor+2.55*Math.sin(f*Math.PI);
+          m.y=pit.floor+1.22*Math.sin(f*Math.PI);
           m.x=this.launch+(this.target-this.launch)*f;
           if(t>=demonTiming.land && t-dt<demonTiming.land){this.wave=0;this.blast=.24;}
           if(this.wave>=0){
@@ -182,6 +221,11 @@ export class Abyss {
             if(this.aim && t>=cue && t-dt<cue)this.volleyAt(m,this.aim,.28,7.4);
           }
           break;
+        case 3:
+          for(const [i,cue] of demonTiming.voices.entries()){
+            if(t>=cue && t-dt<cue)this.pulse(m,i===2 && this.enraged ? .42 : 1.65,8.5);
+          }
+          break;
         case 2:
           if(!this.marks.length){
             for(const dx of this.enraged?[-8,-4,0,4,8]:[-5,0,5]){
@@ -194,7 +238,7 @@ export class Abyss {
           }
           break;
       }
-      if(t>(this.enraged?4.15:4.65)+(this.round%3===0?1:0)){
+      if(t>(this.enraged?4.15:4.65)+(this.movement===0 || this.movement===3?1:0)){
         this.clock=0;this.round++;this.wave=-1;this.marks.length=0;this.aim=undefined;
       }
     }

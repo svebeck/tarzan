@@ -1,0 +1,7 @@
+# The Bellwing
+
+[Concept](bellwing.png) generated with OpenAI imagegen for the Expedition summit. The playable sprite uses hand-plotted parts in `src/bellwing-art.ts`.
+
+## Generation prompt
+
+Original fantasy 16-bit pixel art boss sprite concept for Basalt Hollow. The Bellwing, a titanic ancient guardian snow owl perched low like a gargoyle, two dark navy talons on an invisible summit. One iconic centered character, full silhouette against a solid desaturated medium blue-gray flat backdrop. Wide landscape frame. Three-quarter facing LEFT, looming fierce huge round white facial disc with a sharp heart shape, very distinctive long upswept pointed ice feather ear tufts, luminous golden eyes under heavy angular black eyebrows, short hooked gold beak, thick shaggy white snow feather chest with a large ancient brass handbell strapped to the throat below the head on a dark blue band, large bright orange luminous bell clapper is the weak point, ornate gold band. Two powerful outstretched slightly raised wings, tips curved up like ice scythes, layered long separated icy turquoise and deep midnight indigo primaries, subtly engraved gold cuff on each shoulder. Distinct bold, beautiful designed shape clusters, dark outlines. Clear readable silhouette at 120px wide x 78px tall. Hard square pixel edges throughout. Large sprite. No lettering, no other sprites, no scenery, no effects, no ground shadow, no UI.

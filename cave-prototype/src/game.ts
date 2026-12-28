@@ -93,8 +93,8 @@ const LAVA_SINK_DELAY_TICKS = 12;
 type Stance = 'stand' | 'crouch' | 'roll';
 type TerrainImpact = RAPIER.Vector & {material:number};
 type TerrainContact = TerrainImpact & {tile:{x:number;y:number}};
-type DamageCause = 'radiation' | 'sickness' | 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
-  | 'pinch' | 'sabre' | 'stab' | 'cannon' | 'pistol' | 'grenade' | 'parrot' | 'cactus' | 'mummy' | 'snowball'
+type DamageCause = 'vaultKey' | 'radiation' | 'sickness' | 'sand' | 'oxygen' | 'hazard' | 'lava' | 'poison' | 'fall' | 'avalanche' | 'club' | 'web' | 'icicle' | 'magic' | 'bite' | 'blade' | 'thorns' | 'coconut'
+  | 'pinch' | 'sabre' | 'tide' | 'spark' | 'horn' | 'seed' | 'stab' | 'cannon' | 'pistol' | 'grenade' | 'parrot' | 'cactus' | 'mummy' | 'snowball'
   | 'spikes' | 'maiden' | 'pendulum' | 'arrow' | 'knight' | 'skeleton' | 'vampire' | 'ram' | 'lavaFly' | 'shock' | 'fireball' | 'sunfin'
   | 'rimebell' | 'capling' | 'cinderRay';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number; hostile?:boolean};
@@ -1615,7 +1615,7 @@ export class Game {
     const abyss=this.expedition?.abyss;
     if(abyss && king?.hearts && (king.king || king.demon) && !this.dead){
       const away=abyss.fight(king,p,foot,STEP);
-      if(away && !this.attackRecovery && this.brew!=='ghost')this.knockBack('magic',away);
+      if(away && !this.attackRecovery && this.brew!=='ghost')this.knockBack(abyss.seated?'knight':'magic',away);
     }
     if(king?.slam && !abyss?.seated && !this.dead && king.hearts && this.activeBoss===king){
       const away=king.slam.step(king,p.x,foot,STEP);
@@ -1650,7 +1650,33 @@ export class Game {
   }
 
   private updateMonsterContact(monster:PatrolMonster,p:RAPIER.Vector,v:RAPIER.Vector,startX:number) {
-    if(monster.demon || monster.kind==='yeti' || monster.travel?.moving) return;
+    if(monster.spawnPoint.sentry){
+      // Abyss owns both fronts of the bell wave. The lance stays at
+      // the height chosen when the windup began.
+      if(monster.spawnPoint.sentry==='lance' && monster.attackTime!==null && !this.attackRecovery){
+        const dx=(p.x-monster.x)*monster.facing;
+        const tip=monster.y+(monster.charging?.86:1.49);
+        if(dx>=-.28 && dx<=2.46 && p.y-this.footOffset<tip+.14 && p.y+this.footOffset>tip-.13 && monster.strike())
+          this.knockBack('knight',monster.facing);
+      }
+      return;
+    }
+    const guardian=monster.guardian ?? monster.ghost;
+    if(guardian){
+      const hit=guardian.contact(monster,p.x,p.y-this.footOffset,p.y+this.footOffset);
+      if(hit && monster.hearts && !this.attackRecovery)this.knockBack(hit.cause,hit.away);
+      return;
+    }
+    if(monster.centipede){
+      const engine=monster.centipede;
+      if(engine.attacking && monster.hearts && !this.attackRecovery &&
+        Math.abs(p.x-engine.head.x)<1.07 && Math.abs(p.y-engine.head.y)<this.footOffset+.48){
+        engine.spent=true;
+        this.knockBack('bite',Math.sign(p.x-engine.head.x) || engine.direction);
+      }
+      return;
+    }
+    if(monster.demon || monster.echoCast || monster.kind==='yeti' || monster.travel?.moving) return;
     if(monster.cannon && !this.dead) {
       const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
       const away=monster.cannon.step(this.physics,this.cave,monster,p,shape,STEP);

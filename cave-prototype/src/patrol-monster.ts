@@ -9,6 +9,11 @@ import type { NestPhase } from './spider-web.ts';
 import { RoyalSlam } from './royal-slam.ts';
 import { Cannon } from './cannon.ts';
 import { CaptainArsenal } from './captain.ts';
+import {IronCentipede} from './iron-centipede.ts';
+import {Helmsman} from './helmsman.ts';
+import {Locksmith} from './locksmith.ts';
+import {Bellwing} from './bellwing.ts';
+import {SealGuardian} from './seal-guardian.ts';
 import { CeilingAmbush, type Roost } from './ceiling.ts';
 import { FallingIcicle } from './icicles.ts';
 import { SurfaceCrawl } from './surface-crawl.ts';
@@ -77,6 +82,9 @@ export class PatrolMonster {
   castX=0;
   castY=0;
   nest?:NestPhase;
+  readonly centipede?:IronCentipede;
+  readonly ghost?:Helmsman;
+  readonly guardian?:SealGuardian|Bellwing|Locksmith;
   silkTip=0;
   inverted=false;
   get restingSpider(){return this.nest==='rest' || this.nest==='land';}
@@ -118,6 +126,8 @@ export class PatrolMonster {
   // shorten the current warning or change the attack the player is dodging.
   get bossPhase(){return this.bossId && this.hearts*2<=this.rules.hearts ? 2 : 1;}
   attackPhase=1;
+  echoCast=false;
+  private nextEcho=false;
   private comboOpener=false;
   commanding=false;
   private rise=0;
@@ -128,6 +138,9 @@ export class PatrolMonster {
   // Recovery belongs to the committed move. A hit here never cancels the
   // pause or turns it into a faster counterattack.
   get opening():boolean{
+    if(this.ghost)return this.ghost.open;
+    if(this.guardian)return this.guardian.open;
+    if(this.centipede)return this.centipede.open;
     if(this.spell)return this.attackElapsed!==null && this.attackElapsed>=this.rules.windup+castLength[this.spell];
     if(this.caster)return this.attackElapsed!==null &&
       this.attackElapsed>=this.rules.windup+castDuration(this.caster,this.attackPhase===2);
@@ -138,6 +151,7 @@ export class PatrolMonster {
     const after=this.attackElapsed-this.rules.windup;
     if(this.boss==='captain')return after>.25 && !this.arsenal?.holdingGround;
     if(this.boss==='pharaoh' || this.blackKnight)return after>this.rush+.18;
+    if(this.echoCast && this.attackPhase===2)return after>.85;
     if(this.king || this.kind==='wizard')return after>.45;
     return false;
   }
@@ -151,6 +165,7 @@ export class PatrolMonster {
       if(this.boss==='captain')return late ? 3.25 : 3.65;
       if(this.kind==='wizard')return late ? 3.45 : 3.9;
       if(this.king)return late ? 3.6 : 4;
+      if(this.area.sentry)return this.rules.windup+this.rush+2.35;
       if(this.blackKnight)return this.charging ? 3.45 : 2.6;
     }
     if(this.comboOpener){
@@ -180,9 +195,21 @@ export class PatrolMonster {
   private vy=0;
   private readonly hurtbox:RAPIER.Cuboid;
   private readonly weakSpotBox?:DamageShape;
-  get hasWeakSpot(){return !!this.weakSpotBox;}
+  get hasWeakSpot(){return !!this.weakSpotBox || !!this.centipede || !!this.guardian;}
   poseTime=0;
   private get damageParts(){
+    if(this.guardian){
+      const shape=this.jointBox ??=new RAPIER.Cuboid(.68,.56);
+      return [{shape,...this.guardian.weakPoint}];
+    }
+    const engine=this.centipede;
+    if(engine){
+      const shape=this.jointBox ??=new RAPIER.Cuboid(.54,.51);
+      // Closed plates return a metal deflection. Once open, aim at a
+      // glowing coupling, with identical targets for all weapons.
+      return engine.links.filter((_,i)=>!engine.open || engine.exposed(i))
+        .map(p=>({shape,x:(p.x-this.x)*this.facing,y:p.y-this.y}));
+    }
     const shape=this.weakSpotBox;
     if(!shape)return;
     if(this.area.warden==='moth'){
@@ -195,12 +222,14 @@ export class PatrolMonster {
       this.area.warden==='toad' ? lanternPose(this) : emberhornPose(this);
     return [{shape,x,y}];
   }
+  private jointBox?:RAPIER.Cuboid;
   get damageCenter(){
-    return this.weakSpotBox ? this.partCenter(this.damageParts![0]) : this.center;
+    return this.hasWeakSpot ? this.partCenter(this.damageParts![0]) : this.center;
   }
   damageCentersFrom(x:number){
-    if(this.area.warden!=='moth')return [this.damageCenter];
+    if(this.area.warden!=='moth' && !this.centipede)return [this.damageCenter];
     const points=this.damageParts!.map(part=>this.partCenter(part));
+    if(this.centipede)return points.sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x));
     if((x-this.x)*this.facing<0)points.reverse();
     return points;
   }
@@ -221,6 +250,7 @@ export class PatrolMonster {
   get sabre() { return this.kind==='pirate' ? this.sabreMove : undefined; }
   get demon(){return !!this.area.demon;}
   get blackKnight(){return !!this.area.blackKnight;}
+  approaching=false;
   charging=false;
   get king() { return this.area.king===true; }
   get boss() {return this.area.boss;}
@@ -299,6 +329,9 @@ export class PatrolMonster {
 
   constructor(kind:EnemyKind,area:PatrolArea,roost?:Roost) {
     this.kind=kind;
+    if(kind==='centipede')this.centipede=new IronCentipede(area);
+    if(area.guardian)this.guardian=area.guardian==='locksmith' ? new Locksmith() :
+      area.guardian==='bellwing' ? new Bellwing() : new SealGuardian(area.guardian);
     if(area.arenaSide){
       this.facing=-area.arenaSide;
       if(area.warden!=='hart' && area.warden!=='wyrm' && area.warden!=='beetle')this.travel=new ArenaTravel();
@@ -314,9 +347,10 @@ export class PatrolMonster {
     this.icy=area.icy ?? false;
     this.infernal=area.infernal ?? false;
     this.ceiling=this.ambush(area);
-    if(area.king || area.warden==='bell')this.slam=new RoyalSlam(area.y,area.shockBounds ?? area);
+    if(area.king || area.warden==='bell' || area.sentry==='bellHammer')this.slam=new RoyalSlam(area.y,area.shockBounds ?? area);
     if(kind==='gunner') this.cannon=new Cannon(area.bowGun,area.mortar);
-    if(area.boss==='captain') this.arsenal=new CaptainArsenal(area.warden==='spore');
+    if(area.boss==='captain' && area.haunted)this.ghost=new Helmsman();
+    else if(area.boss==='captain')this.arsenal=new CaptainArsenal(area.warden==='spore');
     this.area=area;
     this.alternate=area.warden==='beetle' && !!area.arenaSide;
     this.caveTroll=kind==='troll' && area.caveTroll===true;
@@ -369,7 +403,7 @@ export class PatrolMonster {
     this.stagger=0;
   }
 
-  get center() { return {x:this.x,y:this.y+this.rules.centerY}; }
+  get center() { return this.centipede ? {...this.centipede.head} : {x:this.x,y:this.y+this.rules.centerY}; }
   get fish() { return !!this.breach || this.kind==='piranha' || this.kind==='shark' || this.kind==='eel' || this.kind==='puffer' || this.kind==='rimebell'; }
   get ready() { return this.hearts>0 && this.stagger===0; }
   get guarding() { return this.commanding || this.guardTimer>0 && this.guardTimer<=GUARD_SECONDS; }
@@ -421,11 +455,15 @@ export class PatrolMonster {
     this.inverted=false;
     // Only unfinished fights reset.
     if(!this.hearts) return;
+    this.centipede?.reset();
+    this.ghost?.reset();
+    this.guardian?.reset();
     this.hearts=this.rules.hearts;
     this.commanding=false;
     this.rise=0;
     this.pawSlam=false;
-    this.charging=this.comboOpener=this.nextStab=false;
+    this.approaching=this.charging=this.comboOpener=this.nextStab=false;
+    this.echoCast=this.nextEcho=false;
     this.attackPhase=1;
     this.drillHits=this.dive=0;
     this.slam?.clear();
@@ -514,6 +552,12 @@ export class PatrolMonster {
   }
 
   private damage(weapon:MonsterAttack,enhanced:boolean) {
+    if(this.guardian?.kind==='bellwing' || this.guardian?.kind==='locksmith'){
+      if(weapon==='snowball' || weapon==='bombs')return 4;
+      if(weapon==='bow')return 3;
+      if(weapon==='grapple')return enhanced ? 4 : 3;
+      return 2*toolDamage(weapon,enhanced,true);
+    }
     if(weapon==='bow')return this.expedition ? 1.5 : 1;
     if(weapon==='bombs')return this.expedition ? 4 : 3;
     if(this.kind==='yeti'){
@@ -534,6 +578,14 @@ export class PatrolMonster {
     if(this.travel?.moving && (this.area.warden==='bell' || this.area.warden==='elder'))return false;
     if(!this.hearts || this.concealed || (weapon!=='snowball' && weapon!=='grapple' && !this.ready)) return false;
     const damage=this.damage(weapon,enhanced);
+    if(this.centipede || this.ghost || this.guardian){
+      if(!this.ready)return false;
+      if(!this.opening){this.blockedTime=.16;return true;}
+      this.blockedTime=0;
+      this.hearts=Math.max(0,this.hearts-damage);
+      this.startStagger(.55);
+      return true;
+    }
     // The Queen's shell deflects frontal blows while spinning silk.
     // Once her legs fold she cannot parry, retaliate or lose her place in the volley.
     if(this.nest){
@@ -563,7 +615,7 @@ export class PatrolMonster {
     const weakSpotHit=this.weakSpotBox && this.boss!=='bear';
     const duelist=this.boss==='pharaoh' || this.boss==='captain' ||
       this.kind==='wizard' || this.blackKnight || this.king;
-    if(weakSpotHit || this.expedition && duelist && (this.commanding || this.rise || this.attackElapsed!==null || this.arsenal?.holdingGround)){
+    if(weakSpotHit || this.expedition && duelist && (this.area.sentry || this.commanding || this.rise || this.attackElapsed!==null || this.arsenal?.holdingGround)){
       if(!this.ready)return false;
       const open=weakSpotHit || this.opening || (this.rise>0 && !this.commanding);
       if(!open)this.blockedTime=.16;
@@ -709,6 +761,10 @@ export class PatrolMonster {
   beginAttack(towardPlayer:number,counter=false,distance=Infinity) {
     if(!this.canAttack) return;
     this.attackPhase=this.bossPhase;
+    if(this.area.echoKing){
+      this.echoCast=this.nextEcho;
+      this.nextEcho=!this.nextEcho;
+    }
     // Alternate a quick follow-up with a full recovery. Both attacks get
     // their own windup, and a web must leave the field before the next cast.
     this.comboOpener=!this.area.warden && this.attackPhase===2 && !this.comboOpener &&
@@ -727,7 +783,7 @@ export class PatrolMonster {
       if(this.vy!==0)return;
       this.leap.target=Math.max(this.area.left,Math.min(this.area.right,this.x+towardPlayer*distance));
     }
-    this.charging=this.blackKnight && !counter && distance>=3.7;
+    this.charging=this.blackKnight && this.area.sentry!=='bellHammer' && !counter && distance>=3.7;
     this.facing=towardPlayer;
     this.counter=counter;
     this.secondSwipe=false;
@@ -764,7 +820,7 @@ export class PatrolMonster {
       case 'vampire':return lunge(1.32)+stepDrive(t-.25,.46,-.76);
       case 'imp':return lunge(.92);
       case 'mummy':return lunge(.82,.54);
-      case 'knight':return lunge(.82);
+      case 'knight':return this.echoCast ? 0 : lunge(.82);
       case 'axeman':return lunge(.65);
       case 'scorpion':return lunge(.64);
       case 'piranha':return lunge(.68);
@@ -783,7 +839,7 @@ export class PatrolMonster {
       const winding=this.attackElapsed!==null && this.attackElapsed<this.rules.windup;
       this.poseTime+=dt*(winding || this.travel?.moving ? 9 : 4);
     }
-    if(this.boss==='serpent' && this.hearts && player) {
+    if(this.boss==='serpent' && !this.guardian && this.hearts && player) {
       // Pin the breach point before surfacing so a runner can evade it.
       if(this.dive>0) {
         this.dive=Math.max(0,this.dive-dt);
@@ -817,6 +873,20 @@ export class PatrolMonster {
     }
     const terrain=RAPIER.QueryFilterFlags.ONLY_FIXED;
     this.stagger=Math.max(0,this.stagger-dt);
+    const guardian=this.guardian ?? this.ghost;
+    if(guardian && this.hearts){
+      this.blockedTime=Math.max(0,this.blockedTime-dt);
+      guardian.step(this,dt,player?.x ?? this.x);
+      return;
+    }
+    if(this.centipede && this.hearts && cave){
+      this.blockedTime=Math.max(0,this.blockedTime-dt);
+      this.centipede.step(dt,cave,player?.x ?? this.x,this.hearts<=this.rules.hearts/2);
+      this.x=this.centipede.head.x;
+      this.y=this.centipede.head.y-.74;
+      this.facing=this.centipede.direction;
+      return;
+    }
     if(this.demon && this.hearts)return;
     if(this.gargoyle && this.hearts){
       this.gargoyle.step(this,world,this.hurtbox,dt,player);
@@ -908,7 +978,9 @@ export class PatrolMonster {
       this.vx=this.vy=0;
       return;
     }
-    if(player && this.hearts && (this.blackKnight || this.king && this.expedition)){
+    if(player && this.hearts && this.area.sentry){
+      if(this.attackElapsed===null)this.facing=Math.sign(player.x-this.x)||this.facing;
+    }else if(player && this.hearts && (this.blackKnight || this.king && this.expedition)){
       const dx=player.x-this.x;
       this.lureX=Math.min(this.area.right,Math.max(this.area.left,player.x-Math.sign(dx)*1.48));
       if(this.blackKnight && this.canAttack && Math.abs(dx)>=3.7 && Math.abs(dx)<13)
@@ -981,6 +1053,9 @@ export class PatrolMonster {
         this.vx=(this.leap.target-this.x)/(2*this.vy/22-dt);
       }
       if(!this.leap.airborne)this.vx=0;
+    } else if(this.area.sentry && !this.charging) {
+      const ahead=this.x+this.facing*.12;
+      this.vx=this.approaching && ahead>this.area.left && ahead<this.area.right ? this.facing*4.4 : 0;
     } else if((this.spell || this.pawSlam) && this.attackElapsed!==null) {
       this.vx=0;
     } else if(this.rush && this.attackElapsed!==null) {

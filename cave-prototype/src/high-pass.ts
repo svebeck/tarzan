@@ -70,7 +70,7 @@ export function carveHighPass(surface:Uint8Array,box:Box,shaft:Shaft,
   // Reopen the deep ladder where the new ridge crosses its upper rungs.
   box(600,110,2,liftHead(600,126)-110,M.Air);
   landing(600,597,126);
-  // Protect the Yeti's footing and leave the throwing arc over the
+  // Protect the Bellwing's perch and leave flight space above the
   // two fighting shelves clear. A ladder climbs out of the landing bowl.
   box(628,133,6,3,M.Bedrock);
   box(613,123,5,1,M.Bedrock);

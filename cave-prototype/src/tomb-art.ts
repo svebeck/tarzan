@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {glow} from './art.ts';
+import {lockStamp} from './locksmith-art.ts';
+import {stairs} from './deep-world.ts';
 import type {Game} from './game.ts';
 import {panel} from './woodland-art.ts';
 import {ART_PIXELS as px,snapPixel} from './render-scale.ts';
@@ -41,7 +43,15 @@ const face=[
 ];
 
 export function tombArt(texture:T.Texture,preview:boolean){
-  const root=new T.Group();
+  const scene=new T.Group(),root=new T.Group();
+  scene.add(root);
+  // One medallion on each landing-side face of the stone pier.
+  const stamps=stairs.map(({y,dir})=>{
+    const stamp=lockStamp();
+    stamp.group.position.set(275+dir*1.25,y-1.6,-.76);
+    scene.add(stamp.group);
+    return stamp;
+  });
   root.position.set(center,floor,0);
   const gold='#e29949',high='#ffda82',bronze='#994934',dark='#190f22';
   function board(x:number,y:number,z:number,w:number,h:number){
@@ -169,6 +179,11 @@ export function tombArt(texture:T.Texture,preview:boolean){
     const e=game.expedition;
     const p=game.player.translation();
     pan=shake=0;
+    scene.visible=!!e;
+    if(e)for(const [i,stamp] of stamps.entries()){
+      stamp.group.visible=Math.abs(p.x-275)<30 && Math.abs(p.y-stairs[i].y)<19;
+      if(stamp.group.visible)stamp.light(e.answered.has(i) || !!game.keyDoor?.unlocked);
+    }
     root.visible=!!e && Math.abs(p.x-center)<45 && Math.abs(p.y-floor)<28;
     if(!e || !root.visible)return;
     const {order,age,complete,begin,end,travel}=e.tomb;
@@ -212,7 +227,7 @@ export function tombArt(texture:T.Texture,preview:boolean){
       }
     }
   }
-  return {root,update,
+  return {root:scene,update,
     frame(game:Game,x:number,y:number,halfWidth:number){
       if(!game.expedition)return;
       const p=game.player.translation();
