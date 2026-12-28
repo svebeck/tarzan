@@ -476,7 +476,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   canvas.onwheel=ev=>{ev.preventDefault();action(ev.deltaY>0?'out':'in');};
   window.addEventListener('resize',()=>{if(dialog.open)draw();});
   return {button,get open(){return dialog.open;},
-    show(g:Game,pad:boolean,marker:HTMLCanvasElement){
+    show(g:Game,pad:boolean,marker:HTMLCanvasElement,openGear=false){
       game=g;
       hero=marker;
       dialog.querySelector('.chart-key b')!.replaceChildren(hero);
@@ -545,6 +545,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       }
       dialog.querySelector('small')!.textContent=pad?'R3 page · LT/RT clues · LB/RB zoom · A pin · Y center':'Tab page · 1–8 clues · P pin · Scroll to zoom';
       dialog.showModal();home();
+      if(openGear)showGear(true);
     },
     key(ev:KeyboardEvent){
       if(game.goldshaft && (ev.code==='Tab' || ev.code==='Enter' || ev.code==='Space'))return;

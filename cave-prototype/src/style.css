@@ -36,11 +36,6 @@ button:hover,button:focus-visible { background: #364448; border-color: #e2b77f }
 #skip-intro { position:absolute; right:clamp(14px,4vw,36px); bottom:clamp(16px,5vh,48px); z-index:2; min-height:42px; padding:0 14px }
 .tools button { width: 39px; height: 39px; display: grid; place-items: center }
 .tools { display:flex; gap:8px }
-.tools #new-cave { width:auto; padding:0 12px }
-.tools #new-cave svg { display:none }
-.tools #aim-mode { display:flex; justify-content:center; gap:6px; width:auto; padding:0 9px; white-space:nowrap }
-#aim-mode[aria-pressed="false"] .mouse-icon,#aim-mode[aria-pressed="true"] .keyboard-icon { display:none }
-.tools svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .mission { --mission-left:34px; --mission-y:calc(var(--mission-top,77px) + var(--heart-size) + var(--hud-gap)); left:var(--mission-left); top:var(--mission-y); max-width: 275px; padding: 13px 15px 11px; background: linear-gradient(90deg,#121f25e5,#16252acf); border-left: 2px solid #d6a56c; border-radius: 0 5px 5px 0; pointer-events: none }
 .mission.transforming { visibility: hidden }
 .mission-label { display: flex; align-items: center; gap: 7px; color: #d7b48a; font-size: 9px }
@@ -157,7 +152,6 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
 @media(pointer:coarse) { #tool-select { --tool-width:44px; --tool-height:44px } }
 @media (max-width: 860px) { #stage { --results-clearance:58px } footer { flex-wrap: wrap; padding: 14px 18px }.controls { gap: 10px } header { padding: 16px 17px }.mission { --mission-left:17px; --mission-top:69px } }
 @media (max-width: 640px) { .controls .tool-cycle-hint { display:none } }
-@media (max-width: 620px) { .tools #aim-mode { width:39px; padding:0 } #aim-mode span { display:none } }
 @media (max-height: 480px) { #stage { --results-clearance:46px; --touch-bottom:30px } header { padding:10px 15px }.mission { --mission-top:66px; --mission-left:15px; padding:7px 12px }.mission p { margin:4px 0 } footer { padding:8px 15px } }
 @media (pointer:coarse) { footer { display:none } }
 @media (max-height: 380px) {
@@ -168,10 +162,9 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
   #stage[data-story-results] { --touch-bottom:10px }
   #stage[data-story-results] #objective { display:none }
 }
-@media (max-width: 420px) { header { padding-inline:8px } .tools { gap:4px } .tools #new-cave { width:39px; padding:0 } #new-cave span { display:none } .tools #new-cave svg { display:block } #tool-select { --tool-width:33px; gap:3px } }
-@media (max-width: 380px) { .tools button,.tools #aim-mode,.tools #new-cave { width:32px } }
+@media (max-width: 420px) { header { padding-inline:8px } .tools { gap:4px } #tool-select { --tool-width:33px; gap:3px } }
 @media(max-width:540px) and (min-height:481px) { #gear { top:auto;bottom:115px }.mission { max-width:calc(100% - 34px) } }
-.tools #new-cave[hidden], #gear[hidden] { display:none }
+#gear[hidden] { display:none }
 
 #tool-select button[hidden] {display:none}
 #tool-select button[data-ammo]::before {

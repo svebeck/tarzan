@@ -5,7 +5,7 @@ import {chambers} from './forgotten-depths.ts';
 import {enhancements,mora} from './depths-art.ts';
 import {merchandise,shopInterior} from './mora-art.ts';
 import {pixels} from './pixel-sheet.ts';
-import {coinPixels,corePixels,depthArrow} from './mine-hud.ts';
+import {coinPixels,corePixels,depthArrow} from './game-hud.ts';
 import './mora.css';
 
 const kit={shovel:'spade',pickaxe:'hammer',drill:'cooler',grapple:'cable',jet:'twin',oxygen:'mask'} as const;
@@ -45,7 +45,11 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     <output role="status"></output>
     <div class="shop-actions"><span></span><button class="buy"></button></div>`;
   dialog.querySelector('.mora-heading')!.prepend(pixels(mora));
-  stage.append(button,hud,dialog);
+  const effectLabel=document.createElement('span');
+  effectLabel.className='purse-status';
+  hud.append(counters,warning,effectLabel);
+  stage.querySelector('.hud-stats')!.append(hud);
+  stage.append(button,dialog);
   const close=dialog.querySelector('button')!,buy=dialog.querySelector<HTMLButtonElement>('.buy')!;
   const info=dialog.querySelector('output')!;
   let selected=0;
@@ -179,8 +183,8 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     const action=pad?'↑  Trade with Mora':'Trade with Mora  ↑';
     if(!button.hidden && button.textContent!==action)button.textContent=action;
     if(hud.hidden)return;
+    effectLabel.hidden=!!mine;
     if(mine){
-      if(counters.parentNode!==hud)hud.replaceChildren(counters,warning);
       const {signal,hot,dose,suit,spores,cloud,sick,filter}=mine.exposure;
       const radiation=signal>0 || dose>0;
       warning.hidden=!radiation && !cloud && !spores;
@@ -202,10 +206,14 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     if(!p)return;
     const effect=wares.find(w=>w.id===p.active);
     const bearing=p.bearing(g.player.translation());
-    const text='◆ '+p.coins+' G'+(p.lock?' · Cooling '+Math.ceil(p.lock)+'s':p.bonus?' · ♥ +'+p.bonus:
-      effect?' · '+effect.name+' '+Math.ceil(p.remaining)+'s':'')+(p.hiccup?' · Hic!':'')+
-      (bearing?'\n'+bearing:'');
-    if(hud.textContent!==text)hud.textContent=text;
+    gold.update(String(p.coins));
+    cores.update('');
+    depth.update('');
+    warning.hidden=true;
+    const effectText=p.lock?'Cooling '+Math.ceil(p.lock)+'s':p.bonus?'♥ +'+p.bonus:
+      effect?effect.name+' '+Math.ceil(p.remaining)+'s':'';
+    const text=[effectText,p.hiccup?'Hic!':'',bearing].filter(Boolean).join(' · ');
+    if(effectLabel.textContent!==text)effectLabel.textContent=text;
   }
   return {dialog,open,update,hud,mineBalance:gold.row,
     rewardSlot(id:string){return badges.find(b=>b.id===id)?.slot;},

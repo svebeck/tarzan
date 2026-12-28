@@ -1,5 +1,5 @@
 import type {Goldshaft} from './goldshaft.ts';
-import {packPixels} from './mine-hud.ts';
+import {packPixels} from './game-hud.ts';
 import {equipment,artifacts,type MineItem} from './mine-loadout.ts';
 import {pixels} from './pixel-sheet.ts';
 import {abilityPixels,pickupPixels} from './pickup-pixels.ts';
@@ -65,9 +65,9 @@ export function loadoutButton(){
   button.setAttribute('aria-keyshortcuts','L');
   button.append(pixels(packPixels));
   let previous='';
-  function update(mine:Goldshaft,pad:boolean,touch:boolean){
+  function update(mine:Goldshaft|undefined,pad:boolean,touch:boolean){
     const text=pad?'Equipment · Hold Y':touch?'Equipment':'Equipment · L';
-    const {equipment:gear,artifact}=mine.loadout;
+    const gear=mine?.loadout.equipment,artifact=mine?.loadout.artifact;
     const key=text+'/'+gear+'/'+artifact;
     if(previous===key)return;
     previous=key;

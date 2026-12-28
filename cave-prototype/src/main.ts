@@ -5,8 +5,8 @@ import {moraUI} from './mora-ui.ts';
 import {explorerMap} from './explorer-map.ts';
 import {abyssArt} from './abyss-art.ts';
 import {explorationArt,mapPixels,treasurePixels,usurper} from './exploration-art.ts';
-import {mineHud,homePixels} from './mine-hud.ts';
-import {mineFeedbackUI} from './mine-feedback-ui.ts';
+import {gameHud,homePixels} from './game-hud.ts';
+import {hudFeedbackUI} from './hud-feedback-ui.ts';
 import {arenas} from './mine-arenas.ts';
 import {Goldshaft,firstStop,type MiningTool} from './goldshaft.ts';
 import {airborne as cartFlying,lip as railLip,railY,stoppedAtBreak} from './mine-carts.ts';
@@ -78,7 +78,7 @@ import {
   AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER, FROSTFANG_CHAPTER,
   INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
   PORTAL_PACK_SECONDS, PORTAL_PACK_WARP, portalPackInView, familyEscapeTime,
-  STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
+  STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, emberSceneFor, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
   atStoryPortal, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
@@ -310,7 +310,7 @@ async function start() {
   };
   const hintsKey='basalt-hollow-level-hints';
   const hintsChoice=document.querySelector<HTMLInputElement>('#game-hints')!;
-  const mineHints=document.querySelector<HTMLInputElement>('#mine-hints')!;
+  const objectiveHints=document.querySelector<HTMLInputElement>('#objective-hints')!;
   const heartbeat=document.querySelector<HTMLInputElement>('#mine-heartbeat')!;
   const beatKey='basalt-hollow-heartbeat';
   try {heartbeat.checked=localStorage.getItem(beatKey)!=='off';} catch { /* Optional. */ }
@@ -318,48 +318,38 @@ async function start() {
     try {localStorage.setItem(beatKey,heartbeat.checked?'on':'off');} catch { /* Optional. */ }
   };
   const mineAim=document.querySelector<HTMLInputElement>('#mine-aim')!;
-  const mineHintsKey='basalt-hollow-mine-hints';
-  try { mineHints.checked=localStorage.getItem(mineHintsKey)==='on'; } catch { /* Optional. */ }
-  function applyMineHints(){
-    if(game.goldshaft){objectiveOpen=mineHints.checked;updateHints();}
-    try { localStorage.setItem(mineHintsKey,mineHints.checked?'on':'off'); } catch { /* Optional. */ }
+  const objectiveKeys={story:'basalt-hollow-story-hints',expedition:'basalt-hollow-expedition-hints',goldshaft:'basalt-hollow-mine-hints'};
+  const objectives={story:false,expedition:false,goldshaft:false};
+  for(const mode of Object.keys(objectives) as GameMode[]){
+    try {objectives[mode]=localStorage.getItem(objectiveKeys[mode])==='on';}catch{ /* Optional. */ }
   }
-  mineHints.onchange=applyMineHints;
-  const hintsButton=document.querySelector<HTMLButtonElement>('#toggle-hints')!;
+  const hudMode=():GameMode=>game.goldshaft?'goldshaft':game.expedition?'expedition':'story';
+  objectiveHints.onchange=()=>{
+    const mode=standalone?'story':selectedMode;
+    objectives[mode]=objectiveHints.checked;
+    try {localStorage.setItem(objectiveKeys[mode],objectiveHints.checked?'on':'off');}catch{ /* Optional. */ }
+    updateHints();
+  };
   try { hintsChoice.checked=localStorage.getItem(hintsKey)!=='off'; } catch { /* Storage is optional. */ }
   // Opening the current objective never changes the saved contextual clues preference.
-  let objectiveOpen=false;
+  const storyEnding=()=>game===storyGame && storySave?.chapter===LAST_CHAPTER;
   const compactHud=matchMedia('(max-width: 600px), (max-height: 500px), (pointer: coarse)');
   const updateHudSize=()=>stage.toggleAttribute('data-compact',compactHud.matches);
   compactHud.addEventListener('change',updateHudSize);
   updateHudSize();
   function updateHints() {
-    hintsButton.hidden=game===storyGame && storySave?.chapter===LAST_CHAPTER;
-    const show=hintsButton.hidden || objectiveOpen;
-    const action=show ? 'Hide level hints' : 'Show level hints';
-    objective.hidden=!show;
-    hintsButton.setAttribute('aria-expanded',String(show));
-    hintsButton.setAttribute('aria-label',action);
-    hintsButton.dataset.tip=action+(usingPad ? ' (Y)' : ' (H)');
+    objective.hidden=!storyEnding() && !objectives[hudMode()];
   }
   hintsChoice.onchange=()=>{
     audio.playMenu('select');
     try { localStorage.setItem(hintsKey,hintsChoice.checked ? 'on' : 'off'); } catch { /* Storage is optional. */ }
   };
   function toggleHints() {
-    if(game.goldshaft){
-      mineHints.checked=!mineHints.checked;
-      applyMineHints();
-    }else{
-      objectiveOpen=!objectiveOpen;
-      updateHints();
-    }
+    const mode=hudMode();
+    objectives[mode]=!objectives[mode];
+    updateHints();
     audio.playMenu('select');
   }
-  hintsButton.onclick=()=>{
-    toggleHints();
-    canvas.focus({preventScroll:true});
-  };
   function playWorldEffect(sound:Exclude<EffectSound,ActiveEffect>,source=game.player.translation(),strength=1) {
     audio.playEffect(sound,strength,game.cave.isWaterAt(source.x,source.y));
   }
@@ -374,8 +364,6 @@ async function start() {
   };
   const modeSummary=document.querySelector<HTMLElement>('#mode-summary')!;
   const modeButtons=document.querySelectorAll<HTMLButtonElement>('[data-mode]:enabled');
-  const newCaveButton=document.querySelector<HTMLButtonElement>('#new-cave')!;
-  const resetButton=document.querySelector<HTMLButtonElement>('#restart')!;
   const storySpeech=document.querySelector<HTMLElement>('#story-speech')!;
   const heroSpeech=document.querySelector<HTMLElement>('#hero-speech')!;
   const speechBubble=document.querySelector<HTMLElement>('#speech-bubble')!;
@@ -425,15 +413,19 @@ async function start() {
   const discharge=shockArcs();
   scene.add(abyss.root,extras.group,king.group,shock.group,discharge.group);
   const hasMap=()=>game.goldshaft?.hasMap || game.expedition?.relics.has('map');
-  chart.button.onclick=()=>{
+  function openChart(gear=false){
     if(hasStarted && !controlsLocked() && hasMap() && !game.dead){
-      clearInput();chart.show(game,usingPad,journalHero(dialogue.character,armourFor(game)));updateAudioPause();
+      clearInput();chart.show(game,usingPad,journalHero(dialogue.character,armourFor(game)),gear);updateAudioPause();
     }
-  };
+  }
+  chart.button.onclick=()=>openChart();
   const loadout=loadoutButton();
   const hudActions=stage.querySelector<HTMLElement>('header .tools')!;
-  const mapIcon=pixels(mapPixels);
+  chart.button.replaceChildren(pixels(mapPixels));
+  hudActions.prepend(chart.button);
+  const hasEquipment=()=>game.goldshaft?.hasEquipment(game) || !!game.expedition && hasMap();
   loadout.button.onclick=()=>{
+    if(game.expedition)return openChart(true);
     if(!hasStarted || controlsLocked() || !game.goldshaft?.hasEquipment(game) || game.dead)return;
     swing=queuedAim=undefined;
     clearInput();
@@ -627,8 +619,8 @@ async function start() {
   const fuel=document.querySelector<HTMLElement>('#fuel')!;
   const tank=document.querySelector<HTMLMeterElement>('#tank')!;
   const supplies=document.getElementById('mine-supplies')!;
-  const miningHud=mineHud(stage);
-  const feedback=mineFeedbackUI(stage,audio);
+  const playerHud=gameHud(stage);
+  const feedback=hudFeedbackUI(stage,audio);
   const bonus=document.getElementById('mine-bonus')!;
   const bonusValue=document.createElement('span');
   bonus.append(pixels(homePixels),bonusValue);
@@ -1151,8 +1143,6 @@ async function start() {
   const clearTouch=bindTouchControls(stage,controlsLocked,keyDown,code=>held.delete(code));
   const useKeys=['KeyE','ControlLeft','ControlRight'];
   const pointer=new T.Vector2(),hit=new T.Vector3(),facePlane=new T.Plane(new T.Vector3(0,0,1),-.66);
-  const aimModeButton=document.querySelector<HTMLButtonElement>('#aim-mode')!;
-  const aimModeLabel=aimModeButton.querySelector('span')!;
   let showAimTiles=false;
   let aimMode:AimMode='keyboard';
   try { if(localStorage.getItem(AIM_MODE_STORAGE)==='mouse') aimMode='mouse'; } catch { /* Storage is optional. */ }
@@ -1207,32 +1197,26 @@ async function start() {
     const pointerAim=aimMode==='mouse' ? mouseDirection(p) : undefined;
     return toolAim(aimMode,axis,vertical,game.facing,held.has('AltLeft') || held.has('AltRight'),pointerAim);
   }
-  function updateAimModeButton() {
+  function updateAimHints() {
     const mouse=aimMode==='mouse';
     mineAim.checked=mouse;
     refreshNotice();
     updateHookTip();
     for(const row of menu.querySelectorAll<HTMLElement>('[data-control-hint]'))
       renderHint(row,mouse && row.dataset.mouseHint ? row.dataset.mouseHint : row.dataset.controlHint!,aimMode);
-    aimModeButton.setAttribute('aria-pressed',String(mouse));
-    aimModeLabel.textContent=mouse ? 'Mouse aim' : 'Keyboard aim';
-    aimModeButton.dataset.tip=mouse ? 'Mouse aim. Left-click for keyboard aim.' :
-      'Keyboard aim. Hold Alt to backpedal. Left-click for mouse aim.';
     renderHint(fuel.querySelector('label')!,'Jet Pack (F or Fly)',hintInput());
   }
-  aimModeButton.onclick=()=>{
+  mineAim.onchange=()=>{
     lastPhase=-1;
-    aimMode=aimMode==='keyboard' ? 'mouse' : 'keyboard';
+    aimMode=mineAim.checked ? 'mouse' : 'keyboard';
     try { localStorage.setItem(AIM_MODE_STORAGE,aimMode); } catch { /* Storage is optional. */ }
     swing=queuedAim=undefined;
     idleAnimation.cancel();
     mouseJetHeld=false;
     clearToolInput();
-    updateAimModeButton();
-    canvas.focus({preventScroll:true});
+    updateAimHints();
   };
-  mineAim.onchange=()=>aimModeButton.click();
-  updateAimModeButton();
+  updateAimHints();
   function updateCondition(button:HTMLButtonElement,kind:MiningTool){
     const value=game.goldshaft && !button.disabled ? game.goldshaft.condition(kind) : undefined;
     if(value===undefined){
@@ -1316,7 +1300,7 @@ async function start() {
       tool==='drill' ? game.goldshaft?.drillBroken ? 'Broken' : game.drillCoolingDown ? 'Cooling…' : 'Drill' :
       tool==='bow' ? 'Shoot' : tool==='bombs' ? 'Throw' :
       tool==='grapple' ? game.grapple.deployed ? 'Release' : 'Hook' : 'Dig';
-    miningHud.tool(!!game.goldshaft,tool,action);
+    playerHud.tool(tool,action);
   }
   function dropCrate() {
     const dropped=game.crates.drop(game.player,game.facing);
@@ -1370,7 +1354,6 @@ async function start() {
   },{passive:false});
   function activateGame(next:Game,nextChapter:StoryChapter|null) {
     feedback.reset(next.goldshaft);
-    objectiveOpen=!!next.goldshaft && mineHints.checked;
     stage.toggleAttribute('data-goldshaft',!!next.goldshaft);
     if(game.goldshaft && !next.goldshaft)fuel.removeAttribute('title');
     clearTouch();
@@ -1540,11 +1523,6 @@ async function start() {
       storyVisuals.root.visible=false;
     }
     dungeonLights.visible=!chapter && !game.surface && !game.goldshaft;
-    newCaveButton.hidden=!game.expedition || debug || tombPreview;
-    const resetAction=game.goldshaft ? 'Open Goldshaft menu' :
-      game.expedition && !debug && !tombPreview ? 'Open Expedition reset confirmation' : 'Reset current level';
-    resetButton.setAttribute('aria-label',resetAction);
-    resetButton.dataset.tip=resetAction+' (Ctrl+R)';
     const remembered=equippedTools.get(game);
     const startingTools=[chapter?.preferredTool,'pickaxe','shovel','grapple','drill'] as const;
     tool=remembered==='hands' || remembered && game.owned.has(remembered) ? remembered :
@@ -1735,9 +1713,10 @@ async function start() {
     if(game!==cottagePreview.game) activateGame(cottagePreview.game,cottagePreview.chapter);
   }
   function updateMenu() {
-    mineHints.parentElement!.hidden=selectedMode!=='goldshaft';
-    heartbeat.parentElement!.hidden=selectedMode!=='goldshaft';
-    mineAim.parentElement!.hidden=selectedMode!=='goldshaft' || touch || usingPad;
+    objectiveHints.checked=objectives[standalone?'story':selectedMode];
+    for(const row of menu.querySelectorAll<HTMLElement>('[data-field-controls]'))
+      row.hidden=selectedMode==='story' || standalone;
+    mineAim.parentElement!.hidden=touch || usingPad;
     atlasButton.hidden=standalone || selectedMode!=='story' || !!replayReturn;
     atlasButton.textContent=inStoryZone() ? 'Zone map' : 'World map';
     document.querySelector<HTMLElement>('#game-mode')!.hidden=!!replayReturn;
@@ -1783,7 +1762,7 @@ async function start() {
     }
     for(const button of modeButtons) button.setAttribute('aria-pressed',String(button.dataset.mode===selectedMode));
     restartGameButton.textContent=confirmingStoryRestart ? 'Restart Story' : 'Restart';
-    if(usingPad && selectedMode==='story' && !confirmingStoryRestart) restartGameButton.textContent='Restart story';
+    if(selectedMode==='story' && !confirmingStoryRestart) restartGameButton.textContent='Restart story';
     if(selectedMode==='goldshaft'){
       playButton.textContent=mineStarted ? 'Continue' : 'Start';
       restartGameButton.hidden=!mineStarted;
@@ -1899,7 +1878,7 @@ async function start() {
     enterStory(newStorySave());
   };
   padRestart.onclick=()=>{reset();closeMenu();};
-  padNew.onclick=()=>{newCaveButton.click();if(menu.open && !confirmWorld) closeMenu();};
+  padNew.onclick=()=>{if(game.expedition && !debug)replaceWorld('new');};
   document.querySelector<HTMLButtonElement>('#game-menu-button')!.onclick=openMenu;
   menu.addEventListener('cancel',e=>{e.preventDefault();if(hasStarted) closeMenu('select');});
   function updateIntroUi() {
@@ -2446,7 +2425,7 @@ async function start() {
     if(rollNotice.parentNode) showRollNotice(messageUntil>0);
     canvas.setAttribute('aria-label',enabled ?
       'Side-view cave. Move with the left stick, aim with the right stick, jump with A, use RT for tools and LB or RB to cycle.' : keyboardLabel);
-    updateAimModeButton();
+    updateAimHints();
     updateHints();
     if(menu.open && !atlas.open) {
       updateMenu();
@@ -2541,8 +2520,8 @@ async function start() {
       return;
     }
     if(!resultsPanel.hidden && pad.aim) resultsScroll.scrollTop-=pad.aim.y*Math.min(40,now-last)*.42;
-    if(press&Pad.hints && !hintsButton.hidden){
-      if(game.goldshaft?.hasEquipment(game))gearHold=now;
+    if(press&Pad.hints && !storyEnding()){
+      if(hasEquipment())gearHold=now;
       else toggleHints();
     }
     if(gearHold!==undefined){
@@ -2609,7 +2588,7 @@ async function start() {
       return;
     }
     if(controlsLocked() || e.target===resultsScroll) return;
-    if(e.code==='KeyL' && game.goldshaft?.hasEquipment(game) && !e.ctrlKey && !e.altKey && !e.metaKey){
+    if(e.code==='KeyL' && hasEquipment() && !e.ctrlKey && !e.altKey && !e.metaKey){
       if(!e.repeat)loadout.button.click();
       return;
     }
@@ -2633,7 +2612,7 @@ async function start() {
       if(!e.repeat)game.toggleBoots();
       return;
     }
-    if(e.code==='KeyH' && !e.ctrlKey && !e.altKey && !e.metaKey && !hintsButton.hidden) {
+    if(e.code==='KeyH' && !e.ctrlKey && !e.altKey && !e.metaKey && !storyEnding()) {
       if(!e.repeat) toggleHints();
       return;
     }
@@ -2711,10 +2690,6 @@ async function start() {
   canvas.addEventListener('contextmenu',e=>{
     if(aimMode==='mouse' && !controlsLocked()) e.preventDefault();
   });
-  resetButton.onclick=reset;
-  newCaveButton.onclick=()=>{
-    if(game.expedition && !debug)replaceWorld('new');
-  };
   status.textContent='';
 
   function updateBossHealth() {
@@ -3723,26 +3698,17 @@ async function start() {
     }
     tomb.update(game,time,graphics.settings.shake);
     shop.update(usingPad,controlsLocked() || !hasStarted || game.dead);
-    const mapHost=game.goldshaft ? hudActions : stage;
-    if(chart.button.parentNode!==mapHost){
-      if(game.goldshaft){
-        hudActions.prepend(chart.button);
-        chart.button.replaceChildren(mapIcon);
-      }else{
-        stage.append(chart.button);
-        chart.button.removeAttribute('aria-label');
-      }
-    }
     chart.button.hidden=menu.open || !hasMap();
     const mapLabel=usingPad ? 'Map · View' : touch ? 'Map' : 'Map · M';
-    if(game.goldshaft){
-      if(chart.button.getAttribute('aria-label')!==mapLabel)chart.button.setAttribute('aria-label',mapLabel);
-    }else if(!chart.button.hidden && chart.button.textContent!==mapLabel)chart.button.textContent=mapLabel;
-    if(game.goldshaft?.hasEquipment(game)){
+    if(chart.button.title!==mapLabel){
+      chart.button.title=mapLabel;
+      chart.button.setAttribute('aria-label',mapLabel);
+    }
+    if(hasEquipment()){
       const mine=game.goldshaft;
       if(loadout.button.parentNode!==hudActions)hudActions.prepend(loadout.button);
       loadout.update(mine,usingPad,touch);
-      if(mine.newFind && !shop.hud.hidden){
+      if(mine?.newFind && !shop.hud.hidden){
         const item=mine.newFind;
         mine.newFind=undefined;
         const p=game.player.translation();
@@ -3891,8 +3857,10 @@ async function start() {
     if(kind==='rain' || kind==='sandstorm') audio.setEffectActive(kind,intensity>.01,intensity);
     const underground=game.surface && p.y<game.surface[Math.floor(p.x)]-3;
     if(game.surface && hasStarted && !menu.open) audio.setScene(underground ? 'cave' : 'woodland');
-    if(!portalTravel && chapter?.mountain===undefined && (!game.surface || underground)) audio.updateCaveAmbience(dt,game);
-    if(hasStarted && !controlsLocked())audio.updateEnemies(game,p);
+    if(hasStarted && !controlsLocked()){
+      if(game.surface ? underground : emberSceneFor(chapter)==='cave')audio.updateCaveAmbience(dt,game);
+      audio.updateEnemies(game,p);
+    }
     // Interpolate the visible avatar between fixed physics ticks. Foot and
     // body height are sampled separately because changing stance moves the capsule center.
     const alpha=hitStop ? 0 : T.MathUtils.clamp(acc/STEP,0,1);
@@ -3930,12 +3898,14 @@ async function start() {
     if(tank.max!==game.maxFuel)tank.max=game.maxFuel;
     if(!fuel.hidden && tank.value!==game.fuel) tank.value=game.fuel;
     supplies.hidden=!game.goldshaft;
+    const showFeedback=!game.dead && hasStarted && !controlsLocked() && !document.hidden;
+    if(showFeedback)feedback.updateVitals(game,time,heartbeat.checked,hintsChoice.checked);
     if(game.goldshaft){
       const mine=game.goldshaft;
-      miningHud.update(mine);
+      playerHud.updateMine(mine);
       const board=mine.lodge;
-      if(!game.dead && hasStarted && !controlsLocked() && !document.hidden){
-        feedback.update(game,time,heartbeat.checked,hintsChoice.checked);
+      if(showFeedback){
+        feedback.update(mine,game,time,hintsChoice.checked);
         mine.feedback.contract(board.active && board.tracked ? board.tracker : '',board.ready);
         const toast=mine.feedback.next(status.hasChildNodes());
         if(toast){
@@ -3980,7 +3950,7 @@ async function start() {
       oxygen.toggleAttribute('data-low',airLevel<=.25);
     }
     const jumpLabel=game.swimming && !game.rolling && !game.grapple.attached ? 'Stroke' : 'Jump';
-    miningHud.jump(!!game.goldshaft,jumpLabel);
+    playerHud.jump(jumpLabel);
     const changed=seenRevision!==game.cave.revision;
     if(changed){
       decorations.rebuildTerrain(game.cave,game.surface ? 87+worldDepth : chapter?.outdoors && chapter.mountain===undefined && !chapter.environment ? SURFACE_Y : undefined,chapter?.level.mountain,!!chapter?.environment);

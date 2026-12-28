@@ -47,18 +47,6 @@ test('warnings interrupt, other messages wait, contract updates coalesce',()=>{
   assert.equal(f.next(),undefined);
 });
 
-test('low health alerts have a cooldown, speed up at half a heart and stop on death',()=>{
-  const f=new MineFeedback();
-  assert.ok(f.heartbeat(0,1));
-  assert.ok(!f.heartbeat(4,1));
-  assert.ok(f.heartbeat(5,1));
-  assert.ok(f.heartbeat(6,.5));
-  assert.ok(!f.heartbeat(8,.5));
-  assert.ok(f.heartbeat(9,.5));
-  assert.ok(!f.heartbeat(11,0));
-  assert.ok(!f.heartbeat(12,2));
-  assert.ok(f.heartbeat(13,1));
-});
 
 test('gold silently flies to the HUD and first finds survive loading without hiding repair warnings',t=>{
   const mine=new Goldshaft(1479),game=new Game(mine.seed,mine.level());

@@ -47,7 +47,7 @@ export const kit=[
 
 // Preserve the original buttons and input handlers. Contextual interactions
 // such as Buy, Ride or Open replace the tool icon for as long as they apply.
-export function mineHud(stage:HTMLElement){
+export function gameHud(stage:HTMLElement){
   const button=(selector:string)=>stage.querySelector<HTMLButtonElement>(selector)!;
   const armour=document.createElement('span');
   armour.id='mine-armour';
@@ -60,10 +60,12 @@ export function mineHud(stage:HTMLElement){
   fuel.append(reserve);
   for(const [selector,rows] of [
     ['#game-menu-button',pause],['#mine-rails',railSection],['#repair-kit',kit],
-    ['.touch-actions [data-gear=jet]',abilityPixels.jet]
+    ['.touch-actions [data-gear=jet]',abilityPixels.jet],
+    ['.touch-actions [data-gear=roll]',abilityPixels.roll]
   ] as const){
     const target=button(selector),icon=pixels(rows);
-    icon.className='mine-icon';
+    icon.className='hud-icon';
+    icon.setAttribute('aria-hidden','true');
     target.prepend(icon);
   }
   const jump=button('#touch-jump'),use=button('#touch-tool');
@@ -77,12 +79,13 @@ export function mineHud(stage:HTMLElement){
   }
   let shields='';
   return {
-    tool(mine:boolean,tool:Tool,label:string){
-      const useIcon=mine && (label==='Dig' || label==='Hook' || label==='Drill' || label==='Use' && tool==='hands');
+    tool(tool:Tool,label:string){
+      const useIcon=label==='Dig' || label==='Hook' || label==='Drill' || label==='Shoot' ||
+        label==='Throw' && tool==='bombs' || label==='Use' && tool==='hands';
       action(use,label,useIcon ? icons.get(tool) : undefined);
     },
-    jump(mine:boolean,label:string){action(jump,label,mine && label==='Jump' ? jumpIcon : undefined);},
-    update(mine:Goldshaft){
+    jump(label:string){action(jump,label,label==='Jump' ? jumpIcon : undefined);},
+    updateMine(mine:Goldshaft){
       const state=mine.shield+'/'+mine.shieldLimit;
       if(state!==shields){
         shields=state;

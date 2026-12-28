@@ -55,6 +55,53 @@ test('local cave sounds respect habitats and leave room for attack and tremor wa
   assert.equal(caveAccent(game,.2),undefined);
 });
 
+function caveRoom(x,y){
+  const width=100,height=100;
+  const cave={width,height,solid:new Uint8Array(width*height),
+    water:new Float32Array(width*height),lava:new Float32Array(width*height)};
+  return {cave,player:{translation:()=>({x,y})}};
+}
+
+test('Story cave accents follow excavation and draining without crossing map edges',()=>{
+  const game=caveRoom(1,8);
+  const {water,lava,solid,width}=game.cave;
+  const floor=7*width;
+  solid.fill(M.Wood,floor+1,floor+4);
+  assert.equal(caveAccent(game,.2),'gateCreak');
+  solid.fill(M.Air);
+  water.fill(1,floor+1,floor+4);
+  assert.equal(caveAccent(game,.2),'poolBubbles');
+  water.fill(0);
+  lava.fill(1,floor+1,floor+4);
+  assert.equal(caveAccent(game,.2),'steamHiss');
+  lava.fill(0);
+  water.fill(1,floor-3,floor);
+  assert.equal(caveAccent(game,.2),'fallingRocks');
+  assert.equal(caveAccent(game,.96),'deepBreath');
+  game.activeBoss={};
+  assert.equal(caveAccent(game,.2),undefined);
+  game.activeBoss=null;
+  game.bossEnding={};
+  assert.equal(caveAccent(game,.2),undefined);
+});
+
+test('Expedition reserves accents for underground rooms and living glowcap patches',()=>{
+  const game=caveRoom(80.5,78.5);
+  const {solid,width}=game.cave;
+  game.surface=new Uint8Array(width).fill(81);
+  solid[80+77*width]=M.Stone;
+  assert.equal(caveAccent(game,.2),undefined);
+  game.surface.fill(92);
+  assert.equal(caveAccent(game,.2),'sporePops');
+  solid.fill(M.Air);
+  assert.equal(caveAccent(game,.2),'fallingRocks');
+  assert.equal(caveAccent(game,.95),'fallingRocks');
+  game.surface.fill(150);
+  assert.equal(caveAccent(game,.95),'deepBreath');
+  game.inWater=true;
+  assert.equal(caveAccent(game,.95),'poolBubbles');
+});
+
 test('foley samples are small mono WAVs with headroom and quiet seams',()=>{
   for(const [key,asset] of Object.entries(foleySounds)){
     const file=readFileSync(asset.url);

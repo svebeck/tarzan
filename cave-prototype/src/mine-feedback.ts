@@ -10,8 +10,6 @@ export class MineFeedback {
   private seen:Set<string>;
   private queue:MineToast[]=[];
   private progress='';
-  private lastBeat=-Infinity;
-  private critical=false;
   constructor(best=0,saved?:FeedbackSave){
     this.start=saved?.start ?? best;
     this.seen=new Set(saved?.seen);
@@ -21,8 +19,6 @@ export class MineFeedback {
   reset(best:number){
     this.queue.length=0;
     this.progress='';
-    this.critical=false;
-    this.lastBeat=-Infinity;
     this.returnHome(best);
   }
   first(id:string){
@@ -55,13 +51,5 @@ export class MineFeedback {
   }
   next(busy=false){
     if(!busy || this.queue[0]?.kind==='warning')return this.queue.shift();
-  }
-  heartbeat(time:number,hearts:number){
-    if(hearts<=0 || hearts>1){this.lastBeat=-Infinity;this.critical=false;return false;}
-    const critical=hearts<=.5,urgent=critical && !this.critical;
-    this.critical=critical;
-    if(!urgent && time-this.lastBeat<(critical ? 2.8 : 5))return false;
-    this.lastBeat=time;
-    return true;
   }
 }

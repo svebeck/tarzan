@@ -1,8 +1,9 @@
+import {HudWarnings} from './hud-warnings.ts';
 import type {GameAudio} from './audio.ts';
 import type {Game} from './game.ts';
 import type {Goldshaft,MiningTool} from './goldshaft.ts';
 import type {MineToast} from './mine-feedback.ts';
-import {coinPixels,corePixels,depthArrow,homePixels,kit,packPixels} from './mine-hud.ts';
+import {coinPixels,corePixels,depthArrow,homePixels,kit,packPixels} from './game-hud.ts';
 import {forge,radSuit,sporeMask} from './goldshaft-art.ts';
 import {mapPixels,safetyPixels} from './exploration-art.ts';
 import {torchIcon} from './torch-art.ts';
@@ -35,20 +36,22 @@ function flare(element:Element,count:number){
   }
 }
 
-export function mineFeedbackUI(stage:HTMLElement,audio:GameAudio){
+export function hudFeedbackUI(stage:HTMLElement,audio:GameAudio){
   const health=stage.querySelector<HTMLElement>('#health')!;
   const fuel=stage.querySelector<HTMLElement>('#fuel')!;
   let thought:HTMLSpanElement|undefined;
   let until=0,lastThought:Thought|undefined;
   const cooldown=new Map<Thought,number>();
-  let shield=0,lowFuel=false,empty=false,lowAir=false,hot=false,cloud=false,irradiated=false;
-  let nextFuel=0,nextAir=0,nextHeat=0,checkLava=0,nearLava=false;
+  let warnings=new HudWarnings();
+  let shield=0,empty=false,cloud=false,irradiated=false;
+  let checkLava=0,nearLava=false;
   const wear:Record<MiningTool,number>={pickaxe:0,shovel:0,drill:0};
   function reset(mine?:Goldshaft){
     cooldown.clear();
-    until=nextFuel=nextAir=nextHeat=checkLava=0;
+    warnings=new HudWarnings();
+    until=checkLava=0;
     lastThought=undefined;
-    nearLava=lowFuel=lowAir=hot=cloud=irradiated=false;
+    nearLava=cloud=irradiated=false;
     empty=!mine?.reserve;
     shield=mine?.shield ?? 0;
     for(const tool of tools)wear[tool]=mine?.condition(tool) ?? 0;
@@ -69,15 +72,26 @@ export function mineFeedbackUI(stage:HTMLElement,audio:GameAudio){
     thought.setAttribute('aria-label',labels[id]+(amount?' '+amount:''));
   }
   function repair(mine:Goldshaft,time:number){think(mine.repairKit?'kit':'forge',time);}
-  function update(game:Game,time:number,heartbeat:boolean,hints:boolean){
-    const mine=game.goldshaft!;
+  function updateVitals(game:Game,time:number,heartbeat:boolean,hints:boolean){
     const pulse=game.hearts<=0?'':game.hearts<=.5?'critical':game.hearts<=1?'heart':'';
     if((health.dataset.pulse ?? '')!==pulse){
       if(pulse)health.dataset.pulse=pulse;
       else health.removeAttribute('data-pulse');
     }
-    const beat=mine.feedback.heartbeat(time,game.hearts);
+    const beat=warnings.heartbeat(time,game.hearts);
     if(heartbeat && pulse && beat)audio.mineCue(pulse);
+    const low=game.owned.has('jet') && !game.alpine?.frozen && game.fuel<game.maxFuel*.2;
+    const short=game.inWater && game.oxygen<=game.maxOxygen*.25;
+    fuel.toggleAttribute('data-low',low);
+    const alert=warnings.update(time,low,short,game.heatProtected && game.suitHeat>=.75);
+    if(alert.fuel)audio.mineCue('fuel');
+    if(alert.air){
+      audio.mineCue('air');
+      if(hints && game.goldshaft && !game.goldshaft.scuba)think('tank',time);
+    }
+    if(alert.heat)audio.playEffect('steamHiss',.6);
+  }
+  function update(mine:Goldshaft,game:Game,time:number,hints:boolean){
     if(shield>0 && !mine.shield){
       const last=stage.querySelector('#mine-armour span');
       if(last)flare(last,8);
@@ -100,7 +114,7 @@ export function mineFeedbackUI(stage:HTMLElement,audio:GameAudio){
       }
       wear[tool]=remaining;
     }
-    const depleted=mine.reserve<=0,low=game.fuel<game.maxFuel*.2;
+    const depleted=mine.reserve<=0;
     if(depleted!==empty){
       empty=depleted;
       fuel.toggleAttribute('data-empty',empty);
@@ -109,26 +123,6 @@ export function mineFeedbackUI(stage:HTMLElement,audio:GameAudio){
         if(hints)think('fuel',time);
       }
     }
-    if(low!==lowFuel){
-      lowFuel=low;
-      fuel.toggleAttribute('data-low',low);
-      if(low && time>=nextFuel){
-        nextFuel=time+6;
-        audio.mineCue('fuel');
-      }
-    }
-    const short=game.inWater && game.oxygen<=game.maxOxygen*.25;
-    if(short && !lowAir && time>=nextAir){
-      nextAir=time+6;
-      audio.mineCue('air');
-      if(hints && !mine.scuba)think('tank',time);
-    }
-    lowAir=short;
-    if(game.suitHeat>=.75 && !hot && time>=nextHeat){
-      audio.playEffect('steamHiss',.6);
-      nextHeat=time+6;
-    }
-    hot=game.suitHeat>=.75;
     if(!hints){until=0;return;}
     const exposure=mine.exposure;
     if(exposure.cloud && !exposure.filter && !cloud)think('mask',time);
@@ -165,7 +159,7 @@ export function mineFeedbackUI(stage:HTMLElement,audio:GameAudio){
     row.append(text);
     status.replaceChildren(row);
   }
-  return {reset,think,repair,update,show,current(time:number){
+  return {reset,think,repair,updateVitals,update,show,current(time:number){
     return lastThought && time<until ? thought : undefined;
   }};
 }
