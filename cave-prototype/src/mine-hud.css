@@ -1,4 +1,9 @@
 /* Goldshaft keeps navigation separate from the tool belt and live counters. */
+@property --condition {
+  syntax:"<percentage>";
+  inherits:true;
+  initial-value:100%;
+}
 .mine-icon,#mine-armour,#mine-reserve,.game-options label[hidden] {display:none}
 #stage[data-goldshaft] {
   --inset:18px;--life:26px;--action:44px;--fuel-width:100px;

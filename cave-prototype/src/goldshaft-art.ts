@@ -1048,7 +1048,7 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
       if(g.toxic){
         haze.setColorAt(haze.count,light.setRGB(.28,.025,.36));
         haze.setMatrixAt(haze.count++,spriteMatrix.makeScale(7,6,1).setPosition(g.x,g.y+1.35,.76));
-        for(let k=0;k<52;k++){
+        for(let k=0;k<52 && spores.count<spores.instanceMatrix.count;k++){
           const age=(time*.24+k*.618+g.x*.13)%1;
           const angle=k*2.4+g.x+age*.6;
           const x=g.x+Math.cos(angle)*age*cloudRadius;
@@ -1058,6 +1058,16 @@ export function goldshaftArt({valley,cottage,basalt}:{valley:T.Texture;cottage:T
           spores.setColorAt(spores.count,light.setRGB(1,.38,1).multiplyScalar(Math.min(1,5*(1-age))));
           spores.setMatrixAt(spores.count++,spriteMatrix.makeScale(size,size,1)
             .setPosition(Math.round(x*22)/22,Math.round(y*22)/22,1.22));
+        }
+      }else if(g.size>1){
+        // Sparse cool motes hover over safe caps. Keep the violet cloud distinct.
+        for(let k=0;k<4 && spores.count<spores.instanceMatrix.count;k++){
+          const age=(time*.32+k*.25+g.x*.41)%1;
+          const x=g.x+.65*Math.sin(g.x+k*4+age*2.7),y=g.y+g.size*.7+age*1.25;
+          if(game.cave.solid[Math.floor(x)+Math.floor(y)*mineWidth])continue;
+          spores.setColorAt(spores.count,light.setRGB(.3,1.5,1.1).multiplyScalar(Math.sin(Math.PI*age)));
+          spores.setMatrixAt(spores.count++,spriteMatrix.makeScale(2/22,2/22,1)
+            .setPosition(Math.round(x*22)/22,Math.round(y*22)/22,.86));
         }
       }
       mesh.children[1].visible=g.size>=3;

@@ -86,6 +86,12 @@ export function mineFeedbackUI(stage:HTMLElement,audio:GameAudio){
     shield=mine.shield;
     for(const tool of tools){
       const remaining=mine.condition(tool);
+      if(remaining>wear[tool] && remaining===100){
+        const slot=stage.querySelector('[data-tool="'+tool+'"]')!;
+        flare(slot,7);
+        slot.animate([{'--condition':wear[tool]+'%'},{'--condition':'100%'}],
+          {duration:550,easing:'ease-out'});
+      }
       if(remaining<=20 && (wear[tool]>20 || !remaining && wear[tool]>0)){
         audio.mineCue(remaining?'wear':'break');
         const slot=stage.querySelector('[data-tool="'+tool+'"]')!;
@@ -152,7 +158,7 @@ export function mineFeedbackUI(stage:HTMLElement,audio:GameAudio){
         depth.animate([{color:'#fff',filter:'brightness(2)'},{color:'#ffc451',filter:'brightness(1)'}],{duration:480,iterations:3});
       }
       audio.mineCue(kind);
-    }else if(kind==='reward')audio.playEffect('plateClick',.6);
+    }else if(kind==='area')audio.playEffect('gemTap',.72,false,{rate:1.32});
     const row=document.createElement('span');
     row.className='mine-toast '+kind;
     if(kind!=='notice' && kind!=='warning')row.append(pixels(badge[kind]));

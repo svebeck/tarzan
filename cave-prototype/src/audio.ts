@@ -4,6 +4,7 @@ import {EnemyAmbience,type EnemyCue} from './enemy-ambience.ts';
 import {enemySample,enemySampleRate,type EnemySample} from './enemy-sounds.ts';
 import type {Game} from './game.ts';
 import {battleMusic,type Theme} from './score.ts';
+import {caveAccent} from './foley.ts';
 
 const sounds={
   ...effectSounds,
@@ -21,7 +22,13 @@ type SceneSound='rain'|'woodland'|'cave'|'raid';
 type RaidVoice='trolls'|'help'|'dad'|'mum'|'wizard';
 type Sound=keyof typeof sounds;
 type PlayingSound={source:AudioScheduledSourceNode;gain:GainNode};
-type ActiveSound={strength:number;submerged:boolean;playing?:PlayingSound};
+type Loop=ActiveEffect|'woodlandBirds';
+type ActiveSound={strength:number;submerged:boolean;rate:number;playing?:PlayingSound};
+type Playback={rate?:number;delay?:number;pan?:number};
+const varied=new Set<Sound>([
+  'shovelDirt','shovelHard','pickaxeDirt','pickaxeHard','shovelSwing','pickaxeSwing','landSoft','landHard',
+  'woodThud','rockKnock','oreHit','gemTap','hammer','iceSplit','snowStep','grit','wetStep','scuff','lockSnap','chain'
+]);
 type EffectsBus={filter:BiquadFilterNode;level:GainNode};
 const UNDERWATER_CUTOFF=1100;
 const UNDERWATER_GAIN=.72;
@@ -45,6 +52,7 @@ export class GameAudio {
   private submergedBus?:EffectsBus;
   private caveEcho?:{input:BiquadFilterNode;level:GainNode};
   private nextDrip=0;
+  private nextAccent=0;
   private nextMineral=0;
   private underwater=false;
   private buffers=new Map<Sound,Promise<AudioBuffer|undefined>>();
@@ -55,7 +63,7 @@ export class GameAudio {
   private effects=new Set<PlayingSound>();
   private ambience=new EnemyAmbience();
   private enemySounds=new Map<EnemySample,AudioBuffer>();
-  private activeEffects=new Map<ActiveEffect,ActiveSound>();
+  private activeEffects=new Map<Loop,ActiveSound>();
   // Menu controls stay audible while the gameplay audio context is suspended.
   private readonly menuSounds={
     select:new Audio(new URL('./assets/audio/effects/menu-select.mp3',import.meta.url).href),
@@ -189,8 +197,27 @@ export class GameAudio {
     } else if(scene!=='cave')this.play(scene,scene==='rain');
   }
 
-  updateCaveAmbience(dt:number) {
-    if(dt<=0 || this.scene!=='cave' || this.paused || this.muted) return;
+  updateCaveAmbience(dt:number,game:Game) {
+    if(dt<=0 || this.scene!=='cave' || this.paused) return;
+    const mine=game.goldshaft;
+    if(mine){
+      const depth=mine.surface+.8-game.player.translation().y;
+      const birds=Math.min(1,Math.max(0,1-depth/12));
+      this.setEffectActive('woodlandBirds',birds>0,birds*.85);
+      if(depth<6 || game.dead || game.activeBoss || mine.tremors.rift || this.muted)return;
+      this.nextAccent-=dt;
+      if(this.nextAccent<=0){
+        this.nextAccent=10+Math.random()*12;
+        const sound=caveAccent(game,Math.random());
+        if(sound){
+          const gain=sound==='gateCreak' || sound==='steamHiss' || sound==='hammer' ? .16 :
+            sound==='chain' ? .34 : .78;
+          this.playEffect(sound,gain,false,{rate:.63+Math.random()*.24,pan:Math.random()*1.3-.65});
+          this.nextDrip=Math.max(3,this.nextDrip);
+        }
+      }
+    }
+    if(this.muted)return;
     this.nextDrip-=dt;
     if(this.nextDrip>0) return;
     this.nextDrip=4+Math.random()*4.5;
@@ -204,22 +231,29 @@ export class GameAudio {
 
   preloadEffects() {
     if(!this.context) return;
-    for(const effect of Object.keys(effectSounds) as EffectSound[]) void this.load(effect,this.context);
+    for(const effect of Object.keys(effectSounds) as EffectSound[]){
+      // Long, rare background accents can load on demand.
+      if(effect==='deepBreath' || effect==='poolBubbles' || effect==='sporePops' || effect==='fallingRocks')continue;
+      void this.load(effect,this.context);
+    }
   }
 
   playVoice(voice:RaidVoice,age:number) {
     if(this.scene==='raid') this.play(voice==='wizard' ? 'wizardLaugh' : voice==='trolls' ? 'trollGrunt' : voice,false,age);
   }
 
-  playEffect(sound:Exclude<EffectSound,ActiveEffect>,strength=1,submerged=false) {
+  playEffect(sound:Exclude<EffectSound,ActiveEffect>,strength=1,submerged=false,options:Playback={}) {
     const context=this.context;
     if(!context || this.paused || this.muted) return;
-    const version=this.effectsVersion,requested=context.currentTime;
+    const version=this.effectsVersion,requested=context.currentTime+(options.delay ?? 0);
     void this.load(sound,context).then(buffer=>{
       if(!buffer || this.paused || this.muted || version!==this.effectsVersion) return;
       const age=context.currentTime-requested;
-      if(age>.17 || age>=buffer.duration) return;
-      this.startSound(sound,buffer,age,false,.008,this.effects,strength,this.effectDestination(submerged));
+      const vary=varied.has(sound);
+      const rate=(options.rate ?? 1)*(vary ? .94+Math.random()*.12 : 1);
+      if(age>.17 || age*rate>=buffer.duration) return;
+      this.startSound(sound,buffer,Math.max(0,age*rate),false,.004,this.effects,
+        strength*(vary ? .92+Math.random()*.16 : 1),this.effectDestination(submerged),rate,Math.max(0,-age),options.pan);
     });
   }
 
@@ -260,7 +294,7 @@ export class GameAudio {
       case 'wear':return this.chime([[0,1330,.18,.05],[0,2090,.09,.035]],false);
       case 'break':
       case 'armour':
-        this.playEffect('plateClick',.9);
+        if(cue==='break')this.playEffect('lockSnap',.9);
         return this.chime([[0,854,.22,.07],[.04,1227,.13,.055],[.09,512,.26,.07],[.15,311,.22,.045]],false);
       case 'record':return this.pickup(false);
       case 'milestone':return this.pickup(true);
@@ -336,16 +370,22 @@ export class GameAudio {
     source.start();
   }
 
-  setEffectActive(sound:ActiveEffect,active:boolean,strength=1,submerged=false) {
+  setEffectActive(sound:Loop,active:boolean,strength=1,submerged=false,rate=1) {
     const context=this.context;
     if(!context) return;
     const current=this.activeEffects.get(sound);
     if(!active) {
-      if(current?.playing) this.fadeOut(current.playing,.025);
+      if(current?.playing) this.fadeOut(current.playing,sound==='woodlandBirds' ? .28 : .025);
       this.activeEffects.delete(sound);
       return;
     }
     if(current) {
+      if(Math.abs(rate-current.rate)>.02){
+        current.rate=rate;
+        const source=current.playing?.source;
+        if(source && 'playbackRate' in source)
+          (source as AudioBufferSourceNode).playbackRate.setTargetAtTime(rate,context.currentTime,.065);
+      }
       if(submerged!==current.submerged) {
         current.submerged=submerged;
         if(current.playing) {
@@ -365,18 +405,20 @@ export class GameAudio {
       return;
     }
     if(this.paused) return;
-    const pending:ActiveSound={strength,submerged};
+    const pending:ActiveSound={strength,submerged,rate};
     this.activeEffects.set(sound,pending);
     void this.load(sound,context).then(buffer=>{
-      if(!buffer || this.paused || this.activeEffects.get(sound)!==pending) return;
+      if(this.activeEffects.get(sound)!==pending)return;
+      if(!buffer || this.paused){this.activeEffects.delete(sound);return;}
       const loop=sound!=='idleWhistle';
-      pending.playing=this.startSound(sound,buffer,0,loop,loop ? .08 : .015,undefined,pending.strength,
-        this.effectDestination(pending.submerged));
+      pending.playing=this.startSound(sound,buffer,0,loop,sound==='woodlandBirds' ? .85 : loop ? .08 : .015,
+        undefined,pending.strength,this.effectDestination(pending.submerged),pending.rate);
       pending.playing.source.addEventListener('ended',()=>{ pending.playing=undefined; },{once:true});
     });
   }
 
   clearEffects() {
+    this.nextAccent=4+Math.random()*5;
     this.ambience=new EnemyAmbience();
     this.effectsVersion++;
     for(const playing of this.effects) this.fadeOut(playing,.018);
@@ -425,22 +467,27 @@ export class GameAudio {
   }
 
   private startSound(sound:Sound,buffer:AudioBuffer,offset:number,loop:boolean,fade:number,group?:Set<PlayingSound>,
-    strength=1,destination:AudioNode=this.master!) {
+    strength=1,destination:AudioNode=this.master!,rate=1,delay=0,pan?:number) {
     const context=this.context!;
-    const now=context.currentTime;
+    const now=context.currentTime+delay;
     const source=context.createBufferSource(),gain=context.createGain();
     source.buffer=buffer;
     source.loop=loop;
+    source.playbackRate.value=rate;
     if(sound==='thunder') source.playbackRate.value=.91+.18*Math.random();
     if(sound==='goldPickup' || sound==='crystalPickup') source.playbackRate.value=.95+.10*Math.random();
     gain.gain.setValueAtTime(0,now);
     gain.gain.linearRampToValueAtTime(sounds[sound].gain*strength,now+fade);
-    source.connect(gain).connect(destination);
-    if(this.scene==='cave' && this.caveEcho && destination===this.effectsBus?.filter && CAVE_ECHO_EFFECTS.has(sound))
+    const panner=pan===undefined ? undefined : context.createStereoPanner();
+    if(panner){panner.pan.value=pan ?? 0;panner.connect(destination);}
+    source.connect(gain).connect(panner ?? destination);
+    if(this.scene==='cave' && this.caveEcho && destination===this.effectsBus?.filter &&
+        (varied.has(sound) || CAVE_ECHO_EFFECTS.has(sound)))
       gain.connect(this.caveEcho.input);
     const playing={source,gain};
     group?.add(playing);
     source.onended=()=>{
+      panner?.disconnect();
       source.disconnect();
       gain.disconnect();
       group?.delete(playing);

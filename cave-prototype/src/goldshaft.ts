@@ -317,7 +317,7 @@ export class Goldshaft {
   readonly seed:number;
   readonly ore=new Uint8Array(size);
   readonly looseOre:LooseOre[]=[];
-  onTreasure?:(p:Position,gem:number)=>void;
+  onTreasure?:(p:Position,gem:number,source?:'chest'|'cache'|'bag')=>void;
   private readonly legacyUntil:number;
   private readonly cleared=new Set<string>();
   private encounterTime=0;
@@ -635,7 +635,7 @@ export class Goldshaft {
     this.lodge.credit('guardian',chest.depth);
     this.newFind=equipment[this.chestsOpened-1];
     chest.gold=0;
-    this.onTreasure?.({x:chest.x,y:chest.y+1.35},0);
+    this.onTreasure?.({x:chest.x,y:chest.y+1.35},0,'chest');
     return true;
   }
   landmark(p:Position){
@@ -1219,7 +1219,7 @@ export class Goldshaft {
       reward='Tools restored · Forge open';
     }else if(cache.ruin==='temple')reward='Healing spring uncovered';
     this.award(reward,cache.gold);
-    this.onTreasure?.({x:cache.x,y:cache.y+.5},0);
+    this.onTreasure?.({x:cache.x,y:cache.y+.5},0,'cache');
   }
   private award(label:string,gold:number){
     this.gold+=gold;
@@ -2064,7 +2064,7 @@ export class Goldshaft {
       if(Math.abs(bag.x-p.x)>.95 || p.y<y || p.y>y+1.85)continue;
       this.bags.splice(i,1);
       this.award('Bag recovered',bag.gold);
-      this.onTreasure?.({x:bag.x,y:y+.4},0);
+      this.onTreasure?.({x:bag.x,y:y+.4},0,'bag');
     }
   }
   rescue(){

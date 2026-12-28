@@ -180,6 +180,7 @@ export class PatrolMonster {
   private vy=0;
   private readonly hurtbox:RAPIER.Cuboid;
   private readonly weakSpotBox?:DamageShape;
+  get hasWeakSpot(){return !!this.weakSpotBox;}
   poseTime=0;
   private get damageParts(){
     const shape=this.weakSpotBox;

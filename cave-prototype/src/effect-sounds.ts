@@ -1,4 +1,27 @@
+export const foleySounds={
+  rockKnock:{url:new URL('./assets/audio/effects/rock-knock.wav',import.meta.url),gain:0.56},
+  oreHit:{url:new URL('./assets/audio/effects/ore-hit.wav',import.meta.url),gain:0.52},
+  iceSplit:{url:new URL('./assets/audio/effects/ice-split.wav',import.meta.url),gain:0.61},
+  gemTap:{url:new URL('./assets/audio/effects/gem-tap.wav',import.meta.url),gain:0.42},
+  woodThud:{url:new URL('./assets/audio/effects/wood-thud.wav',import.meta.url),gain:0.45},
+  lockSnap:{url:new URL('./assets/audio/effects/lock-snap.wav',import.meta.url),gain:0.48},
+  latch:{url:new URL('./assets/audio/effects/latch.wav',import.meta.url),gain:0.54},
+  chain:{url:new URL('./assets/audio/effects/chain.wav',import.meta.url),gain:0.5},
+  wheels:{url:new URL('./assets/audio/effects/wheels.wav',import.meta.url),gain:0.38},
+  liftDing:{url:new URL('./assets/audio/effects/lift-ding.wav',import.meta.url),gain:0.31},
+  scuff:{url:new URL('./assets/audio/effects/scuff.wav',import.meta.url),gain:0.32},
+  fallingRocks:{url:new URL('./assets/audio/effects/falling-rocks.wav',import.meta.url),gain:0.22},
+  poolBubbles:{url:new URL('./assets/audio/effects/pool-bubbles.wav',import.meta.url),gain:0.105},
+  sporePops:{url:new URL('./assets/audio/effects/spore-pops.wav',import.meta.url),gain:0.2},
+  deepBreath:{url:new URL('./assets/audio/effects/deep-breath.wav',import.meta.url),gain:0.095},
+  hammer:{url:new URL('./assets/audio/effects/hammer.wav',import.meta.url),gain:0.41},
+  coinSpill:{url:new URL('./assets/audio/effects/coin-spill.wav',import.meta.url),gain:0.26},
+  grit:{url:new URL('./assets/audio/effects/grit.wav',import.meta.url),gain:0.46},
+  snowStep:{url:new URL('./assets/audio/effects/snow-step.wav',import.meta.url),gain:0.4},
+  wetStep:{url:new URL('./assets/audio/effects/wet-step.wav',import.meta.url),gain:0.38},
+};
 export const effectSounds={
+  ...foleySounds,
   goldPickup:{url:new URL('./assets/audio/effects/gold-pickup.mp3',import.meta.url),gain:.52},
   crystalPickup:{url:new URL('./assets/audio/effects/crystal-pickup.mp3',import.meta.url),gain:.74},
   eelShock:{url:new URL('./assets/audio/effects/eel-shock.wav',import.meta.url),gain:.65},
@@ -54,4 +77,4 @@ export const effectSounds={
 };
 
 export type EffectSound=keyof typeof effectSounds;
-export type ActiveEffect='rain'|'sandstorm'|'drillMotor'|'drillCut'|'jetThrust'|'idleWhistle'|'burnCrackle'|'waterFlow'|'lavaFlow'|'sandFall';
+export type ActiveEffect='rain'|'sandstorm'|'drillMotor'|'drillCut'|'jetThrust'|'idleWhistle'|'burnCrackle'|'waterFlow'|'lavaFlow'|'sandFall'|'wheels';
