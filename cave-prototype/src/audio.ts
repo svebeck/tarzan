@@ -5,18 +5,19 @@ import {enemySample,enemySampleRate,type EnemySample} from './enemy-sounds.ts';
 import type {Game} from './game.ts';
 import {battleMusic,type Theme} from './score.ts';
 import {caveAccent} from './foley.ts';
+import {BackgroundMix,peakCurve} from './audio-mix.ts';
 
 const sounds={
   ...effectSounds,
   sandstorm:{url:new URL('./assets/audio/sandstorm.wav',import.meta.url),gain:.24},
   rain:{url:new URL('./assets/audio/rain.wav',import.meta.url),gain:.20},
   woodland:{url:new URL('./assets/audio/woodland.mp3',import.meta.url),gain:2.6},
-  woodlandBirds:{url:new URL('./assets/audio/woodland-birds.mp3',import.meta.url),gain:.22},
+  woodlandBirds:{url:new URL('./assets/audio/woodland-birds.mp3',import.meta.url),gain:.15},
   cave:{url:new URL('./assets/audio/cave.mp3',import.meta.url),gain:.22},
   raid:{url:new URL('./assets/audio/raid.mp3',import.meta.url),gain:.24},
   help:{url:new URL('./assets/audio/help.mp3',import.meta.url),gain:.46},
   dad:{url:new URL('./assets/audio/dad.mp3',import.meta.url),gain:.42},
-  mum:{url:new URL('./assets/audio/mum.mp3',import.meta.url),gain:.53},
+  mum:{url:new URL('./assets/audio/mum.mp3',import.meta.url),gain:.81},
 };
 type SceneSound='rain'|'woodland'|'cave'|'raid';
 type RaidVoice='trolls'|'help'|'dad'|'mum'|'wizard';
@@ -34,13 +35,15 @@ const UNDERWATER_CUTOFF=1100;
 const UNDERWATER_GAIN=.72;
 const CAVE_ECHO_GAIN=.10;
 const CAVE_ECHO_EFFECTS=new Set<Sound>([
-  'pickaxeHard','shovelHard','hookFire','hookHit','hookPlink','familyKnock','plateClick','drillOverheat','spinJump','landHard','idleWhistle',
+  'pickaxeHard','shovelHard','rockKnock','gemTap','oreHit','hammer','iceSplit','chain','lockSnap','woodThud',
+  'hookFire','hookHit','hookPlink','familyKnock','plateClick','drillOverheat','spinJump','landHard','idleWhistle',
   'steamHiss','spiderHiss','portalWarp','portalBlink','wizardTap','wizardLaugh','caveDripPool','caveDripStone',
 ]);
 
 export class GameAudio {
   private context?:AudioContext;
   private master?:GainNode;
+  private background?:BackgroundMix;
   private musicBus?:GainNode;
   private music?:Soundtrack;
   private musicEnabled=true;
@@ -79,13 +82,16 @@ export class GameAudio {
       this.context=new AudioContext();
       this.master=this.context.createGain();
       this.master.gain.value=this.muted ? 0 : .8;
-      this.master.connect(this.context.destination);
-      this.musicBus=this.context.createGain();
-      this.musicBus.gain.value=this.musicEnabled ? 1 : 0;
-      this.musicBus.connect(this.master);
-      this.music=new Soundtrack(this.context,this.musicBus);
+      const peaks=this.context.createWaveShaper();
+      peaks.curve=peakCurve();
+      this.master.connect(peaks).connect(this.context.destination);
       this.effectsBus=this.createEffectsBus(this.underwater);
       this.submergedBus=this.createEffectsBus(true);
+      this.background=new BackgroundMix(this.context,this.master,this.effectsBus.filter,this.submergedBus.filter);
+      this.musicBus=this.context.createGain();
+      this.musicBus.gain.value=this.musicEnabled ? 1 : 0;
+      this.musicBus.connect(this.background.music);
+      this.music=new Soundtrack(this.context,this.musicBus);
       this.caveEcho=this.createCaveEcho();
     } catch { /* Audio availability should never block starting the game. */ }
   }
@@ -125,7 +131,8 @@ export class GameAudio {
     bus.level.gain.setTargetAtTime(underwater ? UNDERWATER_GAIN : 1,now,.055);
   }
 
-  private effectDestination(submerged:boolean) {
+  private effectDestination(submerged:boolean,background=false) {
+    if(background && this.background)return submerged ? this.background.submerged : this.background.ambient;
     return (submerged ? this.submergedBus : this.effectsBus)?.filter ?? this.master!;
   }
 
@@ -242,6 +249,12 @@ export class GameAudio {
     if(this.scene==='raid') this.play(voice==='wizard' ? 'wizardLaugh' : voice==='trolls' ? 'trollGrunt' : voice,false,age);
   }
 
+  // The player swings on every stroke. Keep the same samples at full level
+  // when an enemy uses one to signal an incoming attack.
+  swing(sound:'pickaxeSwing'|'shovelSwing',submerged:boolean){
+    this.playEffect(sound,sound==='pickaxeSwing' ? .38 : .55,submerged);
+  }
+
   playEffect(sound:Exclude<EffectSound,ActiveEffect>,strength=1,submerged=false,options:Playback={}) {
     const context=this.context;
     if(!context || this.paused || this.muted) return;
@@ -252,6 +265,8 @@ export class GameAudio {
       const vary=varied.has(sound);
       const rate=(options.rate ?? 1)*(vary ? .94+Math.random()*.12 : 1);
       if(age>.17 || age*rate>=buffer.duration) return;
+      if(sound==='drillOverheat' || sound==='hurt' || sound==='drown' || sound==='eelShock')
+        this.background?.duck(.36);
       this.startSound(sound,buffer,Math.max(0,age*rate),false,.004,this.effects,
         strength*(vary ? .92+Math.random()*.16 : 1),this.effectDestination(submerged),rate,Math.max(0,-age),options.pan);
     });
@@ -280,6 +295,7 @@ export class GameAudio {
   }
 
   mineCue(cue:'heart'|'critical'|'fuel'|'empty'|'air'|'armour'|'wear'|'break'|'record'|'milestone'){
+    if(cue==='air' || cue==='empty' || cue==='break')this.background?.duck(.44);
     // Short, non-looping effects follow the same pause, volume and mute rules
     // as the pickup chimes. Layer an audible overtone for small phone speakers.
     switch(cue){
@@ -310,6 +326,7 @@ export class GameAudio {
   }
 
   pickup(major:boolean){
+    if(major)this.background?.duck(.56);
     // Use the audio clock while the world is frozen. The high note lands
     // as the wrist straightens, then a soft fifth rings out under the sparkle.
     this.chime(major ? [
@@ -348,6 +365,7 @@ export class GameAudio {
   playEnemy(cue:Omit<EnemyCue,'sound'> & {sound:EnemySample}){
     const ctx=this.context;
     if(!ctx || this.paused || this.muted)return;
+    if(cue.strength>=1.7)this.background?.duck(.48);
     let buffer=this.enemySounds.get(cue.sound);
     if(!buffer){
       const sample=enemySample(cue.sound);
@@ -390,7 +408,7 @@ export class GameAudio {
         current.submerged=submerged;
         if(current.playing) {
           current.playing.gain.disconnect();
-          current.playing.gain.connect(this.effectDestination(submerged));
+          current.playing.gain.connect(this.effectDestination(submerged,true));
         }
       }
       if(Math.abs(strength-current.strength)>=.025) {
@@ -412,12 +430,13 @@ export class GameAudio {
       if(!buffer || this.paused){this.activeEffects.delete(sound);return;}
       const loop=sound!=='idleWhistle';
       pending.playing=this.startSound(sound,buffer,0,loop,sound==='woodlandBirds' ? .85 : loop ? .08 : .015,
-        undefined,pending.strength,this.effectDestination(pending.submerged),pending.rate);
+        undefined,pending.strength,this.effectDestination(pending.submerged,true),pending.rate);
       pending.playing.source.addEventListener('ended',()=>{ pending.playing=undefined; },{once:true});
     });
   }
 
   clearEffects() {
+    this.background?.reset();
     this.nextAccent=4+Math.random()*5;
     this.ambience=new EnemyAmbience();
     this.effectsVersion++;
@@ -462,7 +481,10 @@ export class GameAudio {
       const offset=loop ? 0 : now-requested;
       if(offset>=buffer.duration) return;
       const fade=sound==='woodland' || sound==='woodlandBirds' ? .14 : loop ? .42 : .025;
-      this.startSound(sound,buffer,offset,loop,fade,this.playing,1,sound==='raid' ? this.musicBus : this.master);
+      const voice=this.scene==='raid' && sound!=='raid';
+      if(voice)this.background?.duck(buffer.duration-offset);
+      this.startSound(sound,buffer,offset,loop,fade,this.playing,1,
+        sound==='raid' ? this.musicBus : voice ? this.master : this.background?.ambient);
     });
   }
 
@@ -481,8 +503,7 @@ export class GameAudio {
     const panner=pan===undefined ? undefined : context.createStereoPanner();
     if(panner){panner.pan.value=pan ?? 0;panner.connect(destination);}
     source.connect(gain).connect(panner ?? destination);
-    if(this.scene==='cave' && this.caveEcho && destination===this.effectsBus?.filter &&
-        (varied.has(sound) || CAVE_ECHO_EFFECTS.has(sound)))
+    if(this.scene==='cave' && this.caveEcho && destination===this.effectsBus?.filter && CAVE_ECHO_EFFECTS.has(sound))
       gain.connect(this.caveEcho.input);
     const playing={source,gain};
     group?.add(playing);

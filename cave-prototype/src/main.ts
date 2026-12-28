@@ -11,6 +11,7 @@ import {arenas} from './mine-arenas.ts';
 import {Goldshaft,firstStop,type MiningTool} from './goldshaft.ts';
 import {airborne as cartFlying,lip as railLip,railY,stoppedAtBreak} from './mine-carts.ts';
 import {strikeSound,stepSound,wheelMix} from './foley.ts';
+import {combatGain} from './audio-mix.ts';
 import {mineLift} from './goldshaft-lift.ts';
 import {traders} from './mine-trade.ts';
 import {findIcon,loadoutButton} from './mine-loadout-ui.ts';
@@ -361,6 +362,11 @@ async function start() {
   };
   function playWorldEffect(sound:Exclude<EffectSound,ActiveEffect>,source=game.player.translation(),strength=1) {
     audio.playEffect(sound,strength,game.cave.isWaterAt(source.x,source.y));
+  }
+  function playCombatEffect(monster:PatrolMonster,sound:Exclude<EffectSound,ActiveEffect>,source:{x:number;y:number},strength=1) {
+    const p=game.player.translation();
+    const gain=combatGain(Math.hypot(source.x-p.x,source.y-p.y),monster===game.activeBoss);
+    if(gain>0) playWorldEffect(sound,source,strength*gain);
   }
   soundChoice.onchange=()=>{
     audio.setMuted(!soundChoice.checked);
@@ -1493,7 +1499,7 @@ async function start() {
     game.onMonsterHit=(monster,weapon)=>{
       const strength=weapon==='snowball' || weapon==='grapple' ? .64 : weapon==='drill' ? .82 : 1;
       const point=monster.damageCentersFrom(game.player.translation().x)[0];
-      playWorldEffect(weapon==='pickaxe' ? 'enemyThump' : 'enemySlap',point,strength);
+      playCombatEffect(monster,weapon==='pickaxe' ? 'enemyThump' : 'enemySlap',point,strength);
       if(monster.hasWeakSpot && time>=nextWeakHit){
         nextWeakHit=time+.16;
         audio.playEffect('gemTap',1,game.inWater,{rate:.82});
@@ -2152,7 +2158,10 @@ async function start() {
       angle:Math.atan2(strike.y,Math.abs(strike.x)),tick:0,
       strikeTick:tool==='hands' ? HANDS_STRIKE_TICK : STRIKE_TICK,
       throwing:tool==='hands' && game.holdingSnowball};
-    if(!swing.throwing) playWorldEffect(tool==='hands' ? 'handsGrab' : tool==='shovel' ? 'shovelSwing' : 'pickaxeSwing');
+    if(!swing.throwing) {
+      if(tool==='hands') playWorldEffect('handsGrab');
+      else audio.swing(tool==='shovel'?'shovelSwing':'pickaxeSwing',game.inWater);
+    }
     return true;
   }
   function playTerrainHit(tool:'pickaxe'|'shovel',material:number,contact?:{x:number;y:number},ore=false) {
@@ -3433,28 +3442,28 @@ async function start() {
         const attack=monster.attackTime;
         if(monster.travel?.departing && monster===game.activeBoss){
           const style=monster.spawnPoint.warden;
-          playWorldEffect(style==='bell' || style==='spore' ? 'portalWarp' : style==='toad' ? 'waterExit' :
+          playCombatEffect(monster,style==='bell' || style==='spore' ? 'portalWarp' : style==='toad' ? 'waterExit' :
             style==='elder' ? 'gateCreak' : style==='moth' ? 'hookFire' : 'enemyThump',monster.center,.55);
         }
         if(monster.spawnPoint.warden==='wyrm' && monster.dive){
-          if(monster.dive===1.36)playWorldEffect('waterExit',monster.center,.7);
+          if(monster.dive===1.36)playCombatEffect(monster,'waterExit',monster.center,.7);
           if(monster.dive<.38 && monster.dive+STEP>=.38){
             splash(monster.diveTo,monster.spawnPoint.y,1,false,0,6);
-            playWorldEffect('waterExit',monster.center,1);
+            playCombatEffect(monster,'waterExit',monster.center,1);
           }
         }
         if(monster.spell && attack!==null){
           const style=monster.spell,release=monster.rules.windup;
-          if(attack===0)playWorldEffect(style==='elder' || style==='knocker' ? 'gateCreak' :
+          if(attack===0)playCombatEffect(monster,style==='elder' || style==='knocker' ? 'gateCreak' :
             style==='beetle' || style==='hart' ? 'enemyThump' : 'portalWarp',monster.center,.65);
-          if(attack>=release && attack-STEP<release)playWorldEffect(style==='hart' || style==='beetle' ||
+          if(attack>=release && attack-STEP<release)playCombatEffect(monster,style==='hart' || style==='beetle' ||
             style==='knocker' ? 'landHard' : 'hookFire',monster.center,.96);
           continue;
         }
         if(monster.caster && attack!==null){
           const release=monster.rules.windup;
-          if(attack===0)playWorldEffect(monster.caster==='elder' ? 'gateCreak' : monster.caster==='moth' ? 'portalWarp' : 'waterExit',monster.center,.64);
-          if(attack>=release && attack-STEP<release)playWorldEffect(monster.caster==='elder' ? 'landHard' :
+          if(attack===0)playCombatEffect(monster,monster.caster==='elder' ? 'gateCreak' : monster.caster==='moth' ? 'portalWarp' : 'waterExit',monster.center,.64);
+          if(attack>=release && attack-STEP<release)playCombatEffect(monster,monster.caster==='elder' ? 'landHard' :
             monster.caster==='moth' ? 'hookFire' : 'enemyThump',monster.center,.9);
           continue;
         }
@@ -3465,25 +3474,25 @@ async function start() {
             audio.playEnemy({sound:monster.spawnPoint.warden==='beetle' ? 'growl' : 'bearRoar',strength:3.3,rate:1,pan:Math.max(-.65,Math.min(.65,dx/15)),submerged:false});
           }
           if(attack>=launch && attack-STEP<launch){
-            playWorldEffect('landHard',monster.center,1);
+            playCombatEffect(monster,'landHard',monster.center,1);
             if(monster.pawSlam){
               for(const side of [-1,1])skidDust(monster.x,monster.y,0,side*7);
             }
           }
           if(attack>=launch+monster.rush && attack-STEP<launch+monster.rush)
-            playWorldEffect('shovelDirt',monster.center,.9);
+            playCombatEffect(monster,'shovelDirt',monster.center,.9);
           continue;
         }
         if(monster.gargoyle){
           if(monster.gargoyle.phase==='wake' && !monster.gargoyle.unfold)
-            playWorldEffect('landHard',monster.center,.68);
+            playCombatEffect(monster,'landHard',monster.center,.68);
           continue;
         }
         if(monster.kind==='ram' || monster.kind==='bear') {
-          if(attack===0) playWorldEffect('trollGrunt',monster.center,.68);
+          if(attack===0) playCombatEffect(monster,'trollGrunt',monster.center,.68);
           if(attack!==null && attack>=monster.rules.windup && attack-STEP*monster.attackRate<monster.rules.windup) {
             snowPowder(monster.x,monster.y,-monster.facing*6);
-            playWorldEffect('landHard',monster.center,.85);
+            playCombatEffect(monster,'landHard',monster.center,.85);
           }
           continue;
         }
@@ -3491,21 +3500,21 @@ async function start() {
           if(attack===0 && monster.inSnow) {
             snowPowder(monster.x,monster.y,-3);
             snowPowder(monster.x,monster.y,3);
-            playWorldEffect('shovelDirt',monster.center,.5);
+            playCombatEffect(monster,'shovelDirt',monster.center,.5);
           }
           if(attack!==null && attack>=monster.rules.windup && attack<monster.rules.windup+STEP)
-            playWorldEffect('spinJump',monster.center,.55);
+            playCombatEffect(monster,'spinJump',monster.center,.55);
           continue;
         }
         if(monster.ceiling) {
-          if(monster.ceiling.launched) playWorldEffect(monster.kind==='bat' ? 'spinJump' : 'spiderHiss',monster.center,.68);
+          if(monster.ceiling.launched) playCombatEffect(monster,monster.kind==='bat' ? 'spinJump' : 'spiderHiss',monster.center,.68);
           continue;
         }
         if(monster.cannon) {
           if(monster.cannon.fired) {
             const x=monster.x+monster.facing*MUZZLE_X,y=monster.y+MUZZLE_Y;
-            playWorldEffect('landHard',{x,y});
-            playWorldEffect('hookFire',{x,y});
+            playCombatEffect(monster,'landHard',{x,y});
+            playCombatEffect(monster,'hookFire',{x,y});
             for(let i=0;i<graphics.count(8) && puffs.length<smoke.instanceMatrix.count;i++) {
               puffs.push({x,y,z:1.26,vx:monster.facing*(.6+Math.random()*2.2),vy:Math.random()*2,
                 age:0,life:.32+Math.random()*.32,size:.6+Math.random()*.85,color:normalSmokeColor});
@@ -3515,15 +3524,15 @@ async function start() {
           if(impact) {
             const wet=game.cave.isWaterAt(impact.x,impact.y);
             burst(impact.x,impact.y,wet ? 'steam' : 'earth');
-            playWorldEffect(wet ? 'waterEnter' : 'enemyThump',impact);
+            playCombatEffect(monster,wet ? 'waterEnter' : 'enemyThump',impact);
           }
           continue;
         }
         if(monster.arsenal) {
           const {fired,shot,explosion,impact,action,elapsed}=monster.arsenal;
-          if(monster.arsenal.diving)playWorldEffect('spinJump',monster.arsenal.flight!.position,.75);
-          if(action && elapsed===0)playWorldEffect(action==='pistol'?'plateClick':'steamHiss',monster.center,.55);
-          if(fired)playWorldEffect(shot?.kind==='pistol'?'pistol':'shovelSwing',fired);
+          if(monster.arsenal.diving)playCombatEffect(monster,'spinJump',monster.arsenal.flight!.position,.75);
+          if(action && elapsed===0)playCombatEffect(monster,action==='pistol'?'plateClick':'steamHiss',monster.center,.55);
+          if(fired)playCombatEffect(monster,shot?.kind==='pistol'?'pistol':'shovelSwing',fired);
           if(impact)burst(impact.x,impact.y,'earth');
           const smokeAt=explosion ?? (shot?.kind==='pistol' ? fired : null);
           if(smokeAt) {
@@ -3539,15 +3548,15 @@ async function start() {
         if(monster.sabre) {
           const cue=monster.sabre.windup-monster.sabre.drive+.035;
           if(attack!==null && attack>=cue && attack-STEP*monster.attackRate<cue) {
-            if(monster.sabre.move==='overhead') playWorldEffect('pickaxeSwing',monster.center,1.55);
-            else playWorldEffect('shovelSwing',monster.center,1.25);
+            if(monster.sabre.move==='overhead') playCombatEffect(monster,'pickaxeSwing',monster.center,1.55);
+            else playCombatEffect(monster,'shovelSwing',monster.center,1.25);
           }
           continue;
         }
         if(monster.kind==='shark') {
-          if(attack===0) playWorldEffect('waterExit',monster.center,.7);
+          if(attack===0) playCombatEffect(monster,'waterExit',monster.center,.7);
           if(attack!==null && attack>=monster.rules.windup && attack-STEP*monster.attackRate<monster.rules.windup)
-            playWorldEffect('enemyThump',monster.center,1.15);
+            playCombatEffect(monster,'enemyThump',monster.center,1.15);
           continue;
         }
         if(monster.kind==='archer' || monster.kind==='cinderMaw') continue;
@@ -3555,28 +3564,28 @@ async function start() {
           monster.kind==='knight' || monster.kind==='swordsman' || monster.kind==='axeman') {
           const cue=monster.rules.windup-.13;
           if(attack!==null && attack>=cue && attack-STEP*monster.attackRate<cue)
-            playWorldEffect(monster.kind==='cactus' || monster.kind==='swordsman' ? 'shovelSwing' :
+            playCombatEffect(monster,monster.kind==='cactus' || monster.kind==='swordsman' ? 'shovelSwing' :
               monster.kind==='axeman' || monster.kind==='knight' ? 'pickaxeSwing' : 'enemySlap',monster.center,.85);
           continue;
         }
         if(monster.kind==='bandit') {
           const cue=monster.rules.windup-.145;
           if(attack!==null && attack>=cue && attack-STEP*monster.attackRate<cue)
-            playWorldEffect('pickaxeSwing',monster.center,1.15);
+            playCombatEffect(monster,'pickaxeSwing',monster.center,1.15);
           continue;
         }
         if(monster.kind==='monkey' || monster.kind==='crab') {
           if(attack!==null && attack>=monster.rules.windup && attack-STEP*monster.attackRate<monster.rules.windup)
-            playWorldEffect(monster.kind==='crab' ? 'hookHit' : 'pickaxeSwing',monster.center,.7);
+            playCombatEffect(monster,monster.kind==='crab' ? 'hookHit' : 'pickaxeSwing',monster.center,.7);
           continue;
         }
         if(attack===0 || monster.countering && attack!==null && attack<=STEP*monster.attackRate)
-          playWorldEffect(monster.kind==='wolf' || monster.kind==='crocodile' || monster.kind==='piranha' ? 'enemySlap' :
+          playCombatEffect(monster,monster.kind==='wolf' || monster.kind==='crocodile' || monster.kind==='piranha' ? 'enemySlap' :
             monster.kind==='troll' ? 'trollGrunt' : 'spiderHiss',monster.center);
         if(monster.kind!=='troll') continue;
         if(attack!==null && attack>=TROLL_BASH_WINDUP && attack-STEP*monster.attackRate<TROLL_BASH_WINDUP) {
           const x=monster.x+monster.facing*monster.rules.reach*.73;
-          playWorldEffect('landHard',{x,y:monster.y+.12},.72);
+          playCombatEffect(monster,'landHard',{x,y:monster.y+.12},.72);
           if(monster.caveTroll) burst(x,monster.y+.05,'earth');
           else snowPowder(x,monster.y,monster.facing*5);
         }
@@ -3616,7 +3625,7 @@ async function start() {
       sandVolume=Math.max(sand,sandVolume*(1-FLOW_VOLUME_BLEND));
       if(game.jumped) {
         if(playerSnow>0) shakeOffSnow();
-        playWorldEffect('jump');
+        playWorldEffect('jump',game.player.translation(),game.spinning ? .35 : 1);
         if(game.spinning) playWorldEffect('spinJump');
       } else if(game.rolling || game.inWater || game.onFire || respawnCount!==game.respawns) {
         playerSnow=0;
