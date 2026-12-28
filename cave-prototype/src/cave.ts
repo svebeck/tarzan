@@ -284,8 +284,7 @@ export class Cave {
 
   // Spread through adjoining air and ordinary diggable tiles. A blast can't
   // jump a closed door, a reinforced floor or a special mining seam.
-  blast(x:number,y:number,onReach?:(i:number)=>void) {
-    const radius=2.5;
+  blast(x:number,y:number,onReach?:(i:number)=>void,radius=2.5) {
     const visited=new Set<number>();
     const spread=(col:number,row:number)=>{
       if(!this.inside(col,row) || Math.hypot(col+.5-x,row+.5-y)>radius)return;

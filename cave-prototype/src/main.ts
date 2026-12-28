@@ -219,7 +219,7 @@ const AMBUSH_WARP_TIMES=[...AMBUSH_WARP_START.trolls,AMBUSH_WARP_START.wizard];
 const GLIMPSE_WARP_TIMES=[PORTAL_GLIMPSE_SECONDS*PORTAL_GLIMPSE_WARP_FRACTION];
 const PACK_WARP_TIMES=[...PORTAL_PACK_WARP.trolls,PORTAL_PACK_WARP.wizard];
 const FLOW_VOLUME_BLEND=1-Math.exp(-STEP*7);
-type ToolTarget = {x:number;y:number;barrel?:boolean;crate?:Crate;monster?:PatrolMonster;thorn?:{x:number;y:number}};
+type ToolTarget = {x:number;y:number;barrel?:boolean;dynamite?:boolean;crate?:Crate;monster?:PatrolMonster;thorn?:{x:number;y:number}};
 type CrateVisual = {mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;fire?:ReturnType<typeof lavaBurnEffect>};
 type Aim = ToolAim;
 
@@ -716,6 +716,7 @@ async function start() {
   const hideControlTip=bindControlTips(stage,hintInput);
   const statusNotice=document.createElement('span');
   let currentNotice:string|(()=>string)='';
+  const demolitionHints=new Set<string>();
   function refreshNotice() {
     if(statusNotice.parentNode)
       renderHint(statusNotice,typeof currentNotice==='string'?currentNotice:currentNotice(),hintInput());
@@ -860,13 +861,17 @@ async function start() {
     x+=.5;
     y+=.5;
     const colors=rockColors[material];
-    for(let i=0;i<6 && bursts.length<fragments.instanceMatrix.count;i++) {
+    const source=game.powder && game.blasts.at(-1);
+    const blast=source?.age===0 && Math.hypot(source.x-x,source.y-y)<=source.radius ? source : undefined;
+    const count=blast ? graphics.count(2) : 6;
+    for(let i=0;i<count && bursts.length<fragments.instanceMatrix.count;i++) {
       const ox=(i%3-1)*.25+(Math.random()-.5)*.11;
       const oy=(Math.floor(i/3)-.5)*.39+(Math.random()-.5)*.11;
       bursts.push({x:x+ox,y:y+oy,z:.95+Math.random()*.22,color:colors[i%colors.length],
-        vx:ox*9+(Math.random()-.5)*1.2,vy:1.75+oy*4+Math.random()*1.7,gravity:10,
+        vx:ox*9+(Math.random()-.5)*1.2+(blast ? (x-blast.x)*1.85 : 0),
+        vy:1.75+oy*4+Math.random()*1.7+(blast ? 3+Math.random()*3 : 0),gravity:blast?21:10,
         angle:(Math.random()-.5)*1.3,spin:(Math.random()-.5)*11,life:.46+Math.random()*.26,
-        size:1.8+Math.random()*1.25,stretch:.80+Math.random()*.5});
+        size:(blast ? 3 : 1.8)+Math.random()*1.25,stretch:.80+Math.random()*.5});
     }
   }
   const cooledTiles:number[]=[];
@@ -889,11 +894,20 @@ async function start() {
     const p=game.player.translation();
     return combatGain(Math.hypot(source.x-p.x,source.y-p.y),false);
   }
-  function explosionEffect(explosion:{x:number;y:number},spore=false){
+  function explosionEffect(explosion:{x:number;y:number;radius?:number},spore=false){
     const {x,y}=explosion;
     const gain=game.powder && !spore ? blastGain(explosion) : 1;
     if(!gain)return;
-    playWorldEffect(spore ? 'portalWarp' : 'grenade',explosion,gain);
+    if(explosion.radius && game.powder && !spore){
+      const r=explosion.radius;
+      audio.demolition(r,gain);
+      const count=graphics.count(8+r*3);
+      for(let i=0;i<count && puffs.length<smoke.instanceMatrix.count;i++){
+        const a=i*2.4,s=r*(.45+Math.random());
+        puffs.push({x,y,z:1.1,vx:Math.cos(a)*s,vy:Math.sin(a)*s*.65+1.6,
+          age:0,life:.65+Math.random()*.54,size:1.4+r*.62,color:i%3 ? collapseDustColor : overheatedSmokeColor});
+      }
+    }else playWorldEffect(spore ? 'portalWarp' : 'grenade',explosion,gain);
     flashImpact(x,y,1.8);
     if(spore)impactFlash.material.color.copy(sporeColors[0]);
     for(let i=0;i<graphics.count(32) && bursts.length<fragments.instanceMatrix.count;i++) {
@@ -1380,7 +1394,8 @@ async function start() {
   function updateToolAction() {
     const station=game.goldshaft?.station(game);
     const site=game.goldshaft?.surfaceSite(game);
-    const action=station!==undefined ? 'Lift' :
+    const action=game.powder?.carried ? game.powder.carried.dynamite ? 'Plant' : 'Drop' :
+      station!==undefined ? 'Lift' :
       game.goldshaft?.trade.nearby(game) ? 'Talk' :
       game.goldshaft?.carts.nearby(game) ? (game.goldshaft.carts.riding ? 'Exit' : 'Ride') :
       game.goldshaft?.chestAt(game.player.translation()) ? 'Open' :
@@ -1411,6 +1426,7 @@ async function start() {
     if(next===tool) return true;
     if(next!=='hands' && !game.owned.has(next)) return false;
     if(game.crates.carried && !dropCrate()) return false;
+    game.powder?.release(game.player.translation(),{x:game.facing,y:0},false);
     game.grapple.release();
     idleAnimation.cancel();
     pendingEquip=null;
@@ -2261,10 +2277,12 @@ async function start() {
     return tool==='hands' || tool==='shovel' ? tool : 'pickaxe';
   }
   function toolTarget({direction,keyboard}:Aim):ToolTarget|null {
-    if(game.dead || game.stunned || game.crates.carried || usesAmmo(tool) || tool==='grapple' || tool==='hands' && game.holdingSnowball) return null;
-    if(tool==='pickaxe' || tool==='shovel') {
-      const keg=game.powder?.target(game.player.translation(),direction);
+    if(game.dead || game.stunned || game.carrying || usesAmmo(tool) || tool==='grapple' || tool==='hands' && game.holdingSnowball) return null;
+    if(tool==='hands' || tool==='pickaxe' || tool==='shovel'){
+      const keg=game.powder?.target(game.player.translation(),direction,tool==='hands'?1.75:1.5);
       if(keg)return keg;
+    }
+    if(tool==='pickaxe' || tool==='shovel') {
       const target=game.monsterTarget(direction,tool,keyboard);
       if(target) return target;
     }
@@ -2286,9 +2304,9 @@ async function start() {
     return x!==0 && y!==0;
   }
   function startSwing(aim:Aim) {
-    if(game.stunned || usesAmmo(tool) || tool==='drill' || tool==='grapple' || swing || game.rolling || game.crates.carried || game.digCooldown>0) return false;
+    if(game.stunned || usesAmmo(tool) || tool==='drill' || tool==='grapple' || swing || game.rolling || game.carrying || game.digCooldown>0) return false;
     const t=toolTarget(aim);
-    const objectTarget=t?.barrel || t?.crate || t?.monster || t?.thorn;
+    const objectTarget=t?.dynamite || t?.barrel || t?.crate || t?.monster || t?.thorn;
     const corner=aimsAtPickaxeCorner(aim) && !objectTarget;
     let strike=aim.direction;
     let facing=Math.abs(strike.x)>.12 ? Math.sign(strike.x) : game.facing;
@@ -2395,6 +2413,19 @@ async function start() {
         }
       }
       const t=tool==='hands' || tool==='shovel' || swing.target?.monster || swing.target?.barrel ? toolTarget(swing.aim) : swing.target ?? toolTarget(swing.aim);
+      if(tool==='hands' && (t?.barrel || t?.dynamite)){
+        const lifted=game.powder?.grab(game.player.translation(),swing.aim.direction);
+        if(lifted)playWorldEffect('handsLift',t);
+        swing=queuedAim=undefined;
+        handPressHandled=true;
+        updateToolHud();
+        if(!lifted || hintsChoice.checked){
+          showStatus(!lifted ? 'Fuse lit · Move away!' : t.dynamite ?
+            'Aim at rock and use Hands to plant dynamite.' : 'Use Hands to drop · Strike to light');
+          messageUntil=time+2.2;
+        }
+        return;
+      }
       if(t?.crate && tool==='hands' && game.crates.grab(t.crate)) {
         playWorldEffect('handsLift',t);
         swing=queuedAim=undefined;
@@ -2427,7 +2458,7 @@ async function start() {
           hitStop=2;
         }
       }
-      else if(!t?.crate && !t?.monster && !t?.barrel) digSwing(swing.aim,t);
+      else if(!t?.crate && !t?.monster && !t?.barrel && !t?.dynamite) digSwing(swing.aim,t);
     }
     if(swing.tick>=SWING_TICKS) swing=undefined;
   }
@@ -2435,6 +2466,19 @@ async function start() {
     if(game.dead || game.stunned || game.zipline) return;
     idleAnimation.cancel();
     handPressHandled=keyPressHandled=false;
+    if(game.powder?.carried){
+      const stick=game.powder.carried.dynamite;
+      const placed=game.powder.release(game.player.translation(),readToolAim().direction);
+      handPressHandled=true;
+      swing=queuedAim=undefined;
+      if(placed)playWorldEffect(stick?'plateClick':'woodThud');
+      if(!placed || stick){
+        showStatus(placed?'Fuse lit · Move away!':'Aim at a nearby wall, floor or ceiling.');
+        messageUntil=time+1.35;
+      }
+      updateToolHud();
+      return;
+    }
     const mine=game.goldshaft,stall=mine?.stall(game);
     const stop=mine?.station(game);
     if(mine?.openChest(game.player.translation())){
@@ -3317,7 +3361,7 @@ async function start() {
       const aim=readToolAim(game.player.translation(),axis,vertical);
       const facing=opening() ? 1 : chapter && introTime!==null ? (storySave?.chapter===THRONE.id ? -1 : 1) : Math.abs(aim.direction.x)>.06 ? Math.sign(aim.direction.x) : game.facing;
       const usingTool=alive && !game.stunned && !keyPressHandled && itemUseHeld();
-      if(alive && !handPressHandled && !usesAmmo(tool) && tool!=='drill' && tool!=='grapple' && !game.crates.carried) {
+      if(alive && !handPressHandled && !usesAmmo(tool) && tool!=='drill' && tool!=='grapple' && !game.carrying) {
         const swingAim=usingTool ? aim : queuedAim;
         if(swingAim) {
           if(usingTool) retargetSwing(swingAim);
@@ -4077,10 +4121,10 @@ async function start() {
       else if(kind==='ballBoost' && !game.owned.has('roll')) showStatus('Ball boost acquired. Find the spider queen for Ball Roll.');
       else if(!equipment) showStatus(()=>upgrades[kind].name+' acquired. '+pickupHint(kind,hintInput()));
       else if(!pendingEquip) showEquipped(equipment);
-      else status.textContent=upgrades[equipment].name+' acquired.'+(game.crates.carried ? ' Put down the crate to equip it.' : '');
+      else status.textContent=upgrades[equipment].name+' acquired.'+(game.carrying ? ' Put down your load to equip it.' : '');
       messageUntil=time+4;
     }
-    if(pendingEquip && !game.crates.carried && !game.dead) {
+    if(pendingEquip && !game.carrying && !game.dead) {
       const equipment=pendingEquip;
       if(selectTool(equipment)) {
         pendingEquip=null;
@@ -4180,6 +4224,15 @@ async function start() {
       if(!status.hasChildNodes()) showRollNotice(false);
     } else if(rollNotice.parentNode && !messageUntil) rollNotice.remove();
     const p=game.player.translation(),v=game.player.linvel();
+    if(game.powder && hintsChoice.checked && !game.dead && !game.carrying && !status.hasChildNodes() &&
+       !controlsLocked() && demolitionHints.size<3){
+      const tip=game.powder.hint(p,demolitionHints);
+      if(tip){
+        demolitionHints.add(tip);
+        showStatus(tip);
+        messageUntil=time+2.35;
+      }
+    }
     audio.setUnderwater(game.isHeadUnderwater(p));
     if(game.goldshaft && !game.dead && !menu.open)audio.geiger(game.goldshaft.exposure.signal);
     const {intensity,kind}=game.weather;
@@ -4360,7 +4413,7 @@ async function start() {
       if(game.crates.active.has(crate.collider.handle)) continue;
       removeCrateVisual(visual);crateMeshes.delete(crate);
     }
-    const carryPosition=game.crates.carried ? game.crates.carryPosition(game.player,game.facing) : null;
+    const carryPosition=game.carrying ? game.crates.carryPosition(game.player,game.facing) : null;
     if(carryPosition) {
       carryPosition.x+=renderX-p.x;
       carryPosition.y+=renderY-p.y;
@@ -4393,13 +4446,13 @@ async function start() {
         mesh.scale.setScalar(1-.90*T.MathUtils.smoothstep(progress,.55,1));
         visual.fire.update(progress,position.x,position.y+.09);
       }
-      if(carried) {
-        carryGrips.setMatrixAt(0,transform.makeTranslation(position.x-.245,position.y-.26,1.48));
-        carryGrips.setMatrixAt(1,transform.makeTranslation(position.x+.245,position.y-.26,1.48));
-        carryGrips.instanceMatrix.needsUpdate=true;
-      }
     }
-    powderArt.update(game.powder,p.x,p.y,game.simulationTime);
+    if(carryPosition){
+      carryGrips.setMatrixAt(0,transform.makeTranslation(carryPosition.x-.245,carryPosition.y-.26,1.48));
+      carryGrips.setMatrixAt(1,transform.makeTranslation(carryPosition.x+.245,carryPosition.y-.26,1.48));
+      carryGrips.instanceMatrix.needsUpdate=true;
+    }
+    powderArt.update(game.powder,p.x,p.y,game.simulationTime,carryPosition,game.blasts);
     const nearOil=oilView.update(game.oil,p.x,p.y,game.simulationTime);
     if(nearOil && !oilAudible && !game.onFire && !portalTravel)playWorldEffect('burnIgnite',p,.65);
     oilAudible=nearOil;
@@ -4570,7 +4623,11 @@ async function start() {
     }else peek.update(vertical,dt);
     const ceiling=chapter?.outdoors ? Infinity : game.cave.height-halfHeight-.75;
     const tremor=graphics.settings.shake && !game.dead ? game.goldshaft?.tremors.shake ?? 0 : 0;
-    placeCamera(peek.offset(halfHeight,renderY,focusY,cameraFloor,ceiling)+tremor*Math.sin(time*58));
+    let blastShake=0;
+    if(game.powder && graphics.settings.shake)for(const b of game.blasts){
+      blastShake=Math.max(blastShake,.055*b.radius*blastGain(b)*(1-b.age/.35)**2);
+    }
+    placeCamera(peek.offset(halfHeight,renderY,focusY,cameraFloor,ceiling)+tremor*Math.sin(time*58)+blastShake*Math.sin(time*85));
 
     if(keyPickup && keysCarried && !game.dead && respawns===game.respawns){
       const origin=new T.Vector3(keyPickup.x,keyPickup.y,1).project(camera);
@@ -4583,7 +4640,7 @@ async function start() {
     const direction=lockedDrill ?? (ropeEnd ? {x:ropeEnd.x-p.x,y:ropeEnd.y-p.y} : inputAim.direction);
     const isAiming=!opening() && !homecoming() &&
       ((inputAim.keyboard ? vertical!==0 : usingPad || pointerKnown) || usesAmmo(tool) || tool==='drill' || tool==='grapple');
-    const carrying=!!game.crates.carried;
+    const carrying=game.carrying;
     const dead=game.dead;
     const holdingSnowball=tool==='hands' && game.holdingSnowball && !dead && !game.rolling;
     heldSnowball.visible=holdingSnowball;
@@ -5105,10 +5162,10 @@ async function start() {
     const aimHidden=!!riding || !!portalTravel || tool==='drill' && (game.drillCoolingDown || game.goldshaft?.drillBroken);
     const t=aimHidden || (showAimTiles && tool==='drill') ? null :
       (tool==='hands' || tool==='shovel' ? null : pending?.target) ?? toolTarget(previewAim);
-    const objectTarget=t?.barrel || t?.crate || t?.monster || t?.thorn;
+    const objectTarget=t?.dynamite || t?.barrel || t?.crate || t?.monster || t?.thorn;
     const activeCrate=t?.crate && game.crates.active.has(t.crate.collider.handle) ? t.crate : null;
     const activeMonster=t?.monster?.hearts ? t.monster : null;
-    const activeKeg=t?.barrel ? t : null;
+    const activeKeg=t?.barrel || t?.dynamite ? t : null;
     const activeThorn=t?.thorn && game.jungle?.hasThorn(t.thorn,game.cave.solid) ? t : null;
     const diagonalHits=t && !objectTarget && aimsAtPickaxeCorner(previewAim)
       ? game.diagonalDigHits(t.x,t.y,previewAim.direction,p) : undefined;
@@ -5290,6 +5347,15 @@ async function start() {
       if(game.expedition)for(const fire of camps){
         if(Math.abs(fire.x-camera.position.x)<halfWidth+7 && Math.abs(fire.y-viewY)<halfHeight+7)
           headlamp.field.fire(fire.x,fire.y+.6);
+      }
+    }
+    if(game.powder){
+      for(const b of game.blasts)headlamp.field.fire(b.x,b.y,1+3*b.radius*(1-b.age/.35));
+      for(const c of game.powder.charges.values())if(c.fuse)headlamp.field.fire(c.x,c.y,3);
+      for(const cloud of game.powder.gas.pockets){
+        if(!cloud.cells.size || Math.abs(cloud.x-p.x)>28 || Math.abs(cloud.y-p.y)>18)continue;
+        if(cloud.fuse)headlamp.field.fire(cloud.x,cloud.y,6);
+        else headlamp.field.cool(cloud.x,cloud.y,4);
       }
     }
     wallLights.update(game,headlamp.field,camera.position.x,viewY,halfWidth,halfHeight,time);

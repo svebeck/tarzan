@@ -44,7 +44,7 @@ export class Machinery {
       closing:m.id==='toolGate' && this.motion.from===1};
   }
   available(g:Game,m:Device){
-    if(m.id==='toolGate')return g.grounded && !g.rolling && !g.crouching && !g.crates.carried && !g.grapple.deployed;
+    if(m.id==='toolGate')return g.grounded && !g.rolling && !g.crouching && !g.carrying && !g.grapple.deployed;
     if(m.id!=='coal' && m.used)return false;
     return true;
   }

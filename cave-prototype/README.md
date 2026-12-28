@@ -370,6 +370,15 @@ Hands take many strokes to dig through sand or snow. The shovel digs grass, dirt
 
 Touchscreens have movement, jump/swim, and tool controls. The miner sinks slowly when idle in water and has 12 seconds of oxygen while their head is underwater. Reaching air refills it. Icy mountain water turns the miner blue and slows them until two seconds after they get out. Swamp mud stains them for two seconds after leaving, and wet clothes dry over three seconds. Thin lava residue is safe to cross. Your tunnels survive a respawn.
 
+## Demolition in Expedition and Goldshaft
+
+Use **Hands** on an unlit skull barrel or red bundle of dynamite to carry it. Use Hands again to set a barrel down, or aim at a nearby wall, floor or ceiling to stick dynamite to it. Switching tools sets the load down unlit.
+
+- A tool strike or arrow lights a barrel. Its fuse lasts 1.45 seconds and the blast reaches four tiles.
+- Planting dynamite lights a 2.4-second fuse. Get more than five tiles away or take cover.
+- Green gas turns orange and hisses before it flashes through connected passages. Keep torches, jet exhaust and hot drills out of the cloud. Lava, burning oil and nearby explosions can also set it off.
+- Red Blaststone seams chain with nearby charges. Reinforced rock, closed barriers and special mining seams withstand blasts.
+
 ## Power-ups
 
 Touch a glowing pickup to unlock it. The pickaxe, shovel, drill, and grappling hook equip when collected. If you’re carrying a crate and there’s no room to drop it, the new tool equips once you put the crate down. The gear panel points to the nearest missing upgrade. In Story, recover the pickaxe in The Burrow and the shovel in The Buried Steps.

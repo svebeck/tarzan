@@ -122,6 +122,7 @@ export type AuthoredLevel = EnemyPlan & {
   startingGear:readonly Upgrade[];
   startingAmmo?:Ammo;
   goldshaft?:import('./goldshaft.ts').Goldshaft;
+  powder?:import('./powder.ts').PowderSave;
   torches?:Torch[];
   startingPurse?:import('./mora.ts').Purse;
   keyDoor?:RAPIER.Vector;
@@ -369,7 +370,7 @@ export class Game {
   grappleImpact:ReturnType<Grapple['step']>=null;
   readonly ammo:Ammo;
   readonly missiles:(RAPIER.Vector & {kind:AmmoType;vx:number;vy:number;remaining:number})[]=[];
-  readonly blasts:(RAPIER.Vector & {age:number})[]=[];
+  readonly blasts:(RAPIER.Vector & {age:number;radius:number})[]=[];
   private shotDelay=0;
   get reloading(){return this.shotDelay>0;}
   private readonly arrowShape=new RAPIER.Ball(.075);
@@ -553,7 +554,7 @@ export class Game {
     this.goldshaft=level?.goldshaft;
     if(this.goldshaft)this.hearts=this.maxHearts;
     this.torches=new WallTorches(level?.torches,seed);
-    if(this.surface || this.goldshaft)this.powder=new Powder(this.cave,this.goldshaft);
+    if(this.surface || this.goldshaft)this.powder=new Powder(this.cave,this.goldshaft,level?.powder);
     this.cave.onTileBroken=(x,y,m)=>{
       this.powder?.broken(x,y);
       this.goldshaft?.excavate(x,y);
@@ -984,7 +985,7 @@ export class Game {
   }
 
   useGrapple(direction:RAPIER.Vector) {
-    if(this.owned.has('grapple') && !this.dead && !this.stunned && !this.rolling && !this.crates.carried)
+    if(this.owned.has('grapple') && !this.dead && !this.stunned && !this.rolling && !this.carrying)
       this.grapple.toggle(this.player.translation(),direction);
   }
 
@@ -999,12 +1000,12 @@ export class Game {
 
   requestStance(next:'stand'|'roll') {
     if(this.dead || this.stunned) return;
-    if(next==='roll' && (!this.owned.has('roll') || this.crates.carried)) return;
+    if(next==='roll' && (!this.owned.has('roll') || this.carrying)) return;
     this.rollLatched=next==='roll';
   }
 
   thornTarget(direction:RAPIER.Vector,keyboard=false) {
-    if(!this.jungle || !this.owned.has('pickaxe') || this.dead || this.stunned || this.rolling || this.crates.carried) return null;
+    if(!this.jungle || !this.owned.has('pickaxe') || this.dead || this.stunned || this.rolling || this.carrying) return null;
     const aim=pickaxeAim(direction,keyboard);
     if(aim.y>0 || (!aim.x && !aim.y)) return null;
     const p=this.player.translation();
@@ -1033,7 +1034,7 @@ export class Game {
   }
 
   monsterTarget(direction:RAPIER.Vector,tool:MonsterWeapon,keyboard=false) {
-    if(!this.monsters.length || this.dead || this.stunned || !this.owned.has(tool) || this.crates.carried) return null;
+    if(!this.monsters.length || this.dead || this.stunned || !this.owned.has(tool) || this.carrying) return null;
     const p=this.player.translation();
     const origin={x:p.x,y:p.y-(keyboard && !direction.y ? .24 : 0)};
     let target:(RAPIER.Vector & {monster:PatrolMonster})|null=null,nearest=Infinity;
@@ -1112,7 +1113,7 @@ export class Game {
   }
 
   scoopSnowball() {
-    if(this.dead || this.stunned || this.rolling || this.crates.carried || this.holdingSnowball ||
+    if(this.dead || this.stunned || this.rolling || this.carrying || this.holdingSnowball ||
         !this.grounded || this.groundMaterial!==Material.Snow || this.inWater) return false;
     const {x,y}=this.player.translation();
     if(this.cave.isWaterAt(x,y-this.footOffset+.07)) return false;
@@ -1121,7 +1122,7 @@ export class Game {
   }
 
   throwSnowball(direction:RAPIER.Vector) {
-    if(!this.holdingSnowball || this.dead || this.stunned || this.rolling || this.crates.carried) return false;
+    if(!this.holdingSnowball || this.dead || this.stunned || this.rolling || this.carrying) return false;
     const length=Math.hypot(direction.x,direction.y);
     if(!Number.isFinite(length) || length<.001 || this.snowballs.length>=MAX_SNOWBALLS) return false;
     const {x,y}=this.player.translation();
@@ -1148,7 +1149,7 @@ export class Game {
 
   fireWeapon(kind:AmmoType,aim:RAPIER.Vector){
     if(!this.owned.has(kind) || !this.ammo[kind] || this.shotDelay>0 || this.dead || this.stunned ||
-       this.rolling || this.crates.carried || this.zipline || this.bossEnding || this.grapple.deployed)return false;
+       this.rolling || this.carrying || this.zipline || this.bossEnding || this.grapple.deployed)return false;
     const length=Math.hypot(aim.x,aim.y);
     if(!Number.isFinite(length) || length<.001)return false;
     const bow=kind==='bow',speed=bow ? 21 : 10.5;
@@ -1161,18 +1162,18 @@ export class Game {
     return true;
   }
 
-  private explode(p:RAPIER.Vector,powder=false){
+  private explode(p:RAPIER.Vector,powder=false,radius=2.5){
     const player=this.player.translation();
     if(powder && !this.dead && !this.attackRecovery && this.brew!=='ghost' &&
-       Math.hypot(player.x-p.x,player.y-p.y)<2.6 && this.powder?.clear(p,player)){
+       Math.hypot(player.x-p.x,player.y-p.y)<radius+.1 && this.powder?.clear(p,player)){
       this.knockBack('blast',Math.sign(player.x-p.x) || this.facing);
     }
-    this.blasts.push({x:p.x,y:p.y,age:0});
+    this.blasts.push({x:p.x,y:p.y,age:0,radius});
     for(const enemy of this.monsters){
       if(!enemy.hearts || enemy.dive || enemy.concealed)continue;
       for(const target of enemy.damageCentersFrom(p.x)){
         const dx=target.x-p.x,dy=target.y-p.y;
-        if(Math.hypot(dx,dy)>3)continue;
+        if(Math.hypot(dx,dy)>radius+.5)continue;
         if(powder ? !this.powder?.clear(p,target) :
            this.physics.castRay(new RAPIER.Ray(p,{x:dx,y:dy}),1,true,RAPIER.QueryFilterFlags.ONLY_FIXED))continue;
         this.damageMonster(enemy,Math.sign(dx) || this.facing,'bombs');
@@ -1180,7 +1181,7 @@ export class Game {
       }
     }
     // Resolve cover against the intact wall before opening the passage.
-    if(this.powder)this.powder.blast(p,this.oil);
+    if(this.powder)this.powder.blast(p,this.oil,radius);
     else this.cave.blast(p.x,p.y);
   }
 
@@ -1382,7 +1383,9 @@ export class Game {
     return {normal,timeOfImpact:offset+hit.time_of_impact+FOOT_RADIUS*normal.y};
   }
 
+  get carrying(){return !!(this.crates.carried || this.powder?.carried);}
   private dropCarriedCrate() {
+    this.powder?.release(this.player.translation(),{x:this.facing,y:0},false);
     if(this.crates.carried && !this.crates.drop(this.player,this.facing))
       this.crates.smash(this.crates.carried,this.player.translation());
   }
@@ -2196,10 +2199,10 @@ export class Game {
     this.grappleJumpPending=false;
     const wantsThrust=!!input.jet && !this.alpine?.frozen && this.owned.has('jet') && !this.expedition?.purse.lock && this.fuel>0 && !this.drilling && !grappleJump;
     const canRoll=this.owned.has('roll') && (!wantsThrust || this.isBodyInWater()) &&
-      !this.drilling && !this.crates.carried && !this.grapple.deployed;
+      !this.drilling && !this.carrying && !this.grapple.deployed;
     const temporaryRoll=input.roll && (this.grounded || this.rolling);
     if(this.ladders.length || this.goldshaft) this.updateLadder(axis,input.vertical ?? 0,!wantsThrust && !this.drilling && !this.goldshaft?.carts.riding &&
-      !this.grapple.deployed && !this.crates.carried && !this.stunned && !this.rollLatched && !temporaryRoll);
+      !this.grapple.deployed && !this.carrying && !this.stunned && !this.rollLatched && !temporaryRoll);
     const wanted=canRoll && (temporaryRoll || this.rollLatched) ? 'roll' :
       (input.vertical ?? 0)<0 && !this.ladder && !this.goldshaft?.carts.riding ? 'crouch' : 'stand';
     this.updateStance(wanted);
@@ -2232,7 +2235,7 @@ export class Game {
     const wind=exposed ? this.wind : 0;
     const cableVelocity=this.ziplines.length ? this.rideCable(start,input.vertical ?? 0,
       !this.ladder && !this.rolling && !this.drilling && !this.jetting && !this.grapple.deployed &&
-      !grappleJump && !inWater && !this.stunned && !this.crates.carried && !input.swing) : undefined;
+      !grappleJump && !inWater && !this.stunned && !this.carrying && !input.swing) : undefined;
     const cartVelocity=this.goldshaft?.carts.step(this,start,axis,STEP);
     const swingVelocity=cartVelocity ?? cableVelocity ?? this.jungle?.swing(start,velocity,axis,input.vertical ?? 0,
       !this.ladder && !this.grounded && !this.rolling && !this.drilling && !this.jetting && !this.grapple.deployed &&
@@ -2242,7 +2245,7 @@ export class Game {
     if(this.grounded || this.ladder || inWater)this.lastWall=this.kickTicks=0;
     if(this.kickTicks>0)this.kickTicks--;
     if(this.jumpBuffer>0 && !this.grace && !this.grounded && !this.ladder && !grappleJump &&
-       !this.grapple.deployed && !this.rolling && !this.crouching && !this.crates.carried &&
+       !this.grapple.deployed && !this.rolling && !this.crouching && !this.carrying &&
        !this.stunned && !this.jetting && !this.drilling && !inWater && !this.inLava &&
        this.expedition?.relics.has('wallJump')){
       // Check the actual collision face, even when the player is already
@@ -2292,7 +2295,7 @@ export class Game {
     // Drive the step through the normal ground controller so walls, slopes and
     // braking still work. Never use repeated swings as midair propulsion.
     const swing=input.swing;
-    if(swing && followingGround && !this.crates.carried && this.attackRecovery<=ATTACK_RECOVERY_TICKS-9) {
+    if(swing && followingGround && !this.carrying && this.attackRecovery<=ATTACK_RECOVERY_TICKS-9) {
       const {x,contactTick:t,blocked}=swing;
       const drive=blocked ? -Math.max(0,1-t/4) : Math.max(0,1-Math.abs(t)/3.5);
       target+=x*drive*(this.brew==='mad' && t>=0 ? -1.6 : 1)*(swing.tool==='pickaxe' ? 3.6 : 2.8)*(this.crouching ? .45 : 1);
@@ -2477,7 +2480,7 @@ export class Game {
       this.worldBoss.commanding=!!this.expedition && this.army.some(m=>m.hearts>0);
     }
     this.updateMissiles();
-    this.powder?.step(STEP,this.oil,c=>this.explode(c,true));
+    this.powder?.step(STEP,this.oil,(p,radius)=>this.explode(p,true,radius),this);
     this.updateSnowballs();
     let p=this.player.translation(), v=this.player.linvel();
     const stopped=axis!==0 && v.x*axis<vx*axis*.45;

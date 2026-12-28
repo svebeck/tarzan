@@ -390,6 +390,15 @@ export class GameAudio {
   }
 
   // A low rolling impact plus a rougher band audible on small speakers.
+  demolition(radius:number,gain:number){
+    const force=Math.min(1,radius/5);
+    this.playEffect('grenade',gain,false,{rate:1.16-.37*force});
+    if(radius>=3 && gain>.1){
+      this.rumble(.45+.45*force,gain*.78*force);
+      this.playEffect('landHard',gain*.56,false,{delay:.16,rate:.76});
+    }
+  }
+
   private rumble(duration:number,volume:number){
     const ctx=this.context;
     if(!ctx || this.paused || this.muted)return;
