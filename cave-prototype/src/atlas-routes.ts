@@ -1,4 +1,5 @@
 import {mountainStops, regions, regionIndex} from './atlas.ts';
+import {ENTRY} from './upper-castle.ts';
 import {FIRST_MOUNTAIN_CHAPTER, type StorySave} from './story.ts';
 
 type Point={x:number;y:number};
@@ -35,7 +36,7 @@ function trail(stops:Point[],bends:Bend[][]) {
     const a=points[i-1],b=points[i];
     return between(a,b,(distance-a.distance)/(b.distance-a.distance));
   }
-  return {points,distances,at};
+  return {stops,points,distances,at};
 }
 
 export const worldTrail=trail(regions,[
@@ -75,15 +76,71 @@ export const mountainTrail=trail(mountainStops,[
   [[41,29],[43,24],[44,19],[48,19],[49,15]]
 ]);
 
-const mountainIds=regions[regionIndex(FIRST_MOUNTAIN_CHAPTER)].chapters;
-export function trailStates(snow:boolean,save:StorySave|null,previewTarget?:number) {
-  const ids=snow ? mountainIds : regions.map(r=>r.first);
+// Rows start with a level marker. Extra points carry the path around the
+// scenery on its way to the next marker. Coordinates are panorama percentages.
+function route(rows:[number,number,...Bend[]][]) {
+  return trail(rows.map(([x,y])=>({x,y})),rows.slice(0,-1).map(([,,...bends])=>bends));
+}
+
+const zones:Record<number,{art:string;trail:typeof mountainTrail}>={
+  1:{art:new URL('./assets/emberdeep/fortress.png',import.meta.url).href,trail:route([
+    // West gallery, molten chasm, aqueduct and the sealed arch.
+    [6,41,[9,38]],[14,45],[22,51,[25,52]],[26,63,[22,69]],[16,71],
+    [8,76,[7,82],[16,82]],[24,78],[33,73,[37,68]],[44,64],[53,64],
+    [62,64],[71,64,[76,66]],[82,73],[92,70,[97,63]],[91,52],
+    [82,46],[73,45,[69,43]],[67,33],[59,36,[56,41]],[51,43]
+  ])},
+  [FIRST_MOUNTAIN_CHAPTER]:{art:new URL('./assets/emberdeep/mountain-map.webp',import.meta.url).href,trail:mountainTrail},
+  25:{art:new URL('./assets/emberdeep/swamp.png',import.meta.url).href,trail:route([
+    // Cross the lily beds, round the waterfall and climb the temple steps.
+    [7,53,[9,62]],[15,64],[24,57,[30,57]],[32,65,[30,69]],[21,73],
+    [12,80,[13,84],[22,83]],[32,81],[43,75,[47,72]],[54,79],[67,76],
+    [80,78,[87,80]],[92,71,[96,63]],[89,55],[80,60],[70,62],
+    [59,62],[49,61,[50,56]],[53,48],[58,36],[64,25,[67,22]],[75,25],[70,40]
+  ])},
+  26:{art:new URL('./assets/emberdeep/forest.png',import.meta.url).href,trail:route([
+    // Climb the hollow oak and take the two rope bridges over the creek.
+    [7,72],[16,66,[19,59]],[13,53,[9,47],[10,34]],[17,28],[26,32],
+    [35,34],[44,32],[53,28],[62,29],[71,30],[81,34],[92,29,[96,38]],
+    [90,48],[81,55,[75,59]],[66,51],[57,46,[50,44]],[46,53],
+    [36,56,[29,54]],[25,65],[34,70],[45,73],[55,69]
+  ])},
+  27:{art:new URL('./assets/emberdeep/desert.png',import.meta.url).href,trail:route([
+    // From the caravan into the dunes, across the oasis and up to the tomb.
+    [88,54],[81,62],[72,65],[65,59],[56,64],[47,58],
+    [38,62],[29,60,[23,60]],[18,69,[20,73]],[29,76],[40,73],[51,77],
+    [62,74],[73,79],[85,75,[96,70]],[96,56,[96,43]],[87,40],
+    [77,48],[68,44,[64,46]],[57,49],[49,43],[40,49],[30,45],
+    [22,52],[11,56,[6,55],[8,46]],[16,38]
+  ])},
+  28:{art:new URL('./assets/emberdeep/island.png',import.meta.url).href,trail:route([
+    // Follow the ridge to the falls, then sail back through the arch to the fleet.
+    [25,57],[32,47],[38,34],[47,28],[56,32,[60,29]],[64,22],
+    [73,20,[77,23]],[80,34],[89,40,[96,46]],[92,58],[82,56],
+    [72,58],[61,58,[57,52]],[51,46],[42,51,[37,56]],[42,65],
+    [52,74,[44,79]],[33,75],[21,66],[10,57]
+  ])},
+  [ENTRY.id]:{art:new URL('./assets/emberdeep/castle.png',import.meta.url).href,trail:route([
+    // Winding galleries on either side of the great hall, then the throne stairs.
+    [6,70],[15,74],[24,69,[27,65]],[19,58],[10,52,[6,49]],
+    [9,37],[17,31],[26,38,[29,42]],[31,52],[39,61],[48,65],
+    [57,70],[67,73],[77,70],[86,66],[94,58,[97,50]],
+    [91,41],[83,35,[78,36]],[76,46],[78,58],[67,54]
+  ])}
+};
+
+export function zoneMap(region:number) {
+  return zones[regions[region].first];
+}
+
+export function trailStates(region:number|undefined,save:StorySave|null,previewTarget?:number) {
+  const ids=region!==undefined ? regions[region].chapters : regions.map(r=>r.first);
   const current=save?.chapter ?? 0;
-  const active=snow ? ids.indexOf(current) : regionIndex(current);
+  const active=region!==undefined ? ids.indexOf(current) : regionIndex(current);
   return ids.slice(1).map((id,i)=>{
     if(previewTarget!==undefined) return i+1===previewTarget ? 'active' : 'gold';
     if(i+1===active) return 'active';
-    const visited=snow ? save?.mapTimes[id]!==undefined :
+    const visited=region!==undefined ? save?.mapTimes[id]!==undefined :
       regions[i+1].chapters.some(c=>save?.mapTimes[c]!==undefined);
     if(visited) return 'gold';
     return 'mist';

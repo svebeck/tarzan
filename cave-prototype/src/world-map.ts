@@ -1,7 +1,8 @@
-import { availableStops, canVisitRegion, chapterAction, hasZoneMap, mountainStops, regionIndex, regions, selectedChapter } from './atlas.ts';
+import { availableStops, canVisitRegion, chapterAction, hasZoneMap, regionIndex, regions, selectedChapter } from './atlas.ts';
 import { atlasWeather } from './atlas-weather.ts';
 import { atlasPaths } from './atlas-paths.ts';
-import { FIRST_MOUNTAIN_CHAPTER, formatMapTime, storyChapterName, storyLevelNumber, type StorySave } from './story.ts';
+import { zoneMap } from './atlas-routes.ts';
+import { formatMapTime, storyChapterName, storyLevelNumber, type StorySave } from './story.ts';
 import { Pad } from './controller.ts';
 import { lanternPixels } from './emberdeep.ts';
 import { pixels } from './pixel-sheet.ts';
@@ -28,7 +29,7 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
   const title=panel.querySelector('h2')!;
   const viewport=panel.querySelector<HTMLElement>('.atlas-viewport')!;
   const worldArt=viewport.querySelector<HTMLImageElement>('.atlas-world')!;
-  const mountainArt=viewport.querySelector<HTMLImageElement>('.atlas-mountains')!;
+  const zoneArt=viewport.querySelector<HTMLImageElement>('.atlas-zone')!;
   const status=panel.querySelector<HTMLElement>('.atlas-status')!;
   const stops=panel.querySelector<HTMLElement>('.atlas-stops')!;
   const hero=panel.querySelector<HTMLElement>('.atlas-traveller')!;
@@ -46,17 +47,17 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
   const lastLevel=new Map<number,number>();
   let save:StorySave|null=null;
   let result:{id:number;ms:number}|undefined;
-  const mountains=()=>detail && regions[region].first===FIRST_MOUNTAIN_CHAPTER;
   const id=()=>regions[region].chapters[level];
   const index=()=>detail ? level : region;
 
-  // Both panoramas load during play. Retry a failed preload when its map opens.
+  // Load region art on demand and ignore stale decodes when backing out.
   let artRequest=0;
-  async function showArt(snow:boolean) {
+  async function showArt() {
     const request=++artRequest;
-    const art=snow ? mountainArt : worldArt;
-    worldArt.hidden=snow;
-    mountainArt.hidden=!snow;
+    const art=detail ? zoneArt : worldArt;
+    if(detail && zoneArt.src!==zoneMap(region).art)zoneArt.src=zoneMap(region).art;
+    worldArt.hidden=detail;
+    zoneArt.hidden=!detail;
     viewport.setAttribute('aria-busy','true');
     status.hidden=false;
     status.textContent='Loading map…';
@@ -91,9 +92,9 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
     }
     const current=regions[region];
     const chapter=id();
-    paths.select(mountains(),mountains() ? level : region,save,preview,reset,fromRegion);
+    paths.select(detail ? region : undefined,index(),save,preview,reset,fromRegion);
     for(const [j,stop] of Array.from(stops.children).entries()) {
-      stop.setAttribute('aria-pressed',String(j===(mountains() ? level : region)));
+      stop.setAttribute('aria-pressed',String(j===index()));
     }
     const time=save?.mapTimes[chapter];
     const count=current.chapters.filter(c=>save?.mapTimes[c]!==undefined).length;
@@ -113,20 +114,20 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
     panel.classList.toggle('travelling',!!travel);
     stops.inert=!!travel;
     title.textContent=detail ? regions[region].name : 'World map';
-    panel.classList.toggle('mountains',mountains());
-    void showArt(mountains());
+    panel.classList.toggle('zone',detail);
+    void showArt();
     stops.replaceChildren();
     choices=availableStops(save,detail ? region : undefined,preview);
     prev.disabled=next.disabled=choices.length<2;
-    const points=mountains() ? mountainStops : regions;
+    const points=detail ? zoneMap(region).trail.stops : regions;
     points.forEach((point,i)=>{
       const button=document.createElement('button');
       const chapter=regions[region].chapters[i];
-      const name=mountains() ? storyChapterName(chapter) : regions[i].name;
-      const done=mountains() ? save?.mapTimes[chapter]!==undefined :
+      const name=detail ? storyChapterName(chapter) : regions[i].name;
+      const done=detail ? save?.mapTimes[chapter]!==undefined :
         regions[i].chapters.every(c=>save?.mapTimes[c]!==undefined);
-      const current=mountains() ? chapter===currentChapter : regions[i].chapters.includes(currentChapter);
-      button.disabled=mountains() ? !choices.includes(i) : !canVisitRegion(save,i,preview);
+      const current=detail ? chapter===currentChapter : regions[i].chapters.includes(currentChapter);
+      button.disabled=detail ? !choices.includes(i) : !canVisitRegion(save,i,preview);
       if(current) {
         button.setAttribute('aria-current','location');
         button.append(pixels(pennantPixels));
@@ -140,8 +141,7 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
       if(!button.disabled) button.title=name;
       button.style.left=point.x+'%';button.style.top=point.y+'%';
       if(!button.disabled) button.onclick=()=>{
-        if(detail && !mountains() && region!==i) {back();select(i);}
-        else if(i===(mountains() ? level : region)) confirm();
+        if(i===index()) confirm();
         else {sound();select(i);}
       };
       stops.append(button);
@@ -194,7 +194,7 @@ export function worldMap(preview:boolean,launch:(id:number)=>void,onClose:()=>vo
     },
     animate(now:number,density=1) {
       if(viewport.hasAttribute('aria-busy') || document.hidden) return;
-      const redraw=weather(now,mountains(),density);
+      const redraw=weather(now,detail ? regions[region].name : undefined,density);
       if(!travel) {paths.animate(now,redraw);return;}
       // Start on the visible departure frame. A loading hitch or background tab
       // mustn't consume the walk while the player can't see it.

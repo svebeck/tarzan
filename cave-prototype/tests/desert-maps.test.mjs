@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
 import {Group,Texture} from 'three';
+import {openWorld} from '../src/open-world.ts';
+import {depth} from '../src/world-depth.ts';
 import {trailScenery} from '../src/trail-art.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {WIDTH,Material as M} from '../src/generator.ts';
@@ -21,6 +23,89 @@ function place(game,x,y) {
   game.player.setLinvel({x:0,y:0},true);
 }
 
+test('the dune entrances lead to a usable ladder in both directions',t=>{
+  for(const id of [185,194]) {
+    const {level}=storyChapter(id,[]),g=new Game(undefined,level);
+    t.after(()=>g.dispose());
+    const ladder=level.ladders.reduce((a,b)=>a.x<b.x?a:b);
+    const p=()=>g.player.translation();
+    for(let i=0;i<240 && p().x<ladder.x-.25;i++)g.step(1);
+    assert.ok(Math.abs(p().x-ladder.x)<.4,`${id} approach ${JSON.stringify(p())}`);
+    for(let i=0;i<200 && p().y>ladder.bottom+1;i++)g.step(0,{vertical:-1});
+    assert.ok(p().y<=ladder.bottom+1,`${id} descent ${JSON.stringify(p())}`);
+    for(let i=0;i<200 && p().y<ladder.top+.65;i++)g.step(0,{vertical:1});
+    for(let i=0;i<140 && p().x>13;i++)g.step(-1);
+    assert.ok(p().x<=13 && p().y>26,`${id} return ${JSON.stringify(p())}`);
+    assert.equal(g.respawns,0);
+  }
+});
+
+test('Under the Sphinx lets the player climb out of the scorpion pit on either side',t=>{
+  for(const direction of [-1,1]){
+    const g=new Game(undefined,storyChapter(185,[]).level);
+    t.after(()=>g.dispose());
+    g.sarcophagi.random=()=>1;
+    const ladder=g.ladders.find(l=>l.x>47 && l.x<58);
+    const p=()=>g.player.translation();
+    place(g,ladder.x,ladder.top+.81);
+    for(let i=0;i<10;i++)g.step(0);
+    assert.ok(g.grounded);
+    for(let i=0;i<100;i++)g.step(0,{vertical:-1});
+    assert.ok(p().y<ladder.bottom+1);
+    for(let i=0;i<110;i++)g.step(0,{vertical:1});
+    assert.ok(p().y>ladder.top+.65);
+    for(let i=0;i<32;i++)g.step(direction);
+    for(let i=0;i<25;i++)g.step(0);
+    assert.ok(g.grounded && p().y>ladder.top && (p().x-ladder.x)*direction>2);
+    assert.equal(g.hearts,MAX_HEARTS);
+    assert.equal(g.respawns,0);
+  }
+});
+
+test('both rails of every desert ladder clear permanent bedrock',()=>{
+  for(const {id,name} of [...duneChapters,...desertMaps]){
+    const {level}=storyChapter(id,[]);
+    const chute=level.machines?.find(m=>m.id==='chute');
+    for(const {x,bottom,top} of level.ladders){
+      for(let y=bottom;y<top;y++)for(const u of [Math.floor(x-.59),Math.floor(x+.59)]){
+        // The Scarab Key intentionally retracts a solid floor with a piston.
+        if(chute && y===chute.target.y && u>=chute.target.x && u<chute.target.x+chute.width)continue;
+        assert.notEqual(level.layout.solid[u+y*WIDTH],M.Bedrock,`${name} ladder at ${x} blocked at ${u},${y}`);
+      }
+    }
+  }
+});
+
+test('Fallen Columns hides one extra healing heart deep under the starting cliff',t=>{
+  const g=play(t,187);
+  const hidden=()=>g.rewards.drops.filter(d=>d.placed && d.x<22);
+  place(g,23.5,26.81);
+  for(let f=0;f<80;f++){
+    const tile=g.digTarget(0,-1,'shovel',true);
+    if(tile)g.dig(tile.x,tile.y,'shovel',{x:0,y:-1},true);
+    g.step(0);
+  }
+  for(let f=0;f<560 && g.player.translation().x>9;f++){
+    if(!g.digCooldown)for(const y of [0,1,-.5]){
+      const tile=g.digTarget(-1,y,'shovel',true);
+      if(tile && g.dig(tile.x,tile.y,'shovel',{x:-1,y},true))break;
+    }
+    g.step(-1);
+    if(g.player.translation().x>14)assert.equal(hidden().length,0);
+  }
+  assert.ok(g.player.translation().x<10,JSON.stringify([g.player.translation(),g.cave.mined,[...g.owned]]));
+  assert.equal(hidden().length,1);
+  assert.equal(g.rewards.drops.length,2);
+  g.hearts=1;
+  for(let i=0;i<55;i++)g.step(g.player.translation().x<10.5 ? 1 : 0);
+  assert.equal(g.hearts,2);
+  assert.equal(hidden().length,0);
+  assert.equal(g.rewards.drops.length,1);
+  g.resetPatrols();
+  assert.equal(hidden().length,1);
+  assert.equal(g.rewards.drops.length,2);
+});
+
 test('The Grain Vault has room to dig and cross with just the local shovel and Spin Jump',t=>{
   const chapter=storyChapter(183,[]),g=new Game(undefined,chapter.level);
   t.after(()=>g.dispose());
@@ -37,6 +122,75 @@ test('The Grain Vault has room to dig and cross with just the local shovel and S
   }
   assert.ok(atStoryPortal(chapter,g.player.translation()));
   assert.ok(g.cave.mined>0 && !g.owned.has('roll') && !g.respawns);
+});
+
+test('a sarcophagus warns, waits for clearance and releases just one mummy per gallery',t=>{
+  const g=play(t,185),events=[],initial=g.monsters.length;
+  g.sarcophagi.random=()=>0;
+  g.sarcophagi.onSound=(_,cue)=>events.push(cue);
+  place(g,46,22.81);
+  for(let i=0;i<36;i++)g.step(0);
+  assert.deepEqual(events,['rattle']);
+  const [lid]=g.sarcophagi.opened;
+  assert.equal(lid.x,49);
+  place(g,49,22.81);
+  for(let i=0;i<48;i++)g.step(0);
+  assert.equal(g.monsters.length,initial);
+  place(g,46,22.81);
+  g.step(0);
+  const guard=g.monsters.at(-1);
+  assert.deepEqual(events,['rattle','moan']);
+  assert.equal(guard.kind,'mummy');
+  assert.equal(guard.x,lid.x);
+  assert.ok(guard.hearts && lid.released);
+  guard.hearts=0;
+  g.resetPatrols();
+  place(g,55,22.81);
+  for(let i=0;i<90;i++)g.step(0);
+  assert.equal(g.sarcophagi.opened.length,1);
+  assert.equal(g.monsters.length,initial+1);
+  assert.equal(guard.hearts,0);
+});
+
+test('quiet sarcophagi never reroll and lost footing cancels an opening',t=>{
+  for(const quiet of [true,false]){
+    const g=play(t,185),initial=g.monsters.length;
+    let rolls=0;
+    g.sarcophagi.random=()=>{rolls++;return quiet?1:0;};
+    place(g,46,22.81);
+    g.step(0);
+    if(!quiet)g.cave.solid[49+21*WIDTH]=M.Air;
+    for(let i=0;i<90;i++)g.step(0);
+    assert.equal(rolls,1);
+    assert.equal(g.monsters.length,initial);
+    assert.equal(g.sarcophagi.opened.length,quiet?0:1);
+  }
+});
+
+test('Expedition ambushes use the raised tomb floor and stay separate from the boss army',t=>{
+  const g=new Game(1479,openWorld(1479).level);
+  t.after(()=>g.dispose());
+  const initial=g.monsters.length;
+  g.sarcophagi.random=()=>0;
+  place(g,344,77+depth+.81);
+  for(let i=0;i<75;i++)g.step(0);
+  assert.equal(g.monsters.length,initial+1);
+  const guard=g.monsters.at(-1);
+  assert.equal(guard.kind,'mummy');
+  assert.ok(guard.hearts && !g.army.includes(guard));
+  assert.equal(g.sarcophagi.opened[0].y,77+depth);
+});
+
+test('desert temple panels at the same depth never overlap',()=>{
+  for(const {id,name} of [...duneChapters,...desertMaps]) {
+    const {ruins}=storyChapter(id,[]).level.desert;
+    // The column textures extend one tile above and below each room.
+    for(const [i,a] of ruins.entries())for(const b of ruins.slice(i+1)){
+      assert.ok(a.right<=b.left || b.right<=a.left ||
+        a.y+a.height+2<=b.y || b.y+b.height+2<=a.y,
+        `${name} has overlapping columns at ${a.left} and ${b.left}`);
+    }
+  }
 });
 
 test('desert scenery can build and animate every map, including the oasis palms',t=>{

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {availableStops, canVisitRegion, chapterAction, hasZoneMap, mountainStops, regions, regionIndex, selectedChapter, worldTransition} from '../src/atlas.ts';
 import {debugMaps} from '../src/debug-maps.ts';
-import {mountainTrail,worldTrail,trailStates} from '../src/atlas-routes.ts';
+import {zoneMap,worldTrail,trailStates} from '../src/atlas-routes.ts';
 import {FIRST_MOUNTAIN_CHAPTER, FROSTFANG_CHAPTER, LAST_CHAPTER, newStorySave, STORY_ORDER} from '../src/story.ts';
 
 test('world map follows authored worlds, excludes the epilogue and has one stop per mountain',()=>{
@@ -69,8 +69,24 @@ test('map navigation skips unreached worlds and levels, even between recorded cl
   assert.equal(availableStops(save,mountains,true).length,mountainStops.length);
 });
 
-test('both trails run through every marker at increasing distances and stay inside the art',()=>{
-  for(const [route,stops] of [[worldTrail,regions],[mountainTrail,mountainStops]]) {
+test('each regional trail has one distinct reachable marker per level in Story order',()=>{
+  for(const [i,region] of regions.entries()){
+    if(!hasZoneMap(region.first))continue;
+    const {trail,art}=zoneMap(i);
+    assert.ok(art,region.name);
+    assert.equal(trail.stops.length,region.chapters.length,region.name);
+    assert.equal(new Set(trail.stops.map(p=>p.x+','+p.y)).size,region.chapters.length);
+    const [first,second,third]=region.chapters;
+    const save={...newStorySave(),chapter:third,mapTimes:{[first]:300,[second]:450}};
+    assert.deepEqual(availableStops(save,i),[0,1,2]);
+    assert.deepEqual(trailStates(i,save).slice(0,3),['gold','active','mist']);
+  }
+});
+
+test('all trails run through every marker at increasing distances and stay inside the art',()=>{
+  const trails=regions.flatMap((r,i)=>hasZoneMap(r.first) ? [zoneMap(i).trail] : []);
+  for(const route of [worldTrail,...trails]) {
+    const {stops}=route;
     assert.equal(route.distances.length,stops.length);
     for(const [i,d] of route.distances.entries()) {
       const {x,y}=route.at(d);
@@ -85,11 +101,12 @@ test('both trails run through every marker at increasing distances and stay insi
 });
 
 test('paths light only for progress on that route, independently of selection in Story',()=>{
-  const [a,b,c,d]=regions[regionIndex(FIRST_MOUNTAIN_CHAPTER)].chapters;
+  const mountains=regionIndex(FIRST_MOUNTAIN_CHAPTER);
+  const [a,b,c,d]=regions[mountains].chapters;
   const save={...newStorySave(),chapter:d,mapTimes:{0:200,1:400,[a]:0,[b]:600,[c]:500}};
-  assert.deepEqual(trailStates(false,save),['gold','active','mist','mist','mist','mist','mist']);
-  assert.deepEqual(trailStates(true,save).slice(0,4),['gold','gold','active','mist']);
-  assert.equal(trailStates(true,null).every(state=>state==='mist'),true);
-  assert.deepEqual(trailStates(true,{...save,mapTimes:{[c]:500}}).slice(0,4),['mist','gold','active','mist']);
-  assert.equal(trailStates(true,null,5)[4],'active');
+  assert.deepEqual(trailStates(undefined,save),['gold','active','mist','mist','mist','mist','mist']);
+  assert.deepEqual(trailStates(mountains,save).slice(0,4),['gold','gold','active','mist']);
+  assert.equal(trailStates(mountains,null).every(state=>state==='mist'),true);
+  assert.deepEqual(trailStates(mountains,{...save,mapTimes:{[c]:500}}).slice(0,4),['mist','gold','active','mist']);
+  assert.equal(trailStates(mountains,null,5)[4],'active');
 });

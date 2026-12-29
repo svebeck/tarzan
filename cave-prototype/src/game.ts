@@ -22,6 +22,7 @@ import type {IslandTrial} from './island-trial.ts';
 import {TempleScales} from './temple-scales.ts';
 import type {RiverTrial} from './river-trial.ts';
 import {mossHeight,mossSpeed,type Grove} from './canopy.ts';
+import {Sarcophagi} from './sarcophagi.ts';
 import {oilState,windCenter,within,type DesertPlan} from './desert-maps.ts';
 import type { BossId } from './enemy-catalog.ts';
 import { CombatRewards } from './combat-rewards.ts';
@@ -113,6 +114,7 @@ import type {Fire,FireSave} from './story-fires.ts';
 import {Machinery,type Machine} from './mechanisms.ts';
 export type AuthoredLevel = EnemyPlan & {
   healing?:RAPIER.Vector;
+  buriedHeart?:{x:number;bottom:number;top:number};
   rollPassages?:{x:number;y:number;width:number}[];
   machines?:Machine[];
   fires?:Fire[];
@@ -305,6 +307,7 @@ export class Game {
   readonly island?:IslandTrial;
   readonly course?:DesertPlan['jumps'];
   readonly desert?:DesertPlan;
+  readonly sarcophagi?:Sarcophagi;
   private springTicks=0;
   sealOpen=false;
   landings=0;
@@ -563,6 +566,7 @@ export class Game {
     this.cars=(level?.tracks ?? []).map(t=>new Car(t));
     for(const car of this.cars)this.platforms.push({monster:car,height:0,halfWidth:car.track.width/2});
     this.ladders=level?.ladders?.slice() ?? [];
+    if(this.surface || this.desert?.ruins.some(r=>r.enclosed))this.sarcophagi=new Sarcophagi(this.desert,this.ladders);
     // The top rung supports a step sideways. Pressing Down engages
     // the ladder and lets the player pass through the rung again.
     // Overlap the sloped collider at either lip of an Expedition shaft.
@@ -577,7 +581,12 @@ export class Game {
     if(this.goldshaft)this.hearts=this.maxHearts;
     this.torches=new WallTorches(level?.torches,seed);
     if(this.surface || this.goldshaft)this.powder=new Powder(this.cave,this.goldshaft,level?.powder);
+    let buried=level?.buriedHeart;
     this.cave.onTileBroken=(x,y,m)=>{
+      if(buried && x===buried.x && y>=buried.bottom && y<buried.top){
+        buried=undefined;
+        this.rewards.placeHeart({x:x+.5,y:y+.5});
+      }
       this.powder?.broken(x,y);
       this.goldshaft?.excavate(x,y);
       this.onShatter?.(x,y,m);
@@ -2518,6 +2527,7 @@ export class Game {
       this.river?.update(this,this.riding?.monster) ??
       this.grove?.update(this,this.riding?.monster,axis,input.vertical ?? 0);
     if(hazard && !this.attackRecovery) this.knockBack(hazard,-1);
+    if(!this.dead)this.sarcophagi?.step(this,start,STEP);
     for(const monster of this.monsters) {
       if(!this.inRange(monster,start)) continue;
       monster.step(this.physics,STEP,this.cave,this.brew==='ghost' ? undefined : start);

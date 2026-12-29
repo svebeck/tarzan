@@ -72,9 +72,11 @@ export function escapeInView(actor:EscapeActor,view:EscapeView) {
     actor.y<view.y+view.halfHeight+.35 && actor.y+2.4>view.y-view.halfHeight;
 }
 
+export const sphinxScene={portal:92.5,floor:30,pan:.34,back:1.5,end:1.83};
+
 type Waypoint=readonly [x:number,y:number,seconds:number,motion?:EscapeActor['motion']];
 
-function route(t:number,path:readonly Waypoint[],portal=false):EscapeActor {
+function route(t:number,path:readonly Waypoint[],portal=false,warpSeconds=.45):EscapeActor {
   const first=path[0];
   if(t<0)return {x:first[0],y:first[1],motion:'idle',face:Math.sign(path[1][0]-first[0])||1};
   for(let i=0;i<path.length-1;i++){
@@ -87,7 +89,7 @@ function route(t:number,path:readonly Waypoint[],portal=false):EscapeActor {
     t-=duration;
   }
   const [x,y]=path[path.length-1];
-  const warp=portal ? range(t/.45) : 1;
+  const warp=portal ? range(t/warpSeconds) : 1;
   return {x,y:y+(portal ? warp*.45 : 0),motion:'idle',face:Math.sign(x-path[path.length-2][0])||1,
     scale:portal ? 1-warp : 1,finished:warp===1};
 }
@@ -114,8 +116,10 @@ export function terrainEscape(kind:Exclude<EscapeKind,'bridge'|'boat'>,game:Game
       ],true);
     }
     case 'sneeze': {
-      const actor=route(stagger-1.6,[[86-i*1.14,30,(92.5-(86-i*1.14))/5.2],[92.5,30,0]],true);
-      if(i===3 && time<1.6) actor.tilt=-.33*Math.sin(Math.PI*range((time-.25)/.72));
+      const {portal,floor}=sphinxScene;
+      const gap=4.2+i*1.14;
+      const actor=route(time-.28-i*.025,[[portal-gap,floor,gap/11.5],[portal,floor,0]],true,.22);
+      if(i===3)actor.tilt=-.33*Math.sin(Math.PI*range((time-.12)/.35));
       return actor;
     }
     case 'pool': {

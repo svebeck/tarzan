@@ -30,9 +30,12 @@ export class CombatRewards {
   onHeal?:(point:Point,slot:number,permanent?:boolean)=>void;
   random=()=>Math.random();
 
-  private site?:Point;
+  private readonly sites:Point[]=[];
   placeHeart(p:Point){
-    this.site=p;
+    this.sites.push(p);
+    this.spawnHeart(p);
+  }
+  private spawnHeart(p:Point){
     this.drops.push({...p,full:true,placed:true,vy:0,age:0,bounced:true});
   }
   cacheHeart(p:Point){
@@ -41,7 +44,7 @@ export class CombatRewards {
   reset(){
     this.returning.clear();
     this.drops.length=this.criticalMisses=0;
-    if(this.site)this.placeHeart(this.site);
+    for(const site of this.sites)this.spawnHeart(site);
   }
 
   private nearby(m:PatrolMonster,p:Point){

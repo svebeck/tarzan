@@ -12,6 +12,7 @@ export type Seal={x:number;y:number};
 export type Leap={direction:1|-1;lip:number;top:number;left:number;right:number;y:number;restart:number;restartY?:number;takeoff:number};
 export type DesertPlan={
   jumps?:Leap[];
+  backRidge?:[number,number][];
   seal?:Seal;
   markers?:[number,number,'down'][];
   sand:Basin[];
@@ -215,7 +216,7 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(49,54,18,23,M.Air);
       rect(53,62,18,24,M.Air);
       rect(62,77,12,22,M.Air);
-      climb(62.35,12,18);
+      climb(62.7,12,18);
       ruin(24,62,15,8,true);ruin(62,77,12,9,true);
       guard('scorpion',16,21,29);
       guard('mummy',54,59,18);
@@ -227,7 +228,12 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
     case 183:
       rect(16,71,26,HEIGHT);
       rect(16,71,26,33,M.Air);
-      rect(17,70,23,26);
+      profile(solid,16,33,[12,9,8,4,3,1,1],M.Air);
+      profile(solid,64,33,[1,1,2,4,5,8,12],M.Air);
+      desert.backRidge=[[13,25],[16,34],[20,38],[27,36],[62,36],[67,38],[71,33],[74,25]];
+      rect(17,70,22,26);
+      profile(solid,12,22,[1,1,2,3,3],M.Bedrock);
+      profile(solid,70,22,[3,2,2,1],M.Bedrock);
       rect(21,29,28,33);rect(25,27,26,28,M.Sand);
       rect(32,42,26,28);
       rect(36,39,28,33,M.Sand);
@@ -245,7 +251,7 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(13,20,18,23,M.Air);
       rect(35,38,12,18,M.Sand);
       pool(14,32,12,16);
-      climb(47.7,12,26);climb(53,12,26);climb(15.5,12,21);
+      climb(47.7,12,26);climb(53,12,26);climb(15.3,12,21);
       ruin(12,45,12,6,true);
       rect(16,20,20,21);
       dunes([[14,26],[20,30],[25,26],[30,26],[37,31],[40,31],[46,26],
@@ -262,21 +268,33 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       break;
     case 185:
       rect(18,79,10,HEIGHT);
+      // Windblown sand spills over the lip and down to the first gallery.
       rect(18,29,21,31,M.Air);
+      profile(solid,16,26,[-1,-1],M.Air);
+      profile(solid,18,21,[3,2,2,1,1],M.Sand);
+      profile(solid,18,31,[12,8,7,5,2,1,1,2,2,1],M.Air);
+      profile(solid,27,31,[-1,-2],M.Bedrock);
+      desert.backRidge=[[15,25],[20,23],[23,25],[26,26],[30,34],[37,32],[56,33],
+        [61,37],[68,36],[73,38],[75,35],[77,31],[80,25]];
       rect(23,42,16,23,M.Air);
       rect(39,45,16,26,M.Air);
       rect(44,63,22,26,M.Air);
-      rect(47,54,16,23,M.Air);climb(49.5,16,22);
-      rect(45,50,21,22);
+      // Leave both rails clear of the shelf and support a step off either side.
+      rect(47,58,16,21,M.Air);
+      rect(50,52,21,22,M.Air);
+      ladders.push({x:51,bottom:16,top:22,landing:true});
       rect(59,66,22,34,M.Air);
       rect(66,79,30,35,M.Air);
       rect(73,76,30,35,M.Clay);
-      rect(79,97,26,30);
-      climb(26.5,16,26);climb(42,16,22);climb(62,22,30);
-      ruin(22,44,16,7,true);ruin(43,65,22,4,true);
+      profile(solid,66,35,[1,2,2,2,1],M.Air);
+      profile(solid,76,35,[1,3,7],M.Air);
+      rect(79,97,22,30);
+      climb(23.8,16,22);climb(42,16,22);climb(62,22,30);
+      // Meet at the rock pier. Overlapping panels flicker at the shared depth.
+      ruin(24,45,16,7,true);ruin(45,65,22,4,true);
       profile(solid,31,23,[1,2,2,2,1],M.Air);
       profile(solid,51,26,[1,1,2,2,2,1,1],M.Air);
-      guard('mummy',30,37,16);guard('scorpion',48,53,16);
+      guard('mummy',30,37,16);guard('scorpion',54,57,16);
       portal.y=30.88;
       break;
     case 186:
@@ -289,6 +307,8 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       break;
     case 187:
       rect(5,22,26,41);
+      // Reward a westward tunnel under the starting cliff, at any digging height.
+      level.buriedHeart={x:10,bottom:22,top:26};
       level.spawn.y=41.81;
       for(const [x,w,y] of [[26,4,38],[36,4,34],[46,5,30],[57,4,33],[67,3,29]]) rect(x,x+w,26,y);
       sand(30,36);sand(51,56);sand(70,78);
@@ -333,6 +353,8 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
     case 192:
       rect(25,55,26,55);
       rect(25,52,26,31,M.Air);
+      profile(solid,25,31,[3,2,1,1],M.Air);
+      profile(solid,41,31,[1,2,2,1],M.Air);
       rect(47,52,31,39,M.Air);
       rect(28,48,35,39,M.Air);
       rect(28,32,39,48,M.Air);
@@ -372,15 +394,28 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(15,84,9,HEIGHT);
       rect(15,22,25,31,M.Air);
       rect(18,24,14,30,M.Air);
+      // Two weathered openings above the flooded court, with a rock rib
+      // separating the central air pocket from the surface.
+      profile(solid,15,31,[9,7,4,3,3,2,1],M.Air);
+      profile(solid,11,22,[1,1,2,2],M.Bedrock);
+      profile(solid,15,25,[1,1],M.Sand);
+      profile(solid,17,24,[1],M.Sand);
+      profile(solid,76,31,[1,1,2,1,2,3,6,8],M.Air);
+      desert.backRidge=[[13,25],[17,24],[19,27],[24,34],[38,31],[46,33],[62,29],
+        [74,35],[78,27],[83,24],[87,25]];
       pool(18,80,14,20);
       rect(40,52,20,26,M.Air);
+      profile(solid,40,26,[2,2,2,2,3,4,4,3,2,1,1],M.Air);
+      profile(solid,39,23,[3],M.Air);
+      profile(solid,52,22,[3,1],M.Air);
+      rect(51,52,20,22);
       rect(75,81,20,31,M.Air);
       rect(80,84,26,31,M.Air);
       rect(29,32,14,17);rect(34,37,17,20);climb(28.3,14,17);
       rect(55,57,14,20,M.Clay);rect(65,70,17,20);
       ruin(18,80,14,6,true);
-      climb(20,14,26);climb(46,14,21);climb(78,14,26);
-      rect(41,45,20,21);
+      climb(18.8,14,25);climb(46,14,21);climb(78,14,26);
+      rect(40,45,20,21);
       break;
     case 195:
       buildRun('ascent');
@@ -390,12 +425,17 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       const crateHome={x:29.5,y:27.45};
       level.crates=[crateHome];
       rect(15,59,22,26);rect(15,59,34,HEIGHT);
+      profile(solid,10,22,[1,1,2,2,3],M.Bedrock);
+      profile(solid,59,22,[3,3,2,1],M.Bedrock);
       rect(26,33,26,27,M.Sand);
       rect(27,32,29,34);
       rect(43,44,26,34);
       level.crateGate={plate:{x:29.5,y:26},crateHome,tiles:{x:43,y:26,height:8}};
       ruin(15,59,26,8,true);
-      rect(15,20,32,34);rect(20,23,33,34);
+      desert.backRidge=[[10,25],[12,28],[13,32],[15,36],[20,38],[26,36],[50,36],[55,38],[59,36],[61,30],[64,25]];
+      profile(solid,15,34,[9,8,5,4,2,1],M.Air);
+      profile(solid,21,34,[-1,-1,-2,-2,-1],M.Bedrock);
+      profile(solid,53,34,[1,2,3,6,7,10],M.Air);
       rect(47,51,32,34);rect(51,53,33,34);
       dunes([[58,26],[61,28],[64,26],[68,26],[74,30],[83,26]]);
       guard('mummy',48,56);
@@ -454,6 +494,8 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       guard('scorpion',55.8,61,17);
       key(61.5,17);
       rect(46,57,26,HEIGHT);
+      dunes([[44,26],[46,28]]);
+      dunes([[57,29],[59,27],[61,26]]);
       ruin(46,57,26,14);
       sand(68,74);
       guard('scorpion',81,88);
@@ -480,6 +522,8 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       // The key hangs low over the middle burner. Cover prevents a high jump
       // from clearing both wells, with a dry refuge between their cycles.
       rect(59,83,29,HEIGHT);
+      profile(solid,59,29,[10,4,1],M.Air);
+      profile(solid,80,29,[1,4,9],M.Air);
       rect(69,72,29,32,M.Air);
       oil(60,69,.9);oil(72,81,3.8);
       key(65,26);spring(83,89,2);

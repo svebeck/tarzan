@@ -1,4 +1,4 @@
-import {mountainTrail,trailStates,worldTrail} from './atlas-routes.ts';
+import {zoneMap,trailStates,worldTrail} from './atlas-routes.ts';
 import type {StorySave} from './story.ts';
 
 export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occupy:(index:number)=>void) {
@@ -54,13 +54,13 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
     hero.style.left=p.x+'%';hero.style.top=p.y+'%';
     center();
   }
-  function select(snow:boolean,index:number,save:StorySave|null,preview:boolean,reset:boolean,fromRegion?:number) {
+  function select(region:number|undefined,index:number,save:StorySave|null,preview:boolean,reset:boolean,fromRegion?:number) {
     if(!reset && destination===index) return;
     const previous=destination;
     destination=index;
-    trail=snow ? mountainTrail : worldTrail;
-    states=trailStates(snow,save,preview ? index : undefined);
-    opening=!snow && fromRegion===index-1 && states[index-1]==='active';
+    trail=region!==undefined ? zoneMap(region).trail : worldTrail;
+    states=trailStates(region,save,preview ? index : undefined);
+    opening=region===undefined && fromRegion===index-1 && states[index-1]==='active';
     paint(opening ? 0 : 1);
     hero.classList.remove('walking');
     duration=0;

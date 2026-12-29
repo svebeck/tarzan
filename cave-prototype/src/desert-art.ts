@@ -3,8 +3,11 @@ import {glow,noise} from './art.ts';
 import type {OilFire} from './oil-fire.ts';
 import {burialChamber} from './sun-tomb.ts';
 import {depth} from './world-depth.ts';
-import {WIDTH} from './generator.ts';
+import {WIDTH,ridge} from './generator.ts';
+import {ART_PIXELS} from './render-scale.ts';
 import {panel} from './woodland-art.ts';
+import {bays,crossingLadders,niches,RELEASE,sunGalleries,type Opening} from './sarcophagi.ts';
+import type {Ladder} from './woodlands.ts';
 import {windCenter,oilState,type DesertPlan} from './desert-maps.ts';
 
 type Paint=ReturnType<typeof panel>['rect'];
@@ -46,12 +49,91 @@ const enamel:Record<string,string>={
   t:'#123144',T:'#175066',a:'#267b86',l:'#57ae9b'
 };
 
-function sanctuary(root:T.Group,room:DesertPlan['ruins'][number],ladderX?:number) {
+function gildedLid(r:Paint,x:number){
+  const gold='#efac45',edge='#2b1326',blue='#26818a';
+  for(let j=0;j<31;j++){
+    const d=7+Math.floor(j/6);
+    r(x-d,8+j,d*2+1,1,'#492332');
+    r(x-d+1,8+j,d*2-2,1,j%5===0 ? '#945038' : '#753536');
+    r(x-d+1,8+j,2,1,'#a85b33');
+  }
+  r(x-3,9,7,25,edge);r(x-2,10,5,24,'#1c4d59');
+  for(let j=12;j<31;j+=6){
+    r(x-1,j,3,1,gold);r(x,j+1,1,3,'#c87339');
+    r(x+1,j+2,1,1,blue);
+  }
+  mask.forEach((row,j)=>{
+    for(let i=0;i<row.length;i++)if(row[i]!=='.')r(x-12+i,56-j,1,1,enamel[row[i]]);
+  });
+}
+
+// The static room texture stays cached. Only opened lids need an overlay,
+// and a settled one keeps its last frame until the game changes.
+export function sarcophagusViews(root:T.Group){
+  function create(){
+    const {mesh,rect:r}=panel(root,0,-.5,-1.325,2.5,4,16);
+    const base=mesh.position.y,texture=mesh.material.map!;
+    const ctx=(texture.image as HTMLCanvasElement).getContext('2d')!;
+    let last=-1;
+    return (site?:Opening)=>{
+      mesh.visible=!!site;
+      if(!site)return;
+      mesh.position.x=site.x;mesh.position.y=base+site.y;
+      const frame=site.released?24:Math.floor(site.age/RELEASE*23);
+      if(last===frame)return;
+      last=frame;
+      ctx.clearRect(0,0,40,64);
+      texture.needsUpdate=true;
+      const t=frame/23,open=Math.min(1,Math.max(0,(t-.32)/.62));
+      // Recess, wrapped silhouette and two amber eyes behind the seal.
+      r(7,10,27,47,'#140c1c');
+      r(11,11,19,29,'#251321');r(13,11,15,30,'#1c1020');
+      if(!site.released){
+        r(15,10,11,15,'#482b35');r(16,25,9,10,'#785044');
+        for(let i=0;i<8;i++)r(16+i%2,12+i*3,8,1,'#a66846');
+        r(16,28,9,3,'#201323');
+        for(const x of [17,22])r(x,29,2,1,'#ffc056');
+      }
+      // Foreshorten the mask around its left hinge, snapping to art pixels.
+      const squeeze=Math.cos(open*1.39);
+      const hinge=8+(frame<8?frame%3-1:0);
+      const u=(x:number)=>hinge+Math.round((x+12)*squeeze);
+      const edge=Math.round(open*5);
+      if(edge){
+        r(hinge-edge,10,edge+2,43,'#542431');
+        r(hinge-edge+1,11,1,41,'#a65834');
+        for(const y of [12,34,48])r(hinge-edge,y,edge+2,2,'#d08a40');
+      }
+      if(squeeze>.33)gildedLid((x,y,w,h,color)=>r(u(x),y,u(x+w)-u(x),h,color),0);
+      else {
+        r(hinge,10,4,43,'#873939');r(hinge,11,1,40,'#d08a40');
+        r(hinge-1,35,6,16,'#184055');r(hinge,36,3,14,'#28787c');
+        for(let y=36;y<=52;y+=4)r(hinge-1,y,6,1,'#da913c');
+        r(hinge+1,52,2,2,'#ffcb64');
+      }
+      if(frame<10)for(const x of [15,22]){
+        r(x,46,4,2,'#ee621c');r(x+1,47,2,1,'#fff797');
+      }
+      if(!site.released)for(let i=0;i<18;i++){
+        const fall=t*1.4-noise(i,7)*.55;
+        if(fall>0 && fall<1)r(9+noise(i,5)*23,56-fall*fall*45,1+i%2,1,i%3?'#d18b4d':'#fff097');
+      }
+      r(6,6,29,4,'#2b1326');r(7,9,27,1,'#be6c36');r(9,7,22,1,'#7a3d37');
+    };
+  }
+  const views:ReturnType<typeof create>[]=[];
+  return (sites?:readonly Opening[])=>{
+    while(views.length<(sites?.length??0))views.push(create());
+    for(let i=0;i<views.length;i++)views[i](sites?.[i]);
+  };
+}
+
+function sanctuary(root:T.Group,room:DesertPlan['ruins'][number],ladders:readonly number[]=[]) {
   const {left,right,y,height,enclosed}=room;
   const w=(right-left)*16,h=height*16;
-  const {rect:r}=panel(root,(left+right)/2,y-.5,-1.34,right-left,height+1,16);
-  const gold='#efac45',edge='#2b1326',blue='#26818a';
+  const edge='#2b1326';
   if(enclosed) {
+    const {rect:r}=panel(root,(left+right)/2,y-.5,-1.34,right-left,height+1,16);
     r(0,0,w,h+16,'#160e20');
     for(let j=0;j<h+16;j+=10) for(let i=-(j%20?12:0);i<w;i+=24) {
       const worn=noise(i,j);
@@ -64,9 +146,8 @@ function sanctuary(root:T.Group,room:DesertPlan['ruins'][number],ladderX?:number
         r(i+chip+3,j+4,2,2,'#351c2d');
       }else r(i+3,j+6,7,1,'#4c2835');
     }
-    for(let x=48;x<w;x+=96) {
-      // A recessed, gold-edged burial niche with a striped funerary mask.
-      if(ladderX!==undefined && Math.abs(left+x/16-ladderX)<2)continue;
+    for(const center of niches(room,ladders)){
+      const x=(center-left)*16;
       for(let j=0;j<20;j++){
         const d=Math.round(19*Math.sqrt(1-(j/20)**2));
         r(x-d,48+j,2*d+1,1,'#693341');
@@ -78,70 +159,157 @@ function sanctuary(root:T.Group,room:DesertPlan['ruins'][number],ladderX?:number
         r(x+side*18,9,1,39,'#703440');
         r(x+side*17,42,1,6,'#ac5934');
       }
-      for(let j=0;j<31;j++){
-        const d=7+Math.floor(j/6);
-        r(x-d,8+j,d*2+1,1,'#492332');
-        r(x-d+1,8+j,d*2-2,1,j%5===0 ? '#945038' : '#753536');
-        r(x-d+1,8+j,2,1,'#a85b33');
-      }
-      r(x-3,9,7,25,edge);r(x-2,10,5,24,'#1c4d59');
-      for(let j=12;j<31;j+=6){
-        r(x-1,j,3,1,gold);r(x,j+1,1,3,'#c87339');
-        r(x+1,j+2,1,1,blue);
-      }
-      mask.forEach((row,j)=>{
-        for(let i=0;i<row.length;i++)if(row[i]!=='.')r(x-12+i,56-j,1,1,enamel[row[i]]);
-      });
+      gildedLid(r,x);
       r(x-14,6,29,4,edge);r(x-13,9,27,1,'#be6c36');
       r(x-11,7,22,1,'#7a3d37');
     }
   }
-  const span=Math.max(2,Math.round(w/107));
-  for(let i=0;i<=span;i++) {
-    const x=12+Math.round((w-24)*i/span);
-    const broken=!enclosed && i%3===1;
-    const top=broken?Math.round(h*(.32+.33*noise(i,left))):h;
-    for(let j=0;j<top;j+=11) {
-      const d=7+Math.floor(4*(1-j/h)),wear=noise(j,i)>.8?2:0;
-      r(x-d,j,2*d,11,edge);
-      r(x-d+1+wear,j+1,2*d-3-wear,10,enclosed?'#733544':'#a45137');
-      r(x-d+1+wear,j+1,3,10,enclosed?'#a95b3a':'#e18841');
-      r(x+d-4,j+1,3,10,'#542235');
-      r(x-d+2+wear,j+9,2*d-6-wear,1,enclosed?'#864046':'#c26533');
-      r(x-d+4+wear,j+1,1,8,'#642636');
-      r(x+d-5,j+1,1,8,enclosed?'#623242':'#813336');
-      const rune=j/11%3;
-      r(x-2,j+3,5,1,'#502131');
-      r(x-1+rune,j+4,1,4,'#502131');
-      r(x-1,j+6,3,1,'#502131');r(x-1,j+5,3,1,'#9b4c39');
-      if(!rune){
-        r(x-d,j,2*d,3,edge);r(x-d+1,j+1,2*d-2,1,'#c97e40');
+  colonnade(root,room,bays(room));
+}
+
+// Incised signs down the sunlit face of each shaft. The lower lip
+// catches the light even where the pigment is gone.
+const carvings=[
+  ['..###..','.##.##.','.##.##.','..###..','...#...','#######','...#...','...#...','...#...'],
+  ['..####.','.#...##','##.#..#','#######','..#..#.','..#.#..','..##...'],
+  ['#..#..#','##.#.##','.#####.','..###..','...#...','...#...','.#####.'],
+  ['..###..','.##.##.','##.#.##','##...##','.##.##.','..###..'],
+  ['###....','.##....','..##..#','..#####','..####.','..#.#..','..#.#..','.##.##.'],
+  ['.......','#######','.#####.','..###..','.......','.#..#..','#.##.##'],
+];
+
+function colonnade(root:T.Group,room:DesertPlan['ruins'][number],count:number){
+  const {left,right,y,height,enclosed}=room;
+  const w=(right-left)*ART_PIXELS,h=height*ART_PIXELS;
+  const {rect:r}=panel(root,(left+right)/2,y-1,-1.31,right-left,height+2,ART_PIXELS);
+  const axis=(i:number)=>ART_PIXELS+Math.round((w-2*ART_PIXELS)*i/count);
+  const broken=(i:number)=>!enclosed && i%3===1;
+  const [ink,shade,rust,stone,sun,sand,glint,lapis,jade]=enclosed ?
+    ['#271425','#421e31','#623042','#813d42','#a55440','#be7144','#dc984e','#202439','#26505a'] :
+    ['#3d1c30','#632638','#8c3935','#ae5135','#d7733e','#eb994d','#ffc66b','#253044','#247780'];
+
+  // Lintel stones stop where a support has fallen away.
+  for(let i=0;i<count;i++){
+    if(broken(i)||broken(i+1))continue;
+    const a=axis(i)-16,b=axis(i+1)+16;
+    r(a,h+14,b-a,19,ink);r(a+1,h+16,b-a-2,16,rust);
+    r(a+1,h+18,b-a-2,11,lapis);r(a+1,h+30,b-a-2,2,sand);
+    r(a+1,h+17,b-a-2,1,sun);
+    for(let u=a+3;u<b-8;u+=10){
+      r(u,h+21,7,7,jade);r(u+1,h+20,5,4,lapis);
+      r(u+2,h+22,3,3,sun);r(u+3,h+23,1,2,glint);
+      r(u+7,h+19,1,10,rust);
+    }
+  }
+
+  for(let i=0;i<=count;i++){
+    const x=axis(i),seed=left+i*13;
+    const top=broken(i)?Math.max(58,Math.round(h*(.32+.33*noise(i,left)))+11):h-13;
+    // Stepped mouldings wrap around the same rounded, side-lit stone.
+    function band(v:number,d:number,n:number,face=stone,lit=sun){
+      r(x-d,v,2*d,n,ink);
+      r(x-d+1,v+1,2*d-2,n-2,shade);
+      r(x-d+2,v+1,Math.floor(d*1.45),n-2,face);
+      r(x-d+3,v+1,Math.floor(d*.52),n-2,lit);
+      r(x-d+1,v+n-2,2*d-5,1,sand);
+      r(x-d+2,v+n-2,d-2,1,glint);
+    }
+    const radius=(v:number)=>13-Math.floor(3*Math.max(0,v-32)/h);
+    const base=41,shaft=top-base-(broken(i)?0:7);
+    const drums=Math.max(1,Math.round(shaft/26));
+    const joint=(j:number)=>base+Math.round(shaft*j/drums);
+    for(let j=0;j<drums;j++){
+      const v=joint(j),n=joint(j+1)-v;
+      const d=radius(v),wear=noise(seed,v);
+      r(x-d,v,d*2,n,ink);
+      r(x-d+1,v,2*d-2,n,shade);
+      r(x-d+1,v,d+6,n,rust);
+      r(x-d+2,v,d+2,n,stone);
+      r(x-d+3,v,d-6,n,sun);
+      r(x-d+3,v,2,n,sand);
+      r(x-d+6,v,1,n,stone);
+      r(x+d-4,v,1,n,rust);
+      r(x-5,v,1,n,rust);r(x+3,v,1,n,rust);
+      if(j>0){
+        r(x-d+1,v,2*d-2,1,shade);r(x-d+1,v+1,d+2,1,sun);
+        r(x-d+2,v+1,5,1,glint);
+      }
+      const signs=n>=24?2:1;
+      for(let index=0;index<signs;index++){
+        const rows=carvings[(seed+j*2+index)%carvings.length];
+        const high=v+1+Math.floor((n-2)*(index+.5)/signs+rows.length/2);
+        for(const relief of [0,1])rows.forEach((row,line)=>{
+          for(let k=0;k<row.length;k++)if(row[k]==='#')
+            r(x-4+k,high-line+relief,1,1,relief?shade:sun);
+        });
+      }
+      if(wear>.6){
+        const u=x+(wear>.8 ? -d : d-4),cut=v+Math.floor(4+noise(v,seed)*8);
+        r(u,cut,4,2,shade);r(u+1,cut-2,2,2,rust);
+        r(u,cut-3,3,1,wear>.8?sand:stone);
+      }
+      for(let k=0;k<4;k++){
+        const chip=v+2+Math.floor(noise(seed+k,v)*(n-5));
+        r(x-d+2+k,chip,2,1,k%2 ? sun:stone);
+        r(x+5+k,chip-1,2,1,k%2 ? stone:shade);
       }
     }
-    if(!broken) {
-      r(x-15,top-5,30,9,edge);r(x-14,top-2,28,3,blue);
-      r(x-12,top-4,24,2,gold);
-      if(i<span && (enclosed || (i+1)%3!==1)) {
-        const len=Math.ceil((w-24)/span);
-        r(x,h+3,len,12,edge);r(x,h+5,len,2,gold);r(x,h+8,len,6,'#803735');
-        for(let u=4;u<len-3;u+=10) r(x+u,h+9,6,4,blue);
+    if(broken(i)){
+      // A sloping fracture with a sunlit top plane and a split down the face.
+      const d=radius(top-1),dir=noise(seed,11)>.5?1:-1;
+      for(let j=-d;j<d;j++){
+        const s=j*dir;
+        const lip=top+Math.floor((s+d)*.36)+(s>3?3:s<-4?2:0)+Math.floor(noise(seed,Math.floor(j/3))*3);
+        r(x+j,top-1,1,lip-top+3,ink);
+        if(j===-d || j===d-1)continue;
+        r(x+j,top-1,1,lip-top,j<-5?sun:j<3?stone:j<7?rust:shade);
+        r(x+j,lip-4,1,4,sand);r(x+j,lip,1,1,glint);
+        r(x+j,lip-5,1,1,rust);
+        if(noise(j,seed)>.55)r(x+j,lip-3,1,2,sun);
       }
+      for(let j=0;j<21;j++){
+        const u=x+dir*(j<7?Math.floor(j/2):j<12?1:Math.floor((j-10)/2));
+        r(u,top+3-j,j<6?3:1,1,shade);r(u-1,top+3-j,1,1,sun);
+      }
+    }else{
+      // Painted papyrus leaves flare out from a narrow gold collar.
+      band(top-7,12,8,lapis,jade);
+      for(let j=0;j<20;j++){
+        const d=10+Math.floor(j*j/42),v=top+j;
+        r(x-d,v,2*d,1,ink);r(x-d+1,v,d*2-2,1,lapis);
+        for(const side of [-1,1]){
+          const reach=Math.floor((d-2)*j/20);
+          r(x+side*reach-1,v,3,1,side<0?sand:stone);
+          r(x+side*Math.floor(reach*.56),v,1,1,jade);
+        }
+        const leaf=Math.min(5,Math.floor(j/2),19-j);
+        r(x-leaf,v,2*leaf+1,1,jade);r(x-leaf,v,1,1,sand);
+        if(j>2 && j<17)r(x,v,1,1,lapis);
+      }
+      band(top+19,21,8,rust,stone);
+      r(x-17,top+21,34,3,lapis);
+      for(let j=-14;j<=14;j+=4)r(x+j,top+21,2,3,jade);
+      band(top+26,22,5);
+      for(let j=-5;j<=5;j++){
+        const d=Math.round(Math.sqrt(26-j*j));
+        r(x-d-1,top+21+j,2*d+2,1,ink);
+        if(d>1)r(x-d+1,top+21+j,2*d-2,1,j>0?sand:sun);
+      }
+      r(x-2,top+22,3,2,glint);
     }
-    r(x-13,5,26,10,edge);r(x-12,12,24,2,'#c78342');r(x-10,8,20,3,'#883d37');
-    r(x-11,15,22,3,edge);r(x-10,16,20,1,blue);
-    r(x-12,11,24,1,'#844232');r(x-10,10,20,1,'#c06a39');
-    for(let i=-9;i<10;i+=4)r(x+i,8,2,2,edge);
+    band(12,21,16,rust,stone);
+    band(27,18,6);band(32,15,7,lapis,jade);
+    for(let j=-10;j<=10;j+=5)r(x+j-1,34,2,3,sun);
+    band(38,14,4);
   }
 }
 
 // The same recessed masonry as the story ruins. Keep the four panels
 // behind the cuttable walls so excavation reveals the old burial niches.
 export function sunTombArt(root:T.Group) {
-  for(const [left,right,y,height,ladderX] of [[318,333,77,11,321],[333,350,77,9],[350,361,74,14,351],[361,383,79,10,367]]){
-    sanctuary(root,{left,right,y,height,enclosed:true},ladderX);
-  }
+  for(const room of sunGalleries)sanctuary(root,room,room.ladder===undefined?[]:[room.ladder]);
   const floor=burialChamber.y-depth;
-  sanctuary(root,{left:361,right:382,y:floor,height:10,enclosed:true},367);
+  sanctuary(root,{left:361,right:382,y:floor,height:10,enclosed:true},[367]);
   const {rect:r}=panel(root,burialChamber.x,floor+3.6,-.81,8,4,16);
   const gold='#e8a343',ink='#271126';
   for(const side of [-1,1])for(let i=0;i<55;i++){
@@ -267,7 +435,43 @@ export function quicksandArt(root:T.Group,left:number,right:number,y:number){
   }};
 }
 
-export function desertArt(root:T.Group,plan:DesertPlan) {
+// Only sanctuaries have masonry. The exposed cuts behind them follow a
+// lower, uneven sandstone ridge that rises into the cave roofs.
+function sandstone(root:T.Group,outline:DesertPlan['backRidge']) {
+  const scale=16,bottom=11,top=Math.max(26,...(outline??[]).map(([,y])=>y))+1;
+  const {rect}=panel(root,WIDTH/2,bottom,-1.6,WIDTH,top-bottom,scale);
+  const crest=new Int16Array(WIDTH*scale).fill((25-bottom)*scale);
+  if(outline)ridge(outline.map(([x,y])=>[x*scale,(y-bottom)*scale]),
+    (x,y)=>{crest[x]=y;});
+
+  const beds=[
+    ['#331c2c','#412132','#4f2734','#572c39'],
+    ['#432231','#5c2c36','#693438','#7d3b39'],
+    ['#613038','#7d3c3a','#934937','#a85a40'],
+    ['#864134','#a8583c','#be6941','#dd8c50']
+  ];
+  for(let x=0;x<crest.length;x++){
+    const lip=crest[x]+Math.round(4*Math.sin(x*.078)+2*Math.cos(x*.17)+noise(x>>1,3)*2);
+    // Offset fractures in each bed. Shallow tilted seams catch the sunset.
+    let y=-8;
+    for(let i=0;y<lip;i++){
+      const bend=4*Math.sin(x*.042+i*.49)+2*Math.sin(x*.105+i*.31);
+      const end=Math.min(lip,Math.round(i*13+5+bend+noise(x>>2,i)*2));
+      const size=end-y,depth=lip-end;
+      const tones=beds[depth<6?3:depth<23?2:depth<47?1:0];
+      const joint=(x+i*29+Math.floor(bend*2))%53;
+      rect(x,y,1,size,tones[1]);
+      rect(x,y,1,Math.min(size,2+Math.floor(noise(x>>3,i)*3)),tones[0]);
+      rect(x,end-3,1,3,tones[2]);
+      if(depth===0||noise(x>>3,i+42)>.52)rect(x,end-1,1,1,tones[3]);
+      if(joint<6)rect(x,end-3-joint,1,3,tones[0]);
+      if(size>6 && noise(x,i)>.78)rect(x,y+5,1,1,tones[2]);
+      y=end;
+    }
+  }
+}
+
+export function desertArt(root:T.Group,plan:DesertPlan,ladders:readonly Ladder[]=[]) {
   if(plan.jumps) takeoffMarkers(root,plan.jumps);
   for(const [x,y] of plan.markers ?? []) {
     const {rect:r}=panel(root,x,y+.5,-.4,1.6,2,16);
@@ -276,19 +480,8 @@ export function desertArt(root:T.Group,plan:DesertPlan) {
     for(let u=-8;u<=8;u++) r(13+u,6+Math.abs(u),1,4,'#ffe57d');
   }
   // The runways span open air, even on tiers below the usual dune line.
-  if(!plan.jumps) {
-    const {rect:stone}=panel(root,WIDTH/2,11,-1.6,WIDTH,15,12);
-    stone(0,0,WIDTH*12,180,'#261323');
-    for(let y=0;y<180;y+=9) {
-      for(let x=y%2?-12:0;x<WIDTH*12;x+=24) {
-        const shade=y>153?'#864332':y>117?'#5c2c2d':'#422230';
-        stone(x,y,23,8,shade);
-        stone(x+1,y+7,21,1,y>153?'#b76637':'#713739');
-        if(noise(x,y)>.4) stone(x+3,y+3,4,1,'#371728');
-      }
-    }
-  }
-  for(const ruin of plan.ruins) sanctuary(root,ruin);
+  if(!plan.jumps) sandstone(root,plan.backRidge);
+  for(const ruin of plan.ruins)sanctuary(root,ruin,crossingLadders(ruin,ladders));
   const animations:{x:number;radius:number;paint:(t:number)=>void}[]=[];
   for(const {left,right,y} of plan.sand)animations.push(quicksandArt(root,left,right,y));
   for(const oil of plan.oil) {

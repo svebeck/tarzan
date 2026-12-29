@@ -153,7 +153,7 @@ export function familyArt(parent:T.Group,person:(tunic:number,hair:number,size:n
       robe.rotation.z=leader.tilt ?? (leader.motion==='swim'?-.42:0);
       if(laugh)robe.rotation.z=-.1+.08*sin(time*21);
       staff.rotation.z=ferry ? -.28 : leader.motion==='deck' ? -.82 : .13*sin(time*11);
-      const sneeze=trail.kind==='sneeze' ? Math.sin(Math.PI*ease(time,.45,1.4)) : 0;
+      const sneeze=trail.kind==='sneeze' ? Math.sin(Math.PI*ease(time,.18,.61)) : 0;
       hat.position.set(.06+.31*sneeze,1.86+1.15*sneeze,.13);
       hat.rotation.z=-1.38*sneeze;
       bare.visible=sneeze>.23;

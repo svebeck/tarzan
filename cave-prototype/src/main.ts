@@ -72,7 +72,7 @@ import { pickupPose } from './pickup-pose.ts';
 import { armourFor,baseArmour } from './hero-armour.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
 import {powderView} from './powder-art.ts';
-import {oilFireView} from './desert-art.ts';
+import {oilFireView,sarcophagusViews} from './desert-art.ts';
 import { activeAim, aimPreference, pickaxeAim, toolAim, type AimMode, type AimPreference, type ToolAim } from './tool-aim.ts';
 import {rangedArt} from './ranged-art.ts';
 import {pickupPixels} from './pickup-pixels.ts';
@@ -81,6 +81,7 @@ import { WalkCycle } from './walk-cycle.ts';
 import { actionPose, airAction, pointingArm, tiltedAim, type Action } from './action-poses.ts';
 import { STRIKE_TICK, SWING_TICKS, toolSwing } from './tool-swing.ts';
 import { IdleAnimation } from './idle-animation.ts';
+import {sphinxScene} from './family-escape.ts';
 import {FamilyTrail,ferryScene} from './family-trail.ts';
 import { HeroDialogue } from './hero-dialogue.ts';
 import { DigHints, thoughts } from './dig-hints.ts';
@@ -575,6 +576,7 @@ async function start() {
   }
   scene.add(mineArt.root);
   const views=enemyViews(scene);
+  const tombLids=sarcophagusViews(scenery.root);
   const activeMonsterViews=views.active;
   const rafts=driftwoodArt(scene);
   let jungleView:ReturnType<typeof jungleArt>|undefined;
@@ -1300,8 +1302,8 @@ async function start() {
   function itemUseHeld() { return !game.zipline && (padHeld(Pad.use) || pressed || useKeys.some(code=>held.has(code))); }
   function jetHeld() { return padHeld(Pad.jet) || held.has('KeyF') || mouseJetHeld; }
   function jumping() { return padHeld(Pad.jump) || held.has('Space'); }
-  const watchingRaft=()=>game===storyGame && trail?.watchingRaft;
-  function controlsLocked() { return watchingRaft() || opening() || homecoming() || !!introductions.current || !!game.bossEnding || !!game.rewardReveal || !!game.expedition?.abyss.busy || !!game.expedition?.city.busy || !!game.expedition?.tomb.busy || game.machinery.busy || !!game.trial?.hoistPreview || !!lift || shaft.dialog.open || shop.dialog.open || chart.open || menu.open || !!reveal.current || portalTravel!==null || (chapter!==null && introTime!==null); }
+  const watchingEscape=()=>game===storyGame && (trail?.watchingRaft || trail?.watchingSphinx);
+  function controlsLocked() { return watchingEscape() || opening() || homecoming() || !!introductions.current || !!game.bossEnding || !!game.rewardReveal || !!game.expedition?.abyss.busy || !!game.expedition?.city.busy || !!game.expedition?.tomb.busy || game.machinery.busy || !!game.trial?.hoistPreview || !!lift || shaft.dialog.open || shop.dialog.open || chart.open || menu.open || !!reveal.current || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
     pad.consume(Pad.use);
     pressed=drillTap=keyPressHandled=false;
@@ -1573,6 +1575,10 @@ async function start() {
     if(game.powder)game.powder.onIgnite=p=>{
       const gain=blastGain(p);
       if(gain)audio.demolition.ignite(gain,game.cave.isWaterAt(p.x,p.y));
+    };
+    if(game.sarcophagi)game.sarcophagi.onSound=({x},sound)=>{
+      const pan=T.MathUtils.clamp((x-game.player.translation().x)/7,-.7,.7);
+      audio.playEnemy({sound,pan,rate:sound==='rattle'?.68:.88,strength:1.55,submerged:game.inWater});
     };
     game.onCarBell=car=>playWorldEffect('hookHit',car,.55);
     if(game.goldshaft)game.goldshaft.corruption.onWake=({x})=>{
@@ -3310,7 +3316,7 @@ async function start() {
     const coinsBefore=game.expedition?.purse.coins ?? 0;
     const findsBefore=game.expedition?.relics.size ?? 0;
     while(acc>=STEP) {
-      if(watchingRaft()){priorPosition=game.player.translation();acc-=STEP;continue;}
+      if(watchingEscape()){priorPosition=game.player.translation();acc-=STEP;continue;}
       if(advanceBossIntro()){
         acc-=STEP;
         continue;
@@ -4719,7 +4725,15 @@ async function start() {
       focus=T.MathUtils.lerp(T.MathUtils.lerp(framing,THRONE.gate,pan),renderX+1,back);
       focusY=29.25-2.65*T.MathUtils.smoothstep(court,3.8,5.1)*(1-T.MathUtils.smoothstep(court,5.1,6.1));
     }
-    if(watchingRaft() && game.river?.escapeRaft){
+    if(game===storyGame && trail?.watchingSphinx){
+      const t=trail.elapsed,{pan,portal,floor,back,end}=sphinxScene;
+      const weight=graphics.settings.pans ? T.MathUtils.smoothstep(t,0,pan)*
+        (1-T.MathUtils.smoothstep(t,back,end)) : Number(t<back);
+      const lead=graphics.settings.pans ? 4.8-3.2*T.MathUtils.smoothstep(t,pan,1.26) : 3.5;
+      focus=T.MathUtils.lerp(follow,portal-lead,weight);
+      focusY=T.MathUtils.lerp(followY,floor+1.5,weight);
+    }
+    if(game===storyGame && trail?.watchingRaft && game.river?.escapeRaft){
       const t=trail!.elapsed;
       const weight=graphics.settings.pans ? T.MathUtils.smoothstep(t,0,ferryScene.call)*
         (1-T.MathUtils.smoothstep(t,ferryScene.back,ferryScene.end)) : Number(t<ferryScene.back);
@@ -4776,7 +4790,8 @@ async function start() {
     const entrance=introductions.current;
     bossCard.hidden=!entrance || menu.open;
     if(entrance)bossCard.style.opacity=String(entrance.caption);
-    if(game.goldshaft && views.roster!==game.monsters)views.bind(game.monsters);
+    if(views.roster!==game.monsters)views.bind(game.monsters);
+    tombLids(game.sarcophagi?.opened);
     activeMonsterViews.forEach(({monster,view})=>{
       if((game.surface || game.goldshaft) && !monster.ghost?.waves.length && !monster.guardian?.shots.length && (Math.abs(monster.x-camera.position.x)>halfWidth+6 || Math.abs(monster.y-camera.position.y+CAMERA_LIFT)>halfHeight+6)) {
         view.group.visible=false;

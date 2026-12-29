@@ -2,7 +2,7 @@ import type {Game} from './game.ts';
 import {ferryDock,ferryWidth,ferryStart} from './river-trial.ts';
 import type {ActiveEffect,EffectSound} from './effect-sounds.ts';
 import type {StorySave} from './story.ts';
-import {boatPosition,bridgePosition,escapeInView,escapeKinds,terrainEscape,type EscapeActor,type EscapeKind,type EscapeView} from './family-escape.ts';
+import {boatPosition,bridgePosition,escapeInView,escapeKinds,sphinxScene,terrainEscape,type EscapeActor,type EscapeKind,type EscapeView} from './family-escape.ts';
 import {sledLaunch,type StorySled} from './story-sled.ts';
 
 // Stable save IDs. Each scene is incidental to the route and never holds the portal.
@@ -23,7 +23,7 @@ export const ferryScene={call:.55,laugh:1.55,back:2.48,end:3.1};
 const sounds:Partial<Record<Moment,[number,Sound][]>>={
   sled:[[sledLaunch,'shovelSwing'],[sledLaunch+.46,'trollGrunt']],
   briars:[[ferryScene.call,'childCry'],[ferryScene.laugh,'wizardLaugh']],
-  sneeze:[[.28,'trollGrunt'],[.56,'steamHiss'],[1.32,'landSoft']],
+  sneeze:[[.15,'trollGrunt'],[.32,'steamHiss'],[.74,'portalWarp']],
   jar:[[.34,'hookPlink']],chart:[[.16,'handsLift']]
 };
 
@@ -57,6 +57,9 @@ export class FamilyTrail {
   }
   get watchingRaft(){
     return this.kind==='briars' && this.elapsed>=0 && this.elapsed<ferryScene.end && !this.escapeDone;
+  }
+  get watchingSphinx(){
+    return this.kind==='sneeze' && this.elapsed>=0 && !this.escapeDone;
   }
   get raftLine(){
     if(!this.watchingRaft)return;
@@ -115,6 +118,25 @@ export class FamilyTrail {
       return;
     }
     if(kind==='sled' && intro!==null && this.elapsed<0)this.elapsed=0;
+    if(kind==='sneeze'){
+      // Cue on the first glimpse from the exit tunnel. On narrow screens
+      // start the cutaway at the lip even if the camera trails a fast flyer.
+      if(this.elapsed<0){
+        const rear=terrainEscape(kind,game,0,0,5);
+        const atLip=p.x>=78 && Math.abs(view.x-p.x)<=view.halfWidth+2;
+        if(p.x<74 || p.y<29 || (!escapeInView(rear,view) && !atLip))return;
+        this.elapsed=0;
+      }
+      const before=this.elapsed;
+      this.elapsed+=dt;
+      this.effects(kind,before,this.elapsed,play,say);
+      if(this.elapsed>=sphinxScene.end){
+        this.save.familySeen=this.escapeDone=true;
+        this.escapeActors=[];
+      }else if(this.elapsed>=sphinxScene.back)this.escapeActors=[];
+      else this.escapeActors=Array.from({length:6},(_,i)=>terrainEscape(kind,game,this.elapsed,0,i));
+      return;
+    }
     if(kind==='briars'){
       const raft=game.river!.escapeRaft!;
       // Push off slowly during the exchange, then take full strokes downriver.
@@ -163,7 +185,7 @@ export class FamilyTrail {
       kind==='briars' ? {...view,halfWidth:Math.max(4,view.halfWidth-1.3)} : view;
     const visible=this.escapeActors.some(actor=>escapeInView(actor,triggerView));
     const ready=kind==='briars' ? p.x>=16 : kind==='pipes' ? !!game.castle?.doors[0].taken :
-      kind==='sneeze' ? p.x>=74 && p.y>29 : kind==='pool' ? p.x>=48 && p.y>19 : true;
+      kind==='pool' ? p.x>=48 && p.y>19 : true;
     if(this.elapsed<0 && ready && (visible || kind==='briars' && game.river!.stage>0)) {
       this.elapsed=0;
       if(kind==='boat' && game.island)game.island.escapeSailing=true;

@@ -225,6 +225,33 @@ test('Night Watch uses the portal escape on the upper deck and stages no encount
   } finally { game.dispose(); }
 });
 
+test('the Sphinx escape holds the shot until the last troll vanishes and never replays',t=>{
+  for(const halfWidth of [3.5,14]){
+    const g=new Game(undefined,storyChapter(185).level);
+    t.after(()=>g.dispose());
+    const {tick,trail,save,sounds}=scene(185);
+    const p={x:78,y:halfWidth<4?33:31};
+    const view={x:76,y:31,halfWidth,halfHeight:6};
+    tick(g,{x:72,y:31},1/60,null,view);
+    assert.equal(trail.escapeActors.length,0);
+    tick(g,p,1/60,null,view);
+    assert.ok(trail.watchingSphinx);
+    assert.equal(trail.escapeActors.length,6);
+    let warped=0;
+    for(let i=0;i<120 && trail.watchingSphinx;i++){
+      for(const actor of trail.escapeActors)assert.ok(actor.x>p.x+2);
+      if(trail.escapeActors.length)warped=trail.escapeActors.filter(a=>a.finished).length;
+      tick(g,p,1/60,null,view);
+    }
+    assert.equal(warped,6);
+    assert.equal(trail.watchingSphinx,false);
+    assert.equal(save.familySeen,true);
+    assert.equal(sounds.filter(s=>s==='portalWarp').length,1);
+    tick(g,p,1/60,null,view);
+    assert.equal(trail.escapeActors.length,0);
+  }
+});
+
 test('the oasis party is seen on the far bank and leaves the player and pool alone',()=>{
   const {tick,trail,save,sounds}=scene(244);
   const game=new Game(undefined,storyChapter(244).level);
