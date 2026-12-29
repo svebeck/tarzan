@@ -175,3 +175,42 @@ test('waiting in the low pass on the Hollow Oak launch deck costs health',t=>{
   until('launch deck',()=>p().x>21.2,1);
   until('swoop',()=>g.hearts<health);
 });
+
+for(const carry of [false,true])test('Ropewalk Ridge accepts '+(carry?'a jump over the last stretch':'a crossing with one short pause'),t=>{
+  const {g,p,until,walk,up,jump,finish}=run(t,169,carry);
+  walk(16.4);up(39);
+  walk(49);
+  assert.ok(g.grounded && p().y>37 && g.grove.balance>.4);
+  for(let i=0;i<24;i++)g.step(0);
+  assert.equal(g.grove.balance,0);
+  if(carry){
+    walk(63);
+    jump(69.5);
+    until('land on the far deck',()=>g.grounded,1);
+    assert.ok(p().y>39 && p().x>69 && g.grove.balance===0);
+  }else{
+    walk(71);
+    assert.ok(p().y>39);
+  }
+  finish();
+});
+
+test('Ropewalk Ridge allows a slip, a catch and another jump to the exit',t=>{
+  const {g,p,until,walk,up,jump,finish}=run(t,169,true);
+  walk(16.4);up(39);
+  until('lose balance',()=>g.grove.slipping,1);
+  assert.ok(p().x>50);
+  until('catch rope',()=>!g.grove.slipping && g.grounded,0,{vertical:1});
+  assert.equal(g.grove.balance,0);
+  walk(63);jump(70);
+  finish();
+});
+
+test('Ropewalk Ridge lets a fall lead to the exit via the recovery ladder',t=>{
+  const {g,p,until,walk,up,finish}=run(t,169,true);
+  walk(16.4);up(39);
+  until('lose balance',()=>g.grove.slipping,1);
+  until('lower path',()=>g.grounded && p().y<30,1);
+  walk(81.25);up(39);
+  finish();
+});

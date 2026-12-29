@@ -185,11 +185,12 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       ladders.push({x:54.5,bottom:15,top:51});deck(56,61,51,true);ladder(61,45,51);portal.y=51.88;
       break;
     case 169:
-      objective='Balance on the high rope. Lean against the sway. Hold Up near the rope to catch a slip.';
+      objective='Pause or jump to regain balance. Hold Up to catch the rope if you slip.';
       level.grove=new Grove('rope');
       hill([[19,26],[26,29],[33,27],[42,19],[47,17],[53,17],[61,22],[66,22],[75,28],[80,26]]);
       ladder(17,26,39);deck(17,29,39);deck(69,81,39);
-      ladder(82,26,39);deck(82,96,39,true);portal.y=39.88;
+      ladders.push({x:81.5,bottom:26,top:39,landing:true});
+      forest.lights.push([82,39]);deck(82,96,39,true);portal.y=39.88;
       break;
     case 170:
       hill([[17,26],[21,23],[27,24],[31,27],[35,28],[39,26],[45,26],[51,22],[57,21],
@@ -289,7 +290,9 @@ export class Grove {
   landedLog?:RAPIER.Collider;
   readonly kind:Challenge;
   readonly supports:{x:number;y:number;hearts:number;width:number;angle:number}[]=[];
-  get locked() {return !this.open && this.kind!=='sluice' && this.kind!=='watch' && this.kind!=='storm' && this.kind!=='logs';}
+  // Only a physical obstacle can lock the exit. Rope tricks and safe
+  // landings on the far deck never need a separate completion trigger.
+  get locked() {return !this.open && (this.kind==='oak' || this.kind==='cage' || this.kind==='branch' || this.kind==='lift' || this.kind==='bridge');}
   open=false;
   progress=0;
   balance=0;
@@ -405,10 +408,13 @@ export class Grove {
       case 'rope': {
         platform.x=x;platform.y=ropeHeight(t,x);
         const over=x>28.8 && x<69.2;
-        if(!over || foot<platform.y-2) {this.slipping=this.balance=0;}
-        if(ride===platform && !this.slipping) {
-          this.balance+=.016*(axis+Math.sin(2*t)*1.45);
-          if(Math.abs(this.balance)>1) this.slipping=1;
+        if(!over || foot<platform.y-2 || g.jumped) {
+          this.slipping=this.balance=0;
+        }else if(ride===platform && !this.slipping){
+          // A short stop near the middle is enough to cross at walking speed.
+          if(Math.abs(axis)<.1)this.balance-=Math.sign(this.balance)*Math.min(.04,Math.abs(this.balance));
+          else this.balance+=.0038*(axis+.55*Math.sin(2*t));
+          if(Math.abs(this.balance)>1)this.slipping=1;
         }
         if(this.slipping && vertical>0 && foot>=platform.y-1.6) {
           this.slipping=this.balance=0;
@@ -416,7 +422,6 @@ export class Grove {
           g.player.setLinvel({x:0,y:0},true);
         }
         platform.hearts=over && !this.slipping ? 1 : 0;
-        if(ride===platform && x>66) this.open=true;
         break;
       }
     }

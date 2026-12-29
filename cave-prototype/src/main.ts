@@ -147,7 +147,7 @@ if(debug) {
   document.querySelector('#menu-title')!.textContent='Debug maps';
 }
 const environment=environments.find(name=>name===demo);
-const previewMaps=environment==='forest' ? [...woods,{id:163,slug:'watch'},{id:164,slug:'lift'},{id:166,slug:'logs'},{id:172,slug:'millrace'}] : environment==='swamp' ? jungleLevels : [];
+const previewMaps=environment==='forest' ? [...woods,{id:163,slug:'watch'},{id:164,slug:'lift'},{id:166,slug:'logs'},{id:169,slug:'rope'},{id:172,slug:'millrace'}] : environment==='swamp' ? jungleLevels : [];
 const trailPreview=previewMaps.find(map=>previewParams.get('map')===map.slug);
 const castlePreview=environment==='castle' && location.hash!=='#duel' && previewParams.get('map')!=='keep' ?
   upperMaps.find(map=>map.slug===previewParams.get('map')) ?? ENTRY : undefined;
