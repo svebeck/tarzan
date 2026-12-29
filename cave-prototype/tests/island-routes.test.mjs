@@ -56,8 +56,7 @@ test('Broadside Bay blocks incoming shots but keeps shots already past the hinge
 
 // Drive the same physics as the game, from the actual spawn. No teleports,
 // inventory grants, forced switches, enemy removal or terrain edits.
-function play(t,id,alternate=false) {
-  const {gear}=maps.find(m=>m.id===id);
+function play(t,id,{alternate=false,edge,running=false,gear=maps.find(m=>m.id===id).gear}={}) {
   const chapter=storyChapter(id,gear);
   const g=new Game(undefined,chapter.level);
   t.after(()=>g.dispose());
@@ -102,6 +101,7 @@ function play(t,id,alternate=false) {
     case 201:
       if(alternate){
         while(x<53)step(1,1,g.grounded);
+        if(edge)break;
         while(!reached())step(Math.abs(x-chapter.portal.x)<.2?0:Math.sign(chapter.portal.x-x),0,g.grounded);
         break;
       }
@@ -161,7 +161,9 @@ function play(t,id,alternate=false) {
       break;
     case 210:
       if(alternate){
-        walk(71,1);climb(26);walk(73);jump();walk(76);until(()=>g.grounded,0);jump();
+        walk(71,1);climb(26);
+        assert.ok(g.owned.has('spin'));
+        walk(73);jump();walk(76);until(()=>g.grounded,running?1:0);jump();
         break;
       }
       walk(17.65);climb(31);until(()=>s.pads[0].x>=38,0,1);
@@ -182,6 +184,7 @@ function play(t,id,alternate=false) {
       break;
     case 212:
       walk(40);
+      assert.ok(g.owned.has('spin'));
       if(alternate){
         walk(44);until(()=>s.discarded,0);
         assert.equal(s.stage,0);
@@ -252,11 +255,27 @@ function play(t,id,alternate=false) {
       break;
     default:assert.fail('Missing island route for '+id);
   }
+  if(edge){
+    walk(chapter.portal.x-4.5);jump();walk(edge+1.6);
+    until(()=>g.inWater,0);
+    assert.ok(!reached());
+    until(()=>x<edge+.7,-1,1);
+    climb(chapter.portal.y-.88);
+  }
   while(!reached())step(Math.abs(x-chapter.portal.x)<.22?0:Math.sign(chapter.portal.x-x));
   if(alternate && id!==212 && id!==215 && id!==217)assert.equal(s.open,false);
   if(id===215)assert.ok(g.keyDoor.unlocked && !g.monsters[0].hearts);
 }
 for(const {id,name} of maps)test('Reach the portal with story gear · '+name,t=>play(t,id));
+
+test('The Flotilla · collect Spin Jump and keep running between jumps on the recovery jetty',t=>
+  play(t,210,{alternate:true,running:true,gear:[]}));
+
+test('The Broken Wharf · collect Spin Jump locally to reach the diverter',t=>play(t,212,{gear:[]}));
+
+for(const [id,edge] of [[201,61],[203,77],[214,74]])
+  test('Recover after jumping over the portal · '+maps.find(m=>m.id===id).name,
+    t=>play(t,id,{alternate:id!==203,edge}));
 
 for(const [id,route] of [
   [201,'jump past the cargo net'],[202,'swim past the raft'],[205,'dive without bait'],
@@ -264,7 +283,7 @@ for(const [id,route] of [
   [212,'miss the first keg and divert the next one'],
   [214,'dodge volleys without cover'],[215,'return from the locked door for the pirate key'],
   [217,'hook the lantern from the last ladder without riding a spar']
-])test('Alternate Island route · '+route,t=>play(t,id,true));
+])test('Alternate Island route · '+route,t=>play(t,id,{alternate:true}));
 
 test('missing the second switch leaves the player on the deck and returning rearms the keg',t=>{
   const g=new Game(undefined,storyChapter(216,['roll']).level);

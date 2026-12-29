@@ -179,7 +179,7 @@ export class IslandTrial {
     if(this.id===209 && this.stage)return 'Board the ferry to the right of the bell. Wait for it to return if you miss.';
     if(this.id===210 && this.stage)return 'Hold Up at the mast, then jump onto the red sail as it passes.';
     if(this.id===212 && this.stage)return 'The next barrel will roll down the ramp. Wait for the blast.';
-    if(this.id===212 && this.discarded)return 'Jump to the brass switch. Another keg is on its way.';
+    if(this.id===212 && this.discarded)return 'Spin jump onto the switch. Another keg is on its way.';
     if(this.id===214 && this.stage)return 'Stay left of the barricade. Cross after the bright gunports fire.';
     return '';
   }

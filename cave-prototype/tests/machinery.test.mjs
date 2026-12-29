@@ -154,6 +154,31 @@ test('Sand Clock releases sand onto the plate and raises the grate',t=>{
   finish();
 });
 
+function continueAtHearth(t,chapter,g) {
+  const saved=readStorySave(JSON.stringify({...newStorySave(),chapter,camp:g.campSave,gear:g.checkpointProgress.gear}));
+  assert.equal(saved.camp.id,g.camp.id);
+  const retry=drive(t,chapter,saved.gear);
+  retry.g.resumeCamp(saved.camp);
+  for(let i=0;i<120;i++)retry.g.step(0);
+  assert.ok(Math.hypot(retry.p().x-g.camp.x,retry.p().y-g.camp.y-.8)<.15);
+  assert.equal(retry.g.hearts,retry.g.maxHearts);
+  assert.ok(!retry.g.combatStarted && !retry.g.dead && !retry.g.respawns);
+}
+
+test('the approach over the floating logs saves the Black Gale deck before combat and after defeat',t=>{
+  const {g,p,until}=drive(t,218);
+  for(let i=0;i<1200 && p().x<60;i++){
+    if(g.grounded)g.jump();
+    g.step(1,{vertical:g.inWater || g.ladder || p().y<25.9 ? 1 : 0});
+    if(g.combatStarted)assert.equal(g.campSave?.id,'deck');
+  }
+  assert.ok(p().x>=60 && g.combatStarted && !g.respawns);
+  until(()=>g.respawns===1,1,{},2400);
+  assert.ok(!g.combatStarted && Math.abs(p().x-55)<.1 && p().y>29);
+  assert.equal(g.hearts,g.maxHearts);
+  continueAtHearth(t,218,g);
+});
+
 test('jumping over the tomb fire saves before the Sun King engages',t=>{
   const {g,p,walk,until}=drive(t,198);
   walk(26);g.jump();walk(31);g.jump();
@@ -164,6 +189,7 @@ test('jumping over the tomb fire saves before the Sun King engages',t=>{
   until(()=>g.respawns===1,1,{},2400);
   assert.ok(!g.combatStarted && Math.abs(p().x-36)<.1 && p().y>26);
   assert.equal(g.hearts,g.maxHearts);
+  continueAtHearth(t,198,g);
 });
 
 for(const surface of [false,true])test('Sunken Court saves at the dry hearth · '+(surface?'surface':'stay submerged'),t=>{
