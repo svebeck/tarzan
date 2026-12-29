@@ -161,12 +161,16 @@ export function floodLevel(id:number,startingGear:readonly Upgrade[]):StoryChapt
   fill(30,shaft.left,47,49);
   fill(shaft.right,59,12,49);
   fill(5,59,58,HEIGHT);
+  // The key operates the wheel. The linked grille seals even a late spin jump.
+  fill(42,43,49,53);
   fill(42,49,shaft.gate,shaft.gate+1);
   fill(42,43,53,58);fill(48,49,53,58);
   fillCistern(water);
   const ladders=[{x:34.69,bottom:26,top:31},{x:14.31,bottom:39,top:44}];
   return {name:furnace.name,environment:'castle',objective:flood.hint(false,18),
-    portal:{x:55,y:49.88},level:{layout,flood,ladders,startingGear,spawn:{x:9.5,y:18.81},
+    portal:{x:55,y:49.88},level:{layout,flood,ladders,startingGear,
+      machines:[{id:'cistern',control:'plate',stations:[valve],target:{x:42,y:49},width:1,travel:4}],
+      spawn:{x:9.5,y:18.81},
       leftBoundary:5,crates:[],key:{x:36.5,y:49.85},
       pickups:startingGear.includes('pickaxe')?[]:[{kind:'pickaxe',x:12,y:18.85}],
       patrols:[

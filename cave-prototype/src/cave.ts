@@ -7,6 +7,83 @@ export { WIDTH, HEIGHT, SHELF, SPAWN, Material } from './generator.ts';
 export const PICKAXE_REACH = 1;
 export const HAND_REACH = 1.8;
 export const VISIBLE_FLUID = .008;
+function spillBank(mass:Float32Array|Uint8Array,solid:Uint8Array,w:number,i:number){
+  // Three lanes on each side cover a wide breach without scanning an
+  // entire lake per cell. Weak films thinning down a slope are runoff.
+  const x=i%w;
+  for(const d of [-1,1]){
+    for(let col=x+d;col>=0 && col<w && Math.abs(col-x)<=3;col+=d){
+      const j=i+col-x;
+      if(mass[j+w]<VISIBLE_FLUID)break;
+      if(solid[j])return true;
+      if(mass[j]<VISIBLE_FLUID || mass[i]<.08 && mass[j]>1.6*mass[i])break;
+    }
+  }
+  return false;
+}
+
+// Split a continuous wet column into its receiving pool, free fall and
+// (when still fed from a bank) the upper reservoir. Used by both rendering
+// and swimming. A dense jet may fill a cell without being a pool.
+export function fallingSpan(mass:Float32Array|Uint8Array,solid:Uint8Array,w:number,x:number,bottom:number,last:number){
+  if(last<=bottom)return;
+  const floor=!!solid[x+(bottom-1)*w];
+  let lip=last+1;
+  for(let row=last-1;row>=bottom;row--){
+    const i=x+row*w;
+    // Follow consecutive wet lanes out to a bank. A dry lane splits
+    // the sheet, even when both sides share the same reservoir.
+    if(spillBank(mass,solid,w,i)){
+      lip=row+1;
+      break;
+    }
+  }
+  // A full pool can surround a submerged divider. Split only if there
+  // is a void above the receiving pool or a drop exposed to air.
+  let poolEnd=bottom;
+  if(floor){
+    while(poolEnd<lip){
+      const i=x+poolEnd*w;
+      if(poolEnd>bottom && !solid[i-1] && !solid[i+1] && mass[i-1]<.08 && mass[i+1]<.08 &&
+          (mass[i]<.97 || lip<=last && poolEnd+1<lip && mass[i+w]>.94))break;
+      poolEnd++;
+      if(mass[i]<.94)break;
+    }
+  }
+  // A single row of runoff hugs the bevel instead of becoming a jet.
+  if(lip-poolEnd<2)return;
+  if(lip>last){
+    // Lateral spray from a nearby outlet has no independent source.
+    if(solid[x+(last+1)*w])return;
+    let core=false;
+    for(let row=poolEnd;row<=last;row++){
+      const i=x+row*w;
+      if(mass[i]>=.05 && mass[i]>=Math.max(mass[i-1],mass[i+1])){core=true;break;}
+    }
+    if(!core)return;
+  }
+  if(floor && lip>last){
+    const i=x+poolEnd*w;
+    if(solid[i-1] || solid[i+1] || Math.max(mass[i-1],mass[i+1])>.08)return;
+  }
+  // A full sheet can detach from the outlet while still in flight.
+  // Keep the continuous face beside a submerged rock divider.
+  if(!floor && lip>last && mass[x+bottom*w]>.85 && mass[x+last*w]>.85){
+    // Open-bottom slices can also represent deep water. Only classify a
+    // detached, completely filled band as falling over a real landing.
+    const base=x+bottom*w;
+    if(mass[base-1]>.85 && mass[base-1-w]>.85 || mass[base+1]>.85 && mass[base+1-w]>.85)return;
+    let below=base-w;
+    while(below>=0 && !solid[below])below-=w;
+    if(below<0)return;
+    for(let row=bottom+1;row<last;row++){
+      const i=x+row*w;
+      if(solid[i-1] || solid[i+1])return;
+    }
+  }
+  return {poolEnd,lip};
+}
+
 export const MATERIAL_HARDNESS:Readonly<Record<number,number>> = {
   [Material.Air]:0,[Material.Bedrock]:4,[Material.Clay]:1,[Material.Stone]:2,[Material.Obsidian]:3,
   [Material.Grass]:.55,[Material.Dirt]:.75,[Material.Sand]:.4,[Material.Snow]:.25,[Material.Foundation]:2.7,
@@ -111,6 +188,10 @@ export class Cave {
   private readonly runoffCells:number[]=[];
   readonly nearbyFlow={water:0,lava:0};
   nearbySand=0;
+  // Sandbox breaches can drain into very tall shafts. Only level liquid
+  // sideways where there is support beneath it, including a full pool.
+  freeFlow=false;
+  private support?:Uint8Array;
   private settled = false;
   private basin?:FlowArea;
   readonly chutes:readonly Chute[];
@@ -331,10 +412,16 @@ export class Cave {
     if(!wet(row)) return -1;
     let bottom=row;
     while(bottom>0 && wet(bottom-1)) bottom--;
-    // Like the water mesh, compress a connected band of partial cells to its
-    // actual fill height while leaving gaps under ledges and between pools.
+    let last=row;
+    while(last+1<this.height && wet(last+1))last++;
+    const flow=fallingSpan(this.water,this.solid,this.width,column,bottom,last);
+    if(flow){
+      if(row>=flow.lip)return last+this.water[column+last*this.width];
+      else if(row>=flow.poolEnd)return -1;
+      else last=flow.poolEnd-1;
+    }
     let surface=bottom;
-    for(let r=bottom;r<this.height && wet(r);r++) surface+=this.water[column+r*this.width];
+    for(let r=bottom;r<=last;r++)surface+=this.water[column+r*this.width];
     return surface;
   }
 
@@ -645,17 +732,45 @@ export class Cave {
           this.heatSand(i+1);
           if(mass[i]>=.95) this.heatSand(i+this.width);
         }
-        if(this.transfer(liquid,i,i-this.width,mass[i]*fallRate,listener)) moved=true;
+        // A narrow outlet throttles the reservoir, then the jet travels
+        // freely. Otherwise a single hole emits an entire tile per sweep,
+        // faster than even an open receiving pool can level.
+        const below=i-this.width;
+        const outlet=this.freeFlow && !this.solid[below] && (this.solid[below-1] || this.solid[below+1]) &&
+          !this.solid[below-this.width] && mass[below-this.width]<.95;
+        const amount=outlet ? Math.min(mass[i],.42) : mass[i];
+        if(this.transfer(liquid,i,below,amount*fallRate,listener)) moved=true;
       }
     }
+    const support=this.freeFlow ? this.support ??= new Uint8Array(this.width) : undefined;
+    support?.fill(2,left,right+1);
     // Alternate direction to avoid a permanent left/right bias.
     for (let y=low;y<high;y++) {
-      for (let n=left; n<right; n++) {
-        const x = this.odd ? right-1-(n-left) : n;
-        const a = x + y * this.width, b = a + 1;
-        const diff=(mass[a]-mass[b])*levelRate;
-        if(diff>0 ? this.transfer(liquid,a,b,diff,listener) : diff<0 && this.transfer(liquid,b,a,-diff,listener))
-          moved=true;
+      let impact=false;
+      if(support)for(let x=left;x<=right;x++){
+        const below=x+(y-1)*this.width;
+        // A pool can spread on impact while the incoming column is full.
+        // Require lateral support too, so a dense jet stays a jet.
+        // 2 supports another layer, 1 can level but cannot support
+        // another layer. This stops a full jet fanning out in midair.
+        const side=Math.max(this.solid[below-1] || mass[below-1],this.solid[below+1] || mass[below+1]);
+        support[x]=this.solid[below] ? 2 : support[x]===2 && mass[below]>.35 ? (side>.65 ? 2 : 1) : 0;
+        const here=below+this.width;
+        if(support[x] && mass[here]>0 && mass[here+this.width]>.04 && mass[here]<.98)impact=true;
+      }
+      // A reverse pass through the receiving pool levels the small crest
+      // either side of impact. Never pull more liquid out over the lip.
+      const passes=impact && liquid==='water' ? 2 : 1;
+      for(let pass=0;pass<passes;pass++){
+        const reverse=this.odd !== (pass===1);
+        for(let n=left;n<right;n++){
+          const x=reverse ? right-1-(n-left) : n;
+          const a=x+y*this.width,b=a+1;
+          const diff=(mass[a]-mass[b])*levelRate;
+          if(!diff || support && !support[diff>0 ? x : x+1])continue;
+          if(pass && (!support?.[x] || !support[x+1] || !mass[a] || !mass[b]))continue;
+          if(this.transfer(liquid,diff>0 ? a : b,diff>0 ? b : a,Math.abs(diff),listener))moved=true;
+        }
       }
     }
     return moved;

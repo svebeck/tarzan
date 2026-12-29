@@ -3,7 +3,7 @@ import type {Game} from './game.ts';
 import {panel} from './woodland-art.ts';
 import {hearth,tongues} from './exploration-art.ts';
 import {spriteMap,spritePart} from './pixel-sheet.ts';
-import {leverStroke,liftsBars} from './mechanisms.ts';
+import {chapelFall,leverStroke,liftsBars} from './mechanisms.ts';
 import {enhancements} from './depths-art.ts';
 
 const ink='#201326',iron='#584052',light='#b09385',oak='#7b3826',rim='#ce7040',gold='#ffb137',glint='#fff1ab';
@@ -38,6 +38,13 @@ export function mechanismArt(scene:T.Scene,g:Game){
     r(4,0,14,22,ink);r(0,4,22,14,ink);
     r(2,5,18,12,oak);r(5,2,12,18,rim);r(6,5,10,12,iron);
     r(8,8,6,6,gold);r(8,12,6,2,glint);
+  }
+  for(const beam of g.castle?.upper?.beams??[]){
+    for(const x of [beam.x-1.4,beam.x+1.4]){
+      let top=beam.y+1;
+      while(top<g.cave.height && !g.cave.solid[Math.floor(x)+top*g.cave.width])top++;
+      if(top>beam.y+1)chain(x,beam.y+1,top-beam.y-1);
+    }
   }
   for(const d of g.machinery.devices){
     const {id,control,stations,target:{x,y},width:w,travel}=d;
@@ -137,7 +144,7 @@ export function mechanismArt(scene:T.Scene,g:Game){
       }
       // A hanging target can be seen from the takeoff ledge.
       if(control==='button'){
-        const anchor=id==='bell'?39:98;
+        const anchor=id==='bell'?39:id==='bookcase'?42:98;
         chain(s.x,s.y+1,anchor-s.y-1);
         pulley(s.x,anchor-.4);
       }
@@ -167,7 +174,7 @@ export function mechanismArt(scene:T.Scene,g:Game){
         if(control==='button')handle.mesh.visible=!d.used;
       });
     }
-    if(id==='coal'||id==='bell'||id==='timber'){
+    if(id==='coal'||id==='bell'||id==='gallery'||id==='timber'){
       const h=id==='coal'?74:15,n=w*22;
       const {mesh,r}=plate(x,y-.54,n,h,.19);
       r(0,0,n,13,ink);r(2,2,n-4,9,oak);r(1,9,n-2,3,rim);r(2,11,n-4,1,gold);
@@ -176,7 +183,7 @@ export function mechanismArt(scene:T.Scene,g:Game){
         for(const i of [1,n-9]){r(i,12,8,62,ink);r(i+2,13,4,58,iron);r(i+2,15,1,55,light);}
         r(0,66,n,8,ink);r(3,68,n-6,4,rim);
       }
-      const top=id==='coal'?47:id==='bell'?39:99;
+      const top=id==='coal'?47:id==='bell'||id==='gallery'?39:99;
       const ropes=[x-w/2+.6,x+w/2-.6].map(u=>{
         pulley(u,top-.4);
         return chain(u,Math.min(y,y+travel),top-Math.min(y,y+travel));
@@ -190,6 +197,12 @@ export function mechanismArt(scene:T.Scene,g:Game){
           rope.position.y=top-len/2;
         }
       });
+      if(id==='gallery'){
+        const s=stations[0];
+        chain(s.x,s.y+1,38.5-s.y-1);
+        chain((s.x+x+w/2-.6)/2,38.5,w/2+x-.6-s.x,true);
+        pulley(s.x,38.5);
+      }
       if(id==='bell'){
         chain(44,38.5,3,true);pulley(43,38.5);
         const rope=chain(43,37,11);
@@ -211,6 +224,56 @@ export function mechanismArt(scene:T.Scene,g:Game){
           rope.position.y=38.5-len/2;
         });
       }
+    }else if(id==='chapel'){
+      const c=x+w/2,s=stations[0],top=y+12;
+      chain((s.x+c)/2,top,c-s.x,true);chain(s.x,s.y+1,top-s.y-1);
+      pulley(s.x,top);pulley(c,top);
+      const rope=chain(c,top-5,5);
+      const bell=plate(c,y+5,64,65,.4),b=bell.r;
+      b(26,48,12,17,ink);b(29,52,6,11,rim);b(26,0,12,14,ink);b(28,2,8,7,gold);
+      for(let j=0;j<42;j++){
+        const a=12+Math.round(13*(1-Math.sqrt(j/42))+3*Math.cos(j*.15));
+        b(32-a,j+11,a*2,1,ink);b(34-a,j+11,a*2-4,1,oak);
+        b(35-a,j+11,a+3,1,rim);b(38-a,j+11,5,1,gold);b(39-a,j+11,2,1,glint);
+      }
+      for(const [v,k] of [[8,31],[17,22],[44,18],[51,15]]){
+        b(32-k,v,2*k,7,ink);b(33-k,v+2,2*k-2,4,rim);b(34-k,v+5,k+2,1,glint);
+      }
+      const floor=plate(c,y,w*22,44,1.08),f=floor.r;
+      for(let i=0;i<5;i++){
+        f(i*22,0,22,44,ink);f(i*22+1,2,20,40,'#573341');
+        f(i*22+2,39,19,3,light);f(i*22+3,35,13,3,'#90534c');
+      }
+      for(let j=0;j<43;j++)for(const dir of [-1,1])f(54+dir*Math.floor(j*.54+3*Math.sin(j*.5)),j,3,2,ink);
+      const start=bell.mesh.position.y;
+      updates.push(()=>{
+        const fall=Math.round(chapelFall(d.progress)*22)/22;
+        bell.mesh.position.y=start-fall;
+        rope.scale.y=1+fall/5;rope.position.y=top-(5+fall)/2;
+        floor.mesh.visible=fall<3;
+      });
+    }else if(id==='bookcase'){
+      const s=stations[0],c=x+w/2;
+      chain((c+s.x)/2,s.y+1,c-s.x,true,-.28);
+      chain(c,y+travel,s.y+1-y-travel);pulley(c,s.y+1,1.12);
+      const n=w*22,h=travel*22;
+      const shelf=plate(c,y,n,h,1.08),r=shelf.r;
+      r(0,0,n,h,ink);r(2,1,n-4,h-2,oak);r(5,3,n-10,h-6,'#281328');
+      const books=['#9d3039','#45716c','#aa6530','#594274'];
+      for(let row=0;row<5;row++){
+        const v=4+20*row;
+        r(3,v-1,n-6,4,rim);r(4,v+2,n-8,1,gold);
+        for(let i=0;i<6;i++){
+          const a=6+5*i,t=10+(i+row*2)%6;
+          r(a,v+3,4,t,books[(row+i)%4]);r(a,v+2+t,3,1,light);r(a,v+5,3,1,gold);
+        }
+      }
+      for(const v of [3,49,101]){r(0,v,8,6,iron);r(2,v+2,3,3,gold);}
+      updates.push(()=>{
+        const fraction=Math.round(Math.cos(d.progress*Math.PI/2)*n)/n;
+        shelf.mesh.scale.x=fraction;shelf.mesh.position.x=x+w*fraction/2;
+        shelf.mesh.visible=!d.latched;
+      });
     }else if(id==='oilDrain'){
       const station=stations[0],rail=y+3.45;
       chain(station.x,station.y+1,rail-station.y-1);
@@ -254,13 +317,24 @@ export function mechanismArt(scene:T.Scene,g:Game){
       for(let i=2;i<n-2;i+=7){r(i,0,5,h,iron);r(i,0,2,h,light);}
       for(const j of [0,h-8,h/2]){r(0,j,n,8,oak);r(0,j+6,n,2,gold);r(3,j+2,3,3,glint);}
       const base=mesh.position.y;
-      if(id==='idol')retract(mesh,travel,()=>d.progress);
+      if(id==='idol'||id==='cistern'||g.castle)retract(mesh,travel,()=>d.progress);
       else updates.push(()=>{mesh.position.y=base+travel*d.progress;});
     }else{
       const n=w*22,{mesh,r}=plate(x+w/2,y,n,20,.96);
       r(0,0,n,17,ink);r(1,2,n-2,13,iron);r(1,13,n-2,3,rim);
       for(let i=5;i<n;i+=11){r(i,3,6,10,oak);r(i+1,8,4,4,gold);}
-      if(id==='chute'){
+      if(d.spillFloor!==undefined){
+        const s=stations[0],rail=y+.45;
+        chain(s.x,s.y+1,rail-s.y-1);
+        chain((s.x+x)/2,rail,x-s.x,true,1.06);
+        pulley(s.x,rail,1.1);pulley(x-.5,rail,1.1);
+        for(const side of [-1,1]){
+          const {r:trim}=plate(x+(side>0?w:0)+side*.5,y-.1,22,25,1.08);
+          trim(0,0,22,25,ink);trim(2,2,18,21,iron);
+          for(const j of [3,17]){trim(0,j,22,5,oak);trim(0,j+3,22,2,rim);}
+          trim(9,10,4,4,gold);
+        }
+      }else if(id==='chute'){
         // Repeat the sliding joint at both ladder openings.
         for(const x of [4,n-39])for(let u=0;u<24;u+=10)for(let y=0;y<13;y++){
           const offset=Math.floor((6-Math.abs(6-y))*.8);
@@ -269,8 +343,10 @@ export function mechanismArt(scene:T.Scene,g:Game){
       }
       const start=mesh.position.x;
       updates.push(()=>{
-        mesh.position.x=start+d.progress*w/2;
-        mesh.scale.x=1-d.progress;
+        const open=d.spillFloor===undefined ? d.progress : Math.floor(d.progress*w)/w;
+        mesh.position.x=start+open*w/2;
+        mesh.scale.x=1-open;
+        if(d.spillFloor!==undefined)mesh.material.map!.repeat.x=1-open;
       });
     }
   }

@@ -5,10 +5,11 @@ import {Car,moveCars,type Track} from './deep-transit.ts';
 import {portalAt,safeLanding,type Passage} from './relic-portals.ts';
 import {alpineAt,drawbridge} from './open-world.ts';
 import {depth} from './world-depth.ts';
-import {falls,vents} from './deep-world.ts';
+import {vents} from './deep-world.ts';
+import {fallAt,fallVelocity} from './water-spray.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, SPAWN, Material, HAND_REACH, inPickaxeReach, MATERIAL_HARDNESS, digTool, type CaveLayout, type DigMode } from './cave.ts';
-import { lavaDepthAt } from './fluid-surface.ts';
+import { lavaDepthAt, type Drop } from './fluid-surface.ts';
 import { CRATE_HALF, Crates } from './crates.ts';
 import { Grapple } from './grapple.ts';
 import { capacity,readAmmo,starterAmmo,usesAmmo,type Ammo,type AmmoType,FUEL_SECONDS, isEquipment, placePickups, type AbilityInput, type Pickup, type Upgrade } from './upgrades.ts';
@@ -129,6 +130,7 @@ export type AuthoredLevel = EnemyPlan & {
   startingAmmo?:Ammo;
   goldshaft?:import('./goldshaft.ts').Goldshaft;
   powder?:import('./powder.ts').PowderSave;
+  oilSpills?:import('./oil-fire.ts').OilSave;
   torches?:Torch[];
   startingPurse?:import('./mora.ts').Purse;
   keyDoor?:RAPIER.Vector;
@@ -545,7 +547,7 @@ export class Game {
     this.fires=level?.fires ?? [];
     if(level?.healing)this.rewards.placeHeart(level.healing);
     this.machinery=new Machinery(level?.machines);
-    for(const m of this.machinery.devices)if(['coal','bell','timber'].includes(m.id))
+    for(const m of this.machinery.devices)if(['coal','bell','gallery','timber'].includes(m.id))
       this.platforms.push({machine:true,monster:m.deck,height:0,halfWidth:m.width/2+.6});
     this.surface=level?.surface;
     this.spawn=level?.spawn ?? SPAWN;
@@ -592,11 +594,14 @@ export class Game {
         buried=undefined;
         this.rewards.placeHeart({x:x+.5,y:y+.5});
       }
+      if(m===Material.OilShale && this.cave.freeFlow)this.oil.release(x+y*this.cave.width);
       this.powder?.broken(x,y);
       this.goldshaft?.excavate(x,y);
       this.onShatter?.(x,y,m);
     };
-    this.oil=new OilFire(this.cave);
+    this.cave.freeFlow=!!(this.surface || this.goldshaft);
+    this.oil=new OilFire(this.cave,!!this.goldshaft);
+    this.oil.restore(level?.oilSpills);
     this.cave.focus(this.spawn);
     this.flood?.rise(this.cave,0);
     const roster=spawnEnemies(level ?? generatedEnemies(this.cave),
@@ -1652,7 +1657,7 @@ export class Game {
     const pit=this.goldshaft?.branchAt({x,y:foot})?.pit;
     return pit && within(pit,x,foot,4,.03) ? pit : undefined;
   }
-  private updateHazards(p:RAPIER.Vector,v:RAPIER.Vector,headUnderwater:boolean,lavaDepth:number|null,startX:number) {
+  private updateHazards(p:RAPIER.Vector,v:RAPIER.Vector,headUnderwater:boolean,lavaDepth:number|null,startX:number,runoff?:Drop) {
     this.inLava=lavaDepth!==null;
     const foot=p.y-this.footOffset,desert=this.desert;
     const pit=this.quicksand(p.x,foot);
@@ -1661,7 +1666,7 @@ export class Game {
       const harm=this.goldshaft.exposure.step(this.cave,this.goldshaft.growths,p.x,p.y,p.y+this.headCenterOffset,STEP);
       if(harm && !this.hurtTicks)this.takeDamage(1,harm);
     }
-    if(this.goldshaft && !this.hurtTicks && Math.max(this.cave.swampAt(p.x,foot+.1),this.cave.swampAt(p.x,p.y))>.3)
+    if(this.goldshaft && !this.hurtTicks && Math.max(runoff?.mud ?? 0,this.cave.swampAt(p.x,foot+.1),this.cave.swampAt(p.x,p.y))>.3)
       this.takeDamage(1,'poison');
     const spring=this.goldshaft?.springAt(this.cave,p);
     const breathless=buried || (headUnderwater && !spring && !this.river?.breathes(p));
@@ -1678,21 +1683,21 @@ export class Game {
       }else this.springTicks=0;
     }
     const wet=this.inWater || this.cave.isWaterAt(p.x,p.y-this.footOffset+.03);
-    const oilFire=!wet && this.oil.tiles.size>0 && this.oil.contact(p.x,foot,this.onFire,this.jetting);
+    const oilFire=this.oil.active && this.oil.contact(p.x,foot,!wet && this.onFire,this.jetting,wet);
     if(desert) {
       if(desert.oil.some(b=>within(b,p.x,foot,0,1.1) && oilState(b,this.simulationTime)==='fire')) this.onFire=true;
       if(this.inWater && desert.springs.some(b=>within(b,p.x,foot,6)) && this.hearts<this.maxHearts) {
         if(++this.springTicks>=TICKS_PER_SECOND) {this.hearts=Math.min(this.maxHearts,this.hearts+1);this.springTicks=0;}
       } else this.springTicks=0;
     }
-    const exposed=this.inLava || oilFire;
+    const exposed=this.inLava || oilFire || !!runoff?.hot;
     if(!exposed && Math.hypot(v.x,v.y)>=FIRE_EXTINGUISH_SPEED) this.fastFireTicks++;
     else this.fastFireTicks=0;
     const suited=this.heatProtected;
     if(suited)this.suitHeat=exposed ? Math.min(1,this.suitHeat+STEP/(this.expedition?.relics.has('lining') ? 14 : this.goldshaft?.discoveries.has('caldera') ? 12 : 9)) :
       Math.max(0,this.suitHeat-STEP*(wet ? 1 : this.grounded ? .35 : 0));
     // The suit sheds burning residue as soon as it can cool on solid ground.
-    this.onFire=!(suited && (exposed ? this.suitHeat<1 : this.grounded)) && !wet &&
+    this.onFire=!(suited && (exposed ? this.suitHeat<1 : this.grounded)) && (!wet || oilFire) &&
       this.fastFireTicks<FIRE_EXTINGUISH_TICKS && (exposed || this.onFire);
     if(!this.onFire) this.fireTicks=0;
     else this.fireTicks+=this.inLava ? LAVA_DAMAGE_RATE : 1;
@@ -1750,6 +1755,8 @@ export class Game {
   }
 
   private updateMonsterContact(monster:PatrolMonster,p:RAPIER.Vector,v:RAPIER.Vector,startX:number) {
+    if(monster.gargoyle?.dangerous && monster.facing>0 && this.castle?.strikeScreen(this.cave,monster.x,monster.y))
+      monster.gargoyle.retreat();
     if(monster.spawnPoint.sentry){
       // Abyss owns both fronts of the bell wave. The lance stays at
       // the height chosen when the windup began.
@@ -2209,7 +2216,11 @@ export class Game {
       if(!this.goldshaft || b && b.bottom>=1 && b.top<=this.cave.height)
         this.cave.flow(listener,this.tileOccupied,b);
       else this.cave.nearbyFlow.water=this.cave.nearbyFlow.lava=this.cave.nearbySand=0;
-      this.flood?.checkCooling(this.cave);
+      if(this.flood?.released && !this.flood.stopped){
+        this.flood.checkCooling(this.cave);
+        const grate=this.machinery.devices.find(m=>m.id==='cistern');
+        if(this.flood.stopped && grate)this.machinery.start(this,grate);
+      }
       if(this.flood?.kind==='lava') {
         for(const guard of this.monsters) {
           if(guard.hearts && guard.y+.6<this.flood.surface)guard.hearts=0;
@@ -2217,7 +2228,7 @@ export class Game {
       }
     }
     const time=this.frame*STEP;
-    if(this.oil.tiles.size)this.oil.step(STEP);
+    if(this.oil.active)this.oil.step(STEP);
     if(this.dead) {
       if(this.revision!==this.cave.revision) this.rebuild();
       if(this.deathCause==='oxygen') {
@@ -2490,9 +2501,11 @@ export class Game {
     if(this.expedition && inWater && !boots && !this.ladder && (!this.grapple.attached || start.x>=58 && start.x<62) &&
        vents.some(v=>start.x>=v.x && start.x<v.x+v.width && start.y>=v.bottom && start.y<v.top))
       vy=Math.max(vy,5);
-    if(this.expedition && !this.ladder && !this.grapple.attached &&
-       falls.some(f=>start.x>=f.x && start.x<f.x+2 && start.y>=f.bottom && start.y<f.top+1))
-      vy=Math.min(vy,Math.max(-7,vy-STEP*26));
+    const overhead=fallAt(this,start.x,start.y+this.footOffset);
+    // Keep boarding, climbing and powered traversal under player control.
+    if(overhead && !this.ladder && !this.grapple.attached && !this.riding && !this.jetting && !this.drilling &&
+       !this.grounded && !swingVelocity && !this.yeti?.thrown)
+      vy=fallVelocity(vy,overhead,STEP);
     if(this.trial && inWater)vy=this.trial.lift(start,vy);
     if(this.island) ({vx,vy}=this.island.current(start,inWater,input.vertical ?? 0,STEP,vx,vy));
     if (!this.jetting && !this.drilling && this.grounded && !input.jet && this.owned.has('jet')) {
@@ -2713,7 +2726,7 @@ export class Game {
       const damage=hitRock || speed>=32 ? this.maxHearts : speed>=24 ? 2 : speed>=17 ? 1 : 0;
       if(damage) this.takeDamage(damage,'fall');
     }
-    if(!this.dead) this.updateHazards(p,v,headUnderwater,lavaDepth,start.x);
+    if(!this.dead) this.updateHazards(p,v,headUnderwater,lavaDepth,start.x,overhead);
     if(!this.dead && (this.desert || this.course)) this.updateCourse(p);
     if(!this.dead && (!this.expedition || this.expedition.active===this.webSpider)) this.updateSpiderWebs(p);
     if(!this.dead && this.yeti && (!this.fires.length || this.combatStarted) && (!this.expedition || this.expedition.active===this.yeti.boss)) {

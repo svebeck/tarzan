@@ -2,7 +2,7 @@ import * as T from 'three';
 import {glow as lightSprite} from './art.ts';
 import {panel} from './woodland-art.ts';
 import {takeoffMarkers} from './desert-art.ts';
-import {basinRig, bellX, faultBase, faultFloor, faultGap, faultLastBreak, lanternRig, quarryBraces, vaultTakeoffs, vaultTube, type CaveTrial} from './cave-trials.ts';
+import {basinRig,basinSheet, bellX, faultBase, faultFloor, faultGap, faultLastBreak, lanternRig, quarryBraces, vaultTakeoffs, vaultTube, type CaveTrial} from './cave-trials.ts';
 import type {AuthoredLevel} from './game.ts';
 
 const ink='#240f23', bronze='#8b3920', gold='#ef9027', light='#fff094', glow='#89ffec';
@@ -434,16 +434,16 @@ function basinHoist(root:T.Group){
     across(door.x,wheel.y-radius,wheel.x-door.x,travel);
     up(door.x-radius,wheel.y,door.top+.49-wheel.y,-travel);
     gate(trial.motion,angle);
-    const height=Math.min(plug.y-wheel.y,trial.hoistTime*20);
+    const flow=basinSheet(trial),height=flow.top-flow.bottom;
     spout.mesh.visible=sheet.mesh.visible=trial.basinFlow>0;
-    spout.mesh.scale.y=sheet.mesh.scale.x=Math.sqrt(trial.basinFlow);
+    spout.mesh.scale.y=sheet.mesh.scale.x=flow.power;
     spout.mesh.position.y=plug.y+.8/7+.16*spout.mesh.scale.y;
     sheet.mesh.position.y=plug.y+.68/7-height/2;
     sheet.mesh.scale.y=stream.repeat.y=height;
     stream.offset.y=Math.floor(trial.hoistTime*165)/22;
     spray.forEach((drop,i)=>{
       const age=(trial.hoistTime*(2+i%3*.45)+i*.47)%1;
-      drop.visible=trial.hoistTime>.1 && i<trial.basinFlow*12;
+      drop.visible=flow.landed && i<trial.basinFlow*12;
       drop.position.x=plug.x-.5+Math.sin(i*17)*age*.65;
       drop.position.y=wheel.y+1.25+age*(1.9+i%4*.34)-age*age*4.5;
     });

@@ -59,6 +59,12 @@ Use the following as design constraints and inspiration, never a sequence to rep
 
 Give bosses a readable tell, a counterplay window and a distinct arena. Check that the arena supports the intended gear and that death resets boss health and hazards. Keep optional encounters and required defeats distinct.
 
+## Waterfalls and draining rooms
+
+- Give every interactive fall a visible source, a clear path under gravity and a believable landing. Use the actual flow for finite sources. Close the outlet or empty the source and verify the last water clears before the effect stops.
+- Share the live bounds in `water-spray.ts` and `fluid-surface.ts` between spray, sound and downward force. Check the banks, the helmet, the landing and a dry gap. Ice stops the flow. Preserve ladder, grapple, spring and raft traversal. Keep decorative distant falls out of gameplay.
+- Test starting, steady flow and drainage in the relevant modes. Check that the player can still escape. Keep lava and acid viscosity, heat, dilution and terrain reactions tied to the simulation.
+
 ## Integrate and prove the route
 
 - `src/story.ts` owns story order, progression, saves and times. `src/expedition.ts` registers routes and targeted losses. Preserve saved chapter IDs. Insert new IDs explicitly where arrays derive IDs from indices. Verify display numbers, previous and next chapters, completed-save backfill, final times and the debug picker.

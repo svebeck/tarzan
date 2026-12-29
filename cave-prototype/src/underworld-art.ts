@@ -4,6 +4,7 @@ import type {LightField} from './light-field.ts';
 import {glowcaps} from './deep-materials.ts';
 import {panel} from './woodland-art.ts';
 import {spritePart} from './pixel-sheet.ts';
+import {fallingSheet} from './fall-art.ts';
 import {falls,roots,spires,stairs,vents} from './deep-world.ts';
 import {depth} from './world-depth.ts';
 import {settlementArt} from './settlement-art.ts';
@@ -394,7 +395,7 @@ export function underworldArt(root:T.Group,light:T.Texture){
         }
       }
     }
-    return {map,down,mesh,x,top,bottom};
+    return {map,down,mesh,x,top,bottom,scroll:down ? fallingSheet(mesh) : undefined};
   });
   return {
     lights(field:LightField){
@@ -403,14 +404,15 @@ export function underworldArt(root:T.Group,light:T.Texture){
       }
     },
     animateWater(time:number,cityDrop:number){
-      for(const {map,down,mesh,x,top,bottom} of streams){
+      for(const {map,down,mesh,x,top,bottom,scroll} of streams){
         if(!down && (x===58 || x===38)){
           const h=Math.max(0,Math.min(top,65-27*cityDrop)-bottom);
           mesh.visible=h>0;
           mesh.scale.y=map.repeat.y=h/6;
           mesh.position.y=bottom-depth+h/2;
         }
-        map.offset.y=(Math.floor(time*12)*(down?7:-3)%72)/72;
+        if(scroll)scroll(time,8);
+        else map.offset.y=-(Math.floor(time*12)*3%72)/72;
       }
     },
     terrainChanged(solid:Uint8Array,width:number){

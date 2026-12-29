@@ -22,13 +22,13 @@ export class WaterRipples {
       shader.uniforms.waterTime=this.clock;
       shader.uniforms.projected=this.projected;
       Object.assign(shader.uniforms,this.lagoon);
-      shader.vertexShader='attribute vec3 waterData; varying vec3 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
+      shader.vertexShader='attribute vec4 waterData; varying vec4 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\n vWaterPoint = position; water = waterData;'
       );
       shader.fragmentShader=`
         varying vec3 vWaterPoint;
-        varying vec3 water;
+        varying vec4 water;
         uniform vec4 waterImpacts[${COUNT}];
         uniform float waterTime;
         uniform bool projected;
@@ -42,10 +42,13 @@ export class WaterRipples {
           vec2 pixel=floor(vWaterPoint.xy*22.);
           float col=floor(vWaterPoint.x);
           float t=floor(waterTime*24.)/24.;
-          float y=pixel.y+t*110.;
+          // Sample in travel time from the lip. Equal time intervals
+          // cover more pixels near the bottom, less in thick silt or acid.
+          float drop=floor(water.w*22.)/22.;
+          float y=44.*(1.-sqrt(1.+drop))+t*86.*(1.-.6*water.y);
           float width=1.+13.*sqrt(-water.x);
           float axis=pixel.x+.5-(col+.5)*22.;
-          float curl=1.3*sin(y*.064+col*3.)+.7*sin(y*.15+col);
+          float curl=smoothstep(0.,.65,drop)*(1.3*sin(y*.064+col*3.)+.7*sin(y*.15+col));
           float edge=width-abs(axis+curl);
           float lane=floor((pixel.x+curl)*.5);
           float phase=lane*13.7+sin(lane*57.)*8.;
@@ -53,7 +56,7 @@ export class WaterRipples {
           if(edge<0. && (edge< -1.5 || streak<1.))discard;
           vec3 stream=mix(vec3(.008,.18,.28),vec3(.02,.55,.77),.5+.32*streak);
           if(water.z>.5)stream.b+=.14;
-          if(streak>1.28 || (edge<1. && streak>.2))stream=vec3(.59,.97,1.);
+          if(streak>1.28 || (edge<1. && streak>.2) || (drop<.1 && streak>.0))stream=vec3(.59,.97,1.);
           diffuseColor.rgb=mix(stream,vColor.rgb*(1.1+.4*streak),water.y);
         } else if (${horizonWater}) {
           diffuseColor.rgb=lagoonWater(projectSea(vWaterPoint));
@@ -105,12 +108,12 @@ export class WaterRipples {
   bindTint(material:MeshBasicMaterial) {
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,this.lagoon,{projected:this.projected});
-      shader.vertexShader='attribute vec3 waterData; varying vec3 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
+      shader.vertexShader='attribute vec4 waterData; varying vec4 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\n vWaterPoint=position; water=waterData;'
       );
       shader.fragmentShader=`
         varying vec3 vWaterPoint;
-        varying vec3 water;
+        varying vec4 water;
         uniform bool projected;
         ${lagoonShader}
       `+shader.fragmentShader.replace('#include <color_fragment>',`

@@ -23,6 +23,7 @@ export type WorldSave={
   gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;answered?:number[];
   discovered?:string[];installed?:string[];
   powder?:import('./powder.ts').PowderSave;
+  oilSpills?:import('./oil-fire.ts').OilSave;
   torches?:import('./wall-torches.ts').Torch[];
   oilFires?:[number,number][];
   tombSockets?:RuneId[];
@@ -41,7 +42,7 @@ export function snapshot(game:Game,seed:number,elapsed:number,tool:Tool):WorldSa
   return {version:worldVersion,powder:game.powder?.save(),torches:game.torches.placed.slice(),ammo:{...game.ammo},machines:game.machinery.savedDevices,bootsOff:game.bootsOff && gear.includes('gravityBoots'),unbolted:e.shortcuts.filter(s=>s.door.unlocked).map(s=>s.id),seed,elapsed,gear,
     tool:tool==='hands' || gear.includes(tool) ? tool : 'hands',solid,water,swamp,lava,chart:e.chart,pins:e.pins,
     clearedElites:game.monsters.flatMap(m=>m.eliteId && !m.hearts ? [m.eliteId] : []),
-    ...e.progress(),oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
+    ...e.progress(),oilSpills:game.oil.save(),oilFires:[...game.oil.tiles.values()].filter(t=>t.age!==0).map(t=>[t.index,t.age]),
     discovered:[...e.discovered],vaultSeen:e.vaultSeen,visited:[...e.visited],camp:e.camp,
     answered:[...e.answered],wizardFled:e.heardLocksmith,opened:!!game.keyDoor?.unlocked};
 }
@@ -99,6 +100,7 @@ export function resumeWorld(seed:number,save?:WorldSave) {
   }
   if(save){
     const e=game.expedition!;
+    game.oil.restore(save.oilSpills);
     for(const [index,age] of save.oilFires ?? []){
       const tile=game.oil.tiles.get(index);
       if(tile && Number.isFinite(age))tile.age=age;

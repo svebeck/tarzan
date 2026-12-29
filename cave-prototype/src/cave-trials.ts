@@ -21,6 +21,12 @@ export const faultBase=18;
 export const faultLastBreak=86;
 const faultDelay=1.5;
 export const bellX=30;
+export function basinSheet(t:{basinFlow:number;hoistTime:number}){
+  const {plug,wheel}=basinRig;
+  const power=Math.sqrt(t.basinFlow);
+  const height=Math.min(plug.y-wheel.y,t.hoistTime*20);
+  return {x:plug.x-.67,half:.41*power,top:plug.y,bottom:plug.y-height,power,landed:height>=plug.y-wheel.y};
+}
 export const basinRig={
   plug:{x:43,y:44},wheel:{x:43.9,y:40.6},
   door:{x:41.5,bottom:49,top:54,width:.9},

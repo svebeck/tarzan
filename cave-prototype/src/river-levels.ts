@@ -161,7 +161,6 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       // The key vault doubles back under the last landing.
       fill(59,65,26,27,M.Grass);
       j.rooms=[[55,65,16,19]];
-      j.pools.push([59,65,19]);
       for(const [x,y,top] of [[20,21,26],[40,21,26],[44,21,26],[59,21,27],[65,16,27],[74,16,26]])
         ladder(x,y,top,x===20||x===44||x===65);
       supply('gravityBoots',15);
@@ -270,6 +269,12 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
     for(const {left,right,top} of gardenBeds)reinforceFloor(level.layout,left,right,top-2,top);
   }
   if(id===150){
+    // The submerged key vault has a solid roof. Fill it up to that roof
+    // without treating the ceiling as an outdoor reflection or rain surface.
+    for(let y=16;y<19;y++)for(let x=59;x<65;x++){
+      const i=x+y*WIDTH;
+      if(!solid[i])water[i]=swamp![i]=1;
+    }
     reinforceFloor(level.layout,30,57,24,28);
     reinforceFloor(level.layout,59,65,26,27);
   }

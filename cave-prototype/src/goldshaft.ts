@@ -191,6 +191,7 @@ export type MineSave={
   extraHearts?:number;shield?:number;drillLevel?:number;emergency?:number;
   pickLevel?:number;cooled?:boolean;reserve?:number;sample?:number;stations?:number[];
   powder?:import('./powder.ts').PowderSave;
+  oilSpills?:import('./oil-fire.ts').OilSave;
   torches?:import('./wall-torches.ts').Torch[];
   shuffled?:boolean;arenasFrom?:number;deepCycle?:number;largeLairsFrom?:number;frontierFrom?:number;pocketsFrom?:number;protection?:number;encountersFrom?:number;opened?:string[];
   offset:number;position:Position;fuel:number;hearts:number;oxygen?:number;suitHeat?:number;
@@ -1753,7 +1754,7 @@ export class Goldshaft {
       const d=this.nearestStop(spawn.y),floor=this.surface-d;
       if(d && spawn.y>floor-1.85 && spawn.y<floor+.8)spawn={x:liftX,y:floor+.81};
     }
-    return {goldshaft:this,powder:save?.powder,torches:save?.torches,patrols:this.patrols({solid,water}),spawn,startingGear,pickups:[],crates:[],
+    return {goldshaft:this,oilSpills:save?.oilSpills,powder:save?.powder,torches:save?.torches,patrols:this.patrols({solid,water}),spawn,startingGear,pickups:[],crates:[],
       layout:{width:mineWidth,height:mineHeight,solid,water,lava,swamp,reinforced:this.armour,miningGear:this}};
   }
   excavate(x:number,y:number){
@@ -2168,7 +2169,7 @@ export class Goldshaft {
       carts:this.carts.save(),railsFrom:this.railsFrom,ruinsFrom:this.ruinsFrom,ecosystemsFrom:this.ecosystemsFrom,chimneysFrom:this.chimneysFrom,faultsFrom:this.faultsFrom,branchesFrom:this.branchesFrom,reservoirsFrom:this.reservoirsFrom,
       cavernsFrom:this.cavernsFrom,basins:[...this.basins],pools:this.pools.save(),
       foldsFrom:this.foldsFrom,hasScanner:this.hasScanner,hasMap:this.hasMap,pins:this.pins.map(pin=>({...pin})),wear:{...this.wear},
-      powder:game.powder?.save(),torches:game.torches.placed.slice(),pocketsFrom:this.pocketsFrom,protection:this.protection,
+      oilSpills:game.oil.save(game.dead ? -this.offset : 0),powder:game.powder?.save(),torches:game.torches.placed.slice(),pocketsFrom:this.pocketsFrom,protection:this.protection,
       shuffled:this.shuffled,arenasFrom:this.arenasFrom,deepCycle:this.deepCycle,largeLairsFrom:this.largeLairsFrom,frontierFrom:this.frontierFrom,encountersFrom:this.encountersFrom,opened:[...this.opened],
       bags:this.bags.map(bag=>({...bag})),
       looseOre:this.looseOre.map(drop=>({...drop})),

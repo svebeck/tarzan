@@ -365,7 +365,34 @@ export function oilFireView(texture:T.Texture){
   return {root,update(oil:OilFire,x:number,y:number,time:number){
     let used=0,nearby=false;
     const tick=Math.floor(time*18);
-    for(const tile of oil.tiles.values()){
+    // The thin violet meniscus and broken iridescent highlights distinguish
+    // spilled oil from shale, even on a dark pool. Reuse the flame sheets.
+    for(const tile of oil.slicks.values()){
+      if(Math.abs(tile.x-x)>32 || Math.abs(tile.y-y)>22)continue;
+      const view=pool[used] ??= create();
+      used++;
+      const {mesh,halo,rect:r}=view;
+      mesh.visible=true;halo.visible=false;
+      mesh.position.x=tile.x;
+      mesh.position.y=tile.y+1;
+      const slickKey=-tile.index-2;
+      if(view.tick===tick && view.index===slickKey)continue;
+      view.tick=tick;view.index=slickKey;
+      view.clear();
+      const h=Math.min(16,tile.units);
+      const phase=tick+Math.floor(tile.x*7);
+      if(tile.falling){
+        r(13,1,6,14,'#140f21');r(14,3,2,11,'#44306a');
+        r(15,9,1,4,'#9b95d0');r(17,0,1,2,'#7666ad');
+      }else{
+        r(8,0,16,h+1,'#130f24');
+        r(8,h,16,1,'#534278');
+        r(8+(phase%5),h,6,1,'#9876bd');
+        r(17+(phase%3),h,3,1,'#54bdba');
+        if(h>2)r(10,h-2,9,1,'#34245a');
+      }
+    }
+    for(const group of [oil.tiles,oil.slicks])for(const tile of group.values()){
       if(!tile.age || Math.abs(tile.x-x)>32 || Math.abs(tile.y-y)>22)continue;
       const fire=tile.age>0;
       if(fire && Math.hypot(tile.x-x,tile.y-y)<8)nearby=true;
@@ -376,8 +403,10 @@ export function oilFireView(texture:T.Texture){
       if(view.tick===tick && view.index===tile.index)continue;
       view.tick=tick;view.index=tile.index;
       mesh.position.x=halo.position.x=tile.x;
-      mesh.position.y=tile.y+1;
-      halo.position.y=tile.y+.32;
+      const slick=oil.slicks.get(tile.index);
+      const base=tile.y+(slick && !slick.falling ? Math.min(slick.units,16)/16 : 0);
+      mesh.position.y=base+1;
+      halo.position.y=base+.32;
       view.clear();
       const phase=tick*.56+tile.x;
       halo.material.opacity=(fire ? .5 : .31)+.11*Math.sin(phase);

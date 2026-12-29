@@ -134,22 +134,22 @@ export const storyHearts:Readonly<Partial<Record<number,readonly [number,number]
   36: [59,22], // The Gatehouse
   37: [57,34], // The Shattered Armoury
   38: [60,34], // The Old Throne Room
-  220: [77,37], // The Servants’ Stairs
-  221: [66,24], // The Broken Gallery
-  222: [45,21], // Guardroom Below
+  220: [45,30], // The Servants’ Stairs
+  221: [35,22], // The Broken Gallery
+  222: [14,22], // Guardroom Below
   223: [58,39], // The Coal Lift
-  224: [51,32], // The Cloisters
-  225: [53,36], // Foundry Gate
-  236: [36,12], // The Furnace Stair
-  226: [77,37], // The Cracked Chapel
-  227: [44,16], // The Bell Tower
-  228: [65,25], // The Armour Vault
-  229: [67,24], // The Red Arcade
-  230: [51,33], // The Watchtower
-  231: [57,24], // The Iron Choir
-  232: [28,36], // The Inner Ward
-  233: [55,24], // The Black Library
-  234: [45,22], // The Execution Hall
-  235: [57,26], // The Wizard’s Stair
+  224: [35,27], // The Cloisters
+  225: [41,27], // Foundry Gate
+  236: [22,35], // The Furnace Stair
+  226: [36,22], // The Cracked Chapel
+  227: [34,16], // The Bell Tower
+  228: [39,27], // The Armour Vault
+  229: [44,27], // The Red Arcade
+  230: [38,34], // The Watchtower
+  231: [39,27], // The Iron Choir
+  232: [30,23], // The Inner Ward
+  233: [22,32], // The Black Library
+  234: [46,22], // The Execution Hall
+  235: [27,44], // The Wizard’s Stair
   29: [77,27], // The Hollow Keep
 };

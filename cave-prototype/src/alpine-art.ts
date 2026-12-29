@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type {AuthoredLevel} from './game.ts';
+import {fallingSheet} from './fall-art.ts';
 import {panel} from './woodland-art.ts';
 import {geology,LIQUID_FRONT} from './art.ts';
 import {CHUNK_SIZE,contour} from './contour.ts';
@@ -216,7 +217,17 @@ export function alpineArt(root:T.Group,level:AuthoredLevel,terrainMaterial:T.Mat
       r(edge+2,v,4,1,'#5ed8f9');
     }
     for(let k=0;k<80;k++)r(9+k*17%36,k*41%251,1+k%4,7+k*7%25,['#105682','#57d2ea','#8fe3ff',light][k%4]);
-    const glints=panel(root,x,bottom,-.28,2.1,height+1,22);
+    // Meltwater curls over the actual ice shelf. Keep the glints inside
+    // the lip even on the first frame after a thaw.
+    const lip=panel(root,x+.25,top-.12,-.24,2.4,.74,22);
+    for(let i=0;i<52;i++){
+      const n=Math.min(12,Math.floor(Math.sqrt(i)*4));
+      lip.rect(i,0,1,n,'#197dae');
+      lip.rect(i,n-4,1,4,ice);
+      lip.rect(i,n-1,1,1+i%3,light);
+    }
+    const glints=panel(root,x,bottom,-.28,2.1,height,22);
+    const scroll=fallingSheet(glints.mesh);
     for(let k=0;k<70;k++)glints.rect(7+k*13%36,k*37%273,1+k%2,3+k%8,light);
     const {mesh:frozen,rect:f}=panel(root,x,bottom,-.18,2.1,height,22);
     for(let j=5;j<250;j+=16){
@@ -238,8 +249,8 @@ export function alpineArt(root:T.Group,level:AuthoredLevel,terrainMaterial:T.Mat
       frozen.visible=remaining>0;
       frozen.material.color.set(remaining>3?0xffffff:0xff9a3a);
       mesh.material.color.set(frozen.visible?0xcdffff:0x96deff);
-      glints.mesh.visible=foam.mesh.visible=!frozen.visible;
-      glints.mesh.position.y=bottom+height/2+.42-(p.time*6)%1;
+      lip.mesh.visible=glints.mesh.visible=foam.mesh.visible=!frozen.visible;
+      if(!frozen.visible)scroll(p.time,7);
       foam.mesh.scale.y=.85+.16*Math.sin(p.time*18);
     });
   });

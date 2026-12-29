@@ -220,7 +220,7 @@ export class Powder {
       if(below?.barrel || below?.dynamite)this.light(below,.34);
       loose.get(i)?.forEach(c=>this.light(c,.34));
       this.gas.spark(i);
-      if(oil.tiles.has(i))oil.igniteEdges(i);
+      if(oil.tiles.has(i) || oil.slicks.has(i))oil.igniteEdges(i);
     },radius);
   }
 
@@ -234,7 +234,7 @@ export class Powder {
       if(!c.fuse){
         const center=Math.floor(c.x)+Math.floor(c.y)*w;
         const floor=c.barrel || c.dynamite ? center-w : center;
-        if(lava[center]>.05 || lava[center-1]>.05 || lava[center+1]>.05 || lava[center+w]>.05 ||
+        if(oil.burning(center) || oil.burning(floor) || lava[center]>.05 || lava[center-1]>.05 || lava[center+1]>.05 || lava[center+w]>.05 ||
            lava[center-w]>.05 || (oil.tiles.get(floor)?.age ?? 0)>0 ||
            (oil.tiles.get(floor-1)?.age ?? 0)>0 || (oil.tiles.get(floor+1)?.age ?? 0)>0)this.light(c);
       }else if((c.fuse-=dt)<=0){

@@ -1,3 +1,4 @@
+import type {Cave} from './cave.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { KEEP } from './wizard-duel.ts';
@@ -17,7 +18,7 @@ export const axeLength=1.12,bladeRadius=.55;
 export const axeMounts=[62,65.5];
 type Point=RAPIER.Vector;
 type Hazard='spikes'|'maiden'|'pendulum';
-type Event={type:'key'|'open'|'drop'|'snap'|'swing';x:number;y:number};
+type Event={type:'key'|'open'|'drop'|'snap'|'swing'|'shatter';x:number;y:number};
 
 // Keep the gate jambs continuous down to bedrock, even with a drill or jet pack.
 export function buildKeep(solid:Uint8Array) {
@@ -47,12 +48,12 @@ export function buildKeep(solid:Uint8Array) {
 export function hallLayout(upper?:UpperPlan) {
   const map=upper?.map;
   return {
-    doors:map ? [{name:'Royal',x:map.gate,key:map.key,keyY:map.keyY}] :
+    doors:map ? (map.gate===undefined ? [] : [{name:'Royal',x:map.gate,key:map.key,keyY:map.keyY}]) :
       gates.map(g=>({...g,keyY:keyHeight})),
     coffins:map ? [] : gates,
-    hatches:map ? [] : hatches,
-    spikes:map ? [] : spikes,
-    axes:!map || map.id===ARMOURY.id ? axeMounts : []
+    hatches:upper ? upper.hatches ?? [] : hatches,
+    spikes:upper ? upper.spikes ?? [] : spikes,
+    axes:!map || map.id===ARMOURY.id ? axeMounts : upper?.axes ?? []
   };
 }
 export class CastleHall {
@@ -84,10 +85,25 @@ export class CastleHall {
       if(this.doors[i].lift>=1) return {x:this.doors[i].x+.9,y:floor+.81};
   }
 
+  private shattered=false;
+  strikeScreen(cave:Cave,x:number,y:number){
+    const wall=this.upper?.crackedWall;
+    if(!wall?.swoop || x<=wall.x-1.25 || x>=wall.x || y<wall.y || y>wall.y+wall.h ||
+       !cave.solid[wall.x+wall.y*cave.width])return false;
+    for(let i=0;i<wall.w;i++)cave.openGate(wall.x+i,wall.y,wall.h);
+    this.shattered=true;
+    return true;
+  }
+
   hint(x:number,y:number,spin=false) {
     if(this.upper) {
-      const {map,hints}=this.upper;
-      if(this.doors[0].taken) {
+      const {map,hints,highHint}=this.upper;
+      if(highHint && y>=highHint[0])return highHint[1];
+      if(this.doors[0]?.taken) {
+        if(map.id>=220){
+          if(!this.doors[0].unlocked)return 'Take the key to the brass lock on the right.';
+          return map.id===228 ? hints.at(-1)![1] : 'Follow the passage right to the portal.';
+        }
         if(map.id===THRONE.id) return y>33 ? 'Go left and drop through the gap. The stairs are below.' :
           'Take the key right to the dungeon stairs.';
         if(y<26) return 'Climb the ladder on the right to reach the gate.';
@@ -111,6 +127,11 @@ export class CastleHall {
 
   step(world:RAPIER.World,p:Point,half:number,dt:number) {
     this.events.length=0;
+    if(this.shattered){
+      const wall=this.upper!.crackedWall!;
+      this.events.push({type:'shatter',x:wall.x,y:wall.y+wall.h/2});
+      this.shattered=false;
+    }
     this.clock+=dt;
     const feet=p.y-half,head=p.y+half;
     let impact:{cause:Hazard;away:number}|undefined;
@@ -134,6 +155,9 @@ export class CastleHall {
       if(c.elapsed>1.55) c.elapsed=-1;
     }
     this.panels.forEach((panel,i)=>{
+      // The executioner's two leaves share a release. The far ladder
+      // must be open even when the miner fell through the first leaf.
+      if(this.upper?.map.id===234 && i===2 && this.panels[1].open && panel.timer<0)panel.timer=0;
       if(panel.timer<0 && p.x>=panel.x && p.x<panel.x+hatchWidth && Math.abs(feet-floor)<.06) panel.timer=0;
       if(panel.timer<0 || panel.open>=1) return;
       panel.timer+=dt;

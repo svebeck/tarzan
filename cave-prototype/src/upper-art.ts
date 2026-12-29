@@ -7,6 +7,77 @@ export function upperArt(group:T.Group,plan:UpperPlan) {
   const rig=pixelRig();
   group.add(rig.group);
   const {piece}=rig;
+  for(const {x,y} of plan.beams??[]){
+    // A brass eye and two straps identify the underside that takes the hook.
+    const {rect:r}=panel(group,x,y-.22,1.07,4,1.22,22);
+    for(const a of [9,40,70]){
+      r(a,4,9,23,'#201326');r(a+2,5,5,21,'#935134');r(a+2,6,2,19,'#ffb137');
+      for(const v of [8,20])r(a+3,v,3,3,'#fff1ab');
+    }
+    r(38,0,13,9,'#201326');r(40,1,9,7,'#ffb137');r(42,3,5,3,'#201326');
+  }
+  // Back-wall details sit behind both the miner and the moving machinery.
+  if(plan.map.id===226){
+    // Lancet windows frame the bell, leaving the central rope unobstructed.
+    for(const x of [25.8,29.5,33.2]){
+      const {rect:r}=panel(group,x,27,-.82,3,9,22);
+      for(let j=0;j<198;j++){
+        const w=30-Math.floor(30*Math.pow(Math.max(0,j-149)/49,1.55));
+        r(33-w,j,w*2,1,'#21152c');
+        if(w<6)continue;
+        r(35-w,j,w*2-4,1,'#643449');
+        r(36-w,j,w*2-8,1,'#20162e');
+        for(let i=7-w;i<w-6;i++){
+          const a=Math.abs(i);
+          const edge=(a+j)%28<2 || (j+28-a)%28<2;
+          const amber=(j%56)<28;
+          const color=edge||a<2 ? '#271933' : a>19 ? '#ab5d41' :
+            amber ? a<10 ? '#ce6243' : '#87374c' : a<10 ? '#544271' : '#37305b';
+          r(33+i,j,1,1,color);
+        }
+      }
+      for(const j of [0,71,143]){
+        r(2,j,62,7,'#221224');r(4,j+4,58,2,'#733747');r(5,j+5,37,1,'#ad6249');
+      }
+    }
+  }
+  if(plan.map.id===233){
+    // Static stacks are darker than the brass-edged secret shelf.
+    for(const x of [11,19,23,33,36,43,47,51]){
+      const {rect:r}=panel(group,x,27,-.78,4,8,22);
+      r(0,0,88,176,'#21111f');
+      for(const u of [1,81]){
+        r(u,0,6,176,'#542638');r(u+1,0,1,176,'#833c3a');
+      }
+      for(let row=0;row<8;row++){
+        const v=22*row;
+        r(3,v,82,5,'#492135');r(3,v+4,82,1,'#86453d');
+        for(let k=0;k<14;k++){
+          const n=k*7+row*9+x;
+          if(n%11<2)continue;
+          const u=9+5*k,h=10+n%7;
+          r(u,v+5,4,h,['#6d3543','#3c4248','#744032','#3e2d4d'][n%4]);
+          r(u,v+h+2,3,1,'#a86548');
+          if(n%3===0)r(u,v+7,4,1,'#91543e');
+        }
+      }
+    }
+  }
+  if(plan.map.id===229 || plan.map.id===235){
+    const standards=plan.map.id===229 ? [[12,27],[21,27],[30,27],[46,27],[55,27]] :
+      [[10,27],[27,35],[35,35],[28,44],[12,50]];
+    for(const [x,y] of standards){
+      const {rect:r}=panel(group,x,y+1,-.68,2,6,22);
+      for(let i=0;i<36;i++){
+        const d=Math.floor(Math.abs(17.5-i)*.86);
+        r(i+4,d,1,132-d,'#281328');
+        if(i>1 && i<34)r(i+4,d+3,1,129-d,i<6||i>=30 ? '#aa6336' : i<11||i>26 ? '#54162e' : '#812039');
+      }
+      for(let j=-22;j<=22;j++)for(const s of [-1,1])
+        r(20+s*Math.floor((22-Math.abs(j))*.41),j+64,3,2,'#de8642');
+      r(0,126,44,6,'#261528');r(1,129,42,2,'#b36337');
+    }
+  }
   if(plan.map.id===ENTRY.id) {
     // The miner has just slipped under a raised portcullis.
     const {rect:r}=panel(group,9,27,-.55,9,10,22);
@@ -30,8 +101,8 @@ export function upperArt(group:T.Group,plan:UpperPlan) {
     piece(['k...........k','ky....y....yk','kyy..yoy..yyk','koyyyyoyyyyok',
       '.kooyyRyyook','.kyyyyyyyyyk','..koooooook','..kkkkkkkkk'],9*22,116,-.4,6,5).scale.setScalar(3);
   }
-  if(plan.map.id===ARMOURY.id) {
-    for(const x of [14.25,42.5,73.5]) {
+  if(plan.map.id===ARMOURY.id || plan.map.id===228) {
+    for(const x of plan.map.id===228 ? [12,23,37,46,53] : [14.25,42.5,73.5]) {
       const rack=panel(group,x,x===42.5 ? 34 : 27,-.55,2.5,2.75,22);
       for(const u of [3,45]) rack.rect(u,0,7,40,'#321321');
       for(const v of [6,33]) {

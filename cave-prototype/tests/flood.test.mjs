@@ -45,8 +45,21 @@ function play(t,{id},empty=false) {
   function climb(y){until(()=>pos().y>=y+.86,0,1);}
   function wait(k){for(let i=0;i<k;i++)step(0);}
   function jump(x){game.jump();walk(x);}
-  return {game,arrived,until,walk,climb,wait,jump,pos};
+  return {game,arrived,until,walk,climb,wait,jump,pos,step};
 }
+
+test('Furnace Stair blocks a jump past the wheel and allows a safe retry',t=>{
+  const {game:g,arrived,walk,climb,until,pos,step}=play(t,furnace);
+  walk(34.5);climb(31);walk(14.4);climb(44);walk(40);
+  g.jump();
+  for(let i=0;i<55;i++)step(1);
+  assert.ok(pos().x<42 && !g.flood.released && g.trailLocked);
+  walk(40);
+  until(()=>g.flood.released,0,1);
+  until(()=>g.flood.stopped && !g.machinery.busy,0);
+  walk(55);
+  assert.ok(arrived());
+});
 
 for(const empty of [false,true]) {
   const via=empty?'with local pickups':'with campaign gear';

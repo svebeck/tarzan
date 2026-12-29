@@ -47,9 +47,9 @@ import { basinRig, lanternRig } from './cave-trials.ts';
 import { Material, WIDTH, HEIGHT, SHELF, MATERIAL_HARDNESS, type DigTool } from './cave.ts';
 import { CRATE_HALF, CRATE_LAVA_BURN_SECONDS, type Crate } from './crates.ts';
 import { crateGeometry, facetMaterial, geology, glow, glowTexture, lavaAnimation, lavaGlow, LIQUID_FRONT, liquidGeometry, miner, noise, strata } from './art.ts';
-import { fluidPatches, waterCrossing, type FluidSurface, type FluidPatch } from './fluid-surface.ts';
+import { fluidPatches, sluicePatches, waterCrossing, type FluidSurface, type FluidPatch, type Drop } from './fluid-surface.ts';
 import { mangroveCell } from './river-trial.ts';
-import { sprayContact } from './water-spray.ts';
+import { activeFalls, fallingStreams, landingLevel, rushLevel, streamContact } from './water-spray.ts';
 import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
 import { Decorations } from './decorations.ts';
@@ -501,7 +501,10 @@ async function start() {
   lavaTint.renderOrder=waterTint.renderOrder;
   lavaTint.visible=false;
   let waterSurfaces:FluidSurface[]=[];
-  let waterStreams:FluidPatch[]=[],nextSpray=0;
+  let waterStreams:FluidPatch[]=[],lavaStreams:FluidPatch[]=[];
+  let waterDrops:Drop[]=[],lavaDrops:Drop[]=[];
+  let nextSpray=0,nextRing=0,waterRush=0,lavaRush=0,nextPourSound=0;
+  let pouring=false;
   let nextSplash=0,nextBubble=0,nextSteamHiss=0,nextDrownCue=0;
   let lavaInView=false;
   lava.onAfterRender=()=>{lavaInView=true;};
@@ -845,6 +848,7 @@ async function start() {
   const smokeOrigin=new T.Vector3();
   const puffs:{x:number;y:number;z:number;vx:number;vy:number;age:number;life:number;size:number;color:T.Color}[]=[];
   const debrisColor=new T.Color(0xdfa877),steamColor=new T.Color(0xabcbc8),splashColor=new T.Color(0xa6eff1);
+  const acidSpray=new T.Color(0xc3ff5e);
   const swampSplashColor=new T.Color(0xb69769);
   const caveMudColor=new T.Color(0xb69769);
   const coldDripColor=new T.Color(0xbbe6ff);
@@ -1068,12 +1072,16 @@ async function start() {
 
   function splash(x:number,y:number,cap:number,entering:boolean,vx:number,vy:number) {
     ripples.add(x,y,cap,time);
-    const speed=Math.min(1,Math.hypot(vx,vy)/12),count=graphics.count(entering?9:6);
-    const mud=game.cave.swampAt(x,y-.12);
-    const color=mud>0 ? splashColor.clone().lerp(game.surface && y<worldDepth ? caveMudColor : swampSplashColor,mud) : splashColor;
+    const speed=Math.min(1,Math.hypot(vx,vy)/12);
     audio.playEffect(entering ? 'waterEnter' : 'waterExit',.35+.65*speed);
+    sprayDrops(x,y,speed,vx,entering?9:6);
+  }
+  function sprayDrops(x:number,y:number,speed:number,vx:number,drops:number,tint?:T.Color){
+    const count=graphics.count(drops);
+    const mud=game.cave.swampAt(x,y-.12);
+    const color=tint ?? (game.goldshaft && mud>.3 ? acidSpray : mud>0 ? splashColor.clone().lerp(game.surface && y<worldDepth ? caveMudColor : swampSplashColor,mud) : splashColor);
     for(let i=0;i<count && bursts.length<fragments.instanceMatrix.count;i++) {
-      const spread=2*i/(count-1)-1;
+      const spread=count===1 ? 0 : 2*i/(count-1)-1;
       bursts.push({x:x+spread*.15,y:y+.025,z:.64,color,gravity:10,stretch:1.55,
         angle:-spread*.7,vx:vx*.18+spread*(1.45+1.45*speed),
         vy:1.7+Math.random()*(1.15+1.6*speed),life:.34+Math.random()*.16});
@@ -1419,6 +1427,19 @@ async function start() {
     grappleButton.dataset.tip=grappleButton.disabled ? 'Find the grappling hook pickup to unlock' :
       'Grappling hook (4) · '+pickupHint('grapple',hintInput())+' · Up Down Reel';
   }
+  function castleResultHint(){
+    if(game.crateOnPlate)return 'The grille is up. Head right to the portal.';
+    const device=game.machinery.devices[0];
+    if(!device?.latched)return;
+    switch(device.id){
+      case 'bell':if(!game.castle?.doors[0]?.taken)return 'Cross the bridge to the guarded key.';break;
+      case 'gallery':return 'Cross the raised deck. Jump the last break beyond the chains.';
+      case 'bars':return 'Go through the grille and climb the eastern ladder.';
+      case 'chapel':return 'Drop through the broken floor. Take the far ladder out of the crypt.';
+      case 'bookcase':return 'Go through the passage behind the bookshelf.';
+      case 'chute':return 'Cross the cooled stone and clear the foundry guard.';
+    }
+  }
   function machineHint(){
     const hit=game.machinery.nearby(game);
     const use=usingPad?'RT':touch?'Tap Use':aimMode==='mouse'?'Left-click':'E';
@@ -1675,7 +1696,9 @@ async function start() {
     crateMeshes.clear();
     for(const marker of markers.values()) marker.visible=false;
     lavaTint.visible=false;
-    bursts.length=0;waterSurfaces=[];waterStreams=[];nextSpray=nextSplash=nextBubble=nextSteamHiss=nextDrownCue=nextDrillSparks=flashLife=0;
+    bursts.length=0;waterSurfaces=[];waterStreams=[];lavaStreams=[];waterDrops=[];lavaDrops=[];
+    pouring=false;
+    nextPourSound=waterRush=lavaRush=nextRing=nextSpray=nextSplash=nextBubble=nextSteamHiss=nextDrownCue=nextDrillSparks=flashLife=0;
     waterFlowVolume=lavaFlowVolume=sandVolume=0;
     ripples.clear();bubbles.clear();pickupEffects.clear();endLift();
     jetpack.nozzle.visible=false;
@@ -2242,7 +2265,7 @@ async function start() {
     return lesson?.ability==='grapple' && (game.grapple.attached || y>=lesson.cue.y);
   }
   function portalReady() {
-    return !!chapter && !!storySave && !game.trailLocked && (!game.castle?.upper || game.castle.doors[0].lift===1) &&
+    return !!chapter && !!storySave && !game.trailLocked && (!game.castle?.upper || game.castle.doors.every(d=>d.lift===1)) &&
       storyPortalReady(storySave.chapter,storySave.introSeen,game.cave.cooled,game.duel?.familySafe,game.yeti?.boss.hearts===0);
   }
   function useRelicPortal(){
@@ -3107,9 +3130,7 @@ async function start() {
         x>=60 ? 'Climb the pillars. The yeti guards the summit.' :
         x>=46 ? 'Fly up the ice face and drill through the dark rock.' :
         x>=25 ? 'Spin jump to the ice. Hook the overhang and reel up.' : null);
-      const bridgeReady=game.machinery.devices.some(m=>m.id==='bell' && m.latched);
-      const hallHint=!finale && (bridgeReady && !game.castle?.doors[0].taken ?
-        'Cross the bridge to the guarded key.' : game.castle?.hint(x,p.y,game.owned.has('spin')));
+      const hallHint=!finale && game.castle && (castleResultHint() || game.castle.hint(x,p.y,game.owned.has('spin')));
       const jungle=game.jungle?.plan;
       const hintIndex=jungle?.hints.reduce((last,[from],i)=>x>=from ? i : last,-1) ?? -1;
       const jungleHint=game.hasKey ? jungle?.slug==='temple' && x<24 && p.y>42 ?
@@ -3431,6 +3452,14 @@ async function start() {
         if(!view.tick){clearInput();audio.playEffect('plateClick');}
         if(view.tick===view.start)audio.playEffect('gateCreak');
         game.machinery.tick(game);
+        // The sluice simulates flow even while normal gameplay is paused.
+        if(waterRevision!==game.cave.waterRevision)flowFrame++;
+        if(game.machinery.chapelImpact){
+          const {x,y}=game.machinery.chapelImpact;
+          audio.playEffect('landHard');
+          flashImpact(x,y,1.3);
+          for(let dx=-2;dx<=2;dx++)burst(x+dx,y,'earth');
+        }
         if(view.tick===view.stop){
           audio.playEffect('latch',.68);
           if(!view.closing)audio.puzzle('solved',game.inWater);
@@ -3689,8 +3718,7 @@ async function start() {
         playWorldEffect('steamHiss');
         playWorldEffect('hookHit',undefined,.65);
         for(let x=43.5;x<48;x++)burst(x,49,'steam');
-        status.textContent='Lava stopped · Drawbridge lowered';
-        confirmResult('drawbridge',{x:45.5,y:49});
+        status.textContent='Lava stopped · The grille is rising';
         messageUntil=time+2;
       }
       if(trial){
@@ -3803,6 +3831,11 @@ async function start() {
       if(alive)for(const shot of game.projectiles.shots)playWorldEffect(shot.fire ? 'burnIgnite' : 'hookFire',shot,.86);
       if(game.castle && alive) for(const cue of game.castle.events) {
         if(cue.type==='key') keyPickup=cue;
+        else if(cue.type==='shatter'){
+          playWorldEffect('landHard',cue);
+          flashImpact(cue.x,cue.y,1);
+          for(let dy=-1;dy<=1;dy++)burst(cue.x,cue.y+dy,'earth');
+        }
         else playWorldEffect(({open:'hookHit',drop:'landHard',snap:'hookHit',
           swing:'pickaxeSwing'} as const)[cue.type],cue,.86);
         if(cue.type==='key' || cue.type==='open') {
@@ -4141,14 +4174,10 @@ async function start() {
         audio.playEffect('drown',1,true);
         nextDrownCue=time+.5;
       }
-      const flow=game.cave.nearbyFlow;
+      const flow={...game.cave.nearbyFlow};
       if(game.flood && !game.flood.stopped && game.flood.surface<game.flood.high) {
         const distance=Math.abs(game.flood.surface-game.player.translation().y);
         flow[game.flood.kind]+=.25*Math.max(0,1-distance/12);
-      }
-      if(game.island?.id===202) {
-        const {x}=game.player.translation();
-        flow.water+=.82*Math.max(0,1-Math.abs(x-falls.lip-4)/16);
       }
       const waterVolume=Math.sqrt(T.MathUtils.clamp((flow.water-.012)/1.1,0,1));
       const lavaVolume=Math.sqrt(T.MathUtils.clamp((flow.lava-.008)/.38,0,1));
@@ -4576,10 +4605,13 @@ async function start() {
       ? .32+.44*T.MathUtils.smoothstep(game.suitHeat,.75,1) : .76;
     if(flowFrame>=3||changed||newLavaTint){
       if(changed || waterRevision!==game.cave.waterRevision) {
-        const patches=fluidPatches(game.cave.water,game.cave.solid,game.cave.width,game.cave.height,0,false,undefined,game.cave.swamp,game.cave);
-        waterStreams=patches.filter(patch=>patch.fall);
+        const sluice=game.machinery.sluice;
+        const patches=sluice?.used ? sluicePatches(game.cave,sluice) :
+          fluidPatches(game.cave.water,game.cave.solid,game.cave.width,game.cave.height,0,false,undefined,game.cave.swamp,game.cave);
+        waterStreams=patches.filter(patch=>patch.drop);
+        waterDrops=fallingStreams(waterStreams);
         waterSurfaces=patches.flatMap(patch=>patch.surface ? [patch.surface] : []);
-        decorations.rebuildWater(game.cave,waterSurfaces,!game.flood);
+        decorations.rebuildWater(game.cave,waterSurfaces,!game.flood && !sluice);
         const icy=game.surface ? ({face}:typeof patches[number])=>alpineAt(face[0].x,face[0].y) : chapter?.mountain!==undefined;
         const marsh=game.surface ? (patch:typeof patches[number])=>!!patch.mud && patch.face[0].y>=worldDepth : chapter?.environment==='swamp';
         water.geometry.dispose();water.geometry=liquidGeometry(patches,false,false,icy,game.surface ? marsh : false,!!game.goldshaft);
@@ -4589,6 +4621,8 @@ async function start() {
       if(changed || lavaInView || lavaRevision!==game.cave.lavaRevision || newLavaTint) {
         if(changed || lavaRevision!==game.cave.lavaRevision) moltenGlow.rebuild(game.cave.lava,game.cave);
         const patches=fluidPatches(game.cave.lava,game.cave.solid,game.cave.width,game.cave.height,time,true,undefined,undefined,game.cave);
+        lavaStreams=patches.filter(patch=>patch.drop);
+        lavaDrops=fallingStreams(lavaStreams);
         scenery.lavaChanged(patches);
         lava.geometry.dispose();
         lava.geometry=liquidGeometry(patches,true);
@@ -4638,10 +4672,26 @@ async function start() {
     if(nearOil && !oilAudible && !game.onFire && !portalTravel)playWorldEffect('burnIgnite',p,.65);
     oilAudible=nearOil;
     audio.setEffectActive('burnCrackle',!portalTravel && (game.onFire || nearbyCrateBurning || nearOil));
-    const spill=game.trial?.basinFlow ?? 0;
-    const flowVolume=Math.max(waterFlowVolume,spill*.72);
+    const outlets=activeFalls(game);
+    // Keep sound moving during a puzzle pan even while player physics is paused.
+    const blend=1-Math.exp(-dt*7);
+    const listener=game.machinery.busy || game.trial?.hoistPreview ? {x:focus,y:focusY} : p;
+    const audible=(drops:readonly Drop[])=>rushLevel(drops,listener.x,listener.y);
+    waterRush+=(Math.max(audible(outlets),audible(waterDrops))-waterRush)*blend;
+    lavaRush+=(audible(lavaDrops)-lavaRush)*blend;
+    // One splash at first impact. Group adjacent streams and suppress
+    // repeated starts as the front flickers at the end of a pour.
+    let pourGain=0;
+    for(const f of waterDrops)pourGain=Math.max(pourGain,f.power*landingLevel(f,listener.x,listener.y));
+    if(!pouring && pourGain>.16 && time>=nextPourSound && !portalTravel && dt>0){
+      audio.playEffect('waterEnter',.45*pourGain);
+      nextPourSound=time+1.25;
+    }
+    pouring=pourGain>(pouring ? .05 : .16);
+    const flowVolume=Math.max(waterFlowVolume,waterRush);
+    const moltenVolume=Math.max(lavaFlowVolume,lavaRush);
     audio.setEffectActive('waterFlow',!portalTravel && flowVolume>.02,flowVolume);
-    audio.setEffectActive('lavaFlow',!portalTravel && lavaFlowVolume>.02,lavaFlowVolume);
+    audio.setEffectActive('lavaFlow',!portalTravel && moltenVolume>.02,moltenVolume);
     audio.setEffectActive('sandFall',!portalTravel && sandVolume>.02,sandVolume);
     flashLife=Math.max(0,flashLife-dt);
     impactFlash.visible=flashLife>0;
@@ -4706,7 +4756,9 @@ async function start() {
     // Leave room under the miner to see the landing between the thumb controls.
     const borer=game.activeBoss?.centipede;
     const threat=borer?.head ?? (game.activeBoss?.ghost || game.activeBoss?.guardian ? game.activeBoss : undefined);
-    const cameraLeadY=borer ? 1.5 : touch && !usingPad && screenHeight<520 ? .8 : 1.5;
+    const beam=game.castle?.upper?.beams?.find(b=>b.y>renderY && Math.abs(b.x-renderX)<5);
+    const cameraLeadY=beam ? T.MathUtils.clamp(beam.y-renderY-halfHeight+2.5,1.5,halfHeight*.42) :
+      borer ? 1.5 : touch && !usingPad && screenHeight<520 ? .8 : 1.5;
     const followY=dropping ? renderY+1.5-4.9*T.MathUtils.smoothstep(raft.x,58,68) :
       packExit ? Math.min(packExit.y+1.5,renderY+halfHeight-2) :
       game.zipline || ridingSlide ? renderY+Math.min(0,v.y)*.21 : renderY+cameraLeadY;
@@ -5359,16 +5411,40 @@ async function start() {
     updatePuffs(dt);
     if(dt>0 && !dead && !portalTravel && time>=nextSpray){
       nextSpray=time+.065;
+      // Bound the spray budget independently of the size of the simulated mine.
+      let impacts=0;
+      for(const group of [outlets,waterDrops,lavaDrops])for(const f of group){
+        if(impacts>=6)break;
+        if(!f.landed || Math.abs(f.x-focus)>halfWidth+f.half+1 || Math.abs(f.bottom-focusY)>halfHeight+1)continue;
+        if(f.power<.55 && Math.random()>f.power*1.8)continue;
+        impacts++;
+        const x=f.x+(Math.random()-.5)*1.6*f.half;
+        const hit=!f.hot && waterCrossing(waterSurfaces,{x,y:f.bottom+.45},{x,y:f.bottom-.45});
+        const y=hit ? hit.y : f.bottom;
+        if(hit && time>=nextRing){
+          ripples.add(x,y,hit.cap,time);
+          nextRing=time+.24;
+        }
+        const acid=game.goldshaft && (f.mud ?? 0)>.3;
+        const tint=f.hot?sparkColors[1]:acid?acidSpray:undefined;
+        sprayDrops(x,y,f.power*.6,0,Math.ceil(f.power*(f.hot?2:4)),tint);
+        if(f.power>.3 && puffs.length<smoke.instanceMatrix.count && Math.random()<f.power*.55)
+          puffs.push({x,y:y+.08,z:.83,vx:(Math.random()-.5)*1.7,vy:.6+Math.random(),
+            age:0,life:.42,size:.65+f.power*.6,color:tint ?? coldDripColor});
+      }
       const y=renderY+game.footOffset;
-      const impact=sprayContact(game,waterStreams,renderX,y);
-      if(impact!==undefined && !game.cave.isWaterAt(impact,y)){
-        const count=graphics.count(4);
+      const contact=streamContact(game,waterStreams,renderX,y) ??
+        (lavaStreams.length ? streamContact(game,lavaStreams,renderX,y) : undefined);
+      if(contact && !game.cave.isWaterAt(contact.x,y)){
+        const {x:impact,drop}=contact;
+        const color=drop.hot?sparkColors[1]:game.goldshaft && (drop.mud ?? 0)>.3?acidSpray:splashColor;
+        const count=graphics.count(Math.ceil(1+drop.power*3));
         for(let i=0;i<count && bursts.length<fragments.instanceMatrix.count;i++){
           const side=i%2?1:-1;
           const vx=side*(1.15+Math.random()*1.85)+v.x*.23;
           bursts.push({x:impact+side*Math.random()*.12,y:y+.04,z:1.42,
             vx,vy:.7+Math.random()*2.9+Math.min(0,v.y*.24),gravity:21,
-            color:i<2?sparkWhite:splashColor,angle:-side*.8,spin:-side*5,
+            color:i===0?sparkWhite:color,angle:-side*.8,spin:-side*5,
             size:.44+Math.random()*.42,stretch:1.4,life:.23+Math.random()*.16});
         }
       }
@@ -5544,6 +5620,10 @@ async function start() {
       headlamp.field.begin(game.cave,camera.position.x,viewY,halfWidth,halfHeight);
       if(shadowMix>0){
         headlamp.field.molten(game.cave);
+        for(const group of [game.oil.tiles,game.oil.slicks])for(const oil of group.values()){
+          if(oil.age && Math.abs(oil.x-camera.position.x)<halfWidth+4 && Math.abs(oil.y-viewY)<halfHeight+4)
+            headlamp.field.fire(oil.x,oil.y+.4,oil.age>0 ? 3.4 : 1.4);
+        }
         if(game.expedition){
           headlamp.field.cool(60,40,6);
           headlamp.field.fire(79.5,game.expedition.city.float.y,6);

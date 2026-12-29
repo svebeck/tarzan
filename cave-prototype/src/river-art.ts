@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {LIQUID_FRONT,noise} from './art.ts';
 import {stormFlash} from './storm-art.ts';
+import {fallingSheet} from './fall-art.ts';
 import {panel} from './woodland-art.ts';
 import {templeJaw} from './temple-jaw.ts';
 import {liftingGateArt} from './cave-trial-art.ts';
@@ -321,7 +322,30 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
     mesh.material.transparent=true;
     mesh.material.opacity=.72;
     mesh.material.depthWrite=false;
-    mesh.material.map!.wrapT=T.RepeatWrapping;
+    const scroll=fallingSheet(mesh);
+    // A recessed, moss-covered spillway extends up into the temple wall.
+    // The highest cascade already enters from beyond the top of the map.
+    if(top<62){
+      const rim=panel(root,x,top-.32,-1.62,w+1,63-top,22).rect;
+      for(let j=0;j<(63-top)*22;j+=11){
+        const inset=Math.floor(noise(x,j)*5);
+        rim(inset,j,width+22-inset*2,11,'#143340');
+        for(let i=inset+2;i<width+19-inset;i+=16){
+          const n=Math.min(15,width+19-inset-i);
+          rim(i,j+1,n,9,noise(i,j)<.5?'#235456':'#1c494a');
+          rim(i,j+8,n,2,moss);
+          if(noise(j,i)>.55)rim(i,j+9,n,2,leaf);
+        }
+      }
+      rim(8,0,width+6,21,'#102634');
+      rim(10,16,width+2,3,moss);
+      rim(12,3,width-2,10,'#127d81');
+      rim(12,6,width-2,4,'#28b9a2');
+      for(let i=12;i<width+7;i+=3){
+        rim(i,6,3,1+Math.floor(noise(i,x)*3),jade);
+        if(noise(i,top)>.65)rim(i,13,2,7,leaf);
+      }
+    }
     // Broken curls and spray mark the impact just above the pool surface.
     const foam=Array.from({length:4},(_,frame)=>{
       const {mesh,rect:r}=panel(root,x,y,-.92,w+1,1.25,22);
@@ -340,7 +364,7 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
       return mesh;
     });
     ticks.push(t=>{
-      mesh.material.map!.offset.y=t*8/h;
+      scroll(t,8);
       const frame=Math.floor(t*9)%foam.length;
       foam.forEach((m,i)=>{m.visible=i===frame;});
     });

@@ -53,6 +53,12 @@ For moving sprites, step through a full cycle and watch it at normal speed with 
 - For liquids, glow, weather and particles preserve transparency, depth and soft lighting where intended. Check shorelines, submerged actors and hazard visibility.
 - Match HUD and menu art to in-game sprites and frames. Reuse character drawings for previews. Keep type readable and use crisp integer scaling where practical.
 
+## Falling water and other liquids
+
+- Show a lip, spring or outlet feeding the sheet. Bind the flow to its source and clip it to terrain. Keep the stream continuous while fed, narrow it as supply drops, and preserve real dry gaps. Place distant cascades behind terrain and vegetation.
+- Accelerate pixel streaks down the fall. Stop spray and rushing sounds on freeze. Use a short spray on the helmet and reserve foam, mist, ripples and the strongest rush for actual impacts. Use heavier glowing streaks and embers for lava, tinted fizz for acid. Respect particle limits and distance falloff.
+- Inspect moving footage at play scale as a drain opens and empties. Check both ends, split streams, occlusion, thawing, and the final dry frame.
+
 ## Verify at play size
 
 Inspect an in-game capture at normal zoom with nearby art. Use the debug map selector at `?debug` where available. Check mirrored poses, walking, windup, contact, recovery and attachments as relevant. Fix muddy colours, lost details, clipping, floating parts, seams or flicker and recheck. For a comparison, hold the camera, scale, pose and background constant.

@@ -164,7 +164,7 @@ type WaterStyle=boolean | ((patch:FluidPatch)=>boolean);
 export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, cold:WaterStyle=false,green:WaterStyle=false,acid=false) {
   const f = new Facets();
   const z=LIQUID_FRONT;
-  const waterData:number[]=[];
+  const waterData:number[]=[],lavaDrop:number[]=[];
   for(const patch of patches) {
     const {face,surface,lip,mud=0,waterline,fall}=patch;
     // Only the pool should tint submerged actors.
@@ -182,18 +182,23 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
       f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,z-caveDepth*b.cap],[a.x,a.y,z-caveDepth*a.cap],
         top);
     }
-    if(!hot) for(let i=start;i<f.positions.length;i+=3) {
+    for(let i=start;i<f.positions.length;i+=3) {
+      if(hot){
+        if(!frontOnly)lavaDrop.push(patch.drop ? Math.max(0,patch.drop.top-f.positions[i+1]) : -1);
+        continue;
+      }
       const level=waterline ? waterline.y+(f.positions[i]-waterline.x)*waterline.slope : 0;
       const depth=level-f.positions[i+1];
       // Depth is nonnegative in pools. Use the other half of the same
       // channel for stream density without growing the water mesh.
       // Water spreads across the lip before narrowing into strands.
       const density=fall && Math.max(fall,Math.min(.9,fall*12)*(1-2*Math.max(0,depth)));
-      waterData.push(density ? -density : depth>1e-8 ? depth : 0,mud,Number(icy));
+      waterData.push(density ? -density : depth>1e-8 ? depth : 0,mud,Number(icy),fall ? Math.max(0,depth) : 0);
     }
   }
   const geometry=f.geometry();
-  if(waterData.length) geometry.setAttribute('waterData',new T.Float32BufferAttribute(waterData,3));
+  if(waterData.length) geometry.setAttribute('waterData',new T.Float32BufferAttribute(waterData,4));
+  if(lavaDrop.length)geometry.setAttribute('lavaDrop',new T.Float32BufferAttribute(lavaDrop,1));
   return geometry;
 }
 
@@ -215,13 +220,15 @@ export function lavaAnimation(emberdeep=false,quality={value:2}) {
   material.onBeforeCompile=shader=>{
     shader.uniforms.moltenTime=moltenTime;
     shader.uniforms.lavaDetail=quality;
-    shader.vertexShader=`varying vec2 lavaPoint;\n`+shader.vertexShader.replace('#include <begin_vertex>', `
+    shader.vertexShader=`attribute float lavaDrop; varying float pour; varying vec2 lavaPoint;\n`+shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
+      pour = lavaDrop;
       lavaPoint = vec2(position.x, position.y + position.z * 0.53);
     `);
     shader.fragmentShader=/* glsl */`
       uniform float moltenTime;
       uniform int lavaDetail;
+      varying float pour;
       varying vec2 lavaPoint;
 
       float lavaHash(vec2 tile) {
@@ -241,6 +248,11 @@ export function lavaAnimation(emberdeep=false,quality={value:2}) {
       #include <color_fragment>
       // Sample in cave coordinates so the heat crosses the seams between fluid patches.
       vec2 drift = lavaPoint - vec2(0.14, 0.075) * moltenTime;
+      if(pour>=0.){
+        // Viscous streaks stretch as they descend. Keep the standing pool slow.
+        float d=floor(pour*22.)/22.;
+        drift=vec2(floor(lavaPoint.x*22.)*.16,1.-sqrt(1.+d)+floor(moltenTime*18.)*.047);
+      }
       float warp = lavaDetail>0 ? lavaNoise(drift * 0.27 + vec2(18.9, 7.3)) - 0.5 : 0.;
       float broad = lavaNoise(drift * vec2(0.38, 0.62) + vec2(warp, -warp) * 1.8);
       float detail = lavaDetail>0 ? lavaNoise(mat2(0.8, 0.6, -0.6, 0.8) * drift * 0.91 + vec2(4.2, 19.7)) : broad;

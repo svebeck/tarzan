@@ -93,7 +93,7 @@ export class Firedamp {
           this.ignite(p,1.45);
         }else if(update){
           for(const i of p.cells){
-            if(lava[i-w]>.04 || lava[i+w]>.04 || lava[i-1]>.04 || lava[i+1]>.04 || (oil.tiles.get(i-w)?.age ?? 0)>0){
+            if(oil.burning(i) || oil.burning(i-w) || lava[i-w]>.04 || lava[i+w]>.04 || lava[i-1]>.04 || lava[i+1]>.04 || (oil.tiles.get(i-w)?.age ?? 0)>0){
               this.ignite(p,1.15);
               break;
             }
