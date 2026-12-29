@@ -1,40 +1,30 @@
 import * as T from 'three';
-import { glow } from './art.ts';
+import {glow} from './art.ts';
+import {flameSprite,flicker} from './fire-art.ts';
+import {snapPixel} from './render-scale.ts';
 
-export function lavaBurnEffect(texture:T.Texture) {
+export function lavaBurnEffect(texture:T.Texture,crate=false) {
   const group=new T.Group();
   group.visible=false;
 
-  const tongue=new T.Shape();
-  tongue.moveTo(-.38,0);
-  tongue.lineTo(-.48,.29);
-  tongue.lineTo(-.27,.62);
-  tongue.lineTo(-.17,.48);
-  tongue.lineTo(.18,1);
-  tongue.lineTo(.26,.65);
-  tongue.lineTo(.46,.29);
-  tongue.lineTo(.30,0);
-  tongue.closePath();
-  const flameMaterial=new T.MeshBasicMaterial({transparent:true,depthWrite:false,side:T.DoubleSide});
-  const flames=new T.InstancedMesh(new T.ShapeGeometry(tongue),flameMaterial,8);
-  flames.frustumCulled=false;
-  const outer=new T.Color(0xf5501a),inner=new T.Color(0xffcc66);
-  for(let i=0;i<flames.count;i++) flames.setColorAt(i,i%2 ? inner : outer);
-  const light=glow(texture,0xff6826,2.4,2.25,0,.1,-.28,.6);
-
-  const emberMaterial=new T.MeshBasicMaterial({color:0xffa245,transparent:true,depthWrite:false});
-  const embers=new T.InstancedMesh(new T.OctahedronGeometry(1),emberMaterial,12);
-  embers.frustumCulled=false;
+  // Taller flames rise behind the miner. The shorter foreground fork
+  // leaves the face and aiming hand readable while the player can move.
+  const back=flameSprite(crate?'crate':'burn'),front=flameSprite(crate?'camp':'brazier');
+  const flames=[back,front];
+  for(const {mesh} of flames){
+    mesh.material.transparent=true;
+    mesh.material.depthWrite=false;
+    mesh.material.alphaTest=.01;
+    group.add(mesh);
+  }
+  const light=glow(texture,0xff6826,crate?1.9:2.7,crate?1.7:2.4,0,.1,-.28,.6);
   const smoke=Array.from({length:3},()=>new T.Sprite(new T.SpriteMaterial({
     map:texture,color:0x252229,transparent:true,depthWrite:false
   })));
-  group.add(...smoke,light,flames,embers);
-  const matrix=new T.Matrix4(),scale=new T.Vector3();
-
+  group.add(...smoke,light);
   return {group,dispose() {
     group.removeFromParent();
-    for(const mesh of [flames,embers]) {
-      mesh.dispose();
+    for(const {mesh} of flames) {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
@@ -44,35 +34,22 @@ export function lavaBurnEffect(texture:T.Texture) {
     group.visible=t!==null || liveTime!==undefined;
     if(!group.visible) return;
     t=t ?? .29;
-    const flamePhase=liveTime===undefined ? t*46 : liveTime*23;
-    group.position.set(x,y,1.32);
+    const time=liveTime ?? t*1.7;
+    group.position.set(snapPixel(x),snapPixel(y),1.32);
     const heat=(.62+.38*T.MathUtils.smoothstep(t,0,.15))*(1-T.MathUtils.smoothstep(t,.34,.77));
-    flameMaterial.opacity=heat;
-    light.material.opacity=.62*heat;
-    for(let i=0;i<4;i++) {
-      const flicker=Math.sin(flamePhase+i*2.7),height=(.95+i%2*.34+flicker*.18)*(.6+.58*heat);
-      const baseX=(i-1.5)*.23+flicker*.05,baseY=-.65+(i%2)*.21+t*.31;
-      matrix.makeRotationZ(flicker*.21).scale(scale.set(.49,height,1)).setPosition(baseX,baseY,.012*i);
-      flames.setMatrixAt(i*2,matrix);
-      matrix.makeRotationZ(flicker*.19).scale(scale.set(.28,height*.69,1)).setPosition(baseX,baseY,.012*i+.01);
-      flames.setMatrixAt(i*2+1,matrix);
-    }
-    flames.instanceMatrix.needsUpdate=true;
-
-    emberMaterial.opacity=(1-t)*.96;
-    for(let i=0;i<embers.count;i++) {
-      const age=liveTime===undefined ? t*(.65+(i%4)*.26) : (liveTime*(.73+i%4*.18)+i/embers.count)%1;
-      const size=(.026+(i%3)*.016)*(1-t*.58);
-      const ex=Math.sin(i*2.4)*(.16+age*.64),ey=-.49+(i%4)*.21+age*1.72;
-      matrix.makeRotationZ(i+t*2).scale(scale.set(size,size*1.7,size)).setPosition(ex,ey,.2);
-      embers.setMatrixAt(i,matrix);
-    }
-    embers.instanceMatrix.needsUpdate=true;
-
+    light.material.opacity=.8*heat*flicker(time,2);
+    const base=snapPixel((crate?-.45:-.64)+t*.31);
+    back.mesh.position.set(0,base,crate?-.87:-.66);
+    front.mesh.position.set(0,base+.09,.23);
+    back.mesh.material.opacity=heat;
+    front.mesh.material.opacity=heat*(liveTime===undefined?1:.86);
+    back.update(time,0);
+    front.update(time,3);
     const soot=T.MathUtils.smoothstep(t,.25,.68);
     smoke.forEach((puff,i)=>{
-      puff.position.set((i-1)*(.18+t*.29),.23+t*(.65+i*.23),-.09);
-      puff.scale.setScalar(.52+t*(.38+i*.19));
+      const size=crate ? .68 : 1;
+      puff.position.set(size*(i-1)*(.18+t*.29),size*(.23+t*(.65+i*.23)),-.09);
+      puff.scale.setScalar(size*(.52+t*(.38+i*.19)));
       puff.material.opacity=soot*.6;
     });
   }};

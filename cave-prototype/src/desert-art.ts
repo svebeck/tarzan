@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {oilFlame} from './fire-art.ts';
 import {glow,noise} from './art.ts';
 import type {OilFire} from './oil-fire.ts';
 import {burialChamber} from './sun-tomb.ts';
@@ -337,22 +338,13 @@ function strip(root:T.Group,x:number,y:number,z:number,width:number,height:numbe
   const ctx=canvas.getContext('2d')!;
   mesh.material.transparent=true;mesh.material.opacity=opacity;
   mesh.material.depthWrite=false;mesh.material.alphaTest=.01;
-  return {mesh,rect,clear() {
+  return {mesh,rect,ctx,clear() {
     ctx.clearRect(0,0,canvas.width,canvas.height);
     map.needsUpdate=true;
   }};
 }
 
-function flames(r:Paint,x:number,h:number,t:number) {
-  for(let j=0;j<h;j++) {
-    const a=x+Math.sin(j*.32+t)*2,d=Math.ceil(4*(1-j/h));
-    r(a-d,j+1,d*2,1,j>h*.64?'#ff8b21':'#df381e');
-    if(d>1) r(a-d+1,j+1,d,1,j<h*.35?'#fff095':'#ffaf26');
-  }
-}
-
-// Reuse the desert flame palette. Allocate sheets only for visible
-// burning tiles and reuse them when the player moves to another seam.
+// Allocate strips only for visible oil and reuse them as the player moves.
 export function oilFireView(texture:T.Texture){
   const root=new T.Group();
   function create(){
@@ -412,7 +404,7 @@ export function oilFireView(texture:T.Texture){
       halo.material.opacity=(fire ? .5 : .31)+.11*Math.sin(phase);
       if(fire){
         r(8,0,16,3,'#e4451b');
-        for(let i=10;i<24;i+=6)flames(r,i,10+Math.floor(11*noise(tile.x+i,tick)),phase+i*1.48);
+        oilFlame(view.ctx,8,2,time,tile.x);
         r(9,1,14,1,'#ffb234');
       }else{
         r(8,0,16,2,'#ff802c');
@@ -542,7 +534,7 @@ export function desertArt(root:T.Group,plan:DesertPlan,ladders:readonly Ladder[]
       const state=oilState(oil,t);
       if(state==='fire') {
         r(0,4,w,4,'#e4451b');
-        for(let i=3;i<w;i+=6) flames(r,i,14+Math.floor(8*noise(i,Math.floor(t*12))),i+t*9);
+        for(let i=0;i<w;i+=16)oilFlame(sheet.ctx,i,7,t,x+i/16);
       } else if(state==='sparks') {
         r(0,6,w,2,'#ff802c');
         for(let i=0;i<w;i+=7) r(i+Math.sin(t*7+i)*2,7+((t*20+i)%14),2,3,'#ffdb5e');

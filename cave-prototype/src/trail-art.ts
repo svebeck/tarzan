@@ -20,7 +20,7 @@ import {galleon} from './world-boss-art.ts';
 import { palmFronds, submergedPile } from './lagoon.ts';
 
 type Prop='palm'|'reeds'|'fern'|'cactus'|'obelisk'|'lantern'|'mushrooms'|'torch'|'post'|'vine'|'chain'|'basket';
-export type Brazier=(texture:T.Texture,x:number,seed:number)=>{fire:T.Object3D;light:T.Object3D;update:(tick:number)=>void};
+export type Brazier=(texture:T.Texture,x:number,seed:number)=>{fire:T.Object3D;light:T.Object3D;update:(time:number)=>void};
 
 // Pixel silhouettes drawn once at the same scale as the miner. Coordinates
 // are in whole pixels relative to the foot of the prop, positive Y up.
@@ -266,7 +266,9 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     }
     if(kind==='torch' || kind==='basket') {
       const flame=brazier(texture,0,x+parent.position.x);
-      flame.fire.position.z=flame.light.position.z=.2;
+      flame.fire.position.z=.2;
+      flame.light.position.z=.19;
+      if(kind==='torch')flame.fire.position.y=1;
       group.add(flame.fire,flame.light);
       flames.push(flame);
     }
@@ -443,7 +445,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
       breeze.value.set(time,weather?.wind ?? 0);
       palms?.(cx,cy,hw,hh,time);
       hangers.position.set(cx-snap((cx-17.5)*.62),cy+hh-5/7-snap(Math.tanh((cy-28)*.2)),-5);
-      for(const flame of flames) flame.update(Math.floor(time*12));
+      for(const flame of flames) flame.update(time);
       lights.forEach((light,i)=>light.material.opacity=.7+.11*Math.sin(time*5+i));
       const tick=Math.floor(time*15)/15,span=2*hw+2;
       for(let i=0;i<flecks.count;i++){

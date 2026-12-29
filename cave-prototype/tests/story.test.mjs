@@ -953,6 +953,9 @@ test('the wizard aims before firing and cannot be bypassed by flying to the gate
     advanceUntil(game,()=>duel.charge>.5,40);
     assert.equal(game.activeBoss,duel.boss);
     assert.equal(duel.bolts.length,0);
+    const charge=duel.charge;
+    assert.ok(duel.boss.hit(-1,'grapple'));
+    assert.equal(duel.charge,charge,'a hook cannot cancel the windup');
     advanceUntil(game,()=>duel.fired,35);
     assert.equal(duel.bolts.length,1);
     advanceUntil(game,()=>game.hearts===2,70);
@@ -976,8 +979,9 @@ test('the wizard aims before firing and cannot be bypassed by flying to the gate
   } finally { game.dispose(); }
 });
 
-test('the castle can be cleared from an empty inventory by fighting, freeing the family and following them home',()=>{
-  const chapter=storyChapter(CASTLE_CHAPTER),game=new Game(undefined,chapter.level);
+for(const inherited of [false,true])test('clear the Keep, rescue the family and follow them home with '+(inherited?'inherited gear':'empty inventory'),()=>{
+  const gear=inherited ? debugMaps().find(map=>map.id===CASTLE_CHAPTER).gear : [];
+  const chapter=storyChapter(CASTLE_CHAPTER,gear),game=new Game(undefined,chapter.level);
   try {
     const {duel}=game,{boss}=duel,jumps=[14.2,25.9,35,47.75];
     let blinks=0,swings=0;
@@ -1002,7 +1006,11 @@ test('the castle can be cleared from an empty inventory by fighting, freeing the
     assert.equal(storyPortalReady(CASTLE_CHAPTER,true,0,duel.familySafe),false);
     const p=()=>game.player.translation();
     assert.ok(game.keyHidden && game.bossEnding);
+    assert.equal(game.camp.id,'keep');
+    const [wizard,court,prison]=game.castle.wards;
+    assert.ok(wizard.closed && prison.closed && !court.closed);
     finishBoss(game);
+    assert.ok(!wizard.closed);
     game.step(0);
     advanceUntil(game,()=>game.hasKey,120,Math.sign(game.key.x-p().x));
     advanceUntil(game,()=>p().x>=90.25,200,1);
@@ -1010,8 +1018,20 @@ test('the castle can be cleared from an empty inventory by fighting, freeing the
     advanceUntil(game,()=>duel.throne==='guards',240,-1);
     assert.equal(game.camp.id,'throne');
     assert.equal(game.king.hearts,0);
+    assert.ok(court.closed && prison.closed);
+    assert.equal(game.king.slam.left,prison.x);
+    assert.equal(game.king.slam.right,court.x);
+    const guards=game.monsters.filter(m=>m.blackKnight);
+    assert.equal(guards.length,2);
+    let charged=false;
     for(let i=0;i<2000 && duel.throne!=='won';i++){
-      if(game.bossEnding){finishBoss(game);game.step(0);continue;}
+      if(game.bossEnding){
+        assert.equal(game.bossEnding.id,'king');
+        assert.equal(game.bossEnding.destination.x,KEEP.cage);
+        assert.ok(prison.closed && court.closed && !duel.rescue);
+        finishBoss(game);game.step(0);continue;
+      }
+      if(guards.some(m=>m.charging))charged=true;
       const target=game.monsters.filter(m=>m.kind==='knight' && m.hearts)
         .sort((a,b)=>Math.abs(a.x-p().x)-Math.abs(b.x-p().x))[0];
       assert.ok(target,JSON.stringify([duel.throne,game.hearts,p(),game.respawns,game.respawnReason]));
@@ -1022,6 +1042,8 @@ test('the castle can be cleared from an empty inventory by fighting, freeing the
       game.step(Math.abs(dx)>9 ? Math.sign(dx) : 0);
     }
     assert.equal(duel.throne,'won');
+    assert.ok(charged);
+    assert.ok(!prison.closed && !court.closed);
     advanceUntil(game,()=>p().x<=KEEP.cage,750,-1);
     advanceUntil(game,()=>duel.familySafe,120);
     assert.ok(storyPortalReady(CASTLE_CHAPTER,true,0,duel.familySafe));

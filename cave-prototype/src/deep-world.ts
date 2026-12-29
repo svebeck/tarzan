@@ -2,13 +2,11 @@ import { patrol, type PatrolKind } from './enemy-catalog.ts';
 import type {AuthoredLevel} from './game.ts';
 import {Material as M,ridge} from './generator.ts';
 import {depth,raised,deepBolts,deepCamps} from './world-depth.ts';
-import {seaCurrent} from './coastal-pass.ts';
 import {siphons} from './gear-routes.ts';
 
 // Entries are the continuous upwellings, not whole pools. Keep the visual
 // bubble curtains and the force in exactly the same columns.
 export const vents=[
-  seaCurrent,
   {x:38,bottom:29,top:51,width:5},{x:58,bottom:39,top:55,width:4},
   ...siphons
 ];

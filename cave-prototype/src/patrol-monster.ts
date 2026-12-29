@@ -253,6 +253,7 @@ export class PatrolMonster {
   approaching=false;
   charging=false;
   get king() { return this.area.king===true; }
+  get storyKing() { return this.king && !this.expedition; }
   get boss() {return this.area.boss;}
   get bossId() {return bossId(this.kind,this.area);}
   get vulnerableFromX() {return this.area.vulnerableFromX;}
@@ -627,7 +628,7 @@ export class PatrolMonster {
       }
       return true;
     }
-    if(this.demon || this.charging || this.king && this.expedition && weapon==='grapple'){
+    if(this.demon || this.charging || this.king && weapon==='grapple'){
       // Armour holds through a committed attack. Damage still lands.
       if(!this.ready)return false;
       this.hearts=Math.max(0,this.hearts-damage);
@@ -660,8 +661,9 @@ export class PatrolMonster {
       if(!this.hearts) this.attackElapsed=null;
       return true;
     }
-    // A committed mace slam cannot be stun-locked with the hook or drill.
-    if(this.king && this.attackElapsed!==null){
+    // A hook hit still hurts, but can't cancel every cast or mace slam.
+    if(this.attackElapsed!==null && (this.king || this.kind==='wizard' && weapon==='grapple')){
+      if(!this.ready)return false;
       this.hearts=Math.max(0,this.hearts-damage);
       this.startStagger();
       if(!this.hearts)this.attackElapsed=null;
@@ -994,10 +996,13 @@ export class PatrolMonster {
     }
     if(player && this.hearts && this.area.sentry){
       if(this.attackElapsed===null)this.facing=Math.sign(player.x-this.x)||this.facing;
-    }else if(player && this.hearts && (this.blackKnight || this.king && this.expedition)){
+    }else if(player && this.hearts && (this.blackKnight || this.king)){
       const dx=player.x-this.x;
-      this.lureX=Math.min(this.area.right,Math.max(this.area.left,player.x-Math.sign(dx)*1.48));
-      if(this.blackKnight && this.canAttack && Math.abs(dx)>=3.7 && Math.abs(dx)<13)
+      // Leave space to see the travelling wave and jump it. Hold ground
+      // when the player closes for melee instead of backing out of reach.
+      const spacing=this.storyKing ? Math.min(5.5,Math.abs(dx)) : 1.48;
+      this.lureX=Math.min(this.area.right,Math.max(this.area.left,player.x-Math.sign(dx)*spacing));
+      if(this.blackKnight && this.canAttack && Math.abs(dx)>=3.7 && Math.abs(dx)<8)
         this.beginAttack(Math.sign(dx),false,Math.abs(dx));
     }
     // Swim to a bank, bubble up, then commit to the opposite side of the pool.
@@ -1095,7 +1100,7 @@ export class PatrolMonster {
     } else if(this.regroup && this.ready) {
       const ahead=this.x+this.facing*.36;
       this.vx=this.retreating && ahead>=this.area.left && ahead<=this.area.right && supported(ahead) ? this.facing*3 : 0;
-    } else if(this.lureX!==undefined && this.ready) {
+    } else if(this.lureX!==undefined && (this.ready || this.storyKing)) {
       const distance=this.lureX-this.x;
       this.vx=Math.max(-5,Math.min(5,distance*3));
       if(Math.abs(distance)>.1)this.facing=Math.sign(distance);

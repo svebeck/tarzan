@@ -7,7 +7,7 @@ import type {PatrolMonster} from './patrol-monster.ts';
 import {smooth} from './tomb.ts';
 
 const twin=(half:string[])=>half.map(r=>r+[...r].reverse().join(''));
-function throne(){
+export function throne(x=throneX,y=13){
   const {group,piece}=pixelRig();
   piece(twin([
     '................ky','.............k.kyw','.........k..kykkoy','........kyk.kyyoyo',
@@ -19,7 +19,7 @@ function throne(){
     '.kockkddddrrrrrrrr','.koyyyyyyyyyyyyyyy','.kccocccoccccccccc','.kkocddddddddddddd',
     '..kcckkkkkcccccccc','..kock...kkkkkkkkk','.kyyoook..........','kkkkkkkkk.........'
   ]),0,42,0,18);
-  group.position.set(throneX,13,.4);
+  group.position.set(x,y,.4);
   group.scale.set(2,2,1);
   return group;
 }

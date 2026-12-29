@@ -1,3 +1,4 @@
+import {flameSprite,flicker,sharedFireMap} from './fire-art.ts';
 import type {LightField} from './light-field.ts';
 import {worldScenery} from './open-world-art.ts';
 import {requirements,type heroRoster} from './hero-roster.ts';
@@ -368,7 +369,15 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
           if(mod(x,12.)<1.) bark*=.32;
           if(edge>1.5) bark=mix(bark,vec3(.39,.49,.038),.6);
           stone+=surface.z*bark;
-        } else stone+=surface.z*planks(p,grit);
+        } else {
+          vec3 board=planks(p,grit);
+          if(connected && rock.x<29.5 && rock.y>=${worldDepth+89}. && rock.y<${worldDepth+106}.){
+            // Salt-blackened oak on the wreck. Retain the plank grain and nails.
+            float value=dot(board,vec3(.23,.66,.11));
+            board=value*vec3(.46,.55,.68);
+          }
+          stone+=surface.z*board;
+        }
       }
       if(surface.w>0.){
         float pebble=grain(floor((p+grit)/vec2(4.,3.)));
@@ -1276,22 +1285,25 @@ function pixelHud() {
 }
 
 function brazier(texture:T.Texture,x:number,seed=x) {
-  const fire=sprite([
-    '....e.....','....g.....','...eg.....','...rge..e.','..eggg.eg.',
-    '..egygegg.','.egyygggye','.ggywyygge','egyywwyyge','.ggwwwwyg.','..gywwwg..'
-  ],x,1.085,.46);
-  const light=glow(texture,0xff8821,2.4,2.45,x,1.04,.5,.59);
-  return {fire,light,update(tick:number){
-    const value=noise(tick,seed);
-    fire.scale.y=.7+value*.64;
-    fire.scale.x=noise(seed,tick)>.5 ? 1 : -1;
-    fire.position.y=.81+fire.scale.y*.24;
-    light.material.opacity=.45+value*.29;
+  const flame=flameSprite('brazier'),fire=flame.mesh;
+  fire.position.set(x,.81,.46);
+  const light=glow(texture,0xff7416,2.7,2.5,x,1.05,.44,.7);
+  return {fire,light,update(time:number){
+    flame.update(time,seed);
+    light.material.opacity=.8*flicker(time,seed);
   }};
 }
 
-function panorama(root:T.Group,scene:EmberScene,sea?:Lagoon,storm=false) {
+function panorama(root:T.Group,scene:EmberScene,sea?:Lagoon,storm=false,hollowKeep=false) {
   const sky=plane(art[scene],1,1,0,0,-12);
+  if(hollowKeep){
+    // The real throne is fixed to the floor. Mirror the side aisles so
+    // the painted throne can't drift past the seated King in parallax.
+    sky.geometry.dispose();
+    sky.geometry=new T.PlaneGeometry(1,1,3);
+    const uv=sky.geometry.getAttribute('uv');
+    for(let i=0;i<uv.count;i++)uv.setX(i,i%2 ? .35 : .02);
+  }
   // The lagoon shader handles its own sky and reflection together.
   const skyWeather=scene==='desert' ? sandstormSky(sky.material) :
     !sea && scene!=='cave' && scene!=='castle' ? stormSky(sky.material) : undefined;
@@ -1395,7 +1407,7 @@ function hangingFires(root:T.Group,texture:T.Texture) {
   }
   return (time:number,cx:number,cy:number)=>{
     chains.position.set(cx-snap((cx-21)*.68),cy-snap(1.7*Math.tanh((cy-29.35)*.35))-5/7,-5);
-    for(const flame of fires) flame.update(Math.floor(time*12));
+    for(const flame of fires) flame.update(time);
   };
 }
 
@@ -1547,7 +1559,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     art[theme] ??= pixelMap(new T.TextureLoader().load(trailUrl(theme).href));
     const water=theme==='island' || theme==='swamp' ? lagoon : undefined;
     if(water)group.add(water.foreground(chapter.level.island?.dryDock));
-    return {group,sky:panorama(group,theme,water,chapter.rain),...trailScenery(group,theme,texture,brazier,chapter)};
+    return {group,sky:panorama(group,theme,water,chapter.rain,chapter.level.keep),...trailScenery(group,theme,texture,brazier,chapter)};
   }
   // A canopy map alone has a full-width canvas and dozens of deck pieces.
   // Keep the most recent maps warm without retaining a whole campaign on the GPU.
@@ -1565,7 +1577,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
       if(obj instanceof T.InstancedMesh) resources.add(obj);
       for(const mat of Array.isArray(obj.material)?obj.material:[obj.material]) {
         resources.add(mat);
-        if(mat.map && !shared.has(mat.map)) resources.add(mat.map);
+        if(mat.map && !shared.has(mat.map) && !sharedFireMap(mat.map)) resources.add(mat.map);
       }
     });
     resources.forEach(item=>item.dispose());
@@ -1711,7 +1723,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
       puff.scale.setScalar(.7+age*2.2);
       puff.material.opacity=.83*(1-age);
     }
-    for(const torch of torches) torch.update(tick);
+    for(const torch of torches) torch.update(time);
     motes.visible=scene==='cave' && (!world?.root.visible || cy<82+worldDepth);
     if(scene!=='cave') {
       aura.material.opacity=.6+.12*Math.sin(time*3);

@@ -25,7 +25,9 @@ export class RoyalSlam {
   }
   step(king:PatrolMonster,x:number,foot:number,dt:number){
     this.cooldown=Math.max(0,this.cooldown-dt);
-    if(!king.spawnPoint.sentry && king.canAttack && !this.cooldown && Math.abs(king.x-x)<16)
+    // Walk into view before raising the mace in the narrow Story hall.
+    const range=king.storyKing ? 8 : 16;
+    if(!king.spawnPoint.sentry && king.canAttack && !this.cooldown && Math.abs(king.x-x)<range)
       king.beginAttack(Math.sign(x-king.x) || king.facing);
     const t=king.echoCast ? null : king.attackTime;
     if(this.radius>=0)this.radius+=dt*(this.heavy?12:10);

@@ -256,6 +256,27 @@ for(const [id,sites] of Object.entries(storyFires))for(const f of sites){
   });
 }
 
+test('Keep fires save overhead crossings and the Wizard seals the way back until a retry',t=>{
+  const {g,place,until,p}=drive(t,29);
+  for(const d of g.castle.doors){d.taken=true;d.restoreOpen();}
+  const [gate]=g.castle.wards;
+  place(71,30);g.step(0);
+  assert.equal(g.camp.id,'keep');
+  assert.ok(!gate.barrier.isEnabled());
+  place(75,27);g.step(0);
+  assert.ok(gate.barrier.isEnabled());
+  for(let i=0;i<40;i++)g.step(-1);
+  assert.ok(p().x>gate.x && gate.lift===0);
+  place(75,-4);g.step(0);
+  until(()=>!g.dead);
+  assert.ok(!gate.barrier.isEnabled() && gate.lift===1);
+  assert.ok(p().x<gate.x);
+  g.duel.boss.setSummoned(false);g.step(0);
+  g.keyDoor.restoreOpen();
+  place(81,44);g.step(0);
+  assert.equal(g.camp.id,'throne');
+});
+
 test('Losing either throne stage brings back both guards and keeps the wizard defeated',t=>{
   const {g,place}=drive(t,29);
   for(const d of g.castle.doors){d.taken=true;d.restoreOpen();}

@@ -1,6 +1,8 @@
 // Pixel coordinates, measured up from the bottom of the panel.
 export type Brush=(x:number,y:number,width:number,height:number,color:string)=>void;
 const ink='#201125',shade='#421d2a',dark='#652831',oak='#9c4430',sun='#d87937',edge='#ffc665';
+const warmTimber={ink,shade,dark,oak,sun,edge};
+export const wreckTimber={ink:'#10101c',shade:'#1a1b27',dark:'#2b2e3c',oak:'#414650',sun:'#626e7b',edge:'#a3afba'};
 
 export function binding(r:Brush,x:number,y:number,width:number){
   r(x,y,width,6,ink);r(x+1,y+1,width-2,4,'#423047');
@@ -21,7 +23,7 @@ export function lashing(r:Brush,x:number,y:number,width:number){
   }
 }
 
-export function timberPost(r:Brush,x:number,y:number,h:number,w=12){
+export function timberPost(r:Brush,x:number,y:number,h:number,w=12,{ink,shade,dark,oak,sun,edge}=warmTimber){
   const u=x-Math.floor(w/2);
   r(u,y,w,h,ink);r(u+1,y+1,w-2,h-2,shade);
   r(u+2,y+1,w-5,h-2,dark);r(u+2,y+2,Math.floor(w*.44),h-4,oak);
@@ -34,7 +36,7 @@ export function timberPost(r:Brush,x:number,y:number,h:number,w=12){
 }
 
 // Beam ends, split grain and offset straps. The lit upper edge is the landing surface.
-export function beam(r:Brush,x:number,y:number,w:number,h:number,seed=0){
+export function beam(r:Brush,x:number,y:number,w:number,h:number,seed=0,{ink,shade,dark,oak,sun,edge}=warmTimber){
   r(x,y,w,h,ink);
   r(x+1,y+1,w-2,h-2,shade);
   r(x+1,y+2,w-2,h-4,dark);

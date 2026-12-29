@@ -1,13 +1,13 @@
 import * as T from 'three';
 import type {Game} from './game.ts';
 import {panel} from './woodland-art.ts';
-import {hearth,tongues} from './exploration-art.ts';
-import {spriteMap,spritePart} from './pixel-sheet.ts';
+import {campfire,sharedFireMap} from './fire-art.ts';
+import {spritePart} from './pixel-sheet.ts';
 import {chapelFall,leverStroke,liftsBars} from './mechanisms.ts';
 import {enhancements} from './depths-art.ts';
 
 const ink='#201326',iron='#584052',light='#b09385',oak='#7b3826',rim='#ce7040',gold='#ffb137',glint='#fff1ab';
-export function mechanismArt(scene:T.Scene,g:Game){
+export function mechanismArt(scene:T.Scene,g:Game,texture:T.Texture){
   const root=new T.Group(),updates:((time:number)=>void)[]=[];
   scene.add(root);
   function plate(x:number,y:number,w:number,h:number,z=-.26){
@@ -412,20 +412,20 @@ export function mechanismArt(scene:T.Scene,g:Game){
       });
     }
   }
-  if(g.fires.length){
-    const frames=tongues.map(spriteMap);
-    for(const c of g.fires){
-      const base=spritePart([hearth,26,11,13,11]);
-      base.position.set(c.x,c.y-.09,-.22);
-      const fire=new T.Mesh(new T.PlaneGeometry(16/22,16/22).translate(0,8/22,0),
-        new T.MeshBasicMaterial({map:frames[0],alphaTest:.5}));
-      fire.position.set(0,6/22,.02);base.add(fire);root.add(base);
-      updates.push(t=>{fire.material.map=frames[Math.floor(t*8)%frames.length];fire.scale.setScalar(g.camp?.id===c.id?1.55:.88);});
-    }
-    root.addEventListener('removed',()=>frames.forEach(f=>f.dispose()));
+  for(const c of g.fires){
+    const fire=campfire(texture,c.x,c.y);
+    root.add(fire.base);
+    updates.push(t=>fire.update(t,g.camp===c));
   }
   return {update(time:number){for(const update of updates)update(time);},dispose(){
     scene.remove(root);
-    root.traverse(m=>{if(m instanceof T.Mesh){m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}});
+    root.traverse(m=>{
+      if(m instanceof T.Sprite)m.material.dispose();
+      if(m instanceof T.Mesh){
+        m.geometry.dispose();
+        if(m.material.map && !sharedFireMap(m.material.map))m.material.map.dispose();
+        m.material.dispose();
+      }
+    });
   }};
 }

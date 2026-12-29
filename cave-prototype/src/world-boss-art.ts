@@ -8,7 +8,7 @@ import {deathFinish,fallPose,topple} from './death-art.ts';
 import {islandEnemy} from './island-enemies.ts';
 import {desertEnemy} from './desert-enemies.ts';
 import type {PatrolMonster,WorldBoss} from './patrol-monster.ts';
-import {beam,timberPost,lashing} from './timber-art.ts';
+import {beam,timberPost,lashing,wreckTimber} from './timber-art.ts';
 import {flagship} from './ship-art.ts';
 import {snapPixel} from './render-scale.ts';
 import {panel} from './woodland-art.ts';
@@ -261,18 +261,18 @@ function wreckedSail(r:ReturnType<typeof panel>['rect'],x:number,top:number){
 // Expedition's smaller cutter keeps its cold palette, torn sails and broken rail.
 function ghostShip(root:T.Group){
   const {rect:r}=panel(root,17.5,90,-.52,24,15,24);
-  const ink='#16162b',gold='#9e8960';
+  const {ink}=wreckTimber,gold='#8894a0';
   for(let i=0;i<90;i++) {
     const inset=Math.round((90-i)**2/115);
     r(16+inset,10+i,544-2*inset,1,ink);
-    r(21+inset,10+i,534-2*inset,1,i%10<2?'#1f2038':'#3e3647');
+    r(21+inset,10+i,534-2*inset,1,i%10<2?'#131823':'#373d4a');
   }
   for(const x of [140,320,463]) {
     const h=x===320?334:284;
-    timberPost(r,x,97,h-97,13);
+    timberPost(r,x,97,h-97,13,wreckTimber);
     for(const y of [114,124,h-29])lashing(r,x-8,y,16);
     wreckedSail(r,x,h-42);
-    beam(r,x-85,h-42,170,8);
+    beam(r,x-85,h-42,170,8,0,wreckTimber);
     for(let j=0;j<28;j++){
       const w=30+Math.round(16*Math.abs(Math.sin(j*.27)))+j%5;
       r(x===463?x:x-w,h-8+j,w,1,j===27?'#56687b':ink);
@@ -291,18 +291,18 @@ function ghostShip(root:T.Group){
 export function galleon(root:T.Group,coastal=false) {
   if(coastal)ghostShip(root);
   else flagship(root);
-  const gold=coastal?'#9e8960':'#ecaa43',ink=coastal?'#16162b':'#21152b';
+  const gold=coastal?'#92a7ad':'#ecaa43',ink=coastal?'#10131c':'#21152b';
   // The rear plane is hidden by the solid deck. Fit the gunwale and ports
   // to the front of the reinforced timber, below the diggable top course.
   const {rect:trim}=coastal ? panel(root,17.5,93,.72,21.5,1,44) : panel(root,75.5,26,.72,43,2,22);
   for(const y of [5,36]) {
-    trim(2,y,942,5,ink);trim(3,y+1,940,3,'#9b4b28');trim(4,y+3,938,1,gold);
+    trim(2,y,942,5,ink);trim(3,y+1,940,3,coastal?'#424758':'#9b4b28');trim(4,y+3,938,1,gold);
   }
   for(let x=12;x<940;x+=66) {
-    trim(x,3,7,40,ink);trim(x+1,4,4,38,'#473449');trim(x+1,4,1,38,'#805766');
+    trim(x,3,7,40,ink);trim(x+1,4,4,38,coastal?'#2c303c':'#473449');trim(x+1,4,1,38,coastal?'#596573':'#805766');
     for(const y of [6,14,30,38]) trim(x+2,y,2,2,gold);
     if(x+50>=944) break;
-    for(const [radius,color] of [[12,ink],[10,'#b7612b'],[9,gold],[7,ink],[5,coastal && x%4===0?'#218c91':'#24324c']] as const) {
+    for(const [radius,color] of [[12,ink],[10,coastal?'#465260':'#b7612b'],[9,gold],[7,ink],[5,coastal && x%4===0?'#218c91':'#24324c']] as const) {
       for(let j=-radius;j<=radius;j++) {
         const w=Math.round(Math.sqrt(radius*radius-j*j));
         trim(x+36-w,22+j,2*w+1,1,color);

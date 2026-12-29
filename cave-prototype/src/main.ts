@@ -251,7 +251,8 @@ async function start() {
   renderer.setClearColor(0,0);
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-16,16,10,-10,.1,110);
   const headlamp=caveLight();
-  const wallLights=torchArt();
+  const texture=glowTexture();
+  const wallLights=torchArt(texture);
   let shadowMix:number|undefined;
   scene.add(headlamp.mesh,wallLights.root);
   scene.add(new T.HemisphereLight(0xffeed4,0x6d8486,2.1));
@@ -429,7 +430,6 @@ async function start() {
   const chart=explorerMap(stage,()=>{
     clearInput();updateAudioPause();canvas.focus({preventScroll:true});saveWorld();
   });
-  const texture=glowTexture();
   const tomb=tombArt(texture,tombPreview);
   const drain=drainArt(texture);
   scene.add(tomb.root,drain.root);
@@ -710,6 +710,9 @@ async function start() {
   const ballThought=document.createElement('span');
   ballThought.append(pixels(pickupPixels.roll));
   ballThought.setAttribute('aria-label',upgrades.roll.name);
+  const bootsThought=document.createElement('span');
+  bootsThought.append(pixels(pickupPixels.gravityBoots));
+  bootsThought.setAttribute('aria-label',upgrades.gravityBoots.name);
   const thoughtButtons={shovel:shovelButton,pickaxe:pickaxeButton,drill:drillButton};
   const toolThoughts=Object.fromEntries(Object.entries(thoughts).map(([id,{icon,label}])=>{
     const row=document.createElement('span');
@@ -1152,8 +1155,8 @@ async function start() {
       const x=T.MathUtils.clamp(entrance.cameraX(halfWidth),halfWidth+left,game.cave.width-terrainInset);
       positionPixelCamera(camera,T.MathUtils.lerp(center,x,weight),T.MathUtils.lerp(floorView,focus.y,weight)+shake);
     }else if(game.rewardReveal){
-      const {age,x,y}=game.rewardReveal;
-      const back=graphics.settings.pans ? T.MathUtils.smoothstep(age,.08,revealSeconds) : Number(age>.3);
+      const {age,x,y,duration}=game.rewardReveal;
+      const back=graphics.settings.pans ? T.MathUtils.smoothstep(age,duration-revealSeconds+.08,duration) : Number(age>duration-.1);
       positionPixelCamera(camera,T.MathUtils.lerp(x,center,back),T.MathUtils.lerp(y+.8,floorView,back));
     }else if(game.bossEnding){
       const {age,duration,point}=game.bossEnding;
@@ -1554,7 +1557,7 @@ async function start() {
     if(jungleView) jungleView.group.visible=false;
     if(hallView) hallView.group.visible=false;
     machines?.dispose();
-    machines=mechanismArt(scene,game);
+    machines=mechanismArt(scene,game,texture);
     if(game.keyDoor && !keyDoorView) {
       keyDoorView=keyDoorArt();
       scene.add(keyDoorView.group);
@@ -3383,6 +3386,11 @@ async function start() {
         game.step(0);
         if(!game.bossEnding){
           playingEnding=undefined;
+          if(game.castle && ending.id==='king' && game.duel?.throne==='won'){
+            audio.playEffect('portalWarp',.8);
+            flashImpact(KEEP.cage,KEEP.throne+1,2.4);
+            updateSceneAudio();
+          }
           if(game===storyGame)saveStory();
         }
         if(age<.35 && ending.age>=.35)audio.playEffect('portalWarp',.68);
@@ -3585,6 +3593,7 @@ async function start() {
       }
       if(game.castle && game.duel && (previousThrone!==game.duel.throne || game.keyDoorOpened || hadKey!==game.hasKey))saveStory();
       if(game.camp!==lastFire){
+        if(game.camp)glints(game.camp.x,game.camp.y+.45,7);
         saveStory();
         playWorldEffect('hookHit',undefined,.6);
         showStatus(standalone || replayReturn || debug ? 'Campfire · Rested' : 'Campfire · Progress saved');
@@ -3860,7 +3869,14 @@ async function start() {
           messageUntil=time+1.4;
         }
       }
-      if(game.expedition?.openedShortcut)playWorldEffect('gateCreak',game.expedition.openedShortcut);
+      if(game.expedition?.openedShortcut){
+        const door=game.expedition.openedShortcut;
+        playWorldEffect('gateCreak',door);
+        if(door===game.expedition.cove.grate){
+          playWorldEffect('plateClick',game.player.translation());
+          confirmResult('boot-vault',{x:door.x,y:door.y+1.5});
+        }
+      }
       if(game.expedition?.boltClick && game.keyDoor){
         playWorldEffect('hookHit',game.keyDoor,.75);
         audio.puzzle('progress');
@@ -3868,6 +3884,8 @@ async function start() {
       if(game.keyDoorOpened && game.keyDoor) playWorldEffect('hookHit',game.keyDoor,.86);
       if(!hadKey && game.hasKey) {
         keyPickup=game.key ?? treasures.find(t=>t.id==='key');
+        if(game.castle && game.duel && game.keyDoor)
+          showResult('throne-door',{x:game.keyDoor.x+2.7,y:game.keyDoor.y+1.6});
         if(game.island?.id===215 && game.keyDoor)
           showResult('brig-door',{x:game.keyDoor.x,y:game.keyDoor.y+2});
         showStatus(game.flood?.locked ? 'Cistern key found. Use it at the brass wheel.' :
@@ -3985,12 +4003,7 @@ async function start() {
         const {boss,fired,blink}=game.duel;
         if(fired) playWorldEffect('wizardTap',boss.center);
         if(blink===1) playWorldEffect('portalBlink',boss.center);
-        if(game.duel.throne==='won' && previousThrone!=='won') {
-          dialogue.say('rescue');
-          playWorldEffect('portalWarp',boss.center);
-          flashImpact(KEEP.cage,KEEP.throne+1,2.4);
-          updateSceneAudio();
-        }
+        if(!rescue && game.duel.rescue>0)dialogue.say('rescue');
         if(rescue<.63 && game.duel.rescue>=.63) playWorldEffect('portalWarp',chapter!.portal!);
       }
       if(alive && game.yeti && (!game.surface || game.activeBoss===game.yeti.boss)) {
@@ -4354,7 +4367,10 @@ async function start() {
       if(!equipment && kind==='roll') {
         if(game.trial?.kind!=='vault') showRollNotice(true);
       }
-      else if(kind==='gravityBoots' && game.expedition)showStatus(()=>'Gravity boots · '+(usingPad?'Press L3':'Press B or tap the boots')+' to switch between walking and swimming.');
+      else if(kind==='gravityBoots' && game.expedition){
+        playWorldEffect('gateCreak',game.expedition.cove.grate);
+        showStatus(()=>'Stand on the submerged plate. '+(usingPad?'L3':'B or tap the boots')+' to switch between walking and swimming.');
+      }
       else if(kind==='jet' && chapter?.forest) showStatus('Jet pack acquired. Hold F or Fly to climb. Land and release Fly to refuel.');
       else if(kind==='ballBoost' && !game.owned.has('roll')) showStatus('Ball boost acquired. Find the spider queen for Ball Roll.');
       else if(!equipment) showStatus(()=>upgrades[kind].name+' acquired. '+pickupHint(kind,hintInput()));
@@ -4674,8 +4690,7 @@ async function start() {
         nearbyCrateBurning ||= nearby;
         if(!visual.fire) {
           if(nearby) playWorldEffect('burnIgnite',position,.6);
-          visual.fire=lavaBurnEffect(texture);
-          visual.fire.group.scale.setScalar(.68);
+          visual.fire=lavaBurnEffect(texture,true);
           scene.add(visual.fire.group);
           mesh.material=facetMaterial.clone();
         }
@@ -4776,14 +4791,20 @@ async function start() {
       (game.island?.plunge==='rapids' || game.island?.plunge==='fall');
     // Leave room under the miner to see the landing between the thumb controls.
     const borer=game.activeBoss?.centipede;
-    const threat=borer?.head ?? (game.activeBoss?.ghost || game.activeBoss?.guardian ? game.activeBoss : undefined);
+    let threat=borer?.head ?? (game.activeBoss?.ghost || game.activeBoss?.guardian ? game.activeBoss : undefined);
+    if(game.castle && game.duel){
+      if(game.duel.throne==='guards'){
+        for(const m of game.monsters)if(m.blackKnight && m.hearts &&
+          (!threat || Math.abs(m.x-renderX)<Math.abs(threat.x-renderX)))threat=m;
+      }else threat=game.activeBoss ?? undefined;
+    }
     const beam=game.castle?.upper?.beams?.find(b=>b.y>renderY && Math.abs(b.x-renderX)<5);
     const cameraLeadY=beam ? T.MathUtils.clamp(beam.y-renderY-halfHeight+2.4,1.5,halfHeight*.54) :
       borer ? 1.5 : touch && !usingPad && screenHeight<520 ? .8 : 1.5;
     const followY=dropping ? renderY+1.5-4.9*T.MathUtils.smoothstep(raft.x,58,68) :
       packExit ? Math.min(packExit.y+1.5,renderY+halfHeight-2) :
       game.zipline || ridingSlide ? renderY+Math.min(0,v.y)*.21 : renderY+(look?.dy ?? cameraLeadY);
-    // On a phone the jaws otherwise start the rush outside the frame.
+    // On a phone the attacker can start a rush outside the frame.
     // Follow the midpoint until it would crowd the miner against an edge.
     const lead=threat ? T.MathUtils.clamp((threat.x-renderX)*.5,-halfWidth*.68,halfWidth*.68) : 0;
     if(!drop || followY>=cameraFloor) focus+=((threat ? renderX+lead : follow)-focus)*ease;
@@ -4942,7 +4963,8 @@ async function start() {
       echo.update(ruler,time,finale.seated,finale.busy?finale.age:-1,entrance?.act==='king' ? entrance.pose : 0);
       snapActor(echo.group);
     }else if(ruler && !finale){
-      king.update(ruler,time,false,-1,0,entrance?.act==='king' ? entrance.pose : 0);
+      const seated=game.duel?.throne==='guards' || entrance?.act==='king' && entrance.progress<.35;
+      king.update(ruler,time,seated,-1,0,entrance?.act==='king' ? entrance.pose : 0);
       snapActor(king.group);
     }else king.group.visible=false;
     if(game.castle) hallView?.update(game.castle,time);
@@ -5580,7 +5602,9 @@ async function start() {
     }
     const keyNotice=time<keyNoticeUntil ? keyNoticeDoor : undefined;
     const suggestRoll=game===storyGame && rollHint.update(game,p,time,canThink && !suggestedTool && !keyNotice);
-    const thoughtBubble=suggestedTool ? toolThoughts[suggestedTool] : suggestRoll ? ballThought : mineThought;
+    const suggestBoots=canThink && game.expedition && !game.weighted && game.inWater &&
+      ((p.x>=13 && p.x<33 && Math.abs(p.y-worldDepth-86)<1.6) || game.expedition.cove.trapped);
+    const thoughtBubble=suggestedTool ? toolThoughts[suggestedTool] : suggestRoll ? ballThought : suggestBoots ? bootsThought : mineThought;
     const spokenHint=keyNotice ? (game.expedition && !game.expedition.vaultReady ?
       (game.hasKey ? 'Six seals for six bolts…' : 'Six seals and a key…') :
       game.island?.id===215 ? (game.keyHidden ? 'The pirate below has the key!' : 'The key is below deck!') : 'You need a key') :

@@ -4,6 +4,7 @@ import type {Encounter} from './exploration.ts';
 
 export const burstAt=1.05;
 export const revealSeconds=.4;
+export type RewardReveal={x:number;y:number;age:number;duration:number};
 export class BossEnding {
   readonly boss:PatrolMonster;
   readonly id:BossId;

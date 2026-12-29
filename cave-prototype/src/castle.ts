@@ -1,7 +1,7 @@
 import type {Cave} from './cave.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
-import { KEEP } from './wizard-duel.ts';
+import { KEEP, keepGates, type WizardDuel } from './wizard-duel.ts';
 import { ARMOURY, THRONE, stairWindow, type UpperPlan } from './upper-castle.ts';
 import { KeyDoor } from './key-door.ts';
 
@@ -38,9 +38,13 @@ export function buildKeep(solid:Uint8Array) {
   // Only the east ladder breaks through the throne room floor.
   for(let y=KEEP.throne-3;y<HEIGHT;y++){
     solid.fill(Material.Bedrock,y*WIDTH,(y+1)*WIDTH);
-    if(y>=KEEP.throne && y<53)solid.fill(Material.Air,6+y*WIDTH,KEEP.wall+y*WIDTH);
+    if(y>=KEEP.throne && y<53)solid.fill(Material.Air,KEEP.portal-4+y*WIDTH,KEEP.wall+y*WIDTH);
     if(y>=KEEP.throne+4)solid[84+y*WIDTH]=Material.Bedrock;
     if(y<KEEP.throne)solid.fill(Material.Air,89+y*WIDTH,92+y*WIDTH);
+  }
+  for(const {x,y} of keepGates){
+    const ceiling=y===floor ? KEEP.throne-3 : 53;
+    for(let j=y+5;j<ceiling;j++)solid[Math.floor(x)+j*WIDTH]=Material.Bedrock;
   }
   for(let y=floor-1;y<HEIGHT;y++) solid.fill(Material.Bedrock,KEEP.wall+y*WIDTH,(y+1)*WIDTH);
 }
@@ -67,6 +71,7 @@ export class CastleHall {
   private clock=0;
   apparition=-1;
   private readonly floors:RAPIER.Collider[];
+  readonly wards;
 
   constructor(world:RAPIER.World,upper?:UpperPlan) {
     this.upper=upper;
@@ -77,8 +82,29 @@ export class CastleHall {
     this.axes=this.layout.axes.map(x=>({x,angle:0}));
     const box=(x:number,y:number,w:number,h:number)=>world.createCollider(
       RAPIER.ColliderDesc.cuboid(w/2,h/2).setTranslation(x,y).setFriction(0));
+    this.wards=upper ? [] : keepGates.map(({x,y})=>{
+      const barrier=box(x,y+2.5,.84,5);
+      const closed=x===KEEP.prisonGate;
+      barrier.setEnabled(closed);
+      return {x,y,barrier,closed,lift:closed?0:1};
+    });
     this.floors=this.panels.map(({x})=>box(x+hatchWidth/2,floor-.13,hatchWidth+.24,.26));
     for(const bar of upper?.bars ?? []) box(bar.x+.5,bar.y+bar.h/2,.84,bar.h);
+  }
+
+  // Seal the approach behind the player. A retry must clear the barrier
+  // immediately, before the first movement step at the checkpoint.
+  sealCourt(duel:WizardDuel,reset=false){
+    for(const ward of this.wards){
+      const closed=ward.x===KEEP.prisonGate ? duel.throne!=='won' :
+        ward.x===KEEP.wizardGate ? duel.throne==='wizard' && duel.engaged :
+        duel.throne==='guards' || duel.throne==='king';
+      if(closed!==ward.closed){
+        ward.closed=closed;
+        ward.barrier.setEnabled(closed);
+      }
+      if(reset)ward.lift=closed?0:1;
+    }
   }
 
   get checkpoint() {
@@ -134,6 +160,12 @@ export class CastleHall {
       this.shattered=false;
     }
     this.clock+=dt;
+    for(const w of this.wards){
+      const before=w.lift;
+      w.lift=w.closed ? Math.max(0,w.lift-dt*4) : Math.min(1,w.lift+dt*2);
+      if(before>0 && !w.lift)this.events.push({type:'drop',x:w.x,y:w.y});
+      if(!before && w.lift>0)this.events.push({type:'release',x:w.x,y:w.y});
+    }
     if(this.upper?.map.id===235){
       // The wizard watches from the landing, then vanishes before we can reach him.
       if(this.apparition<0 && p.y>41.8 && p.x>37){

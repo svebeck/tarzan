@@ -194,8 +194,17 @@ test('desert temple panels at the same depth never overlap',()=>{
 });
 
 test('desert scenery can build and animate every map, including the oasis palms',t=>{
-  const ctx={fillRect(){},clearRect(){}};
-  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  let oilFrames=0;
+  globalThis.document={createElement:()=>({
+    getContext(){return {canvas:this,fillRect(){},clearRect(){},
+      drawImage(sheet,x,y,w,h,dx,dy,dw,dh){
+        assert.ok(x>=0 && x+w<=sheet.width && y>=0 && y+h<=sheet.height);
+        assert.equal(dw,w);
+        assert.equal(dh,h);
+        oilFrames++;
+      }
+    };}
+  })};
   t.after(()=>delete globalThis.document);
   for(const {id} of [...duneChapters,...desertMaps]) {
     const chapter=storyChapter(id,[]);
@@ -204,6 +213,7 @@ test('desert scenery can build and animate every map, including the oasis palms'
     scenery.terrainChanged(chapter.level.layout.solid);
     for(const time of [0,3,4]) scenery.update(time,50,26,50,15,false,0);
   }
+  assert.ok(oilFrames>0,'the burner maps draw fire during the active phase');
 });
 
 test('returning players visit just the new desert stops in order and keep their old times',()=>{

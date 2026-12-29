@@ -2,7 +2,7 @@ import type {BossIntro} from './boss-intro.ts';
 import * as T from 'three';
 import {glow} from './art.ts';
 import {ART_PIXELS as px,CAMERA_LIFT,CAMERA_DISTANCE} from './render-scale.ts';
-import {burstAt,revealSeconds,type BossEnding} from './boss-ending.ts';
+import {burstAt,type RewardReveal,type BossEnding} from './boss-ending.ts';
 import type {BossId} from './enemy-catalog.ts';
 
 // Pale cores, saturated edges. Each scattering motif is plotted at native scale.
@@ -87,7 +87,7 @@ export function bossEndingArt(texture:T.Texture){
       }
     }
   }
-  function update(scene?:BossEnding,drop?:{x:number;y:number;age:number},intro?:BossIntro){
+  function update(scene?:BossEnding,drop?:RewardReveal,intro?:BossIntro){
     group.visible=!!scene || !!drop || !!intro;
     if(!group.visible)return;
     flash.visible=!!scene;
@@ -99,7 +99,7 @@ export function bossEndingArt(texture:T.Texture){
       return;
     }
     if(drop){
-      const f=drop.age/revealSeconds;
+      const f=drop.age/drop.duration;
       aura.material.color.setHex(0xffca52);
       aura.material.opacity=1-f;
       aura.scale.setScalar(4.6-f*1.6);

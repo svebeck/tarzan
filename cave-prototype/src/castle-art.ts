@@ -1,6 +1,8 @@
 import { pixelRig } from './forest-enemies.ts';
 import { snapActor } from './render-scale.ts';
-import { KEEP } from './wizard-duel.ts';
+import { throne } from './abyss-art.ts';
+import { panel } from './woodland-art.ts';
+import { KEEP, keepGates } from './wizard-duel.ts';
 import { hallLayout, hatchWidth, axeLength, type CastleHall } from './castle.ts';
 import type { UpperPlan } from './upper-castle.ts';
 import { upperArt } from './upper-art.ts';
@@ -63,6 +65,28 @@ export function castleArt(upper?:UpperPlan) {
   const layout=hallLayout(upper);
   const {group,piece}=pixelRig();
   if(upper) upperArt(group,upper);
+  else group.add(throne(KEEP.seat,KEEP.throne));
+
+  const wards=upper ? [] : keepGates.map(({x,y})=>{
+    const {rect:r,mesh}=panel(group,x,y,.62,1,5,22);
+    const ink='#180f21',iron='#49405a',gold='#de8b38',light='#ffdf86';
+    for(const u of [1,9,17]){
+      r(u,5,4,105,ink);r(u+1,5,2,105,iron);r(u+1,5,1,105,'#9991ab');
+      for(let j=0;j<4;j++)r(u+1-j,2*j,2+j*2,2,ink);
+      r(u,5,4,2,gold);r(u+1,2,2,3,light);
+    }
+    for(const v of [8,46,84]){
+      r(0,v,22,7,ink);r(0,v+2,22,4,'#743539');r(0,v+5,22,1,gold);
+      for(const u of [2,10,18])r(u,v+3,2,2,light);
+    }
+    const {rect:b}=panel(group,x,y+4.9,.7,1.64,1.27,22);
+    b(7,10,22,18,ink);b(9,10,18,17,iron);b(11,10,14,16,'#342138');
+    b(0,0,36,12,ink);b(1,2,34,8,iron);b(2,8,32,2,gold);b(4,2,28,1,gold);
+    for(const u of [5,15,25]){
+      b(u,3,6,6,ink);b(u+1,4,4,4,gold);b(u+2,6,2,2,light);
+    }
+    return {mesh,base:mesh.position.y};
+  });
   const base=KEEP.floor*22;
   const doors=layout.doors.map((gate,i)=>{
     const keyHeight=gate.keyY;
@@ -130,6 +154,13 @@ export function castleArt(upper?:UpperPlan) {
     return {rod,head,mount,flash};
   });
   return {group,update(hall:CastleHall,time:number) {
+    wards.forEach(({mesh,base},i)=>{
+      const lift=Math.round(hall.wards[i].lift*110)/110;
+      mesh.visible=lift<1;
+      mesh.position.y=base+lift*2.5;
+      // Crop the bars at the lintel without stretching their pixel art.
+      mesh.scale.y=mesh.material.map!.repeat.y=1-lift;
+    });
     doors.forEach(({view,token,glint},i)=>{
       const gate=hall.doors[i];
       view.update(gate);

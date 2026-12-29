@@ -3,7 +3,13 @@ import { PatrolMonster } from './patrol-monster.ts';
 
 type Point=RAPIER.Vector;
 type Bolt={position:Point;direction:Point;remaining:number};
-export const KEEP={floor:27,west:77,east:84,throne:41,cage:15,portal:9,wall:94};
+export const KEEP={floor:27,west:77,east:84,throne:41,seat:59,cage:47,portal:41,wall:94,
+  wizardGate:72.5,courtGate:79.5,prisonGate:51.5};
+export const keepGates=[
+  {x:KEEP.wizardGate,y:KEEP.floor},
+  {x:KEEP.courtGate,y:KEEP.throne},
+  {x:KEEP.prisonGate,y:KEEP.throne}
+];
 
 export type WizardArena=Pick<typeof KEEP,'floor'|'west'|'east'>;
 

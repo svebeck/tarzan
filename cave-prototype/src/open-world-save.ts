@@ -76,7 +76,11 @@ export function resumeWorld(seed:number,save?:WorldSave) {
         // hole through a new structural wall from a pre-expansion save.
         const newOre=next.solid[j]===Material.Tungsten && base.solid[i]!==Material.Tungsten;
         if(edited && next.solid[j]!==Material.Bedrock && !newOre && i>=2*worldWidth)next.solid[j]=solid[i];
-        if(!next.solid[j] && (edited || water[i]!==base.water[i] || lava[i]!==base.lava[i] || swamp[i]!==base.swamp![i])){
+        // The old upwelling and open sea occupied the new dry shelf.
+        // Keep the new waterlines inside the two sealed rock chambers.
+        const cove=save.version<41 && j%worldWidth>=11 && j%worldWidth<(save.version<39 ? 47 : 40) &&
+          j>=(depth+80)*worldWidth && j<(depth+94)*worldWidth;
+        if(!cove && !next.solid[j] && (edited || water[i]!==base.water[i] || lava[i]!==base.lava[i] || swamp[i]!==base.swamp![i])){
           next.water[j]=water[i];next.lava[j]=lava[i];next.swamp![j]=swamp[i];
         }
         if(next.solid[j])next.water[j]=next.lava[j]=next.swamp![j]=0;

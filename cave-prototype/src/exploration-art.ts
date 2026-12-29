@@ -3,11 +3,14 @@ import {depthArt,enhancements} from './depths-art.ts';
 import {buriedShell} from './mine-echo-art.ts';
 import {pit} from './abyss.ts';
 import {glow} from './art.ts';
-import {spriteMap,spritePart} from './pixel-sheet.ts';
+import {campfire} from './fire-art.ts';
+import {spritePart} from './pixel-sheet.ts';
 import {alignActorSprites} from './pixel-sheet.ts';
 import {framedPickup,positionPickup} from './gear-art.ts';
 import {portalEffect} from './portal-effect.ts';
 import {liftingGateArt} from './cave-trial-art.ts';
+import {boardingHatches,bootVault,deck} from './coastal-pass.ts';
+import {panel} from './woodland-art.ts';
 import {bolts,portals} from './relic-portals.ts';
 import {runePixels} from './tomb.ts';
 import {pixelRig} from './forest-enemies.ts';
@@ -111,39 +114,6 @@ function socketRim(color:string){
 export const heartPixels=icons.heart;
 export const mapPixels=icons.map;
 export const safetyPixels=[icons.tank,icons.thermo];
-// The same log bed and three cels are shared by every resting place.
-export const hearth=[
-  '....kkkk..........kkkk....',
-  '...kpcBBkk......kkBCcBk...',
-  '..kcycBBbbkk..kkbBBccgck..',
-  '..kgbbcBBbbCCCkBBccBbbBk..',
-  '...kkbBccOggggOOcBBbkkk...',
-  '..kkmmkkbBCggCBbkkmmMkk...',
-  '.kMhhMmkkcBCCBkkmMhhMmdk..',
-  'kMmmmddkMhMkkMhhMmddmmMmk.',
-  'kddkkkdmMmmdkmmmdkkkdddk..',
-  '.kk...kkdddkdddddkk.kkk...',
-  '........kkkkkkkkk.........'
-];
-export const tongues=[
-  [
-    '................','.........O......','........O.......','.......CO.......',
-    '.......OgC......','...O..COgO......','......OgyO...O..','....C.OyygO..C..',
-    '...COOgwwygCOC..','...OggwwwwgOgO..','..COygwwwwgygO..','..OgyyywwwyygC..',
-    '...OgyyyyyygOC..','...COggyyyyOC...','....COOgggOC....','......CCCCC.....'
-  ],[
-    '......C.........','......O.........','......OO........','...O...gO.......',
-    '.......OgO......','......COyO..O...','....OOOgygC.....','...COgOyygO..C..',
-    '..COygyywyO.O...','..OgwwywwyOOgO..','..COywwwwyyygC..','...OyywwwyygOC..',
-    '...COyyyyyygO...','....OggyyggOC...','.....COggOOC....','......CCCCC.....'
-  ],[
-    '................','................','.....O..........','...........O....',
-    '.......O..O.....','......OO..O.....','..C..COgOggC....','..O.COyygygO....',
-    '..OOggywwygOC...','..COgyywwwygOO..','..OyywwwwwyggC..','..CgyywwwyygO...',
-    '...OggyyyyygOC..','...COggyyyggC...','....COOgggOC....','......CCCCC.....'
-  ]
-];
-
 export function treasurePixels(t:typeof treasures[number]){
   if('rows' in t)return runePixels(t);
   return icons['icon' in t ? t.icon : t.label==='Heart container' ? 'heart' : t.id];
@@ -154,6 +124,23 @@ export function explorationArt(texture:T.Texture){
   const crown=treasures.find(item=>item.id==='crown')!;
   const shell=buriedShell(group,texture,crown.x,pit.floor-.9);
   const vaultTrim=royalSockets(),depths=depthArt(group);
+  const {gate,bed,plate}=bootVault;
+  const grate=liftingGateArt(group,{x:gate,bottom:bed,top:bed+3,width:.84});
+  const pedal=panel(group,plate,bed-.09,.9,2,8/22,22);
+  const pad=pedal.rect;
+  pad(0,0,44,7,'#191329');pad(2,2,40,4,'#a75728');pad(2,5,40,2,'#ffcb56');
+  for(let i=5;i<41;i+=7)pad(i,2,3,3,'#ffef9d');
+  const link=panel(group,(gate+plate)/2,bed-.12,.87,plate-gate,5/22,22).rect;
+  for(let i=0;i<55;i+=6){
+    link(i,0,7,5,'#211731');link(i+1,1,5,3,'#db8733');link(i+2,2,3,1,'#392131');
+  }
+  const hatches=boardingHatches.map(({x,width})=>{
+    const hatch=panel(group,x,deck-.32,.8,width,.32,22);
+    const w=width*22;
+    hatch.rect(0,0,w,7,'#11121e');hatch.rect(1,1,w-2,5,'#414857');hatch.rect(1,5,w-2,1,'#afc4ce');
+    for(let i=3;i<w-1;i+=18)hatch.rect(i,1,2,3,'#8194a4');
+    return hatch.mesh;
+  });
   group.add(vaultTrim.group);
   const shutters=bolts.map(({x,y,inside,height})=>{
     const lift=liftingGateArt(group,{x,bottom:y,top:y+height,width:.84});
@@ -215,17 +202,10 @@ export function explorationArt(texture:T.Texture){
     }
     group.add(item);return item;
   });
-  const flames=tongues.map(spriteMap);
   const fires=camps.map(c=>{
-    const base=spritePart([hearth,26,11,13,11]);
-    base.position.set(c.x,c.y-.09,-.22);
-    const fire=new T.Mesh(new T.PlaneGeometry(16/22,16/22).translate(0,8/22,0),
-      new T.MeshBasicMaterial({map:flames[0],alphaTest:.5}));
-    fire.position.set(0,6/22,.02);
-    const halo=glow(texture,0xff6821,2.7,2.5,0,.53,.04,.6);
-    base.add(fire,halo);
-    group.add(base);
-    return {fire,halo};
+    const fire=campfire(texture,c.x,c.y);
+    group.add(fire.base);
+    return fire;
   });
   // A pair of royal standards frame the King's reward on the vault floor.
   for(const x of [335.5,342.5]){
@@ -264,6 +244,9 @@ export function explorationArt(texture:T.Texture){
     }
     depths(g,x,y,time);
     shutters.forEach((show,i)=>show(e.shortcuts[i].door.lift));
+    for(const mesh of hatches)mesh.visible=e.cove.sealed;
+    grate(e.cove.grate.lift);
+    pedal.mesh.position.y=bed+.21-(g.owned.has('gravityBoots') && !e.cove.trapped ? .17 : 0);
     for(const {gate,rig,socket,field,halo} of gates){
       const visible=Math.abs(gate.from.x-x)<40 && Math.abs(gate.from.y-y)<26;
       rig.group.visible=visible;
@@ -279,12 +262,7 @@ export function explorationArt(texture:T.Texture){
       items[i].visible=e.available(t.id);
       if(items[i].visible)positionPickup(items[i],t.x,t.y,time,i,pickupFrames,1.3);
     }
-    fires.forEach(({fire,halo},i)=>{
-      const lit=e.camp===i;
-      fire.material.map=flames[Math.floor(time*8+i)%flames.length];
-      fire.scale.set(lit ? 1.25 : 1,lit ? 1.38 : 1,1);
-      halo.material.opacity=(lit ? .86 : .56)+.1*Math.sin(time*13+i);
-    });
+    fires.forEach((fire,i)=>fire.update(time,e.camp===i));
     wing.group.visible=e.gliding && !g.dead;
     wing.group.position.set(x,y+1.05,1.6);
   }};
@@ -356,13 +334,15 @@ export function usurper(){
   const {group}=king,death=deathFinish(group);
   alignActorSprites(group);
   return {group,update(m:PatrolMonster,time:number,seated=false,age=-1,volley=0,salute=0){
-    group.visible=m.visible;if(!m.visible)return;
+    group.visible=seated || m.visible;if(!group.visible)return;
+    if(seated)death.reset();
     const t=m.attackTime ?? -1,hit=m.rules.windup;
     const strike=T.MathUtils.smoothstep(t,hit-.2,hit)-T.MathUtils.smoothstep(t,hit+.17,hit+.7);
     const wind=salute || T.MathUtils.smoothstep(t,0,hit-.2)-T.MathUtils.smoothstep(t,hit-.2,hit);
     const collapse=age<0?0:T.MathUtils.smoothstep(age,1.47,2.1);
-    group.scale.set(-m.facing,1,1);
-    group.position.set(m.x,m.y,1.12);
+    group.scale.set(seated ? -1 : -m.facing,1,1);
+    const anchor=seated ? m.spawnPoint : m;
+    group.position.set(anchor.x,anchor.y,1.12);
     group.rotation.z=collapse*1.49;
     group.position.y+=collapse*.85;
     for(const boot of boots)boot.visible=seated;
@@ -376,7 +356,7 @@ export function usurper(){
     crown.position.y=(age>=0 ? 31 : 34+Math.round(Math.sin(time*4)+m.hitFlash*3))/22;
     mace.rotation.z=seated?-.36:.46-.93*wind+1.62*strike+collapse-.92*brace+.72*charge;
     mace.material.color.setRGB(1+charge*3+heavy*3,1-.54*wind+.5*brace,1-.76*wind+brace-.68*charge);
-    if(age<0){
+    if(age<0 && !seated){
       if(!m.hearts)topple(group,m,1.15,.59);
       death.enemy(m);
     }else if(age>2.12)group.visible=false;

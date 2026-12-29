@@ -1,13 +1,14 @@
 import * as T from 'three';
 import type {LightField} from './light-field.ts';
 import {depth} from './world-depth.ts';
-import {glow} from './art.ts';
+import {glow,LIQUID_FRONT} from './art.ts';
 import {underworldArt} from './underworld-art.ts';
 import {deepPanorama} from './deep-panorama.ts';
 import {citadelArt} from './citadel-art.ts';
 import {keep,regions,worldWidth,citadel} from './open-world.ts';
 import {trailProp,type Brazier} from './trail-art.ts';
-import {snapPixel} from './render-scale.ts';
+import {ART_PIXELS,snapPixel} from './render-scale.ts';
+import {pixelMap} from './pixel-sheet.ts';
 import {sunTombArt,takeoffMarkers} from './desert-art.ts';
 import {launch} from './sun-tomb.ts';
 import {galleon} from './world-boss-art.ts';
@@ -18,6 +19,43 @@ import type {Environment} from './environments.ts';
 
 type Sky=Environment|'cave'|'snow';
 
+// One static layer behind the rock. The bases extend into permanent
+// bedrock so the bevels hide the roots without covering the miner.
+function tidePools(root:T.Group){
+  const {rect}=panel(root,30,79,LIQUID_FRONT+.012,36,13,ART_PIXELS);
+  for(const [x,y,size] of [
+    [13.5,85,15],[16.4,83,22],[19.1,81,18],[21.5,80,31],[22.1,80,19],
+    [24.4,80,13],[27.4,81,21],[31.2,80,28],[35.8,83,26],[39.3,85,14],
+    [21.7,85,13],[24.4,85,9],[31.7,85,19],[32.2,85,13],[43.9,86,17]
+  ]){
+    const u=Math.round((x-12)*ART_PIXELS),v=(y-79)*ART_PIXELS-4;
+    for(let blade=-2;blade<=2;blade++){
+      const height=Math.round(size*(1-.23*Math.abs(blade)) + 3*Math.sin(u+blade));
+      for(let i=0;i<height;i++){
+        const t=i/height;
+        const drift=Math.round(blade*(1+3*t)+1.6*Math.sin(u+blade+i*.32));
+        const w=i>=height-2 ? 1 : 3;
+        rect(u+drift,v+i,w,1,t<.4?'#0c303e':'#116059');
+        if(w===3)rect(u+drift,v+i,1,1,t<.5?'#14565b':'#42a786');
+      }
+    }
+  }
+  const fan=[
+    '  p        p  ','  c   p    c  ','p c   c   pc p',' cc p c   c c ',
+    '  cc cc p ccc ','   cc c c c   ',' p  c c cc  p ',' cc ccc c  cc ',
+    '  cccc  ccc   ','    bcccc     ','      bb      ','    bbbb      '
+  ];
+  for(const [x,y] of [[15.8,83],[20.7,80],[23.9,80],[28.1,81],[30.5,80],[32.4,85],[35.55,83]]){
+    const u=Math.round((x-12)*ART_PIXELS),v=(y-79)*ART_PIXELS;
+    fan.forEach((row,j)=>{
+      for(let i=0;i<row.length;i++){
+        const c=row[i];
+        if(c!==' ')rect(u+i-7,v+9-j,1,1,c==='p'?'#ffbf95':c==='c'?'#df6780':'#812f63');
+      }
+    });
+  }
+}
+
 // One parallax panorama spans the viewport. The buried layer follows the
 // original ground, even after the player mines a shaft straight through it.
 export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,brazier:Brazier) {
@@ -27,11 +65,12 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
   const castleView=citadelArt(root);
   const underground=underworldArt(root,light);
   const rock=fetchSky('cave');
+  const grotto=pixelMap(new T.TextureLoader().load(new URL('./assets/emberdeep/sea-cave.webp',import.meta.url).href));
   const heights=new T.DataTexture(new Uint8Array(worldWidth),worldWidth,1,T.RedFormat);
   // Interpolate the depth mask across slopes, never the pixel art itself.
   heights.minFilter=heights.magFilter=T.LinearFilter;
   const uniforms={
-    west:{value:rock},east:{value:rock},cave:{value:rock},castle:{value:rock},
+    west:{value:rock},east:{value:rock},cave:{value:rock},castle:{value:rock},grotto:{value:rock},
     depths:{value:deepPanorama()},heights:{value:heights},view:{value:new T.Vector4()},border:{value:0},
     castleBounds:{value:new T.Vector4(keep.left,-depth+8,keep.right,keep.top)}
   };
@@ -44,7 +83,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      uniform sampler2D west,east,cave,castle,heights,depths;
+      uniform sampler2D west,east,cave,castle,heights,depths,grotto;
       uniform vec4 view,castleBounds;
       uniform float border;
       varying vec2 coord;
@@ -123,6 +162,15 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
           }
           color=mix(color,deep,smoothstep(0.,4.,depth));
         }
+        // Anchor the arches to the rock. Leave daylight at the two
+        // openings and fade through the solid walls around the vault.
+        if(p.x>11. && p.x<48. && p.y>79. && p.y<94.){
+          float rim=smoothstep(11.,13.,p.x)*(1.-smoothstep(47.,48.,p.x));
+          float roof=91.+2.*smoothstep(35.,42.,p.x);
+          float mask=rim*smoothstep(79.,80.,p.y)*(1.-smoothstep(roof-1.,roof+1.,p.y));
+          vec2 uv=(p-vec2(10.,79.))/vec2(39.,15.6);
+          color=mix(color,texture2D(grotto,uv).rgb,mask);
+        }
         // Overlap the two castle footprints across the entire stairwell.
         // Both sample the same world coordinates in the shared gallery.
         float side=min(p.x-${citadel.left}.,${citadel.right}.-p.x);
@@ -195,6 +243,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
       root.add(lip);
       boards.push({group:lip,cell:Math.floor(launch.takeoff)+(launch.top-1)*worldWidth});
       galleon(root,true);
+      tidePools(root);
       // Mooring piles behind the water leave room to swim under the pier.
       const {rect:pile}=panel(root,53.5,86,.48,3,7,12);
       for(const x of [3,26]){
@@ -212,10 +261,8 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
       lamp(3,3,10,10,'#f87819');lamp(5,4,6,9,'#ffec6e');lamp(6,5,4,7,'#fffadb');
       for(const y of [2,14])lamp(3,y,10,1,'#ecad4e');
       const {rect:rail}=panel(root,29,94.7,-.15,2,1,16);
-      rail(0,0,23,5,'#2d1021');rail(0,2,23,2,'#e79542');
-      const {rect:dock}=panel(root,36,94.7,-.15,3,1,16);
-      dock(0,0,48,5,'#2d1021');dock(1,2,46,2,'#e79542');
-      for(const [left,right,y] of [[15,19,105],[19,25,101],[62,71,96],[52,55,94],[40,42,95]]){
+      rail(0,0,23,5,'#11101d');rail(0,2,23,2,'#a8b5bd');
+      for(const [left,right,y] of [[62,71,96],[52,55,94],[40,42,95]]){
         timberWalk(root,{left,right,y,bridge:false},boards,worldWidth);
       }
       canopyTrees(root,profile,boards);
@@ -273,7 +320,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
   function update(cx:number,cy:number,halfWidth:number,halfHeight:number,bridgeAngle:number,time:number,cityDrop:number) {
     if(cy-halfHeight<depth)underground.animateWater(time,cityDrop);
     cy-=depth;
-    if(cx>300 && cx<405 && cy<104)for(const flame of flames)flame.update(Math.floor(time*12));
+    if(cx>300 && cx<405 && cy<104)for(const flame of flames)flame.update(time);
     castleView.update(cx,cy,bridgeAngle);
     const right=borders.reduce((a,b)=>Math.abs(cx-a.start)<Math.abs(cx-b.start) ? a : b);
     const left=regions[regions.indexOf(right)-1];
@@ -284,6 +331,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     uniforms.west.value=ready;
     uniforms.east.value=east.image ? east : ready;
     uniforms.castle.value=castle.image ? castle : rock;
+    uniforms.grotto.value=grotto.image ? grotto : rock;
     // Start the foothills before the ascent, clear of the temple facade.
     uniforms.border.value=right.start-(right.sky==='snow' ? 3 : 0);
     const h=2*Math.max(halfHeight+1.35,(halfWidth+3)*9/16);

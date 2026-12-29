@@ -111,9 +111,10 @@ export function environmentLevel(map:Environment|JunglePlan,startingGear:readonl
      {kind:'archer',x:33.5,y:exit,left:33.5,right:33.5},
      {kind:'vampire',x:44.5,y:exit,left:42,right:46.8},
      {kind:'axeman',x:58,y:exit,left:56.8,right:59.5},
-     {kind:'knight',x:66,y:KEEP.throne,left:20,right:77},
-     {kind:'knight',x:57,y:KEEP.throne,left:20,right:77},
-     {kind:'knight',king:true,x:36,y:KEEP.throne,left:19,right:77}] : [];
+     {kind:'knight',blackKnight:true,x:67,y:KEEP.throne,left:53,right:77},
+     {kind:'knight',blackKnight:true,x:61.5,y:KEEP.throne,left:53,right:77},
+     {kind:'knight',king:true,x:KEEP.seat,y:KEEP.throne,left:53,right:77,
+       shockBounds:{left:KEEP.prisonGate,right:KEEP.courtGate}}] : [];
   return {
     environment,name,objective,outdoors:true,portal:{x:castle ? KEEP.portal : environment==='island' ? 67.5 : jungle?.exit ?? 52.5,y:(castle?KEEP.throne:exit)+.88},
     level:{layout:{solid,water,lava,swamp,waterline},

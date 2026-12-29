@@ -1,7 +1,7 @@
 import {buildDrain} from './great-drain.ts';
 import {growHighBoughs} from './high-boughs.ts';
 import {divideRegions,linkEquipmentRoutes} from './expedition-regions.ts';
-import {coastalPass} from './coastal-pass.ts';
+import {bootVault,coastalPass} from './coastal-pass.ts';
 import {foundry,carveBorerGallery} from './iron-centipede.ts';
 import {firstDescent} from './first-descent.ts';
 import { type Patrol, type PatrolKind, patrol, bossPatrol } from './enemy-catalog.ts';
@@ -87,7 +87,7 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
   if(x>=594 && x<613 && y>=119)return 'High camp';
   if(x>=613 && y>=122)return 'Bellwing summit';
   if(x<30 && y>=94)return y>=100 ? 'Crow’s nest' : 'The Silent Bell';
-  if(x>=30 && x<46 && y>80 && y<93)return 'Sunken vault';
+  if(x>=12 && x<47 && y>80 && y<93)return 'Sunken vault';
   if(x>=30 && x<68 && y>=91)return 'Smuggler’s cove';
   if(y>=ground-3) return surfaceRegion(x).name;
   if(x>=keep.left && x<keep.right && y>=keep.bottom && y<keep.top) return 'Castle dungeons';
@@ -103,8 +103,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38;
-export const worldVersion=38;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42;
+export const worldVersion=42;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -551,7 +551,11 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
       if(l.x===81 || l.x===30)l.landing=true;
     }
     ladders.splice(ladders.findIndex(l=>l.x===35),1);
-    coastalPass(surface,box,fillWater);
+    coastalPass(surface,box,fillWater,version);
+    if(version>=39){
+      ladders.find(l=>l.x===30)!.bottom=version>=41 ? 87 : version>=40 ? 92 : 94;
+      ladders.push({x:4,bottom:91,top:95,landing:true});
+    }
     shaft(116,93,96);
     ladders.push({x:121,bottom:93,top:96,landing:true});
   }
@@ -619,7 +623,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     webSpider:{x:163,y:39,left:151,right:174,arenaLeft:148,dropSpots:[{x:151,y:39.8},{x:174,y:39.8}]},
     surface,layout:{width,height,solid,water,lava,swamp},ladders,patrols,crates:[],
     spawn:{x:141.5,y:99},startingGear:[],
-    pickups:[{kind:'shovel',x:146,y:98.8},{kind:'pickaxe',...(mine?toolCache:{x:157.5,y:94.8})},{kind:'gravityBoots',x:41,y:version>=30 ? 86.8 : 81.8},
+    pickups:[{kind:'shovel',x:146,y:98.8},{kind:'pickaxe',...(mine?toolCache:{x:157.5,y:94.8})},{kind:'gravityBoots',...version>=39 ? bootVault.boots : {x:41,y:version>=30 ? 86.8 : 81.8}},
       {kind:'ballBoost',x:338.5,y:77.5}],
     driftwood:coast ? [48.6,59.8].map(x=>({x,y:93.16})) : undefined,
     ziplines:coast ? [...canopyLines(version>=30),{left:22,right:65,start:104,end:99}] : canopy ? canopyLines() : [{left:177,right:224,start:119,end:105}]
@@ -635,7 +639,8 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
       enemy('wolf',193,119,1);
       enemy('bandit',202,118,2);
       enemy('thornBeetle',163,127,2);
-      enemy('puffer',30,85,2);
+      if(version>=39)enemy('puffer',version>=41 ? 8 : 22,89,2);
+      else enemy('puffer',30,85,2);
       enemy('sunfin',49,91.7,2.6);
     }
     expandWorld(level,seed,floors,version>=14);
@@ -671,6 +676,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(version>=21)reinforceFloor(layout,361,382,burialChamber.y-2,burialChamber.y);
     // Preserve the flooded city's surfacing ledge and the floating log crossing.
     if(version>=19)recessPools(level.layout,(left,right,top)=>
+      (version>=40 && left===29 && top===91+depth) ||
       (top===drownedCity.top && left<drownedCity.right && right>drownedCity.left) ||
       !!level.driftwood?.some(log=>Math.floor(log.y)===top && log.x>=left && log.x<right));
     // Powder left in the mine, with small seams on the lips of the deeper drifts.

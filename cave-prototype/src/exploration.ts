@@ -12,6 +12,7 @@ import {depth,raised,deepCamps} from './world-depth.ts';
 import type { Game } from './game.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import {KeyDoor} from './key-door.ts';
+import {Cove,deck} from './coastal-pass.ts';
 import {bolts,portalAt,relicClues,safeLanding,socketFor,type Passage} from './relic-portals.ts';
 import {insideVault,vault} from './royal-vault.ts';
 import {seals,sealFlightTime,type SealId} from './royal-seals.ts';
@@ -99,6 +100,7 @@ export class Expedition {
   readonly purse=new Purveyor();
   readonly relics=new Set<Relic>();
   readonly shortcuts;
+  readonly cove:Cove;
   openedShortcut?:KeyDoor;
   readonly discovered=new Set<string>();
   readonly installed=new Set<typeof finds[number]['id']>();
@@ -118,6 +120,7 @@ export class Expedition {
   private echoAt=0;
   constructor(game:Game) {
     this.tomb=new Tomb(game);
+    this.cove=new Cove(game);
     this.abyss=new Abyss(game);
     this.shortcuts=bolts.map(b=>({...b,door:new KeyDoor(game.physics,b.x,b.y,b.height)}));
     this.chart=new Uint8Array(game.cave.solid.length);
@@ -142,6 +145,7 @@ export class Expedition {
       cityDrained:this.city.opened,draining:this.city.busy,tombSockets:[...this.tomb.fitted],installed:[...this.installed],socketed:[...this.socketed]};
   }
   onDeath(game:Game){
+    this.cove.reset();
     this.purse.drop(game);
     this.fitting=this.prize=this.newReward=undefined;
     this.boltClick=this.gliding=false;
@@ -160,6 +164,12 @@ export class Expedition {
   victory(game:Game,arena:Encounter,restoring=false) {
     if(this.won.has(arena.id))return;
     this.won.add(arena.id);
+    if(arena.id==='captain'){
+      this.cove.seal(false);
+      const door=this.shortcuts.find(s=>s.id==='sea')!.door;
+      if(restoring)door.restoreOpen();
+      else door.unlocked=true;
+    }
     if(!restoring && arena.id!=='centipede')game.gainBossHeart({x:arena.x,y:arena.y+1.4});
     const seal=seals.find(s=>s.id===arena.id);
     if(seal && !restoring){
@@ -184,6 +194,11 @@ export class Expedition {
     if(!boss)return;
     const arena=this.bosses.get(boss)!;
     if(!boss.hearts)this.victory(game,arena);
+    if(arena.id==='captain' && boss.hearts){
+      this.cove.seal(false);
+      const door=this.shortcuts.find(s=>s.id==='sea')!.door;
+      if(door.unlocked)door.restoreOpen();
+    }
     boss.resetBoss();
     if(arena.id==='webSpider'){
       game.webs?.clear();
@@ -295,7 +310,16 @@ export class Expedition {
     }
     this.updateSeals(game,p,dt);
     this.openedShortcut=undefined;
-    for(const {door,x,inside} of this.shortcuts){
+    if(this.cove.step(game,p,dt)){
+      this.openedShortcut=this.cove.grate;
+      this.notice='Grate open · Follow the lower tunnel left and surface.';
+      this.revision++;
+    }
+    for(const {id,door,x,inside} of this.shortcuts){
+      if(id==='sea' && this.cove.sealed){
+        if(door.lift>0)door.setLift(Math.max(0,door.lift-4*dt));
+        continue;
+      }
       if(door.lift===1)continue;
       if(door.step(game.physics,p,p.y-game.footOffset,(p.x-x)*inside>0,dt)){
         this.openedShortcut=door;
@@ -306,6 +330,10 @@ export class Expedition {
     if(gate && game.grounded)this.discover(gate);
     let next:PatrolMonster|undefined;
     for(const [boss,a] of this.bosses) {
+      if(a.id==='captain' && this.active===boss && boss.hearts && p.x<31.5 && p.y>=deck-.4 && p.y<deck+18){
+        next=boss;
+        break;
+      }
       // Keep the lair engaged on the landing until the player steps off
       // the cliff. A mauling can throw the hero straight through the camp.
       if(a.id==='bear' && this.active===boss && boss.hearts &&
@@ -344,6 +372,10 @@ export class Expedition {
     if(next!==this.active) {
       this.leave(game);
       this.active=next;
+      if(next?.boss==='captain'){
+        this.cove.seal(true);
+        this.openedShortcut=this.shortcuts.find(s=>s.id==='sea')!.door;
+      }
     }
     if(!this.heardLocksmith && !this.won.has('wizard') && p.x>=288 && p.x<=314 && p.y>=103+depth && p.y<112+depth){
       this.heardLocksmith=true;
@@ -413,7 +445,8 @@ export class Expedition {
     if(atTomb(p.x,p.y))return this.tomb.hint(game);
     const gate=portalAt(p);
     if(gate && game.grounded)return this.portalHint(game,gate);
-    if(this.shortcuts.some(s=>s.door.needsKey && Math.abs(s.x-p.x)<1.1))return 'Bolted from the other side.';
+    const locked=this.shortcuts.find(s=>s.door.needsKey && Math.abs(s.x-p.x)<1.1);
+    if(locked)return locked.id==='sea' ? 'Bolted from the ship. Dive under the arch to the right.' : 'Bolted from the other side.';
     if(p.x>=249.5 && p.x<=254.5 && p.y>=48 && p.y<112)
       return 'Chain lift · Crypt above, Bell Foundry below.';
     if(game.keyDoor?.needsKey){
@@ -624,11 +657,15 @@ export class Expedition {
         return Math.abs(p.x-17)<1.7 ? 'Fire the hook straight up at the lantern.' : 'Stand beneath the lantern at midship.';
       }
       if(!this.won.has('captain')){
-        if(p.x<31)return game.weighted ? 'Take off the boots to surface by the ship.' : 'Climb aboard. The bolt is on this side.';
+        if(this.cove.trapped)return 'Wear the Gravity Boots and stand on the submerged plate.';
+        if(p.x<32 && p.y>=95)return 'Head left onto the ghost ship.';
         if(p.x<49){
-          if(!game.owned.has('gravityBoots'))return 'Dive beside the last log. Swim west under the camp.';
-          if(p.x>=40 && p.x<46 && p.y<90)return 'Swim back east for air. The current is west of camp.';
-          return 'Walk through the rising bubbles in Gravity Boots.';
+          if(p.y>=93)return 'Dive just left of the camp. The path splits below.';
+          if(!game.owned.has('gravityBoots'))return p.x>=42 ? 'Swim up to the dry shelf.' : 'Swim right through the lower tunnel for Gravity Boots.';
+          if(!game.weighted)return 'Put on the Gravity Boots to walk along the seabed.';
+          if(p.x<20 && p.y<85)return 'Jump up the steps on the left for air.';
+          if(p.x<33 && p.y>=85)return p.x>=27 ? 'Jump straight up and hold Up to grab the ladder.' : 'Spin jump right over the rocks. Land in each pool.';
+          return 'Follow the flooded tunnel left beneath the ship.';
         }
         if(p.x>=46 && p.y>90)return game.weighted ? 'Walk the seabed in your boots.' : 'Keep moving on the sinking logs, or swim across.';
       }

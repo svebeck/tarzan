@@ -6,6 +6,7 @@ import {portalAt,safeLanding,type Passage} from './relic-portals.ts';
 import {alpineAt,drawbridge} from './open-world.ts';
 import {depth} from './world-depth.ts';
 import {vents} from './deep-world.ts';
+import {boardingHatches,inCove} from './coastal-pass.ts';
 import {fallAt,fallVelocity} from './water-spray.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, SPAWN, Material, HAND_REACH, inPickaxeReach, MATERIAL_HARDNESS, digTool, type CaveLayout, type DigMode } from './cave.ts';
@@ -32,7 +33,7 @@ import { generatedEnemies, spawnEnemies, type EnemyPlan } from './enemy-roster.t
 import { Weather } from './weather.ts';
 import type { MountainSettings } from './mountain-levels.ts';
 import { SpiderWebs } from './spider-web.ts';
-import type { WizardDuel } from './wizard-duel.ts';
+import { KEEP, type WizardDuel } from './wizard-duel.ts';
 import type { YetiFight } from './yeti.ts';
 import { CastleHall } from './castle.ts';
 import { EnemyProjectiles } from './enemy-projectiles.ts';
@@ -110,7 +111,7 @@ type CrateGate = {
   tiles:{x:number;y:number;height:number};
 };
 import { Expedition,treasures } from './exploration.ts';
-import { BossEnding,revealSeconds } from './boss-ending.ts';
+import { BossEnding,revealSeconds,type RewardReveal } from './boss-ending.ts';
 
 import type {Fire,FireSave} from './story-fires.ts';
 import {Machinery,type Machine} from './mechanisms.ts';
@@ -196,6 +197,7 @@ export class Game {
     this.king.slam?.clear();
     this.duel.throne=this.duel.boss.hearts?'wizard':'key';
     this.duel.rescue=0;
+    this.castle?.sealCourt(this.duel,true);
   }
   private advanceThrone(p:RAPIER.Vector){
     const d=this.duel!,king=this.king!;
@@ -208,7 +210,7 @@ export class Game {
       // Keep the drop, carried key or open gate if the player dies before resting.
       if(this.camp?.id==='keep' && (this.hasKey!==this.checkpointProgress.hasKey ||
          this.keyDoor?.unlocked!==this.checkpointProgress.opened))this.rememberCheckpoint();
-      if(this.keyDoor?.unlocked && p.y>=41 && p.x<78){
+      if(this.keyDoor?.unlocked && p.y>=KEEP.throne && p.x<KEEP.courtGate-1.5){
         d.throne='guards';
         this.combatStarted=true;
         for(const m of this.monsters)if(m.kind==='knight' && !m.king){
@@ -226,7 +228,7 @@ export class Game {
     if(!this.fires.length || this.combatStarted || this.onFire || this.yeti?.thrown || this.yeti?.grabbing)return;
     const p=this.player.translation();
     for(const f of this.fires){
-      if(this.camp===f)continue;
+      if(this.camp===f || f.id==='keep' && p.y>=KEEP.throne)continue;
       // Single-approach boss rooms also save jumps over the fire. A flooded
       // approach can share a checkpoint with the dry hearth above its vent.
       const atHearth=Math.abs(p.x-f.x)<=1.65 &&
@@ -365,7 +367,7 @@ export class Game {
   private releasedLadder?:{rung:Ladder;vertical:number};
   get climbing() { return !!this.ladder; }
   bossEnding?:BossEnding;
-  rewardReveal?:{x:number;y:number;age:number};
+  rewardReveal?:RewardReveal;
   onMonsterHit?:(monster:PatrolMonster,weapon:MonsterAttack)=>void;
   readonly icicles:readonly FallingIcicle[];
   get monster() { return this.monsters[0] ?? null; }
@@ -1135,6 +1137,7 @@ export class Game {
 
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
     if(this.bossEnding || this.waitingInCourt(monster))return false;
+    if(this.castle && monster===this.duel?.boss && !this.duel.engaged)return false;
     if(this.river?.waitingForCoil && monster===this.worldBoss)return false;
     if(this.fires.length && this.protectedAtFire(this.player.translation()) && monster.bossId)return false;
     if(this.expedition?.bosses.has(monster) && this.expedition.active!==monster)return false;
@@ -1153,6 +1156,7 @@ export class Game {
     if(id && !(fight && monster.king)){
       const drop=this.goldshaft && monster.spawnPoint.warden ? this.goldshaft.chestPosition(monster) :
         fight?.reward ? treasures.find(t=>t.id===fight.reward) ?? {x:fight.x,y:fight.y+.8} :
+        id==='king' && this.castle ? {x:KEEP.cage,y:KEEP.throne+1.3} :
         monster.carriedPickup ?? (id==='wizard' && this.castle && this.key ? {x:monster.x,y:this.key.y} : undefined);
       if(monster===this.webSpider)this.webs?.clear();
       if(monster===this.yeti?.boss)this.yeti.clear();
@@ -1903,7 +1907,7 @@ export class Game {
     }
     // A normal jump peaks at 1.67 tiles. Both bosses lower their heads
     // during the rush, so the player can dodge before earning Spin Jump.
-    const lowCharge=(monster.boss==='bear' || monster.boss==='serpent' || ((this.expedition || this.goldshaft) && monster.charging)) && monster.attackTime!==null &&
+    const lowCharge=(monster.boss==='bear' || monster.boss==='serpent' || monster.charging) && monster.attackTime!==null &&
       monster.attackTime>=monster.rules.windup && monster.attackTime<monster.rules.windup+monster.rush;
     if(distance>Math.max(trigger,reach) || foot>=monster.y+(lowCharge ? 1.13 : height) || p.y+this.footOffset<=monster.y) return;
     // A swimming bite can carry the fish's center past the swimmer before
@@ -1915,7 +1919,7 @@ export class Game {
     }
 
     const committed=monster.boss==='bear' ||
-      (this.expedition || this.goldshaft) && monster.attackTime!==null && (monster.bossId || monster.blackKnight);
+      monster.attackTime!==null && (monster.blackKnight || (this.expedition || this.goldshaft) && monster.bossId);
     if((!monster.ready && !committed) || this.attackRecovery || monster.cannon ||
       monster.kind==='archer' || monster.kind==='webSpider' || monster.kind==='wizard')return;
     const club=monster.kind==='troll';
@@ -2102,6 +2106,7 @@ export class Game {
         foot>=chain.bottom-.35 && foot<=chain.top+.24 && (vertical>0 || foot>chain.bottom+.08)){
         this.ladder=chain;
       }else this.ladder=this.ladders.find(rung=>{
+        if(this.expedition?.cove.sealed && boardingHatches.some(h=>rung.x===h.x))return false;
         if(this.alpine?.id===124 && !this.alpine.solidFall(rung))return false;
         if(rung===this.releasedLadder?.rung || (rung.spring && (this.riding || foot>=rung.top)))return false;
         const fromLedge=vertical<0 && foot>=rung.top-.2 && p.x>rung.x;
@@ -2118,7 +2123,7 @@ export class Game {
     // Give the revealed item its own beat. Holding movement must never let
     // someone walk past a pickup while collection is still suspended.
     if(this.rewardReveal){
-      if((this.rewardReveal.age+=STEP)>=revealSeconds)this.rewardReveal=undefined;
+      if((this.rewardReveal.age+=STEP)>=this.rewardReveal.duration)this.rewardReveal=undefined;
       return;
     }
     // A real simulation pause, including for a kill between physics ticks.
@@ -2129,8 +2134,13 @@ export class Game {
       if(ending.advance(STEP)){
         this.bossEnding=undefined;
         const {arena,boss}=ending;
-        if(this.castle && boss===this.duel?.boss && this.king)this.advanceThrone(this.player.translation());
-        if(ending.hasDrop)this.rewardReveal={...ending.destination,age:0};
+        if(this.castle && this.duel && this.king && (boss===this.duel.boss || boss===this.king)){
+          this.advanceThrone(this.player.translation());
+          this.castle.sealCourt(this.duel);
+        }
+        // Give the family a beat on screen after the prison spell breaks.
+        if(ending.hasDrop)this.rewardReveal={...ending.destination,age:0,
+          duration:this.castle && boss===this.king ? 1 : revealSeconds};
         if(arena)this.expedition!.victory(this,arena);
         this.releaseLoot(boss);
       }
@@ -2426,6 +2436,9 @@ export class Game {
       this.rollFlight=this.rolling && this.ballBoost && Math.abs(vx)>9;
       this.spinning=!!axis && this.owned.has('spin') && (!this.rolling || this.ballBoost);
       vy = this.rollFlight ? Math.max(9.2,Math.abs(vx)*.72) : 9.2;
+      // Push off the seabed with both boots. Give a straight jump enough
+      // hang time to catch a high rung without requiring a sideways spin.
+      if(this.expedition && boots && inWater && !axis && inCove(start))vy=10.6;
       if(this.spinning && this.goldshaft)vy*=1+.12*Math.max(0,this.goldshaft.spinLevel-1);
       if(this.brew==='frog' && !this.rollFlight)vy*=1.24;
       if(grappleJump) vy=Math.max(vy,velocity.y);
@@ -2462,7 +2475,9 @@ export class Game {
       this.spinning=this.rollFlight=false;
     } else if (swimming) {
       const rising=stroke!==null || input.swim || (input.vertical ?? 0)>0 || this.jumpBuffer>0;
+      const diving=this.expedition && waterDrag && (input.vertical ?? 0)<0 && inCove(start);
       vy=rising ? Math.min(lavaDrag ? 3.6 : (5.2+1.1*strokePower)*(1-.42*mud)*chillSpeed,Math.max(-2.8,velocity.y)+(26+16*strokePower)*STEP) :
+        diving ? Math.max(-4,velocity.y-15*STEP) :
         Math.max(lavaDrag ? -LAVA_SINK_SPEED : -WATER_SINK_SPEED*(1-.45*mud),velocity.y*Math.exp(-STEP*4));
       if(rising) this.spinning=this.rollFlight=false;
       // Finish the stroke over a half-tile bank when swimming into its bevel.
@@ -2689,6 +2704,7 @@ export class Game {
         if(usesAmmo(pickup.kind) && pickup.kind!==this.stolenPickup?.kind)
           this.ammo[pickup.kind]=starterAmmo[pickup.kind];
         this.owned.add(pickup.kind);
+        if(pickup.kind==='gravityBoots')this.expedition?.cove.takeBoots(p);
         this.pickedUp.push(pickup.kind);
         if(pickup===this.stolenPickup) this.stolenPickup=null;
       }
@@ -2757,6 +2773,7 @@ export class Game {
         }
       }
     }
+    if(this.castle && this.duel && !this.dead)this.castle.sealCourt(this.duel);
     this.updateIcicles(p);
     if(!this.dead)this.rewards.step(this,p,STEP);
     if(!this.dead && this.goldshaft){

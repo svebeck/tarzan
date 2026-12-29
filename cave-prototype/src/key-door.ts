@@ -22,17 +22,23 @@ export class KeyDoor {
 
   restoreOpen() {
     this.unlocked=true;
-    this.lift=1;
     this.needsKey=false;
-    this.barrier.setEnabled(false);
+    this.setLift(1);
   }
 
   restoreClosed() {
     this.unlocked=this.needsKey=false;
-    this.lift=0;
-    this.barrier.setHalfExtents({x:halfWidth,y:this.height/2});
-    this.barrier.setTranslation({x:this.x,y:this.y+this.height/2});
-    this.barrier.setEnabled(true);
+    this.setLift(0);
+  }
+
+  // Keep the permanent bolt state separate from temporary encounter locks.
+  setLift(lift:number) {
+    this.lift=lift;
+    this.barrier.setEnabled(lift<1);
+    if(lift<1){
+      this.barrier.setHalfExtents({x:halfWidth,y:this.height*(1-lift)/2});
+      this.barrier.setTranslation({x:this.x,y:this.y+this.height*(1+lift)/2});
+    }
   }
 
   step(world:RAPIER.World,player:RAPIER.Vector,foot:number,hasKey:boolean,dt:number) {
@@ -51,15 +57,8 @@ export class KeyDoor {
       this.unlocked=opening;
     }
     if(this.unlocked && this.lift<1) {
-      this.lift=Math.min(1,this.lift+dt*2.7);
-      if(this.lift===1) {
-        this.barrier.setEnabled(false);
-        this.onClear?.();
-      }
-      else {
-        this.barrier.setHalfExtents({x:halfWidth,y:height*(1-this.lift)/2});
-        this.barrier.setTranslation({x:this.x,y:this.y+height*(1+this.lift)/2});
-      }
+      this.setLift(Math.min(1,this.lift+dt*2.7));
+      if(this.lift===1)this.onClear?.();
     }
     return opening;
   }

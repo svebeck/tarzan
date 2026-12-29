@@ -11,6 +11,6 @@ export function finishBoss(game){
   }
   assert.equal(game.bossEnding,undefined);
   assert.ok(scene.age>=scene.duration);
-  for(let i=0;i<30 && game.rewardReveal;i++)game.step(0);
+  for(let i=0;i<65 && game.rewardReveal;i++)game.step(0);
   assert.equal(game.rewardReveal,undefined);
 }

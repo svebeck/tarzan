@@ -1188,9 +1188,71 @@ test('a v6 captain victory survives the rebuilt coast and restores the unclaimed
   }finally{game.dispose();}
 });
 
-play('an unweighted dive cannot reach the ship and the sea bolt resists from shore',(g,e,step,place)=>{
-  place(36.8,191);step(200,-1,{vertical:-1});
-  assert.ok(g.player.translation().x>34 && g.player.translation().y>186);
+test('a flooded v38 coast migrates to a dry boot shelf, a full dive shaft and a reachable camp',()=>{
+  const seed=1479,old=new Game(seed,openWorld(seed,38).level);
+  let save;
+  try{
+    old.expedition.camp=camps.findIndex(c=>c.x===41 && c.y===191);
+    save=structuredClone({...snapshot(old,seed,100,'hands'),version:38});
+    save.water[46+185*old.cave.width]=.4;
+    save.water[36+186*old.cave.width]=0;
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    const boots=game.pickups.find(p=>p.kind==='gravityBoots');
+    assert.ok(!game.cave.isWaterAt(boots.x,boots.y));
+    assert.ok(game.cave.isWaterAt(38,186));
+    assert.equal(game.player.translation().x,41);
+    assert.ok(!game.owned.has('gravityBoots') && !game.expedition.cove.trapped);
+  }finally{game.dispose();}
+});
+
+for(const version of [39,40,41])test(`v${version} gets the lower swim and separate boots pools`,()=>{
+  const seed=42,old=new Game(seed,openWorld(seed,version).level);
+  let save;
+  try{
+    old.owned.add('gravityBoots');
+    save=structuredClone({...snapshot(old,seed,100,'hands'),version});
+    if(version<41)save.water[30+183*old.cave.width]=.4;
+  }finally{old.dispose();}
+  const {game}=resumeWorld(seed,save);
+  try{
+    const c=game.cave;
+    assert.ok(game.weighted);
+    for(const x of [14,23,30])assert.equal(c.waterSurfaceAt(x,181),182);
+    for(let x=19;x<=33;x++){
+      assert.ok(c.isWaterAt(x,178));
+      assert.equal(c.solid[x+180*c.width],Material.Bedrock);
+    }
+    assert.equal(game.ladders.find(l=>l.x===30).bottom,183);
+  }finally{game.dispose();}
+});
+
+play('a swimmer can return from the first barrier without the boots or an air tank',(g,e,step,place)=>{
+  const pos=()=>g.player.translation(),swim={vertical:1,swim:true,stroke:true};
+  place(38,191);
+  for(let f=0;f<150 && pos().y>=184;f++)step(1,0,{vertical:-1});
+  for(let f=0;f<480 && pos().x>19.1;f++)step(1,-1);
+  step(48,-1,swim);step(120,1,swim);
+  assert.ok(pos().x>18 && pos().x<19 && !g.isHeadUnderwater(),JSON.stringify(pos()));
+  for(let f=0;f<60 && pos().x>17.45;f++)step(1,-1);
+  for(let f=0;f<100 && pos().y>=180;f++)step(1,0,{vertical:-1});
+  for(let f=0;f<355 && pos().x<34.3;f++)step(1,1);
+  step(60,0,swim);step(42,1,swim);step(90,0,swim);
+  assert.ok(pos().x>=37 && !g.isHeadUnderwater() && g.oxygen>0,JSON.stringify(pos()));
+  assert.equal(g.respawns,0);
+});
+
+play('swim strokes cannot clear either exposed wall or reach the boarding ladder',(g,e,step,place)=>{
+  g.owned.add('spin');
+  for(const [x,wall] of [[17,19],[22,25],[30,31]]){
+    place(x,181.86);step(10);
+    for(let f=0;f<200;f++){
+      if(f%12===0)g.jump();
+      step(1,x===30?0:1,{vertical:1,swim:true,stroke:true});
+      assert.ok(!g.ladder && g.player.translation().x<wall,JSON.stringify(g.player.translation()));
+    }
+  }
   assert.ok(!e.shortcuts.find(s=>s.id==='sea').door.unlocked);
   assert.ok(!g.owned.has('gravityBoots') && !g.activeBoss);
   assert.equal(g.respawns,0);
@@ -1238,7 +1300,11 @@ play('the sea gate survives a retreat, a death at the ship and a reload',(g,e,st
   place(41,191.8);step(10);
   place(30,191.8);step(28);
   assert.ok(e.shortcuts.find(s=>s.id==='sea').door.unlocked);
-  place(26,191.8);g.respawn('fall');
+  place(26,191.8);step(20);
+  assert.ok(e.cove.sealed && e.shortcuts.find(s=>s.id==='sea').door.lift===0);
+  step(85,1);
+  assert.ok(g.player.translation().x<31.5 && g.activeBoss?.boss==='captain');
+  g.respawn('fall');
   assert.equal(g.player.translation().x,41);
   const r=resumeWorld(1479,structuredClone(snapshot(g,1479,30,'hands'))).game;
   try{

@@ -88,8 +88,11 @@ test('after clearing the mine, starter plugs, Echo shaft and Furnace entrance, a
     function check(x,y) {
       assert.ok(visited[x+y*width],`unreachable at ${x},${y} in seed ${seed}`);
     }
+    // The old beach sample (x=20) is now inside the crossing under the hull.
+    check(20,185);
+    assert.equal(locationAt(surface,20,185),'Sunken vault');
     for(const {start,name} of regions) {
-      const x=name==='Jungle' ? 422 : start+20;
+      const x=name==='Jungle' ? 422 : name==='Beach' ? 72 : start+20;
       check(x,surface[x]+1);
       assert.equal(locationAt(surface,x,surface[x]+1),name);
     }
@@ -463,41 +466,68 @@ function coastRoute(game,step,advance,place,heart=false){
     game.jump();step(0);
     west(52.9,[]);
     game.jump();step(0);
-    west(47,[]);
+    west(48.5,[]);
+    advance(10);
+    for(const log of game.driftwood)if(log.load>0)logs.add(log);
     assert.equal(logs.size,2);
     for(const log of logs)assert.equal(game.cave.waterSurfaceAt(log.x,187),189);
-    advance(175);
-    west(41,[]);advance(90);
-    assert.ok(game.owned.has('gravityBoots'));
-    if(game.weighted)game.toggleBoots();
-    advance(92,1);
-    advance(85,0,{swim:true,stroke:true});
+    // Come ashore, then dive into the fork just beyond the fire.
+    const swim={swim:true,stroke:true,vertical:1};
     game.jump();
-    advance(68,-1,{swim:true});
-    assert.deepEqual(game.expedition.checkpoint,{x:41,y:191.9});
-    if(!game.weighted)game.toggleBoots();
-    west(37,[]);
-    advance(85);
-    assert.ok(game.weighted && pos().y<182);
+    for(let i=0;i<140 && pos().x>41.05;i++)step(-1,swim);
+    advance(12);
+    assert.deepEqual(game.expedition.checkpoint,{x:41,y:191.9},JSON.stringify(pos()));
+    west(38,[]);
+    for(let i=0;i<150 && pos().y>184;i++)step(0,{vertical:-1});
+    for(let i=0;i<140 && pos().x<42.95;i++)step(1);
+    for(let i=0;i<90 && pos().y<185.4;i++)step(0,swim);
+    for(let i=0;i<80 && pos().x<45.95;i++)step(1,swim);
+    advance(30);
+    const {cove,shortcuts}=game.expedition;
+    assert.ok(game.weighted && !game.inWater && cove.trapped,JSON.stringify(pos()));
+    assert.equal(cove.grate.lift,0);
     if(heart){
-      // Turn back under the arch, surface on the shore side, then try again.
-      west(34.5,[]);
-      for(let i=0;i<90 && pos().x<37;i++)step(1);
       game.toggleBoots();
-      advance(135,0,{swim:true,stroke:true});
-      assert.ok(pos().y>188 && !game.activeBoss && game.oxygen>=12);
+      west(43,[]);advance(145);
+      assert.ok(cove.trapped && game.grounded);
       game.toggleBoots();
-      advance(120);
-      assert.ok(game.weighted && pos().y<182);
+    }else west(43,[]);
+    advance(65);
+    assert.equal(cove.grate.lift,1);
+    west(17.7,[]);
+    advance(8);
+    function east(x){
+      for(let f=0;pos().x<x-.05;f++){
+        assert.ok(f<100,JSON.stringify(pos()));
+        step(1);
+      }
     }
-    west(30,[]);
+    function jumpTo(x,floor){
+      assert.ok(game.grounded,JSON.stringify(pos()));
+      game.jump();
+      if(x<pos().x)west(x,[]);
+      else east(x);
+      advance(54);
+      assert.ok(game.grounded && Math.abs(pos().y-game.footOffset-floor)<.42,JSON.stringify(pos()));
+    }
+    jumpTo(16,179);
+    jumpTo(14.5,181);
+    assert.ok(game.inWater && !game.isHeadUnderwater());
+    advance(55);
+    assert.equal(game.oxygen,game.maxOxygen);
+    jumpTo(20,184);
+    east(22.8);advance(30);
+    assert.ok(game.inWater && !game.isHeadUnderwater());
+    jumpTo(26,184);
+    east(30);advance(30);
     assert.ok(game.oxygen>0 && !game.expedition.relics.has('tank'));
-    game.toggleBoots();
-    advance(142,0,{vertical:1});
-    assert.equal(game.ladder?.x,30);
+    game.jump();
+    advance(119,0,{vertical:1});
+    assert.equal(game.ladder?.x,30,JSON.stringify(pos()));
     advance(18,1);
     advance(45);
-    assert.ok(game.expedition.shortcuts.find(s=>s.id==='sea').door.unlocked);
+    const sea=shortcuts.find(s=>s.id==='sea').door;
+    assert.equal(sea.lift,1);
     assert.ok(!game.activeBoss,'the captain waits until the player boards');
     assert.ok(!game.owned.has('grapple'));
     const captain=game.monsters.find(m=>m.boss==='captain');
@@ -518,8 +548,11 @@ function coastRoute(game,step,advance,place,heart=false){
       step(duck || ghost.phase==='drift' ? 0 : Math.abs(dx)>gap+.15 ? Math.sign(dx) :
         Math.abs(dx)<gap-.15 ? -Math.sign(dx) : 0,{vertical:duck ? -1 : 0});
     }
+    assert.ok(cove.sealed && sea.lift===0);
     finishBoss(game);
     assert.ok(sawOpening && game.expedition.won.has('captain'));
+    advance(25);
+    assert.ok(!cove.sealed && sea.lift===1);
     assert.ok(game.simulationTime-boarding>=30);
     while(Math.abs(pos().x-17)>.05)step(Math.sign(17-pos().x));
     advance(10);
@@ -532,7 +565,7 @@ function coastRoute(game,step,advance,place,heart=false){
     assert.equal(place(),'Crow’s nest');
     advance(7,0,{vertical:1});
     assert.ok(game.zipline);
-    for(let f=0;f<360 && game.zipline;f++)step(0,{vertical:1});
+    for(let f=0;f<480 && game.zipline;f++)step(0,{vertical:1});
     advance(28);
     assert.ok(!game.zipline && game.grounded && pos().x>=65 && pos().x<71);
     assert.equal(game.respawns,0);
