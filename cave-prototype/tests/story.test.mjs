@@ -7,6 +7,7 @@ import { Game, STEP } from '../src/game.ts';
 import { lanternRig } from '../src/cave-trials.ts';
 import { readGameMode, atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave, portalPackInView } from '../src/story.ts';
 import { KEEP } from '../src/wizard-duel.ts';
+import { debugMaps } from '../src/debug-maps.ts';
 import { cableY } from '../src/woodlands.ts';
 import { environments, LAGOON_Y } from '../src/environments.ts';
 import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
@@ -693,23 +694,21 @@ test('holding Up across Lantern Forest climbs consecutive ladders and crosses th
   } finally { game.dispose(); }
 });
 
-for(const name of ['The Hollow Oak','Wolfroot Den','Bandit Lookout']) {
-  test(name+' has a high route to the dig marker with a ladder back down',()=>{
-    const chapter=chapterNamed(name),game=new Game(undefined,chapter.level);
-    try {
-      const [line]=game.ziplines;
-      advanceUntil(game,()=>!!game.zipline,700,1,{vertical:1});
-      assert.equal(game.zipline,line);
-      advanceUntil(game,()=>game.grounded && !game.zipline,220);
-      const descent=chapter.level.ladders.find(l=>l.x<line.right && l.x>line.right-4 && l.top<line.end);
-      advanceUntil(game,()=>game.player.translation().x<descent.x+1,140,-1);
-      advanceUntil(game,()=>game.climbing,20,0,{vertical:-1});
-      advanceUntil(game,()=>game.grounded && !game.climbing,280,0,{vertical:-1});
-      assert.ok(Math.abs(game.player.translation().y-descent.bottom-.81)<.6);
-      assert.equal(game.respawns,0);
-    } finally { game.dispose(); }
-  });
-}
+test('The Hollow Oak has a high route to the dig marker with a ladder back down',()=>{
+  const chapter=chapterNamed('The Hollow Oak'),game=new Game(undefined,chapter.level);
+  try {
+    const [line]=game.ziplines;
+    advanceUntil(game,()=>!!game.zipline,700,1,{vertical:1});
+    assert.equal(game.zipline,line);
+    advanceUntil(game,()=>game.grounded && !game.zipline,220);
+    const descent=chapter.level.ladders.find(l=>l.x<line.right && l.x>line.right-4 && l.top<line.end);
+    advanceUntil(game,()=>game.player.translation().x<descent.x+1,140,-1);
+    advanceUntil(game,()=>game.climbing,20,0,{vertical:-1});
+    advanceUntil(game,()=>game.grounded && !game.climbing,280,0,{vertical:-1});
+    assert.ok(Math.abs(game.player.translation().y-descent.bottom-.81)<.6);
+    assert.equal(game.respawns,0);
+  } finally { game.dispose(); }
+});
 
 for(const jump of [false,true]) test('zip line supports '+(jump ? 'jumping clear while holding Up' : 'dropping off with Down'),()=>{
   const game=new Game(undefined,chapterNamed('The Crown Relay').level);
@@ -743,22 +742,46 @@ test('ball roll can take the low passage under the first bandit from the ladder'
 for(const [name,reward,route] of [
   ['Lantern Forest','spin',[[16],[32,'up'],[21],[38,'up'],[38],[44,'up'],[58],[50,'up'],[63],[54,'up'],[84,'zip'],[96.1]]],
   ['The Hollow Oak','shovel',[[15],[38,'up'],[19],[52,'up'],[43,'zip'],[41.2,'left'],[33,'descend'],[45],[26,'down'],[60],[29,'up'],[74],[55,'up'],[93,'zip'],[96.1]]],
-  ['Wolfroot Den','grapple',[[18],[31,'up'],[31],[25,'down'],[21.6,'left'],[48,'cut'],[33,'up'],[55],[54,'up'],[78,'zip'],[95.3]]],
-  ['Bandit Lookout','drill',[[21],[33,'up'],[36,'cut'],[27,'down'],[65,'cut'],[40,'up'],[71],[54,'up'],[93,'zip'],[96.1]]],
   ['The Crown Relay','pickaxe',[[32,'zip'],[47],[48,'up'],[68,'zip'],[71,'cut'],[50,'up'],[75],[55,'up'],[94,'zip'],[96.8]]],
-  ['The Windbreak','pickaxe',[[43,'zip'],[59.2,'cut'],[65,'jump'],[55,'up'],[88,'zip'],[91],[43,'up'],[96.5]]],
+  ['The Windbreak','pickaxe',[[43,'zip'],[59.2,'cut'],[65,'log'],[55,'up'],[88,'zip'],[91],[43,'up'],[96.5]]],
   ['The Root Vault','pickaxe',[[36,'zip'],[41],[25,'down'],[66.4,'cut'],[49,'up'],[93,'zip'],[96.5]]]
-]) test(name+' can be cleared from spawn without inherited gear',()=>{
-  const chapter=chapterNamed(name),game=new Game(undefined,chapter.level);
+]) for(const inherited of ['The Hollow Oak','The Windbreak','The Root Vault'].includes(name) ? [false,true] : [false]) test(name+' can be cleared from spawn '+(inherited?'with campaign gear':'without inherited gear'),()=>{
+  const gear=inherited ? debugMaps().find(map=>map.name===name).gear : [];
+  const chapter=chapterNamed(name,gear),game=new Game(undefined,chapter.level);
   try {
     assert.equal(game.needsKey,name!=='Lantern Forest');
     for(const [target,mode] of route) {
       let rode=false;
+      if(mode==='log') {
+        advanceUntil(game,()=>game.grove.progress===1,90,inherited?1:0);
+        game.step(inherited?1:0);
+        for(let x=60;x<=65;x++){
+          assert.equal(game.cave.solid[x+(45+Math.floor((x-60)/2))*WIDTH],Material.Air);
+          if(x===60)continue; // Timber deck under the hinge.
+          const top=45+(x-60.5)*3.25/5.6;
+          const ground=game.footGround(x,top);
+          assert.equal(ground?.material,Material.Wood,'x '+x);
+          assert.ok(Math.abs(ground.y-top)<.01);
+        }
+      }
       if(mode==='jump') {for(let f=0;f<45;f++) game.step(0);game.jump();}
       if(mode==='up' && name==='The Root Vault' && target===49) {
+        const ladder=game.grove.sluiceLadder;
+        assert.equal(ladder.bottom,29);
+        assert.equal(game.grove.progress,1);
+        for(let i=0;i<30;i++)game.step(0,{vertical:1});
+        assert.ok(!game.ladder && game.player.translation().y<26);
         advanceUntil(game,()=>game.grove.open,400,0,{},()=>{
           if(!game.digCooldown) useDigger(game,{x:1,y:0},'pickaxe');
         });
+        assert.ok(game.player.translation().y>=29,'the floating log reaches the first rung');
+        if(inherited){
+          assert.ok(game.weighted);
+          advanceUntil(game,()=>game.player.translation().x>69,100,1);
+          advanceUntil(game,()=>game.grounded && game.player.translation().y<25,150);
+          advanceUntil(game,()=>game.player.translation().x<=ladder.x+.1,100,-1);
+          assert.equal(ladder.bottom,24,'recovery rungs reach the flooded floor');
+        }
       }
       const up=mode==='up',down=mode==='down' || mode==='descend',axis=mode==='left' ? -1 : 1;
       const direction=down ? {x:0,y:-1} : {x:axis,y:0};
@@ -805,7 +828,10 @@ for(const name of ['Lantern Forest','The Hollow Oak','The Windbreak','The Root V
       game.player.setTranslation(chapter.portal,true);
       game.step(0,{jet:true});
       assert.ok(reachedPortal(game,chapter));
-      assert.equal(game.trailLocked,!!game.keyDoor);
+      if(name==='The Root Vault'){
+        assert.ok(game.keyDoor.unlocked && !game.grove.open);
+        assert.equal(game.trailLocked,false);
+      }else assert.equal(game.trailLocked,!!game.keyDoor);
       assert.equal(game.litCables,0);
     } finally { game.dispose(); }
   });

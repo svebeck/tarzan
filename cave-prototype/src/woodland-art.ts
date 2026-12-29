@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { ART_PIXELS, snapActor } from './render-scale.ts';
+import { forestWall, rockTone } from './forest-wall.ts';
+import { paintTrunk } from './forest-trunk.ts';
 import { pixelMap } from './pixel-sheet.ts';
 import {boughs} from './high-boughs.ts';
 import { lair } from './forest-canopy.ts';
@@ -29,7 +31,16 @@ export function panel(root:T.Group,x:number,y:number,z:number,w:number,h:number,
 }
 
 // Share the story forest's tree painter without allocating a world-sized texture.
-function forestPainter(rect:ReturnType<typeof panel>['rect'],surface:Uint8Array,s:number,tropical=false){
+function forestPainter(root:T.Group,left:number,bottom:number,z:number,width:number,height:number,surface:Uint8Array,tropical=false){
+  const s=12;
+  const {rect:pixel}=panel(root,left+width/2,bottom,z,width,height,ART_PIXELS);
+  const paint=(x:number,y:number,w:number,h:number,tint:string)=>pixel(x-left*ART_PIXELS,y-bottom*ART_PIXELS,w,h,tint);
+  // Preserve the existing crown and timber dimensions on the finer canvas.
+  const scale=(value:number)=>Math.round(Math.round(value)*ART_PIXELS/s);
+  const rect=(x:number,y:number,w:number,h:number,tint:string)=>{
+    const u=scale(x),v=scale(y);
+    paint(u,v,scale(x+w)-u,scale(y+h)-v,tint);
+  };
   function crown(cx:number,cy:number,limbs=true) {
     if(limbs)for(const dir of [-1,1]) for(let i=0;i<72;i++){
       const h=cy-60+i*.68+5*Math.sin(i/13),w=Math.ceil(24-i*.29);
@@ -62,56 +73,7 @@ function forestPainter(rect:ReturnType<typeof panel>['rect'],surface:Uint8Array,
     }
   }
   function supportTree(cx:number,cy:number) {
-    const base=surface[Math.floor(cx/s)]*s;
-    const bark=tropical
-      ? ['#121627','#24192d','#3d2133','#522a35','#6d3941','#985442','#b4734a']
-      : ['#231126','#39142a','#542035','#762931','#923829','#b4572c','#dd8040'];
-    const bend=(v:number)=>3*Math.sin(v*.047+cx);
-    const radiusAt=(v:number)=>Math.round(12+noise(cx,3)*5+(cy-v)*.025+Math.max(0,base+20-v)*.7);
-    // Flaring roots taper into the soil, even across a shaft entrance.
-    for(let i=0;i<7;i++){
-      const side=i-3,len=11+noise(i,cx)*15;
-      for(let j=0;j<len;j++){
-        const w=Math.ceil(6*(1-j/len)),u=cx+bend(base)+side*(7+j*.17)+2*Math.sin(i+j/5);
-        rect(u-w,base-j,2*w,1,bark[0]);
-        rect(u-w+1,base-j,Math.max(1,w),1,bark[i<3 ? 3 : 2]);
-      }
-    }
-    for(let v=base;v<cy;v++) {
-      const radius=radiusAt(v);
-      for(let u=-radius;u<=radius;u++) {
-        const ridge=u+2*Math.sin(v*.094+u*.14)+Math.sin(v*.023+cx);
-        const groove=Math.floor(ridge/4);
-        const light=2.3-u/radius*1.35+noise(groove,cx)*1.7;
-        const fleck=noise(u,Math.floor(v/6));
-        let tone=Math.floor(light+fleck*.8);
-        if(ridge-4*groove<1 && noise(groove,Math.floor(v/16))>.27)tone-=2;
-        if(fleck<.06)tone--;
-        if(v>cy-64)tone-=Math.floor((v-cy+64)/18);
-        if(Math.abs(u)>radius-2)tone=u<0 ? 1 : 0;
-        rect(cx+bend(v)+u,v,1,1,bark[Math.max(0,Math.min(6,tone))]);
-      }
-    }
-    // Old branch scars surrounded by concentric grain and shelf fungi.
-    for(let v=base+24;v<cy-62;v+=49+Math.floor(noise(cx,v)*38)){
-      const side=noise(v,cx)>.5 ? 1 : -1;
-      const x=cx+bend(v)+side*radiusAt(v)*.52;
-      for(let j=-10;j<=14;j++){
-        const r=Math.round(5*Math.max(0,1-Math.abs(j)/(j<0 ? 11 : 15)));
-        const u=x+Math.sin(j*.19);
-        rect(u-r,v+j,2*r+1,1,bark[side>0 ? 1 : 2]);
-        rect(u-r-1,v+j,1,1,bark[side>0 ? 3 : 5]);
-        if(r>1)rect(u-r+1,v+j,2*r-2,1,bark[side>0 ? 2 : 4]);
-        if(r>2)rect(u-1,v+j,3,1,bark[1]);
-      }
-      const moss=tropical ? ['#163633','#347543','#90ad43'] : ['#441525','#a34228','#ee9843'];
-      for(let i=0;i<3;i++){
-        const y=v-9+i*4,w=3+Math.floor(noise(i,v)*5);
-        const u=cx+bend(y)+side*(radiusAt(y)-3)+(side<0 ? -w : 0);
-        rect(u+1,y,w-1,2,moss[0]);rect(u,y+1,w+1,2,moss[0]);
-        rect(u+1,y+2,w-1,2,moss[1]);rect(u+2,y+3,w-3,1,moss[2]);
-      }
-    }
+    paintTrunk(paint,surface,Math.round(cx*ART_PIXELS/s),Math.round(cy*ART_PIXELS/s),tropical);
     crown(cx,cy);
   }
   function brace(cx:number,y:number,radius:number,dirs=[-1,1]){
@@ -121,7 +83,7 @@ function forestPainter(rect:ReturnType<typeof panel>['rect'],surface:Uint8Array,
       rect(cx+i*dir,v+6,2,1,'#da702c');
     }
   }
-  return {crown,supportTree,brace};
+  return {s,rect,paint,crown,supportTree,brace};
 }
 
 // The roots run behind the diggable soil and taper into the spring.
@@ -151,11 +113,8 @@ function springRoots(root:T.Group){
 // The two surface ropes attach to this tree, independent of excavated tiles.
 export function mangroveTrees(root:T.Group,surface:Uint8Array){
   springRoots(root);
-  const s=12;
   for(const [x,base,top] of [[402,90,115],[475,90,130]]){
-    const {rect}=panel(root,x,base,-1.15,32,top-base+9,s);
-    const paint=(u:number,v:number,w:number,h:number,tint:string)=>rect(u-(x-16)*s,v-base*s,w,h,tint);
-    const {supportTree,crown,brace}=forestPainter(paint,surface,s,true);
+    const {s,rect:paint,supportTree,crown,brace}=forestPainter(root,x-16,base,-1.15,32,top-base+9,surface,true);
     supportTree(x*s,top*s);
     if(x===402){
       // The lower step cantilevers from the shrine. The two higher
@@ -197,21 +156,11 @@ function lairRecess(root:T.Group) {
   const s=ART_PIXELS;
   const {rect}=panel(root,226,95,-1,22,17,s);
   const shades=['#170f1c','#1f1425','#28192b','#322032','#422837','#5c3440','#834335','#ac5938'];
-  // Offset the veins in each tilted stratum to avoid a regular brick pattern.
   for(let y=0;y<17*s;y++){
     const edge=Math.round(s*(1.9+.9*Math.sin(y*.022)+.25*Math.cos(y*.071))+3*Math.sin(y*.29));
     let start=edge,ink=0;
     for(let x=edge;x<21*s;x++){
-      const chip=noise(x>>2,y>>2);
-      const u=x+y*.66+7*Math.sin(y*.079)+chip*3;
-      const v=y-x*.51+6*Math.cos(x*.054)+2*Math.sin(u*.13)+chip*2;
-      const row=Math.floor(v/26),seam=v-row*26;
-      const span=44+noise(row,4)*62;
-      const along=u+noise(row,7)*74+seam*(.4+Math.sin(u*.04));
-      const column=Math.floor(along/span),split=along-column*span;
-      const light=noise(column,row)*1.6+Math.max(0,3-(x-edge)/36);
-      const cut=seam<2 || split<2 ? -2 : seam>24 || split<6 ? 1 : 0;
-      const tone=Math.floor(light+cut+chip*.8+seam*.025);
+      const tone=rockTone(x,y,Math.max(0,3-(x-edge)/36));
       const next=x-edge<2 ? 6 : Math.max(0,tone);
       if(next!==ink){
         if(x>start)rect(start,y,x-start,1,shades[ink]);
@@ -235,11 +184,8 @@ export function bearDen(root:T.Group,foot:{x:number;y:number}){
 }
 
 export function canopyTrees(root:T.Group,surface:Uint8Array,anchors:Anchors){
-  const s=12,left=138,bottom=88,width=96;
-  const {rect}=panel(root,left+width/2,bottom,-1.2,width,72,s);
-  // Sink each root flare to the downhill edge of its trunk.
-  const bases=surface.map((_,x)=>Math.min(...surface.subarray(Math.max(0,x-3),x+4)));
-  const {supportTree,brace,crown}=forestPainter((x,y,w,h,tint)=>rect(x-left*s,y-bottom*s,w,h,tint),bases,s);
+  const left=138,bottom=88,width=96;
+  const {s,supportTree,brace,crown}=forestPainter(root,left,bottom,-1.2,width,72,surface);
   for(const [x,y] of [[150,151],[163,154],[172,141],[180,152],[192,154],[202,151],[214,148],[224,136],[231,132]]){
     supportTree(x*s,y*s);
   }
@@ -269,27 +215,8 @@ export function canopyTrees(root:T.Group,surface:Uint8Array,anchors:Anchors){
 export function woodlandArt(root:T.Group,plan:ForestPlan,anchors:Anchors,lines:readonly Zipline[]) {
   // A single rear plane keeps earth behind excavated tiles. Root strands,
   // timbers and foliage are painted once, independent of terrain rebuilds.
-  const s=12;
-  const {rect}=panel(root,WIDTH/2,0,-1.2,WIDTH,HEIGHT+7,s);
-  const earth=['#190f20','#211124','#281626','#311a29','#3c202b'];
-  for(let x=0;x<WIDTH*s;x+=3) {
-    const top=plan.surface[Math.floor(x/s)]*s;
-    for(let y=0;y<top;y+=3) {
-      const field=noise(Math.floor((x+y*.6)/16),Math.floor(y/7))*.55+noise(x,y)*.45;
-      rect(x,y,3,3,earth[Math.floor(field*5)]);
-    }
-    if(noise(x,9)<.19) {
-      let u=x;
-      for(let j=0;j<20+noise(x,11)*85;j++) {
-        const w=Math.max(1,Math.floor(6-j*.09));
-        u+=Math.sin(j*.19+x)*.6;
-        if(u<0 || u+w>=WIDTH*s || plan.surface[Math.floor(u/s)]*s<top-j || plan.surface[Math.floor((u+w)/s)]*s<top-j) break;
-        rect(u,top-j-1,w,1,'#170f1e');
-        if(w>1) rect(u,top-j-1,1,1,'#4c2628');
-      }
-    }
-  }
-  const {crown,supportTree,brace}=forestPainter(rect,plan.surface,s);
+  const {s,rect,paint,crown,supportTree,brace}=forestPainter(root,0,0,-1.2,WIDTH,HEIGHT+7,plan.surface);
+  forestWall(paint,plan);
   // Two pulleys attach to the same bare trunk at a transfer. There is
   // deliberately no horizontal brace that could be mistaken for a deck.
   lines.forEach((line,i)=>{
@@ -298,11 +225,15 @@ export function woodlandArt(root:T.Group,plan:ForestPlan,anchors:Anchors,lines:r
   for(const deck of plan.decks) {
     const {left,right,y,bridge}=deck;
     timberWalk(root,deck,anchors);
-    if(bridge) continue;
+    if(bridge || plan.slug==='camp') continue;
     const cx=(left+right)*s/2;
-    supportTree(cx,(y+6+noise(left,7)*2)*s);
+    if(plan.slug==='windbreak' && left===56){
+      // End the supporting trunk at the cut. The upper half falls away.
+      paintTrunk(paint,plan.surface,Math.round(cx*ART_PIXELS/s),y*ART_PIXELS,false);
+    }else supportTree(cx,(y+6+noise(left,7)*2)*s);
     brace(cx,y*s,(right-left)*s*.43);
   }
+  const earth=['#190f20','#211124','#281626'];
   for(const tree of plan.trees) {
     const cy=tree.top*s;
     for(let i=0;i<tree.width*s;i++){
@@ -310,16 +241,39 @@ export function woodlandArt(root:T.Group,plan:ForestPlan,anchors:Anchors,lines:r
     }
     crown((tree.x+tree.width/2)*s,cy);
   }
-  // Watchtower posts, cross-braces and red pennants behind the last climb.
-  if(plan.slug==='camp') {
-    for(let x=66*s;x<91*s;x+=60) {
-      rect(x,39*s,6,122,'#271323');rect(x+1,39*s,2,122,'#69302b');
-      for(let i=0;i<60;i++) rect(x+i,46*s+i*.55,2,4,'#41202a');
-      rect(x-1,49*s,62,4,'#301726');
-      for(let i=0;i<16;i++){
-        const h=18+Math.abs(i-8);
-        rect(x+6+i,49*s-h,1,h,i%5 ? '#911e30' : '#c83429');
-        rect(x+6+i,49*s-h+2,1,1,'#ff9941');
+  if(plan.slug==='den'){
+    // A brass hook in the central root holds the lantern-lit key.
+    rect(44.5*s-1,26.6*s,3,42,'#241322');
+    for(let i=0;i<14;i++)rect(44.5*s,26.6*s+i*3,1,2,'#d7893c');
+  }
+  if(plan.slug==='camp'){
+    // A timber frame instead of a separate tree through every storey.
+    for(const [x,base,top] of [[50,30,36],[55,30,42],[58,30,51],[63,30,51],[68,30,48],[89,33,51]]){
+      const u=x*s;
+      rect(u-4,base*s-4,9,(top-base)*s+5,'#261123');
+      rect(u-3,base*s,6,(top-base)*s,'#632d2e');
+      rect(u-3,base*s,1,(top-base)*s,'#aa5132');
+      for(let y=base;y<=top;y+=3){
+        rect(u-5,y*s,11,6,'#251321');rect(u-4,y*s+2,9,3,'#884332');
+        rect(u-3,y*s+3,2,1,'#e3a051');
+      }
+    }
+    // Tie deck corners into posts clear of the jump between the towers.
+    for(const [post,corner,floor] of [[50,54,36],[55,52,36],[63,60,36],[68,65,36],
+      [55,59,42],[63,60,42],[58,61,48],[63,59,48],[68,64,48]]){
+      const length=Math.abs(post-corner)*s;
+      for(let i=0;i<length;i++){
+        const x=post*s+Math.sign(corner-post)*i,v=(floor-1)*s-3-(length-i)*.8;
+        rect(x,v,1,7,'#291222');rect(x,v+2,1,4,'#653033');
+        rect(x,v+5,1,1,'#9b462e');
+      }
+    }
+    for(const x of [58,63]){
+      rect(x*s-6,51*s,30,3,'#2d1322');
+      for(let i=0;i<19;i++){
+        const h=21+Math.abs(i-9);
+        rect(x*s+4+i,51*s-h,1,h,i%6 ? '#922033' : '#c83429');
+        rect(x*s+4+i,51*s-h+2,1,1,'#ff9941');
       }
     }
   }
@@ -548,11 +502,13 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
       left=right;
     }
   }
-  for(const {x,bottom,top} of level.ladders ?? []) {
+  for(const {x,bottom,top,spring} of level.ladders ?? []) {
     if(level.alpine?.id===124)continue; // Ice rungs appear only during the freeze.
     if(level.island?.id===210 && bottom===26)continue; // The mast moves with its ship.
-    const height=top-bottom+1;
-    const flooded=level.flood?.kind==='water' || !!level.layout.water[Math.floor(x)+bottom*(level.layout.width ?? WIDTH)];
+    // The recovery ladder is lashed to the stalk under the spring flower.
+    const height=top-bottom+(spring ? -.75 : 1);
+    const flooded=level.grove?.sluiceLadder?.x===x || level.flood?.kind==='water' ||
+      !!level.layout.water[Math.floor(x)+bottom*(level.layout.width ?? WIDTH)];
     // The lagoon is opaque behind the cutaway. Put the rungs inside its
     // translucent front layer so players can see the climb back to shore.
     const z=level.island?.id===202 ? .67 : flooded ? LIQUID_FRONT+.03 : -.24;
@@ -588,7 +544,8 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
   const light=glow(texture,0xffa52f,3.8,3.8,x,y,submerged ? LIQUID_FRONT+.05 : .37,.8);
   root.add(light);
   return {update(time:number,taken:boolean) {
-    mesh.visible=light.visible=!taken && !(level.river?.id===155 && level.river.keySuspended);
+    const sealed=level.river?.id===151 && !level.river.open;
+    mesh.visible=light.visible=!taken && !sealed && !(level.river?.id===155 && level.river.keySuspended);
     mesh.position.x=light.position.x=level.key!.x;
     light.position.y=level.key!.y;
     mesh.position.y=light.position.y+(inSnow ? .48 : .08+.12*Math.sin(time*3));

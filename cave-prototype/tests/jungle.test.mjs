@@ -274,6 +274,28 @@ test('mouse and keyboard can cut low thorns from the right without aiming throug
   assert.equal(game.thornTarget({x:1,y:0}),null);
 });
 
+test('a sidestep during the monkey wind-up dodges the same throw that hits a stationary miner',t=>{
+  const still=swamp(t,38,26.8,'monkey'),dodge=swamp(t,38,26.8,'monkey');
+  for(const g of [still,dodge]){
+    g.step(0);
+    assert.equal(g.monster.attackTime,0);
+  }
+  for(let i=0;i<60 && !still.projectiles.coconuts.length;i++){
+    still.step(0);
+    dodge.step(i>=12 && i<34 ? -1 : 0);
+  }
+  assert.ok(dodge.player.translation().x<36);
+  assert.equal(still.projectiles.coconuts.length,1);
+  assert.deepEqual(dodge.projectiles.coconuts,still.projectiles.coconuts);
+  for(let i=0;i<75;i++){
+    still.step(0);
+    dodge.step(0);
+  }
+  assert.equal(still.lastDamage,'coconut');
+  assert.equal(dodge.hearts,3);
+  assert.equal(dodge.projectiles.coconuts.length,0);
+});
+
 test('coconuts break on terrain before reaching the player',t=>{
   const game=swamp(t,34,26.8,'monkey');
   let impact;

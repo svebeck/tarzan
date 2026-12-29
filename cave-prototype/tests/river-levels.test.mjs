@@ -4,7 +4,11 @@ import R from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {storyChapter,atStoryPortal} from '../src/story.ts';
-import {jaws,jawGap,riverRoot,ferryDock} from '../src/river-trial.ts';
+import {WIDTH} from '../src/generator.ts';
+import {scales} from '../src/temple-scales.ts';
+import {sprayContact} from '../src/water-spray.ts';
+import {AlpinePass,falls as iceFalls} from '../src/alpine-pass.ts';
+import {mangroveCell,jungleFalls,jaws,jawGap,riverRoot,ferryDock,runeCycle} from '../src/river-trial.ts';
 
 await R.init();
 const jungle=debugMaps().filter(m=>m.world==='Jungle');
@@ -31,6 +35,98 @@ test('no jungle portal checks which platforms, lifts or wheels were touched',()=
       assert.equal(g.trailLocked,false,name);
     } finally { g.dispose(); }
   }
+});
+
+test('jungle waterfalls hit pools and leave the banks dry',()=>{
+  for(const [id,falls] of Object.entries(jungleFalls)){
+    const level=storyChapter(Number(id)).level;
+    const {water}=level.layout;
+    for(const f of falls){
+      for(let x=Math.floor(f.x-f.width/2);x<f.x+f.width/2;x++)
+        assert.ok(water[x+(f.pool-1)*WIDTH],`no water at ${x} in ${id}`);
+      assert.equal(sprayContact(level,[],f.x,f.pool+1),f.x);
+      assert.equal(sprayContact(level,[],f.x,f.top+1),undefined);
+      assert.equal(sprayContact(level,[],f.x,f.pool-1),undefined);
+    }
+    if(id==='150')for(const x of [17,80])assert.equal(sprayContact(level,[],x,27),undefined);
+  }
+});
+
+test('Flooded Idols blocks a straight walk and protects every shutter from mining',t=>{
+  const g=new Game(undefined,storyChapter(150,jungle.find(m=>m.id===150).gear).level);
+  t.after(()=>g.dispose());
+  for(const {target:{x,y},travel} of g.machinery.devices){
+    for(let i=0;i<travel;i++){
+      const index=x+(y+i)*WIDTH;
+      assert.ok(g.cave.solid[index]);
+      assert.ok(!g.cave.mineable(index,'pickaxe'));
+    }
+  }
+  for(let i=0;i<320;i++)g.step(1);
+  assert.ok(g.player.translation().x<31 && !g.hasKey && !g.respawns);
+  assert.ok(g.machinery.devices.every(d=>!d.used));
+});
+
+test('Mangrove Maze lights the cell from the first breach, independently of the key',t=>{
+  const {door,floor,roof,lightTicks}=mangroveCell;
+  for(const row of [floor,roof-1]){
+    const g=new Game(undefined,storyChapter(151).level);
+    t.after(()=>g.dispose());
+    g.cave.openGate(26,26,2);
+    g.step(0);
+    assert.ok(!g.river.open && !g.river.clock);
+    g.cave.openGate(door,row,1);
+    g.step(0);
+    assert.ok(g.river.open && g.river.clock===1);
+    assert.equal(g.river.stage,row);
+    g.cave.openGate(door,floor,roof-floor);
+    for(let i=0;i<lightTicks+10;i++)g.step(0);
+    assert.equal(g.river.stage,row);
+    assert.equal(g.river.clock,lightTicks);
+    assert.equal(g.hasKey,false);
+  }
+});
+
+test('Orchid Falls carries the rider through the dip, launches once and settles',t=>{
+  const g=new Game(undefined,storyChapter(152).level);
+  t.after(()=>g.dispose());
+  const s=g.river.pads.find(p=>p.kind==='spring');
+  g.player.setTranslation({x:s.x-2,y:s.base+3},true);
+  let lowest=s.base;
+  for(let i=0;i<80 && !g.river.stage;i++){
+    g.step(0);
+    if(s.y<s.base){
+      lowest=Math.min(lowest,s.y);
+      assert.ok(Math.abs(g.player.translation().y-g.footOffset-s.y)<.01);
+    }
+  }
+  assert.ok(lowest<s.base-.25);
+  assert.ok(g.player.linvel().y>20 && g.player.linvel().x>0);
+  for(let i=0;i<30;i++)g.step(0);
+  assert.equal(g.river.stage,1);
+  assert.equal(s.timer,0);
+  assert.equal(s.y,s.base);
+});
+
+test('holding Up from the pool transfers the climber to the golden orchid',t=>{
+  const g=new Game(undefined,storyChapter(152,jungle.find(m=>m.id===152).gear).level);
+  t.after(()=>g.dispose());
+  const rung=g.ladders.find(l=>l.spring);
+  g.player.setTranslation({x:rung.x,y:rung.bottom+g.footOffset},true);
+  for(let i=0;i<140 && !g.river.stage;i++)g.step(0,{vertical:1,swim:true});
+  assert.equal(g.river.stage,1);
+  assert.ok(g.player.linvel().y>20);
+});
+
+test('only running falls spray the player',()=>{
+  const alpine=new AlpinePass(124),{x,top}=iceFalls[0];
+  assert.equal(sprayContact({alpine},[],x,top-1),undefined);
+  alpine.time=7;
+  assert.equal(sprayContact({alpine},[],x,top-1),x);
+  assert.equal(sprayContact({expedition:{}},[],414,72),414);
+  assert.equal(sprayContact({},[],414,72),undefined);
+  assert.equal(sprayContact({island:{id:202}},[],67,27),67);
+  assert.equal(sprayContact({island:{id:202}},[],67,38),undefined);
 });
 
 test('walk from the bank onto the first lily, ride it down and walk back without jumping',t=>{
@@ -70,6 +166,32 @@ test('Fishbone Run leaves both pools open and a swimmer can climb out on either 
     assert.ok(!g.dead && !g.respawns && g.player.translation().y>=height+.75,
       JSON.stringify({bank,at:g.player.translation()}));
   }
+});
+
+test('Coiled Roots releases a rider into open water and repeats without rebuilding terrain',t=>{
+  const g=new Game(undefined,storyChapter(149).level);
+  t.after(()=>g.dispose());
+  const [first,second]=g.river.pads;
+  for(let i=0;i<60;i++)g.step(0);
+  assert.ok(g.river.pads.every(p=>!p.hearts));
+  g.cave.openGate(22,27,1);
+  const advance=clock=>{
+    for(let i=g.river.clock;i<clock;i++)g.step(0);
+    assert.equal(g.river.clock,clock);
+  };
+  advance(runeCycle.form);
+  assert.ok(first.hearts && !second.hearts);
+  for(let y=26;y<29;y++)assert.equal(g.cave.solid[22+y*g.cave.width],0);
+  g.player.setTranslation({x:first.x,y:first.y+1.5},true);
+  advance(runeCycle.fade-1);
+  assert.ok(g.grounded && Math.abs(g.player.translation().y-g.footOffset-first.y)<.01);
+  for(let x=24;x<48;x++)for(let y=25;y<39;y++)assert.equal(g.cave.solid[x+y*g.cave.width],0);
+  advance(runeCycle.fade);
+  assert.ok(!first.hearts && second.hearts && !g.grounded);
+  advance(runeCycle.period+runeCycle.form);
+  assert.ok(g.inWater && first.hearts);
+  for(let i=0;i<300 && g.player.translation().x>=23.5;i++)g.step(-1,{vertical:1,swim:true});
+  assert.ok(!g.dead && !g.respawns && g.player.translation().x<23.5 && g.player.translation().y>26.7);
 });
 
 // Start from spawn with campaign gear. All jumps, vine releases, attacks,
@@ -195,12 +317,42 @@ function play(t,map,gear){
       assert.ok(r.pads.at(-1).timer>0);
       break;
     case 149:
-      walk(23,0,'cut');wait(70);walk(33);walk(38,-1);walk(50);
+      walk(23,0,'cut');wait(30);
+      for(const pad of r.pads){
+        jump(pad.x);
+        until(()=>g.grounded,0);
+        assert.ok(pad.hearts && Math.abs(p.y-g.footOffset-pad.y)<.01,location());
+      }
+      jump(50);
       break;
-    case 150:
-      walk(47,1);wait(45);
-      assert.ok(g.hasKey,location());
+    case 150: {
+      const press=i=>{
+        const m=g.machinery.devices[i];
+        assert.ok(g.machinery.use(g),location());
+        until(()=>!g.machinery.busy,0);
+        assert.ok(m.latched,location());
+      };
+      walk(25);wait(65);press(0);
+      walk(39.3);climb(26);walk(43.6);
+      if(gear.includes('grapple')){
+        const {x,y}=g.machinery.devices[1].stations[0];
+        const angle=Math.atan2(y+1-p.y,x-p.x);
+        g.useGrapple({x:Math.cos(angle),y:Math.sin(angle)});
+        until(()=>g.machinery.busy,0);
+        until(()=>!g.machinery.busy,0);
+        assert.ok(g.machinery.devices[1].latched,location());
+      }else{
+        jump(49);wait(30);press(1);
+      }
+      walk(46);wait(95);walk(58.3);climb(27);
+      walk(69.7);wait(120);press(2);
+      walk(57);assert.ok(g.hasKey,location());
+      walk(58.5);wait(145);
+      assert.equal(g.oxygen,g.maxOxygen);
+      walk(73.3);climb(26);
+      assert.ok(g.oxygen>6,location());
       break;
+    }
     case 151:
       walk(37.1,0,'cut');climb(36);walk(50.6,0,'cut');wait(60);
       walk(42,0,'cut');walk(51);climb(36);walk(54);jump(65,0,'attack');wait(60);walk(70);
@@ -223,19 +375,30 @@ function play(t,map,gear){
       assert.ok(g.hasKey && g.landings===2,location());
       break;
     case 154:
-      walk(15);wait(10);g.crates.grab(g.player);walk(30.8);wait(12);
-      g.crates.drop(g.player,1);wait(60);walk(35);jump(42);wait(260);jump(53);
+      walk(15);wait(10);
+      assert.ok(g.crates.grab(g.crates.target(g.player,{x:1,y:0},'hands')));
+      walk(30.8);wait(12);
+      assert.ok(g.crates.drop(g.player,1));wait(60);
+      assert.ok(r.open && r.pads[0].y>26,location());
+      jump(35);until(()=>g.grounded,0);jump(42);wait(60);
+      assert.ok(g.grounded && p.y>27 && Math.abs(p.y-g.footOffset-r.pads[0].y)<.01,location());
+      until(()=>r.stage===2,0);walk(46);jump(53);
       break;
     case 155: {
       const boss=g.worldBoss;
-      walk(40,1,'swing');
-      assert.ok(boss.dive>0);
-      for(let f=0;f<1200 && boss.hearts;f++){
-        if(boss.attackTime>.19 && !boss.exposed && g.grounded)g.jump();
+      walk(40.15,1,'swing');
+      assert.ok(r.coilSealed && boss.dive>0);
+      for(let f=0;f<2400 && boss.hearts;f++){
+        if(boss.attackTime>.25 && !boss.exposed && g.grounded)g.jump();
         if(boss.exposed && !g.grapple.deployed && f%12===0)g.useGrapple({x:Math.sign(boss.x-p.x),y:0});
-        step(p.x<48?1:0);
+        // Jump through the rush and turn to hook the exposed head.
+        if(boss.exposed)step(Math.abs(boss.x-p.x)>4 ? Math.sign(boss.x-p.x) : 0);
+        else step(!g.grounded && boss.attackTime!==null ? -boss.facing : p.x<48?1:0);
       }
       assert.equal(boss.hearts,0);
+      until(()=>r.open,0);
+      assert.ok(!r.coilSealed);
+      until(()=>r.coilLift===1,0);
       until(()=>g.hasKey,Math.sign(g.key.x-p.x));
       break;
     }
@@ -343,11 +506,74 @@ test('losing the monkey still releases the key, but the player must collect it',
   assert.ok(game.trailLocked && game.needsKey);
 });
 
+test('the egg descends as far as the lift rises, holds it and can be retrieved',t=>{
+  const g=new Game(undefined,storyChapter(154).level);
+  t.after(()=>g.dispose());
+  const egg=g.crates.active.values().next().value;
+  const lift=g.river.pads[0];
+  egg.body.setTranslation({x:scales.x,y:scales.top+.85},true);
+  let loaded=false;
+  for(let i=0;i<800;i++){
+    g.step(0);
+    if(!g.river.open && !loaded)continue;
+    loaded=true;
+    assert.ok(g.river.open);
+    const fall=scales.top+.36-egg.body.translation().y;
+    assert.ok(Math.abs(fall-(lift.y-lift.base))<.04);
+    assert.equal(g.scales.ladder.top,lift.y);
+  }
+  assert.equal(g.river.stage,2);
+  assert.equal(lift.y,lift.base+scales.travel);
+  // A missed ride can be recovered by climbing from the pool.
+  g.player.setTranslation({x:lift.x,y:scales.bed+.8},true);
+  for(let i=0;i<400 && g.player.translation().y<lift.y+.8;i++)g.step(0,{vertical:1,swim:true});
+  assert.ok(g.player.translation().y>=lift.y+.8);
+  g.player.setTranslation({x:scales.x-1,y:scales.top-scales.travel+.8},true);
+  g.step(0);
+  assert.ok(g.crates.grab(g.crates.target(g.player,{x:1,y:0},'hands')));
+  for(let i=0;i<350;i++)g.step(0);
+  assert.ok(!g.river.open);
+  assert.ok(Math.abs(lift.y-lift.base)<.001);
+});
+
+test('the River Coil seals the camp exit, reaches the gate and resets on death',t=>{
+  const g=new Game(undefined,storyChapter(155,['grapple']).level);
+  t.after(()=>g.dispose());
+  const fire=g.fires[0],boss=g.worldBoss;
+  g.player.setTranslation({x:fire.x,y:fire.y+.8},true);
+  for(let i=0;i<80;i++){
+    if(!g.grapple.deployed)g.useGrapple({x:1,y:0});
+    g.step(0);
+  }
+  assert.equal(g.camp,fire);
+  assert.equal(g.activeBoss,null);
+  assert.equal(boss.x,boss.spawnPoint.x);
+  for(let i=0;i<80 && !g.river.coilSealed;i++)g.step(1);
+  assert.ok(g.river.coilSealed);
+  assert.equal(g.grapple.deployed,false);
+  for(let i=0;i<800 && !g.dead;i++){
+    if(!g.grapple.deployed)g.useGrapple({x:1,y:0});
+    g.step(-1);
+    assert.ok(g.player.translation().x>=39);
+    assert.ok(g.activeBoss===boss);
+  }
+  assert.ok(g.dead);
+  for(let i=0;i<250 && g.dead;i++)g.step(0);
+  assert.equal(g.respawns,1);
+  assert.ok(Math.abs(g.player.translation().x-fire.x)<.1);
+  assert.equal(g.river.coilSealed,false);
+  assert.equal(g.river.coilLift,1);
+  assert.equal(g.activeBoss,null);
+  assert.equal(boss.hearts,boss.rules.hearts);
+  for(let i=0;i<80 && !g.river.coilSealed;i++)g.step(1);
+  assert.ok(g.river.coilSealed && g.activeBoss===boss);
+});
+
 test('a broken or submerged egg returns to its nest and the scale resets',t=>{
   const game=new Game(undefined,storyChapter(154).level);
   t.after(()=>game.dispose());
   const egg=()=>game.crates.active.values().next().value;
-  egg().body.setTranslation({x:32.5,y:25.4},true);
+  egg().body.setTranslation({x:32.5,y:26.4},true);
   for(let i=0;i<60;i++)game.step(0);
   assert.ok(game.river.open);
   game.crates.smash(egg());

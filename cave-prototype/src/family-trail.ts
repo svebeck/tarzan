@@ -96,7 +96,8 @@ export class FamilyTrail {
       for(const tap of taps)if(crossed(tap))play('familyKnock',tap===taps[2] ? .95 : .75);
     }
     for(const [at,sound] of sounds[kind]??[])if(crossed(at))play(sound,.53);
-    if((kind==='jar'||kind==='chart') && crossed(.75))say(kind);
+    if(kind==='jar' && crossed(1.2))say(kind);
+    if(kind==='chart' && crossed(.75))say(kind);
     if(kind==='pipes' && crossed(1.95))say(kind);
   }
 

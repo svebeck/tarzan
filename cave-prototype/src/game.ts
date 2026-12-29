@@ -19,6 +19,7 @@ import type {Flood} from './flood.ts';
 import {meltGate, quarryLift, tarnValve, type AlpinePass} from './alpine-pass.ts';
 import { basinRig, lanternRig, type CaveTrial } from './cave-trials.ts';
 import type {IslandTrial} from './island-trial.ts';
+import {TempleScales} from './temple-scales.ts';
 import type {RiverTrial} from './river-trial.ts';
 import type {Grove} from './canopy.ts';
 import {oilState,windCenter,within,type DesertPlan} from './desert-maps.ts';
@@ -293,6 +294,7 @@ export class Game {
   readonly grove?:Grove;
   readonly flood?:Flood;
   readonly river?:RiverTrial;
+  readonly scales?:TempleScales;
   readonly alpine?:AlpinePass;
   readonly trial?:CaveTrial;
   private readonly slidingGate?:{body:RAPIER.RigidBody;x:number;base:number;travel:number};
@@ -367,7 +369,7 @@ export class Game {
       const start=this.worldBoss.attackFromX ?? this.worldBoss.arenaLeft-7;
       const campEdge=this.worldBoss.boss && this.fires.length ? this.fires[0].x+2.25 : -Infinity;
       const {x}=this.player.translation();
-      if(x>=start && x>campEdge)return this.worldBoss;
+      if(this.river?.coilSealed || (x>=start && x>campEdge))return this.worldBoss;
     }
     if(this.yeti?.boss.hearts && this.yeti.inArena(this.player.translation())) return this.yeti.boss;
     if(this.duel?.engaged && this.duel.boss.hearts>0) return this.duel.boss;
@@ -548,9 +550,9 @@ export class Game {
     this.island=level?.island;
     for(const s of this.island?.pads ?? []) this.platforms.push({monster:s,height:0,halfWidth:s.width/2});
     this.river=level?.river;
-    for(const s of this.river?.pads ?? []) this.platforms.push({bankAccess:s.kind==='lily' || s.kind==='raft' || s.kind==='bloom',monster:s,height:0,halfWidth:s.width/2});
+    for(const s of this.river?.pads ?? []) this.platforms.push({bankAccess:s.kind==='lily' || s.kind==='raft' || s.kind==='bloom' || s.kind==='spring' || s.kind==='pan',monster:s,height:0,halfWidth:s.width/2});
     this.grove=level?.grove;
-    for(const s of this.grove?.supports ?? []) this.platforms.push({monster:s,height:0,halfWidth:s.width/2});
+    for(const s of this.grove?.supports ?? []) this.platforms.push({bankAccess:this.grove?.kind==='sluice',monster:s,height:0,halfWidth:s.width/2});
     const jungle=level?.jungle ?? level?.mangrove;
     this.jungle=jungle ? new Jungle(jungle) : null;
     this.cars=(level?.tracks ?? []).map(t=>new Car(t));
@@ -653,6 +655,7 @@ export class Game {
       .setTranslation(this.spawn.x,this.spawn.y).lockRotations().setCcdEnabled(true));
     this.setPlayerCollider(this.capsule);
     this.crates=new Crates(this.physics,this.cave,this.pickups,level?.crates);
+    if(this.river?.id===154)this.scales=new TempleScales(this);
     this.crateGate=level?.crateGate;
     this.rememberCheckpoint();
   }
@@ -917,7 +920,7 @@ export class Game {
     if(!hit || hit.normal.y<=.65) return null;
     const y=baseY+.5-hit.timeOfImpact;
     const tile=hit.collider.parent() ? null : this.nearbySolidTile(x-hit.normal.x*.04,y-hit.normal.y*.04);
-    const material=tile ? this.cave.solid[tile.x+tile.y*this.cave.width] : Material.Air;
+    const material=hit.collider===this.grove?.landedLog ? Material.Wood : tile ? this.cave.solid[tile.x+tile.y*this.cave.width] : Material.Air;
     return {y,angle:Math.atan2(-hit.normal.x,hit.normal.y),material};
   }
 
@@ -1083,6 +1086,7 @@ export class Game {
 
   private damageMonster(monster:PatrolMonster,away:number,attack:MonsterAttack) {
     if(this.bossEnding || this.waitingInCourt(monster))return false;
+    if(this.river?.waitingForCoil && monster===this.worldBoss)return false;
     if(this.fires.length && this.protectedAtFire(this.player.translation()) && monster.bossId)return false;
     if(this.expedition?.bosses.has(monster) && this.expedition.active!==monster)return false;
     if(this.goldshaft && monster.boss && this.activeBoss!==monster)return false;
@@ -1406,7 +1410,7 @@ export class Game {
     if(!hit) return null;
     const normal={x:-hit.normal2.x,y:-hit.normal2.y};
     if(normal.y<=.65) return null;
-    return {normal,timeOfImpact:offset+hit.time_of_impact+FOOT_RADIUS*normal.y};
+    return {normal,collider:hit.collider,timeOfImpact:offset+hit.time_of_impact+FOOT_RADIUS*normal.y};
   }
 
   get carrying(){return !!(this.crates.carried || this.powder?.carried);}
@@ -1471,6 +1475,7 @@ export class Game {
     this.defeatedByBoss=!!this.worldBoss && Math.abs(this.worldBoss.x-this.player.translation().x)<4;
     this.dropCarriedCrate();
     this.stopPlayer();
+    this.river?.resetCoil(this);
     this.island?.resetRace(this.landings);
     this.island?.resetRaft();
     this.flood?.reset(this.cave);
@@ -1615,7 +1620,7 @@ export class Game {
     if(this.goldshaft && !this.hurtTicks && Math.max(this.cave.swampAt(p.x,foot+.1),this.cave.swampAt(p.x,p.y))>.3)
       this.takeDamage(1,'poison');
     const spring=this.goldshaft?.springAt(this.cave,p);
-    const breathless=buried || (headUnderwater && !spring);
+    const breathless=buried || (headUnderwater && !spring && !this.river?.breathes(p));
     const outOfAir=breathless && this.oxygen===0;
     const airCost=!buried && this.goldshaft?.loadout.artifact==='pearl' ? STEP*.5 : STEP;
     this.oxygen=breathless ? Math.max(0,this.oxygen-airCost) : Math.min(this.maxOxygen,this.oxygen+STEP*5);
@@ -1686,6 +1691,7 @@ export class Game {
 
   private inRange(monster:PatrolMonster,p:RAPIER.Vector) {
     if(this.waitingInCourt(monster))return false;
+    if(this.river?.waitingForCoil && monster===this.worldBoss && monster.hearts)return false;
     if(this.protectedAtFire(p) && (monster.bossId || monster.summoned || monster.cannon))return false;
     if(this.expedition?.bosses.has(monster) && monster.hearts)return this.expedition.active===monster;
     if(this.goldshaft && monster.boss && monster.hearts)return this.goldshaft.fighting(monster,p);
@@ -1846,7 +1852,7 @@ export class Game {
     }
     // A normal jump peaks at 1.67 tiles. Both bosses lower their heads
     // during the rush, so the player can dodge before earning Spin Jump.
-    const lowCharge=(monster.boss==='bear' || ((this.expedition || this.goldshaft) && (monster.charging || monster.boss==='serpent'))) && monster.attackTime!==null &&
+    const lowCharge=(monster.boss==='bear' || monster.boss==='serpent' || ((this.expedition || this.goldshaft) && monster.charging)) && monster.attackTime!==null &&
       monster.attackTime>=monster.rules.windup && monster.attackTime<monster.rules.windup+monster.rush;
     if(distance>Math.max(trigger,reach) || foot>=monster.y+(lowCharge ? 1.13 : height) || p.y+this.footOffset<=monster.y) return;
     // A swimming bite can carry the fish's center past the swimmer before
@@ -2027,7 +2033,10 @@ export class Game {
       !this.physics.castShape({x:p.x,y:p.y+this.headCenterOffset},0,{x:0,y:1},this.capsuleEnd,0,
         this.ladder.top+.14-foot,true,RAPIER.QueryFilterFlags.ONLY_FIXED,undefined,undefined,this.player);
     const steppingOff=this.ladder && axis && (!vertical && !finishRung || vertical>0 && foot>=this.ladder.top+.08);
-    if(!free || jumping || steppingOff || this.attackRecovery>ATTACK_RECOVERY_TICKS-12) {
+    // Transfer directly to the spring when the climber clears the last rung.
+    const ontoSpring=this.ladder?.spring && vertical>=0 && foot>=this.ladder.top-.001;
+    if(ontoSpring && free && !jumping)this.player.setLinvel({x:0,y:0},true);
+    if(!free || jumping || steppingOff || ontoSpring || this.attackRecovery>ATTACK_RECOVERY_TICKS-12) {
       if(this.ladder && vertical) this.releasedLadder={rung:this.ladder,vertical};
       this.ladder=undefined;
       return;
@@ -2039,10 +2048,10 @@ export class Game {
         this.ladder=chain;
       }else this.ladder=this.ladders.find(rung=>{
         if(this.alpine?.id===124 && !this.alpine.solidFall(rung))return false;
-        if(this.grove?.kind==='sluice' && rung.top===49 && !this.grove.open) return false;
-        if(rung===this.releasedLadder?.rung) return false;
+        if(rung===this.releasedLadder?.rung || (rung.spring && (this.riding || foot>=rung.top)))return false;
         const fromLedge=vertical<0 && foot>=rung.top-.2 && p.x>rung.x;
-        return Math.abs(p.x-rung.x)<(fromLedge ? 1.24 : this.island?.id===208 ? 1.1 : .75) &&
+        const fromRaft=rung===this.grove?.sluiceLadder && this.riding?.monster===this.grove.supports[0];
+        return Math.abs(p.x-rung.x)<(fromLedge ? 1.24 : fromRaft || this.island?.id===208 ? 1.1 : .75) &&
           foot>=rung.bottom-.35 && foot<=rung.top+.24 && (vertical>0 || foot>rung.bottom+.08);
       });
     }
@@ -2552,7 +2561,8 @@ export class Game {
     if(this.grounded && hit) {
       this.normal=hit.normal;
       const tile=this.nearbySolidTile(p.x-hit.normal.x*.05,p.y-hit.timeOfImpact-hit.normal.y*.05);
-      if(tile) this.groundMaterial=this.cave.solid[tile.x+tile.y*this.cave.width];
+      if(this.grove?.landedLog && 'collider' in hit && hit.collider===this.grove.landedLog) this.groundMaterial=Material.Wood;
+      else if(tile) this.groundMaterial=this.cave.solid[tile.x+tile.y*this.cave.width];
     }
     // Land only from above and carry the rider along as the creature patrols.
     if(this.platforms.length) {
@@ -2563,7 +2573,8 @@ export class Game {
       const transit=this.cars.length>0 && !jumping && !this.ladder && !this.jetting;
       const crossing=this.machinery.devices.length>0 && !jumping && !this.ladder && !this.jetting;
       // A sloping bank can still support the feet as they cross onto a lily or raft.
-      const boarding=this.river && !jumping && !this.jetting && !this.ladder;
+      const sluice=this.grove?.kind==='sluice';
+      const boarding=(this.river || sluice) && !jumping && !this.jetting && !this.ladder;
       if((!this.grounded || onDock || quarry || transit || crossing || boarding) && v.y<=(quarry ? .5 : 0) && !(quarry && jumping) && !swingVelocity && !(onDock && this.ladder)) {
         for(const platform of this.platforms) {
           const {monster,height,halfWidth}=platform;
@@ -2578,7 +2589,7 @@ export class Game {
           // falling platform can move much farther than the contact margin.
           const sled=monster===this.storySled;
           const contact=ride===platform && (this.island || quarry || sled || car || platform.bankAccess) ? rideY!+height : top;
-          const margin=quarry || sled || car ? .24 : this.grove?.kind==='rope' ? .55 : onDock ? .35 : .09;
+          const margin=quarry || sled || car || sluice ? .24 : this.grove?.kind==='rope' ? .55 : onDock ? .35 : .09;
           if(Math.abs(x-monster.x)>halfWidth || start.y-this.footOffset<contact-margin || p.y-this.footOffset>contact+(car ? .26 : quarry ? .17 : .03)) continue;
           this.riding=platform;
           this.grounded=true;

@@ -1,9 +1,13 @@
 import * as T from 'three';
-import {LIQUID_FRONT} from './art.ts';
+import {LIQUID_FRONT,noise} from './art.ts';
 import {stormFlash} from './storm-art.ts';
 import {panel} from './woodland-art.ts';
 import {templeJaw} from './temple-jaw.ts';
-import {type RiverTrial,gardenBloomTicks,jaws,briars,briarTip,rootTop,riverRoot} from './river-trial.ts';
+import {liftingGateArt} from './cave-trial-art.ts';
+import {templeScaleArt} from './temple-scale-art.ts';
+import {goldenOrchid} from './golden-orchid.ts';
+import {holdingCell} from './mangrove-cell.ts';
+import {type RiverTrial,coilGate,jungleFalls,gardenBloomTicks,jaws,briars,briarTip,runeCycle,riverRoot} from './river-trial.ts';
 
 type Brush=ReturnType<typeof panel>['rect'];
 const ink='#20182c',bronze='#99441f',gold='#ffad25',shine='#fff3a1';
@@ -73,10 +77,9 @@ export function stoneEgg() {
 }
 
 function deck(r:Brush,w:number,kind:RiverTrial['pads'][number]['kind'],last:boolean) {
-  const lily=kind==='lily',flower=kind==='flower',spring=kind==='spring';
-  if(lily||flower||spring||kind==='orchid') {
-    const colors=lily?[moss,leaf,lime]:flower?['#795698','#ffbed3','#fffadd']:
-      spring?[bronze,gold,shine]:['#941855','#ff488c','#ffbeac'];
+  const lily=kind==='lily',flower=kind==='flower';
+  if(lily||flower||kind==='orchid') {
+    const colors=lily?[moss,leaf,lime]:flower?['#795698','#ffbed3','#fffadd']:['#941855','#ff488c','#ffbeac'];
     r(4,6,w-8,6,ink);r(8,4,w-16,3,moss);
     for(let i=0;i<w-9;i+=7) {
       const v=6+Math.round(Math.cos(i*.23)*2);
@@ -98,7 +101,7 @@ function deck(r:Brush,w:number,kind:RiverTrial['pads'][number]['kind'],last:bool
     return;
   }
   const boat=kind==='raft'||kind==='log';
-  const rim=last||kind==='pan'?gold:boat?'#e79a46':'#97bc85';
+  const rim=last?gold:boat?'#e79a46':'#97bc85';
   r(0,4,w,9,ink);r(3,2,w-6,3,ink);
   for(let i=1;i<w-3;i+=13) {
     const len=Math.min(12,w-i-1);
@@ -138,20 +141,88 @@ export function jungleLandmarks(root:T.Group,id:number) {
     mesh.material.alphaTest=0;
     return (t:number)=>{mesh.material.opacity=stormFlash(t)*.66;};
   }
-  if(id!==157 && id!==34)return;
-  const left=id===157;
+  if(id!==34)return;
   const motes=Array.from({length:14},()=>{
     const {mesh,rect:r}=panel(root,0,0,.7,.25,.25,16);
     r(0,1,4,2,'#61dbff');r(1,0,2,4,'#61dbff');
-    r(1,1,2,2,left?'#ffffff':moss);r(0,2,2,1,'#ffffff');
+    r(1,1,2,2,moss);r(0,2,2,1,'#ffffff');
     return mesh;
   });
   return (t:number)=>motes.forEach((m,i)=>{
-    const phase=(i*.382+t*(left?.62:.35))%1;
-    const x=left?68-5*phase:73+Math.sin(i+3*phase)*.64;
-    const y=left?53.1+(.5+i%4*.19)*Math.sin(phase*Math.PI)+Math.min(0,x-65):21.25+3.7*phase;
+    const phase=(i*.382+t*.35)%1;
+    const x=73+Math.sin(i+3*phase)*.64;
+    const y=21.25+3.7*phase;
     m.position.set(x,y,.7);m.scale.setScalar(.38+.6*Math.sin(phase*Math.PI));
   });
+}
+
+// A matching jewel on the binding and each landing ties the spell to the cut.
+function runeJewel(r:Brush,x:number,y:number,warning=false){
+  gem(r,x,y,8,gold);
+  gem(r,x,y,6,warning?gold:jade);
+  r(x-1,y-3,3,7,warning?shine:'#cdffff');
+  r(x-2,y,5,1,'#ffffff');
+}
+
+function runePlatform(root:T.Group,p:RiverTrial['pads'][number]){
+  const width=Math.round(p.width*22),mid=width/2;
+  const decks=[false,true].map(warning=>{
+    const {mesh,rect:r}=panel(root,p.x,p.y-1,.78,p.width,1,22);
+    const edge=warning?gold:jade,light=warning?shine:'#e5ffff';
+    // Shallow stepped wings taper into the central pendant.
+    for(let i=0;i<mid;i++){
+      const depth=Math.min(9,Math.floor(i/2)+3,6+Math.floor((mid-i)/7));
+      for(const x of [i,width-1-i]){
+        r(x,22-depth,1,depth,ink);
+        r(x,24-depth,1,depth-3,'#49377e');
+        r(x,23-depth,1,1,i%12<8?bronze:gold);
+        r(x,19,1,2,edge);
+        if(i%13<3)r(x,18,1,1,light);
+      }
+    }
+    r(1,21,width-2,1,light);
+    for(const dir of [-1,1]){
+      for(let j=0;j<13;j++){
+        const x=mid+dir*(j+5),y=11+Math.floor(j/3);
+        r(x,y-1,1,4,ink);r(x,y,1,2,j<6?gold:shine);
+      }
+      gem(r,mid+dir*27,15,3,edge);
+    }
+    runeJewel(r,mid,12,warning);
+    return mesh;
+  });
+  const {mesh,rect:r}=panel(root,p.x,p.y-1.5,.82,p.width+1,3,22);
+  const texture=mesh.material.map!,ctx=texture.image.getContext('2d')!;
+  mesh.material.transparent=true;
+  mesh.material.depthWrite=false;
+  mesh.material.alphaTest=0;
+  let last=-1;
+  return ()=>{
+    const age=p.timer,warning=age>=runeCycle.warn;
+    decks[0].visible=!!p.hearts && !warning;
+    decks[1].visible=!!p.hearts && warning;
+    mesh.visible=age>0 && age<runeCycle.end;
+    const frame=Math.floor(age/3);
+    if(!mesh.visible || frame===last)return;
+    last=frame;
+    ctx.clearRect(0,0,width+22,66);
+    // Gather sparks into the edge, then scatter them as soon as support ends.
+    const spread=age<runeCycle.form ? 1-age/runeCycle.form :
+      Math.max(0,(age-runeCycle.fade)/(runeCycle.end-runeCycle.fade));
+    const tint=warning?gold:jade;
+    ctx.globalAlpha=1-spread;
+    for(let j=1;j<=6;j++)r(11-j,32-j,width+2*j,2*j,tint+'16');
+    for(let i=0;i<(!p.hearts?34:warning?17:8);i++){
+      const t=(frame+i*i*3+i*7)%17,x=11+(i*37)%width;
+      const y=32+(p.hearts ? t : (i%2?1:-1)*spread*(12+i*11%20));
+      r(x-1,y-1,3,3,tint+'88');
+      if(t<4){
+        r(x-2,y,5,1,tint);r(x,y-3,1,7,tint);
+      }
+      r(x,y,1,1,'#ffffff');
+    }
+    texture.needsUpdate=true;
+  };
 }
 
 function gardenFlower(root:T.Group,trial:RiverTrial){
@@ -229,29 +300,64 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
     for(let i=0;i<length*16;i+=4)r(1,i,2,2,gold);
     return mesh;
   }
-  function falls(x:number,y:number,w:number,h:number) {
-    const {mesh,rect:r}=image(x,y,w,h,-.38);
-    const width=w*16;
+  for(const {x,pool,top,width:w} of jungleFalls[id] ?? []){
+    const y=pool-.35,h=top-y;
+    // Behind the bank, including the rearmost bushes and reeds.
+    const {mesh,rect:r}=panel(root,x,y,-1.56,w,h,22);
+    const width=w*22;
     for(let i=0;i<width;i+=2) {
       const ripple=Math.sin(i*.19)+Math.sin(i*.53)+.65*Math.cos(i*.07);
-      const edge=Math.min(i,width-i);
-      if(edge<7 && ripple<.6)continue;
-      r(i,0,2,h*16,ripple<-.3?'#126064':ripple<.8?'#148582':'#13b390');
-      for(let j=0;j<h*16;j+=53) {
-        const offset=(i*i+17*j+i*7)%41;
-        r(i,j+offset,2,8+offset,offset%3?'#26d2b7':jade);
-        if(offset<12)r(i,j+offset,1,7,'#a5fff4');
+      const edge=Math.min(i,width-i-2);
+      if(edge>=5)r(i,0,2,Math.round(h*22),ripple<-.3?'#126064':ripple<.8?'#148582':'#13b390');
+      // Stagger the streaks so no horizontal seams scroll through the curtain.
+      for(let v=-Math.floor(noise(i,x)*57);v<h*22;){
+        const length=6+Math.floor(noise(i,v)*42);
+        const glint=noise(v,i);
+        r(i,v,2,length,glint<.73?'#26d2b7':jade);
+        if(glint>.65)r(i,v,1,Math.floor(length*.65),'#a5fff4');
+        v+=length+4+Math.floor(noise(i+1,v)*31);
       }
     }
     mesh.material.transparent=true;
     mesh.material.opacity=.72;
     mesh.material.depthWrite=false;
     mesh.material.map!.wrapT=T.RepeatWrapping;
+    // Broken curls and spray mark the impact just above the pool surface.
+    const foam=Array.from({length:4},(_,frame)=>{
+      const {mesh,rect:r}=panel(root,x,y,-.92,w+1,1.25,22);
+      for(let u=0;u<w*22+12;u+=2){
+        const edge=Math.min(u,w*22+12-u);
+        const wave=Math.sin(u*.32+frame*Math.PI/2)+Math.cos(u*.57-frame*Math.PI/2);
+        const height=Math.round(9+Math.min(1,edge/13)*(6+wave*2+3*noise(u,frame)));
+        r(5+u,0,2,height,'#178784');
+        r(5+u,height-5,2,4,jade);
+        r(5+u,height-2,2,2,'#d7ffff');
+        if(noise(u,3)>.81){
+          const step=(frame+Math.floor(noise(u,5)*4))%4;
+          r(5+u+(u<w*11?-step:step),height+2+step*2,2,2,step%2?jade:'#e1ffff');
+        }
+      }
+      return mesh;
+    });
     ticks.push(t=>{
       mesh.material.map!.offset.y=t*8/h;
+      const frame=Math.floor(t*9)%foam.length;
+      foam.forEach((m,i)=>{m.visible=i===frame;});
     });
   }
   for(const [i,p] of pads.entries()) {
+    if(p.kind==='pan'){
+      ticks.push(templeScaleArt(root,p));
+      continue;
+    }
+    if(p.kind==='spring'){
+      ticks.push(goldenOrchid(root,p));
+      continue;
+    }
+    if(p.kind==='rune'){
+      ticks.push(runePlatform(root,p));
+      continue;
+    }
     if(p.kind==='bloom'){
       ticks.push(gardenFlower(root,trial));
       continue;
@@ -324,32 +430,41 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
   }
   if(id===144)jaws.forEach((x,i)=>ticks.push(templeJaw(root,x,i)));
 
-  if(id===149)for(let i=0;i<24;i++) {
-    const {mesh,rect:r}=image(24.5+i,rootTop(24+i)-1,1,1,.95);
-    r(0,0,16,16,'#623131');r(0,5,16,8,'#a35731');r(0,12,16,4,leaf);
-    for(let k=0;k<8;k++){r(k*2,k,3,3,bronze);r(k*2,13+k%3,3,1,lime);}
-    ticks.push(()=>{mesh.visible=i<trial.stage;});
+  if(id===149){
+    const binding=panel(root,22.5,26.7,.88,1,1,22);
+    runeJewel(binding.rect,11,11);
+    ticks.push(()=>{binding.mesh.visible=!trial.stage;});
   }
-  if(id===150) {
-    falls(80,26,3,23);
-    for(const [x,y] of [[26,21],[45,20],[70,19]]) {
-      const {rect:r}=image(x,y,2,3.8,LIQUID_FRONT+.03);
-      r(1,0,30,58,ink);r(3,0,26,56,moss);
-      for(const v of [3,31,53]){r(0,v,32,5,bronze);r(1,v+2,30,2,gold);}
-      for(const u of [4,19]){r(u,20,9,7,ink);r(u+3,22,4,3,jade);}
-      gem(r,16,44,5,shine);
+  if(trial.airVent){
+    const {x,y,width,height}=trial.airVent;
+    const {rect:r}=panel(root,x,y,.68,width,.36,22);
+    r(0,0,width*22,7,ink);r(1,2,width*22-2,4,bronze);
+    for(let i=3;i<width*22-2;i+=6)r(i,3,3,3,jade);
+    const bubbles=panel(root,x,y+.25,.71,width,height-.25,22);
+    const map=bubbles.mesh.material.map!;
+    for(let i=0;i<20;i++){
+      const u=Math.floor(noise(i,14)*(width*22-6)),v=i*17%55;
+      const n=2+i%4;
+      bubbles.rect(u,v+1,n+1,n-1,'#52dce7');
+      bubbles.rect(u+1,v,n-1,n+1,'#52dce7');
+      if(n>2)bubbles.rect(u+1,v+1,n-1,n-1,'#136770');
+      bubbles.rect(u+1,v+n-1,2,1,'#ffffff');
     }
-    falls(17,26,4,14);
+    map.wrapT=T.RepeatWrapping;
+    ticks.push(t=>{map.offset.y=-t*.73;});
   }
   if(id===151) {
-    for(const [x,y] of [[25,28],[33,28],[36,32],[37,37],[43,37],[48,37],[51,34],[49,31],[45,31],[42,30],[58,37],[64,37],[65,33],[68,28]]) {
+    ticks.push(holdingCell(root,trial));
+    for(const [x,y] of [[25,28],[33,28],[36,32],[37,37],[43,37],[48,37],[51,34],[49,31],[46.3,30],[58,37],[64,37],[65,33],[68,28]]) {
       const {mesh,rect:r}=image(x,y,.75,.75,.85);
       r(2,2,7,7,leaf);r(3,3,5,5,lime);r(4,4,3,3,shine);
       ticks.push(t=>{mesh.position.y=y+.25*Math.sin(t*3+x);mesh.scale.setScalar(.78+.27*Math.sin(t*5-x));});
     }
   }
-  if(id===152)falls(38,23,13,39);
   if(id===155) {
+    const shutter=liftingGateArt(root,{x:coilGate.x+.5,bottom:coilGate.floor,
+      top:coilGate.floor+coilGate.height,width:1.04},true);
+    ticks.push(()=>shutter(trial.coilLift));
     // A flooded trench below the boss path gives the breach bubbles a source.
     const {rect:r}=image(66,24.5,52,1.45,.94);
     for(let i=0;i<832;i+=2) {
@@ -360,16 +475,6 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
       if(Math.cos(i*.51)>.3)r(i,18+Math.sin(i/15),2,1,'#208473');
       if(i%34===0)r(i,18+Math.sin(i/15),5,1,jade);
     }
-  }
-  if(id===154) {
-    const {rect:r}=image(32.5,24.32,4,.86,.95);
-    deck(r,64,'pan',true);
-    for(const x of [30.3,33.7,39.4,46.6]) {
-      const chain=rope(x,26,23);
-      if(x>35)ticks.push(()=>{chain.scale.y=(49-pads[0].y)/23;chain.position.y=(49+pads[0].y)/2;});
-    }
-    const beam=image(38.5,48,18,1,-.12);
-    deck(beam.rect,288,'pan',true);
   }
   return (time:number)=>{for(const tick of ticks)tick(time);};
 }

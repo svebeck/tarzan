@@ -229,8 +229,16 @@ export function familyArt(parent:T.Group,person:(tunic:number,hair:number,size:n
 }
 
 function keepsake(root:T.Group,kind:'jar'|'chart'):Frame{
-  const chart=kind==='chart';
-  root.position.set(chart?41:43.45,chart?25.32:30,-.27);
+  if(kind==='jar'){
+    // The room and drawing are permanent. Only the firefly reacts to the key.
+    root.position.set(41.1,29.88,-.27);
+    const firefly=star(root);
+    return t=>{
+      const u=ease(t,.27,2.1);
+      firefly(1.5*u+.25*sin(8*t)*u,1.65*u,.4*(1-u));
+    };
+  }
+  root.position.set(41,25.32,-.27);
   const paper=tile(root,0,0,0,42,38),r=paper.rect;
   for(let y=0;y<38;y++){
     const u=y%13<3?2:0;
@@ -239,34 +247,17 @@ function keepsake(root:T.Group,kind:'jar'|'chart'):Frame{
     if(y>4&&y<34)r(4+u,y,34-u*2,1,c.w);
   }
   r(19,33,4,4,c.v);
-  function figure(x:number,h:number,ink:string){
-    r(x-2,h,6,6,ink);r(x-1,h+1,4,4,c.w);
-    r(x,10,2,h-10,ink);r(x-4,14,10,2,ink);
-    for(let i=0;i<4;i++){r(x-i,10-i,2,1,ink);r(x+i,10-i,2,1,ink);}
+  const portrait=raiderPart(root,'hat',-.37,.92,.05);
+  portrait.scale.setScalar(.52);
+  const doodle=tile(root,-.24,.63,.1,18,8);
+  for(let i=0;i<9;i++){
+    const y=Math.round(3+2*sin(i*.79));
+    doodle.rect(8+i,y,2,3,c.k);doodle.rect(8-i,y,2,3,c.k);
   }
-  if(chart){
-    const portrait=raiderPart(root,'hat',-.37,.92,.05);
-    portrait.scale.setScalar(.52);
-    const doodle=tile(root,-.24,.63,.1,18,8);
-    for(let i=0;i<9;i++){
-      const y=Math.round(3+2*sin(i*.79));
-      doodle.rect(8+i,y,2,3,c.k);doodle.rect(8-i,y,2,3,c.k);
-    }
-    for(let i=0;i<3;i++)r(25+i*4,25,3,6,c.R);
-    r(25,21,11,6,c.R);r(29,21,3,4,c.w);
-    for(const x of [25,32]){r(x,13,4,4,c.v);r(x+1,9,2,4,c.v);}
-  }else{
-    figure(10,18,c.T);figure(20,15,c.c);figure(30,18,c.R);
-    for(let i=0;i<16;i++){r(5+i,23+Math.floor(i*.5),2,2,c.b);r(35-i,23+Math.floor(i*.5),2,2,c.b);}
-    const jar=tile(root,-1.28,-.85,.1,15,20).rect;
-    jar(0,0,15,15,c.k);jar(1,2,13,12,c.T);jar(3,3,2,9,c.l);jar(2,14,11,6,c.q);jar(1,18,13,2,c.h);
-  }
-  const firefly=star(root);
-  return t=>{
-    if(chart){root.scale.y=.25+.75*ease(t,0,.33);return;}
-    const u=ease(t,.27,2.1);
-    firefly(-1.28+.85*u+.25*sin(8*t)*u,.03+1.6*u,.4*(1-u));
-  };
+  for(let i=0;i<3;i++)r(25+i*4,25,3,6,c.R);
+  r(25,21,11,6,c.R);r(29,21,3,4,c.w);
+  for(const x of [25,32]){r(x,13,4,4,c.v);r(x+1,9,2,4,c.v);}
+  return t=>{root.scale.y=.25+.75*ease(t,0,.33);};
 }
 
 function dungeon(root:T.Group):Frame{

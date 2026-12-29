@@ -33,6 +33,7 @@ import {openWorld,locationAt,alpineAt,keep} from './open-world.ts';
 import {depth as worldDepth} from './world-depth.ts';
 import * as T from 'three';
 import { bindControlTips, pickupHint, renderHint, type HintInput } from './control-hints.ts';
+import {scales} from './temple-scales.ts';
 import {stoneEgg} from './river-art.ts';
 import { debugMaps, debugStart, mapPicker } from './debug-maps.ts';
 import { hangingDrift, meltBasin, meltGate } from './alpine-pass.ts';
@@ -46,7 +47,9 @@ import { basinRig, lanternRig } from './cave-trials.ts';
 import { Material, WIDTH, HEIGHT, SHELF, MATERIAL_HARDNESS, type DigTool } from './cave.ts';
 import { CRATE_HALF, CRATE_LAVA_BURN_SECONDS, type Crate } from './crates.ts';
 import { crateGeometry, facetMaterial, geology, glow, glowTexture, lavaAnimation, lavaGlow, LIQUID_FRONT, liquidGeometry, miner, noise, strata } from './art.ts';
-import { fluidPatches, waterCrossing, type FluidSurface } from './fluid-surface.ts';
+import { fluidPatches, waterCrossing, type FluidSurface, type FluidPatch } from './fluid-surface.ts';
+import { mangroveCell } from './river-trial.ts';
+import { sprayContact } from './water-spray.ts';
 import { WaterRipples } from './water-ripples.ts';
 import { WaterBubbles } from './water-bubbles.ts';
 import { Decorations } from './decorations.ts';
@@ -497,6 +500,7 @@ async function start() {
   lavaTint.renderOrder=waterTint.renderOrder;
   lavaTint.visible=false;
   let waterSurfaces:FluidSurface[]=[];
+  let waterStreams:FluidPatch[]=[],nextSpray=0;
   let nextSplash=0,nextBubble=0,nextSteamHiss=0,nextDrownCue=0;
   let lavaInView=false;
   lava.onAfterRender=()=>{lavaInView=true;};
@@ -545,27 +549,29 @@ async function start() {
   scene.add(cottage.root);
   const mineArt=goldshaftArt(backdrop,texture);
   const drawMarket=marketSigns(stage);
-  const chestAction=document.createElement('button');
-  chestAction.id='guardian-open';
-  chestAction.hidden=true;
-  chestAction.onclick=()=>{
-    if(!controlsLocked() && game.goldshaft?.chestAt(game.player.translation()))useTool();
+  const worldAction=document.createElement('button');
+  worldAction.id='guardian-open';
+  worldAction.hidden=true;
+  const nearbyIdol=()=>game.river?.id===150 ? game.machinery.nearby(game)?.s : undefined;
+  worldAction.onclick=()=>{
+    if(!controlsLocked() && (nearbyIdol() || game.goldshaft?.chestAt(game.player.translation())))useTool();
   };
-  stage.append(chestAction);
-  const chestPoint=new T.Vector3();
-  function drawChestAction(){
-    const chest=game.goldshaft?.chestAt(game.player.translation());
-    chestAction.hidden=!chest || !hasStarted || game.dead || game.stunned || controlsLocked();
-    if(!chest || chestAction.hidden)return;
-    const input=hintInput();
-    if(chestAction.dataset.input!==input){
-      chestAction.dataset.input=input;
+  stage.append(worldAction);
+  const actionPoint=new T.Vector3();
+  function drawWorldAction(){
+    const idol=nearbyIdol(),target=idol ?? game.goldshaft?.chestAt(game.player.translation());
+    worldAction.hidden=!target || !hasStarted || game.dead || game.stunned || controlsLocked();
+    if(!target || worldAction.hidden)return;
+    const input=hintInput(),verb=idol?'Press':'Open';
+    if(worldAction.dataset.input!==input || worldAction.dataset.verb!==verb){
+      worldAction.dataset.input=input;
+      worldAction.dataset.verb=verb;
       const use=input==='pad'?'RT ':input==='mouse'?'Left-click ':input==='touch'?'':'E ';
-      renderHint(chestAction,use+'Open',input);
+      renderHint(worldAction,use+verb,input);
     }
-    chestPoint.set(chest.x,chest.y+2.18,-.16).project(camera);
-    chestAction.style.left=Math.round((1+chestPoint.x)*screenWidth/2)+'px';
-    chestAction.style.top=Math.round((1-chestPoint.y)*screenHeight/2)+'px';
+    actionPoint.set(target.x,target.y+(idol?3.7:2.18),-.16).project(camera);
+    worldAction.style.left=Math.round((1+actionPoint.x)*screenWidth/2)+'px';
+    worldAction.style.top=Math.round((1-actionPoint.y)*screenHeight/2)+'px';
   }
   scene.add(mineArt.root);
   const views=enemyViews(scene);
@@ -1663,7 +1669,7 @@ async function start() {
     crateMeshes.clear();
     for(const marker of markers.values()) marker.visible=false;
     lavaTint.visible=false;
-    bursts.length=0;waterSurfaces=[];nextSplash=nextBubble=nextSteamHiss=nextDrownCue=nextDrillSparks=flashLife=0;
+    bursts.length=0;waterSurfaces=[];waterStreams=[];nextSpray=nextSplash=nextBubble=nextSteamHiss=nextDrownCue=nextDrillSparks=flashLife=0;
     waterFlowVolume=lavaFlowVolume=sandVolume=0;
     ripples.clear();bubbles.clear();pickupEffects.clear();endLift();
     jetpack.nozzle.visible=false;
@@ -3108,6 +3114,9 @@ async function start() {
         x>=(chapter.level.webSpider?.arenaLeft ?? Infinity) ? (game.webSpider?.hearts ? 'Fight or dodge the giant spider.' : 'The portal is ahead.') :
         game.owned.has('drill') ? 'Climb to the last seal and drill through.' :
         game.owned.has('pickaxe') ? 'Hook across. Defeat the carrier for a fast breach, or pick through the seals slowly.' : '')) || game.flood?.hint(game.hasKey,p.y) || game.island?.hint || game.river?.hint(game.hasKey) || watercourseHint(game,x,p.y) || (nearForestExit && ready ? 'Cross to the open portal.' :
+        chapter.forest?.slug==='vault' && game.grove?.progress===2 && p.y<49 ?
+          (game.grove.open ? 'Climb the ladder and take the cable to the right.' : 'Stand on the log as it rises to the ladder.') :
+        chapter.forest?.slug==='camp' && game.machinery.devices[0].latched ? chapter.forest.afterKey :
         chapter.forest?.slug==='skyhook' ? chapter.objective :
         cable ? 'Hold Up to grab the cable. Jump to leap off or press Down to drop.' :
         '');
@@ -3231,6 +3240,8 @@ async function start() {
         if(intro.age<beat && intro.age+STEP>=beat)audio.playEffect('landHard',.56);
       }
     }
+    // Close behind the miner as the camera reveals the serpent. Gameplay is paused here.
+    game.river?.lowerCoilGate();
     const cue=introductions.advance(STEP);
     if(cue){
       const sound={
@@ -3486,7 +3497,7 @@ async function start() {
       const trial=game.trial,wasOpen=trial?.open,wasReleased=trial?.released;
       const shutterLit=trial?.kind==='lantern' && trial.lights.some(Boolean);
       const grove=game.grove,groveOpen=grove?.open,progress=grove?.progress;
-      const river=game.river,riverOpen=river?.open,riverStage=river?.stage;
+      const river=game.river,riverOpen=river?.open,riverStage=river?.stage,coilSealed=river?.coilSealed;
       const keyY=game.key?.y;
       const cooledStart=cooledTiles.length;
       const bridgeCaught=trial?.bridgeCaught;
@@ -3559,14 +3570,20 @@ async function start() {
         }
         if(river.id===146 && riverStage===1 && river.stage===2 && !game.hasKey && game.key)
           showResult('garden-key',game.key);
+        if(river.coilSealed && !coilSealed)playWorldEffect('gateCreak');
+        if(coilSealed && river.open && !river.coilSealed)playWorldEffect('chain');
+        if(river.id===152 && river.stage!==riverStage)playWorldEffect('spinJump',undefined,.75);
+        if(!riverStage && river.stage && river.id===149)audio.puzzle('progress',game.inWater);
         if(!riverStage && river.stage && river.id===142){
           playWorldEffect('woodThud');
           audio.puzzle('progress',game.inWater);
         }
+        if(river.id===154 && river.stage===2 && riverStage===1)playWorldEffect('liftDing',river.pads[0]);
         if(!riverOpen && river.open){
           if(river.id===154){
             playWorldEffect('plateClick');
-            confirmResult('scales',river.pads[0]);
+            audio.playEffect('chain',.72,game.inWater,{delay:.1});
+            confirmResult('scales',{x:(scales.x+scales.liftX)/2,y:scales.axle});
           }else if(river.id===147 || river.id===143){
             audio.playEffect(river.id===147?'lockSnap':'woodThud',.75);
             audio.puzzle('progress');
@@ -4020,6 +4037,11 @@ async function start() {
           if(attack!==null && attack>=cue && attack-STEP*monster.attackRate<cue)
             playCombatEffect(monster,'pickaxeSwing',monster.center,1.15);
           continue;
+        }
+        if(monster.kind==='monkey' && attack===0){
+          const p=game.player.translation(),dx=monster.x-p.x;
+          audio.playEnemy({sound:'chatter',strength:1.55*combatGain(Math.hypot(dx,monster.y-p.y),false),
+            rate:1.12,pan:Math.max(-.65,Math.min(.65,dx/15)),submerged:game.inWater});
         }
         if(monster.kind==='monkey' || monster.kind==='crab') {
           if(attack!==null && attack>=monster.rules.windup && attack-STEP*monster.attackRate<monster.rules.windup)
@@ -4489,6 +4511,7 @@ async function start() {
     if(flowFrame>=3||changed||newLavaTint){
       if(changed || waterRevision!==game.cave.waterRevision) {
         const patches=fluidPatches(game.cave.water,game.cave.solid,game.cave.width,game.cave.height,0,false,undefined,game.cave.swamp,game.cave);
+        waterStreams=patches.filter(patch=>patch.fall);
         waterSurfaces=patches.flatMap(patch=>patch.surface ? [patch.surface] : []);
         decorations.rebuildWater(game.cave,waterSurfaces,!game.flood);
         const icy=game.surface ? ({face}:typeof patches[number])=>alpineAt(face[0].x,face[0].y) : chapter?.mountain!==undefined;
@@ -5258,6 +5281,22 @@ async function start() {
       nextDrillSmoke=time+(overheated ? .13-overheat*.07 : .06);
     }
     updatePuffs(dt);
+    if(dt>0 && !dead && !portalTravel && time>=nextSpray){
+      nextSpray=time+.065;
+      const y=renderY+game.footOffset;
+      const impact=sprayContact(game,waterStreams,renderX,y);
+      if(impact!==undefined && !game.cave.isWaterAt(impact,y)){
+        const count=graphics.count(4);
+        for(let i=0;i<count && bursts.length<fragments.instanceMatrix.count;i++){
+          const side=i%2?1:-1;
+          const vx=side*(1.15+Math.random()*1.85)+v.x*.23;
+          bursts.push({x:impact+side*Math.random()*.12,y:y+.04,z:1.42,
+            vx,vy:.7+Math.random()*2.9+Math.min(0,v.y*.24),gravity:21,
+            color:i<2?sparkWhite:splashColor,angle:-side*.8,spin:-side*5,
+            size:.44+Math.random()*.42,stretch:1.4,life:.23+Math.random()*.16});
+        }
+      }
+    }
     if(!dead && time>=nextBubble) {
       if(game.rolling) mouth.set(p.x,p.y+.14,1.10);
       else avatar.head.localToWorld(mouth.set(.19,.035,.16));
@@ -5380,7 +5419,9 @@ async function start() {
     else if(speech.text) drawSpeech(speech.text,speech.x,speech.y);
     else if(heroLine && !game.rolling && !game.spinning) {
       avatar.head.getWorldPosition(speaker);
-      drawSpeech(heroLine,speaker.x,Math.max(renderY+1,speaker.y+.58));
+      const inCell=family?.kind==='jar' && renderX>=mangroveCell.left && renderX<mangroveCell.door+1 &&
+        baseY>=mangroveCell.floor-.25 && baseY<mangroveCell.roof;
+      drawSpeech(heroLine,speaker.x,Math.max(inCell?mangroveCell.roof:renderY+1,speaker.y+.58));
     } else if(thoughtBubble) {
       avatar.head.getWorldPosition(speaker);
       drawSpeech(thoughtBubble,speaker.x,speaker.y+.58);
@@ -5409,7 +5450,7 @@ async function start() {
     const viewY=camera.position.y-CAMERA_LIFT;
     mineArt.update(game,camera.position.x,viewY,halfWidth,halfHeight,time,alpha);
     drawMarket(game,camera,screenWidth,screenHeight);
-    drawChestAction();
+    drawWorldAction();
     const exploring=!!(game.expedition || game.goldshaft);
     if(exploring){
       // Keep attack tells and remote mechanism reveals readable.

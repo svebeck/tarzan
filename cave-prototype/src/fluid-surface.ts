@@ -13,6 +13,15 @@ const FOOT_CONTACT_TOLERANCE=.035;
 // need a distinct core to exclude spray spreading sideways under a ceiling.
 function fallingWater(band:Band,column:Band[],mass:Float32Array|Uint8Array,solid:Uint8Array,width:number) {
   const {x,topRow,top}=band,topCell=x+topRow*width;
+  // Thin runoff from the next step already follows the diagonal shoreline.
+  // Its spray can occupy several rows without forming a vertical drop.
+  if(band.floor && top-band.bottom<1){
+    const floorCell=x+band.bottom*width;
+    for(const side of [-1,1]){
+      const step=floorCell+side;
+      if(solid[step] && mass[step+width]>=VISIBLE_FLUID)return;
+    }
+  }
   let high=topRow+mass[topCell],fall=0,spill=false;
   for(let y=Math.ceil(top);y<=topRow;y++) {
     const i=x+y*width;

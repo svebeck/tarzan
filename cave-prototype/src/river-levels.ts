@@ -4,7 +4,8 @@ import {Material as M, WIDTH, HEIGHT, ridge} from './generator.ts';
 import {environmentLevel} from './environments.ts';
 import type {JunglePlan} from './jungle-levels.ts';
 import type {Upgrade} from './upgrades.ts';
-import {RiverTrial,briars,gardenBeds,ferryWidth,ferryStart} from './river-trial.ts';
+import {scales} from './temple-scales.ts';
+import {RiverTrial,coilGate,goldenBloom,mangroveCell,briars,gardenBeds,ferryWidth,ferryStart} from './river-trial.ts';
 
 // IDs are saved chapter IDs. Each river has its own cross section and route.
 export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
@@ -140,22 +141,35 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       exitY=27;
       break;
     case 149:
-      j.objective='Cut the binding. Race up the root. Slip under the arch before the root curls back.';
+      j.objective='Cut the vines to release the magic. Jump across the glowing platforms.';
       bank(24,26);pool(24,48);bank(WIDTH,37);
-      curtain(22,26,32);fill(34,35,33,HEIGHT);ladder(24,19,26,true);
+      curtain(22,26,32);ladder(24,19,26,true);
+      for(const [x,y] of [[27,28],[33,30],[39,32.5],[45,35]])trial.pad('rune',x,y,4);
       j.exit=61;exitY=37;
       break;
     case 150:
-      j.objective='Dive for the brass key beside the middle idol.';
-      j.afterKey='Climb out and take the key past the falls.';
-      bank(20,26);pool(20,32,21);bank(42,27);pool(42,53,20);bank(65,29);pool(65,74);bank(WIDTH,26);
-      for(const [x,y,top] of [[20,21,26],[32,21,27],[42,20,27],[53,20,29],[65,19,29],[74,19,26]])
-        ladder(x,y,top,x===20||x===42||x===65);
+      j.objective='Dive beneath the falls. Press the gold button on the idol to lift the bars.';
+      j.afterKey='Return to the waterfall. Climb the right ladder to the locked door.';
+      bank(20,26);pool(20,40,21);bank(44,26);pool(44,59,21);
+      bank(65,27,M.Bedrock);pool(65,74,16);bank(WIDTH,26);
+      // The temple spans the middle pool. The only entrances are below the waterline.
+      fill(31,36,24,HEIGHT);fill(52,56,24,HEIGHT);
+      fill(30,37,24,26,M.Foundation);fill(51,57,24,26,M.Foundation);
+      fill(30,37,32,HEIGHT);fill(50,57,33,HEIGHT);
+      fill(35,53,37,HEIGHT);fill(36,39,34,37);fill(39,42,36,37);fill(47,51,35,37);
+      fill(48,52,26,28,M.Foundation);fill(50,52,25,26,M.Foundation);
+      // The key vault doubles back under the last landing.
+      fill(59,65,26,27,M.Grass);
+      j.rooms=[[55,65,16,19]];
+      j.pools.push([59,65,19]);
+      for(const [x,y,top] of [[20,21,26],[40,21,26],[44,21,26],[59,21,27],[65,16,27],[74,16,26]])
+        ladder(x,y,top,x===20||x===44||x===65);
       supply('gravityBoots',15);
-      key(47,20);
+      key(57,16);
       j.exit=89;
       break;
-    case 151:
+    case 151:{
+      const {left,door,floor,roof}=mangroveCell;
       j.objective='Follow the fireflies through the mangrove. Cut the living roots to reach the hidden key.';
       bank(18,26);
       slope([[18,45],[28,49],[35,47],[41,47],[48,44],[56,46],[60,49],[68,47],[74,44]],M.Bedrock);
@@ -165,19 +179,21 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       fill(23,29,40,42,M.Air);fill(25,28,42,44,M.Air);
       fill(39,45,40,41,M.Air);fill(55,63,40,42,M.Air);fill(58,62,42,43,M.Air);
       fill(21,24,30,32,M.Air);fill(68,71,31,33,M.Air);
-      fill(41,61,29,33,M.Air);fill(47,50,32,33,M.Wood);fill(63,68,26,40,M.Air);fill(63,74,26,31,M.Air);fill(63,66,30,31,M.Wood);
+      fill(left,61,floor,roof,M.Air);fill(47,50,32,33,M.Wood);fill(63,68,26,40,M.Air);fill(63,74,26,31,M.Air);fill(63,66,30,31,M.Wood);
       ladder(38,26,40);ladder(52,29,36);ladder(63,26,36,true);
-      fill(26,27,26,30,M.Wood);fill(50,51,36,40,M.Wood);fill(45,46,29,33,M.Wood);
-      key(42.4,29);enemy('snake',58,36,3);
+      fill(26,27,26,30,M.Wood);fill(50,51,36,40,M.Wood);fill(door,door+1,floor,roof,M.Wood);
+      key(42.4,floor);enemy('snake',58,36,3);
       vine(77,35,26);ladder(81,19,26);
       break;
+    }
     case 152:
       j.objective='Descend the folding orchids. Land on the golden bloom to launch behind the falls.';
       spawnY=53;bank(18,53);pool(18,53,19,23);bank(WIDTH,36);
       for(const [x,y] of [[22,49],[28,44],[21,39],[27,34],[33,29]])
         trial.pad('orchid',x,y,6);
-      trial.pad('spring',45,25,10);
-      ladder(46,19,25);ladder(18,19,53,true);
+      trial.pad('spring',goldenBloom.x,goldenBloom.top,goldenBloom.width);
+      j.ladders!.push({x:goldenBloom.x+.31,bottom:goldenBloom.bed,top:goldenBloom.top,spring:true});
+      ladder(18,19,53,true);
       fill(53,68,41,HEIGHT);j.exit=62;exitY=36;
       break;
     case 153:
@@ -190,21 +206,26 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       supply('spin',9.5,47);supply('roll',11,47);key(93,38);j.exit=14;exitY=30;
       break;
     case 154:
-      j.objective='Carry the stone egg with Hands. Set it in the brass pan, then ride the other pan up.';
-      bank(36,26,M.Bedrock);fill(31,34,25,26,M.Air);pool(36,50,19);bank(WIDTH,43);
+      j.objective='Use Hands to set the stone egg on the brass tray. Its weight lifts the far platform.';
+      bank(36,26,M.Bedrock);
+      fill(scales.x-scales.width/2,scales.x+scales.width/2,scales.top-scales.travel-1,26,M.Air);
+      pool(36,50,scales.bed);bank(WIDTH,scales.boarding+scales.travel);
       // A stepped temple lintel leaves the egg's full carrying lane level.
       fill(0,30,36,39,M.Foundation);fill(0,25,34,36,M.Foundation);fill(0,18,33,34,M.Foundation);
-      trial.pad('pan',43,26,8);ladder(36,19,26,true);
-      j.exit=62;exitY=43;
+      trial.pad('pan',scales.liftX,scales.boarding,8);ladder(36,scales.bed,26,true);
+      j.exit=62;exitY=scales.boarding+scales.travel;
       break;
     case 155:
       j.objective='The serpent guards the key. Jump its rush and strike its gold head as it recovers.';
       j.afterKey='Take the key to the door at the far end of the bank.';
       bank(19,26);pool(19,34);bank(40,26);bank(WIDTH,26,M.Bedrock);
       vine(23,35,26);vine(30,37,26);ladder(34,19,26);
-      patrols.push(bossPatrol('serpent',{x:76,left:40,right:86,y:26}));
+      // An unbroken temple wall above the entrance prevents grappling over the shutter.
+      fill(coilGate.x,coilGate.x+1,coilGate.floor+coilGate.height,HEIGHT,M.Foundation);
+      fill(36,coilGate.x,coilGate.floor+coilGate.height+1,HEIGHT,M.Foundation);
+      patrols.push(bossPatrol('serpent',{x:76,left:coilGate.entry,right:87.5,y:26,attackFromX:coilGate.entry}));
       key(76,26);
-      j.props.obelisk.push([40,26],[94,26]);
+      j.props.obelisk.push([94,26]);
       supply('grapple',15);
       break;
     default: throw new Error('Unknown jungle chapter '+id);
@@ -222,6 +243,12 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
   level.spawn={x:spawnX,y:spawnY+.81};
   chapter.portal={x:j.exit,y:exitY+.88};
   level.river=trial;
+  if(id===150){
+    level.machines=[[26,21,31,21],[49.5,28,53,21],[70.5,16,64,16]].map(([x,y,gate,floor])=>{
+      fill(gate,gate+1,floor,floor+3);
+      return {id:'idol',control:'button',stations:[{x,y}],target:{x:gate,y:floor},width:1,travel:3};
+    });
+  }
   if(id===154)level.crates=[{x:16,y:26.45}];
   if(id===153) level.course=[
     {direction:1,lip:28,top:47,left:52,right:90,y:46,restart:8,takeoff:23},
@@ -242,6 +269,13 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
     reinforceFloor(level.layout,19,24,24,26);
     for(const {left,right,top} of gardenBeds)reinforceFloor(level.layout,left,right,top-2,top);
   }
-  if(id===155)reinforceFloor(level.layout,35,40,24,26);
+  if(id===150){
+    reinforceFloor(level.layout,30,57,24,28);
+    reinforceFloor(level.layout,59,65,26,27);
+  }
+  if(id===155){
+    reinforceFloor(level.layout,35,40,24,26);
+    reinforceFloor(level.layout,36,coilGate.x+1,coilGate.floor+coilGate.height,HEIGHT);
+  }
   return chapter;
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { sprayContact } from '../src/water-spray.ts';
 import { fluidRibbons, fluidPatches, touchesLava, waterCrossing } from '../src/fluid-surface.ts';
 
 function channel() {
@@ -129,9 +130,14 @@ test('thin runoff can connect to a pool but stops at a dry gap',()=>{
   const streams=()=>c.patches().filter(p=>p.fall);
   assert.ok(covers(streams(),4.5,6.5));
   assert.ok(!covers(streams(),4.5,3.5));
+  assert.equal(sprayContact({},streams(),4.5,6.5),4.5);
+  assert.equal(sprayContact({},streams(),4.5,3.5),undefined);
+  assert.equal(sprayContact({},streams(),5.3,6.5),undefined);
   c.fill(4,2,.003);
   c.fill(4,3,.003);
   assert.ok(covers(streams(),4.5,3.5));
+  assert.equal(sprayContact({},streams(),4.5,3.5),4.5);
+  assert.equal(sprayContact({},c.patches(),4.5,1.3),undefined);
   assert.ok(c.patches().every(({surface})=>!surface || surface.every(v=>v.y<3 || v.y>=6)));
   assert.ok(c.patches(0,true).every(p=>!p.fall));
 });

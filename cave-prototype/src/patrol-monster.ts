@@ -642,7 +642,8 @@ export class PatrolMonster {
       if(!this.exposed) {this.blockedTime=.16;return true;}
       if(!this.ready) return false;
       this.hearts=Math.max(0,this.hearts-damage);
-      this.startStagger();
+      // A point-blank hook retracts instantly. Limit repeat hits during one opening.
+      this.startStagger(weapon==='grapple' && !this.expedition && !this.area.warden ? .7 : STAGGER_SECONDS);
       if(!this.hearts)this.attackElapsed=null;
       return true;
     }

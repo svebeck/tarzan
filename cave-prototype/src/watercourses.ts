@@ -9,7 +9,7 @@ import type {ForestPlan} from './woodlands.ts';
 export const millrace={id:172,name:'Millrace Leap'};
 export const switchback={id:157,name:'Twinjaw Falls'};
 
-// Water enters on the last flat tile and leaves through a spillway downstream.
+// Water enters above the slope and leaves through a spillway downstream.
 // Put the wheel on the slope itself, before the launch lip.
 export type Chute={
   source:{x:number;y:number};
@@ -81,7 +81,7 @@ export function switchbackLevel(gear:readonly Upgrade[]):StoryChapter {
     ground:[[42,56,M.Bedrock],[46,35,M.Grass],[58,23,M.Dirt],[76,17,M.Clay],[WIDTH,24,M.Grass]],
     pools:[[58,76,21]],walls:[],hints:[],pickups:[],thorns:[{x:84,y:24},{x:85,y:24}],
     vines:[{x:62,y:38,length:14.4,ceiling:true},{x:68,y:38,length:15.9,ceiling:true}],
-    props:{reeds:[[77,24]],fern:[[68,53],[80,24]],obelisk:[[78,24]]},
+    props:{reeds:[[77,24]],fern:[[68.5,53],[80,24]],obelisk:[[78,24]]},
     ladders:[{x:75.31,bottom:17,top:24},{x:73.69,bottom:17,top:53}],
     patrols:[{kind:'piranha',x:64,y:19.6,left:59,right:69},
       {kind:'crocodile',x:71,y:20.55,left:66,right:74}]};
@@ -97,8 +97,12 @@ export function switchbackLevel(gear:readonly Upgrade[]):StoryChapter {
     for(let y=38;y<upper;y++) solid[x+y*WIDTH]=y===upper-1 && x>64 ? M.Grass : M.Bedrock;
     if(x<58) for(let y=17;y<81-x;y++) solid[x+y*WIDTH]=M.Bedrock;
   }
+  // A shallow spring feeds the westbound chute. Leave the spawn and
+  // ladder landing dry and fill the basin before the first frame.
+  solid.fill(M.Air,65+52*WIDTH,68+52*WIDTH);
+  level.layout.water.fill(.65,64+52*WIDTH,68+52*WIDTH);
   level.layout.chutes=[
-    {source:{x:64,y:52},drain:{x:52,y:40},wheel:{x:56,y:43.5,direction:-1}},
+    {source:{x:67,y:52},drain:{x:52,y:40},wheel:{x:56,y:43.5,direction:-1}},
     {source:{x:45,y:35},drain:{x:58,y:24},wheel:{x:54,y:27.5,direction:1}}
   ];
   return chapter;

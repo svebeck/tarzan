@@ -80,6 +80,9 @@ function attack(kind,rig,part,facing,boss) {
 test('the coconut clears the head and the bow stays level until projectile release',()=>{
   for(const facing of [-1,1]) {
     const nut=attack('monkey',jungleEnemy('monkey'),'held-coconut',facing);
+    assert.ok(nut(-.85).visible);
+    const early=nut(-.6);
+    assert.ok(early.visible && early.x<-.4 && early.y>.7);
     const raised=nut(-.11);
     assert.ok(raised.visible && raised.x<-.4 && raised.y>.7);
     const thrown=nut(0);

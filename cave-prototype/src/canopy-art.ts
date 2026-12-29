@@ -1,9 +1,40 @@
 import * as T from 'three';
 import {panel} from './woodland-art.ts';
-import {beamX,beams,ropeHeight,screenX,stormPhase,type Grove} from './canopy.ts';
+import {ART_PIXELS} from './render-scale.ts';
+import {vaultFloor,vaultRungs,windbreakLog,beamX,beams,ropeHeight,screenX,stormPhase,type Grove} from './canopy.ts';
 
 
 const ink='#24132a',bark='#783324',cedar='#c3652e',gold='#ffa833',bright='#fff3a6',moss='#90c53e';
+// Plot the resting slope directly on the art grid. Only rotate during the fall.
+function fallingOak(root:T.Group) {
+  const log=windbreakLog,s=ART_PIXELS;
+  const {mesh,rect}=panel(root,0,0,.72,8,6,s);
+  const c=Math.cos(log.angle),sn=Math.sin(log.angle);
+  const grain=['#291323','#451a27','#652429','#82322b','#a84627','#c9612e','#e68b40','#ffbe65'];
+  const w=Math.round(log.length*s),h=Math.round(log.thickness*s);
+  for(let y=0;y<6*s;y++)for(let x=0;x<8*s;x++){
+    const dx=x+.5-4*s,dy=y+.5-3*s;
+    const u=Math.floor(dx*c+dy*sn+w/2),v=Math.floor(h/2+dx*sn-dy*c);
+    const knot=u<90 ? 49 : 119;
+    const d=Math.hypot((u-knot)*.58,v-15);
+    const curl=4*Math.exp(-d*d/115)*(v<15 ? 1 : -1);
+    const ridge=Math.floor(v+curl+1.3*Math.sin(u*.13+v*.12)+.7*Math.sin(u*.31));
+    const lip=v<2 || v>h-3;
+    const tip=w-1-(v>4 ? Math.floor(v/6)%3*2 : 0);
+    if(u<0 || u>tip || v<0 || v>=h)continue;
+    let tone=5-Math.floor(4*v/h);
+    if(ridge%7===0 || ridge%7===1)tone-=2;
+    if(ridge%7===2 || Math.sin(u*.3+Math.floor(ridge/7)*4)>.65)tone++;
+    if(d<6)tone=d<2 ? 1 : d<4 ? 5 : 2;
+    if(v<4)tone=v===1 ? 7 : 6;
+    if(u>tip-8)tone=u===tip-7 ? 1 : (v%8<2 ? 5 : 7);
+    if(u<5)tone=u<3 ? 5 : 2;
+    if(v===0 || v>=h-2 || u===0 || u===tip || (lip && (u<3 || u>tip-3)))tone=0;
+    rect(x,y,1,1,grain[tone]);
+  }
+  return mesh;
+}
+
 export function canopyArt(root:T.Group,state:Grove) {
   const updates:((t:number)=>void)[]=[];
   const sprite=(x:number,y:number,w:number,h:number,z=.62)=>panel(root,x,y,z,w,h,16);
@@ -47,11 +78,54 @@ export function canopyArt(root:T.Group,state:Grove) {
     updates.push(()=>{cage.mesh.position.y=Math.max(44.9,52-state.progress);cable.position.y=cage.mesh.position.y+4;});
   } else if(state.kind==='branch') {
     stripe(58.5,45,3);
-    const trunk=timber(60,44.82,7,true);
-    trunk.geometry.translate(3.5,0,0);
+    // A timber catch on the far tree supports the broken end below the ladder.
+    const {rect:r}=panel(root,67.5,44.5,-.35,3,2,ART_PIXELS);
+    for(let i=0;i<32;i++){
+      r(6+i,31-i,3,9,ink);r(7+i,32-i,1,5,bark);r(7+i,36-i,1,1,cedar);
+    }
+    r(0,32,66,11,ink);r(2,34,62,7,bark);r(2,39,62,2,cedar);
+    for(const x of [4,45,57]){
+      r(x,31,6,13,ink);r(x+1,33,4,9,'#744140');r(x+2,37,2,2,gold);
+    }
+    const trunk=fallingOak(root);
     updates.push(()=>{
       trunk.visible=state.open;
-      trunk.rotation.z=1.57-1.11*state.progress;
+      if(!trunk.visible)return;
+      const pose=windbreakLog.pose(state.progress);
+      trunk.position.x=pose.x;
+      trunk.position.y=pose.y+trunk.position.z/7;
+      trunk.rotation.z=pose.angle-windbreakLog.angle;
+    });
+  } else if(state.kind==='sluice') {
+    // The marker stays on the boards while the entrance seals behind the key.
+    const boards=sprite(67.5,24,1,2,.81);
+    for(const v of [3,20]){
+      boards.rect(0,v,16,10,ink);
+      for(let j=0;j<6;j++)for(let u=0;u<16;u++)
+        if((u-j+16)%8<4)boards.rect(u,v+j+2,1,1,j===5?bright:gold);
+    }
+    const [raft]=state.supports;
+    const log=timber(raft.x,raft.y-1,raft.width);
+    // Keep the log visible in its recess before the water rises.
+    log.position.z=.71;
+    const ladder=state.sluiceLadder!;
+    const drop=vaultRungs.bottom-vaultFloor,pixels=drop*ART_PIXELS;
+    const rope=panel(root,ladder.x,vaultFloor,.61,1.36,drop,ART_PIXELS);
+    const texture=rope.mesh.material.map!;
+    for(const u of [4,23]){
+      rope.rect(u,0,3,pixels,ink);
+      for(let v=0;v<pixels;v+=3)rope.rect(u+1,v,1,2,cedar);
+    }
+    for(let v=4;v<pixels;v+=11){
+      rope.rect(2,v,26,5,ink);rope.rect(3,v+1,24,3,bark);rope.rect(3,v+3,24,1,gold);
+    }
+    updates.push(()=>{
+      boards.mesh.visible=state.progress<2;
+      log.position.y=raft.y-.5+log.position.z/7;
+      const length=vaultRungs.bottom-ladder.bottom;
+      rope.mesh.visible=length>0;
+      rope.mesh.position.y=vaultRungs.bottom-length/2+rope.mesh.position.z/7;
+      rope.mesh.scale.y=texture.repeat.y=length/drop;
     });
   } else if(state.kind==='bridge') {
     stripe(47,44,2);
@@ -116,7 +190,6 @@ export function canopyArt(root:T.Group,state:Grove) {
       bead.mesh.position.set(s.x+state.balance*.9,s.y+2.2,1.41);
     });
   } else {
-    if(state.kind==='sluice') stripe(67.5,24);
     if(state.kind==='lift') {
       const basket=timber(36,25.3,3.4);
       for(const x of [40,44]) rope(x,26,22);

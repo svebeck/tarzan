@@ -3,7 +3,7 @@ import {Material as M} from './generator.ts';
 
 type Point={x:number;y:number};
 export type Machine={
-  id:'coal'|'bell'|'balance'|'chute'|'toolGate'|'timber'|'bars'|'cryptLoft'|'iceSpire'|'hoistStore';
+  id:'idol'|'coal'|'bell'|'balance'|'chute'|'toolGate'|'timber'|'bars'|'cryptLoft'|'iceSpire'|'hoistStore';
   control:'lever'|'button'|'plate'|'piston'|'pull'|'kick';
   stations:Point[]; // feet of the operator
   target:Point; // deck centre or foot of gate
@@ -11,7 +11,7 @@ export type Machine={
   travel:number;
 };
 export function liftsBars(m:Machine){
-  return m.id==='bars' || m.id==='balance' || m.id==='hoistStore' || m.control==='kick';
+  return m.id==='idol' || m.id==='bars' || m.id==='balance' || m.id==='hoistStore' || m.control==='kick';
 }
 function mechanism(m:Machine){
   return {...m,progress:0,extension:0,used:false,latched:false,deck:{...m.target,hearts:m.id==='coal'?1:0}};
@@ -58,6 +58,7 @@ export class Machinery {
           if(g.facing>0 && p.x>=s.x-1.85 && p.x<s.x+.5 && Math.abs(p.y-g.footOffset-s.y)<.2)return {m,s};
           continue;
         }
+        if(m.id==='idol' && Math.abs(p.x-s.x)<=1.65 && Math.abs(p.y-g.footOffset-s.y)<.8)return {m,s};
         const dx=(s.x-p.x)*g.facing;
         if(dx>=-.17 && dx<=1.65 && Math.abs(p.y-g.footOffset-s.y)<.8)return {m,s};
       }

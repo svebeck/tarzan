@@ -18,9 +18,11 @@ export class EnemyProjectiles {
   private readonly flameShape=new RAPIER.Ball(.16);
   readonly impacts:Point[]=[];
   private readonly targets=new Map<PatrolMonster,Point>();
+  private readonly throws=new Map<PatrolMonster,Pick<Missile,'vx'|'vy'>>();
 
   reset(){
     this.targets.clear();
+    this.throws.clear();
     this.arrows.length=this.shots.length=this.coconuts.length=this.flames.length=this.impacts.length=0;
   }
 
@@ -60,21 +62,25 @@ export class EnemyProjectiles {
   }
 
   updateMonkey(monkey:PatrolMonster,player:Point) {
-    if(!monkey.ready) return;
-    if(monkey.canAttack && monkey.attackFromX!==undefined && player.x<monkey.attackFromX)return;
-    // Commit to the target when the monkey raises its arm, so a player
-    // who sees the windup can dodge the throw even in mid-swing.
-    if(monkey.canAttack && Math.abs(player.x-monkey.x)<=monkey.rules.trigger && Math.abs(player.y-monkey.y)<8) {
-      monkey.beginAttack(Math.sign(player.x-monkey.x) || monkey.facing);
-      this.targets.set(monkey,{x:player.x,y:player.y});
+    if(!monkey.ready){
+      this.throws.delete(monkey);
+      return;
     }
-    if(!monkey.strike()) return;
-    const p=this.targets.get(monkey);
-    this.targets.delete(monkey);
-    if(!p) return;
-    const x=monkey.x+.58*monkey.facing,y=monkey.y+1.15;
-    const flight=.78+Math.abs(p.x-x)*.022;
-    this.coconuts.push({x,y,vx:(p.x-x)/flight,vy:(p.y-y)/flight+GRAVITY*flight/2,age:0});
+    const handX=.58,handY=1.15;
+    if(monkey.canAttack){
+      if(monkey.attackFromX!==undefined && player.x<monkey.attackFromX)return;
+      const dx=player.x-monkey.x,dy=player.y-monkey.y;
+      if(Math.abs(dx)>monkey.rules.trigger || Math.abs(dy)>=8)return;
+      monkey.beginAttack(Math.sign(dx) || monkey.facing);
+      // Commit the entire arc on the first frame of the raised-coconut pose.
+      const distance=dx-handX*monkey.facing,flight=.78+Math.abs(distance)*.022;
+      this.throws.set(monkey,{vx:distance/flight,vy:(dy-handY)/flight+GRAVITY*flight/2});
+      return;
+    }
+    if(!monkey.strike())return;
+    const velocity=this.throws.get(monkey);
+    this.throws.delete(monkey);
+    if(velocity)this.coconuts.push({x:monkey.x+handX*monkey.facing,y:monkey.y+handY,...velocity,age:0});
   }
 
   step(world:RAPIER.World,cave:Cave,p:Point,halfHeight:number,shape:RAPIER.Shape,dt:number){

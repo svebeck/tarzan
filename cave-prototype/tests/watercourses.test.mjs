@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
+import {fluidRibbons} from '../src/fluid-surface.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {atStoryPortal,storyChapter,storyPortalReady} from '../src/story.ts';
 import {millrace,switchback} from '../src/watercourses.ts';
@@ -138,6 +139,24 @@ test('Skipping the jungle slides leaves the gate locked and the tall ladder usab
   assert.equal(game.respawns,0);
 });
 
+test('Twinjaw starts on dry grass beside a shallow, replenishing pool',t=>{
+  const {game,wait,until}=play(t,switchback.id,true);
+  const {cave}=game;
+  for(const ticks of [0,300]){
+    wait(ticks);
+    assert.ok(!game.inWater);
+    if(ticks)assert.ok(game.grounded);
+    for(let x=65;x<68;x++){
+      const surface=cave.waterSurfaceAt(x,52);
+      assert.ok(surface>52.3 && surface<53);
+    }
+  }
+  until(p=>p.x<67,-1);
+  assert.ok(game.inWater);
+  until(p=>p.x<60,-1);
+  assert.ok(game.wetSlide>0 && game.player.linvel().x<-10);
+});
+
 test('Both streams keep running without flooding the return routes',t=>{
   for(const id of [millrace.id,switchback.id]) {
     const route=play(t,id,false);
@@ -149,6 +168,8 @@ test('Both streams keep running without flooding the return routes',t=>{
     for(let i=0;i<1200;i++) cave.flow();
     assert.ok(Math.abs(volume()-before)<.01);
     for(const {wheel} of cave.chutes) assert.ok(cave.slopeFlow(wheel.x,wheel.y,wheel.direction)>.06);
+    const ribbons=fluidRibbons(cave.water,cave.solid,cave.width,cave.height,0);
+    assert.ok(!ribbons.some(r=>r.fall),'the slides should have no vertical jets');
     assert.equal(route.game.wheelsLit,0);
   }
 });

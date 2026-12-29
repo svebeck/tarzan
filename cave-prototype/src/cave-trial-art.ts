@@ -344,7 +344,7 @@ function lanternMechanism(root:T.Group,texture:T.Texture,stripe:(x:number,y:numb
   };
 }
 
-function quarryWheel(root:T.Group,x:number,y:number){
+export function quarryWheel(root:T.Group,x:number,y:number){
   const {mesh,rect:r}=panel(root,x,y-15/22,.88,30/22,30/22,22);
   // Bronze teeth, a recessed iron rim and four spokes around the axle.
   for(let j=0;j<30;j++)for(let i=0;i<30;i++){

@@ -56,17 +56,17 @@ export const storyHearts:Readonly<Partial<Record<number,readonly [number,number]
   148: [86,27], // The Sunken Causeway
   157: [82,24], // Twinjaw Falls
   149: [49,37], // Coiled Roots
-  150: [57,29], // Flooded Idols
+  150: [61,27], // Flooded Idols
   151: [61,49], // Mangrove Maze
   152: [54,36], // Orchid Falls
   156: [57,28], // Monsoon Crossing
   153: [12,47], // The Crooked Banks
-  154: [32,25], // Temple of Scales
+  154: [47,19], // Temple of Scales
   155: [59,26], // The River Coil
   26: [62,29], // Lantern Forest
   30: [59,25], // The Hollow Oak
-  31: [59,54], // Wolfroot Den
-  32: [61,33], // Bandit Lookout
+  31: [74,22], // Wolfroot Den
+  32: [69,36], // Bandit Lookout
   40: [67,44], // The Crown Relay
   41: [58,54], // The Windbreak
   42: [61,24], // The Root Vault

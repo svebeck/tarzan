@@ -14,6 +14,16 @@ export function mechanismArt(scene:T.Scene,g:Game){
     const {mesh,rect:r}=panel(root,x,y,z,w/22,h/22,22);
     return {mesh,r};
   }
+  function retract(mesh:ReturnType<typeof panel>['mesh'],travel:number,progress:()=>number){
+    const base=mesh.position.y,h=travel*22;
+    // Feed the slats into the lintel without stretching their texture.
+    updates.push(()=>{
+      const lift=Math.round(h*progress())/h;
+      mesh.visible=lift<1;
+      mesh.position.y=base+travel*lift/2;
+      mesh.scale.y=mesh.material.map!.repeat.y=1-lift;
+    });
+  }
   function chain(x:number,y:number,length:number,horizontal=false,z=-.26){
     const n=Math.ceil(length*22);
     const {mesh,r}=plate(x,y,horizontal?n:6,horizontal?6:n,z);
@@ -59,22 +69,57 @@ export function mechanismArt(scene:T.Scene,g:Game){
       const {r:lintel}=plate(x+.5,y+travel-.16,36,12,1.11);
       lintel(0,0,36,12,ink);lintel(2,2,32,8,iron);lintel(2,8,32,2,light);
       for(const u of [5,15,25]){lintel(u,3,6,5,oak);lintel(u,5,6,3,gold);}
-      const base=shutter.mesh.position.y,map=shutter.mesh.material.map!;
+      retract(shutter.mesh,travel,()=>d.progress);
       updates.push(()=>{
         const stroke=Math.round(22*leverStroke*d.extension)/22;
         grip.mesh.position.x=s.x-stroke;
         shaft.mesh.position.x=s.x+.15-stroke/2;
         shaft.mesh.scale.x=(.3+stroke)*22/25;
-        // Feed the slats into the lintel without stretching their texture.
-        const lift=Math.round(h*d.progress)/h;
-        shutter.mesh.visible=lift<1;
-        shutter.mesh.position.y=base+travel*lift/2;
-        shutter.mesh.scale.y=map.repeat.y=1-lift;
       });
       continue;
     }
     for(const s of stations){
       if(control==='plate')continue;
+      if(id==='idol'){
+        // Carved mask with a protruding sun button in its mouth.
+        const {r}=plate(s.x,s.y,52,80,.66);
+        const shade='#10323c',stone='#166059',edge='#30916a',moss='#87bd45';
+        r(4,0,44,69,ink);r(7,3,38,64,shade);r(10,6,32,55,stone);
+        for(const y of [0,59,68]){
+          r(0,y,52,10,ink);r(2,y+2,48,6,stone);r(3,y+6,46,2,edge);
+          r(6,y+3,40,2,y===59?rim:moss);
+        }
+        for(const side of [0,1]){
+          const u=side?32:2;
+          r(u,29,18,26,ink);r(u+2,31,14,20,edge);r(u+3,32,12,16,shade);
+          r(u,49,18,7,stone);r(u+1,54,16,3,moss);
+          r(u+2,18,6,16,ink);r(u+3,20,4,14,rim);r(u+3,30,4,4,gold);
+          for(let k=0;k<6;k++)r(u+2+k*2,53,2,6+(k*7+side*9)%10,stone);
+        }
+        r(20,34,12,23,shade);r(22,36,8,20,edge);r(22,49,3,7,moss);
+        r(13,11,26,22,ink);r(16,8,20,28,ink);
+        for(let i=0;i<8;i++){
+          r(17+i,64+i,18-i*2,1,gold);
+          r(17+i,63-i,18-i*2,1,rim);
+        }
+        const {mesh:button,r:face}=plate(s.x,s.y,52,54,.7);
+        r(8,41,6,2,edge);r(38,41,6,2,edge);
+        r(18,16,16,12,stone);r(21,19,10,6,shade);
+        face(6,39,10,6,'#a6ffed');face(36,39,10,6,'#a6ffed');
+        face(15,13,22,18,rim);face(18,10,16,24,rim);
+        face(16,16,20,13,gold);face(19,13,14,19,gold);
+        face(20,29,12,3,glint);face(18,24,3,5,glint);
+        for(let i=-5;i<=5;i++){
+          const n=5-Math.abs(i);
+          face(26-n,22+i,n*2+1,1,ink);
+          if(n>1)face(28-n,22+i,n*2-3,1,glint);
+        }
+        updates.push(t=>{
+          button.visible=!d.used;
+          button.material.color.setScalar(.85+.15*Math.sin(t*5));
+        });
+        continue;
+      }
       if(control==='kick'){
         const side=Math.sign(x-s.x);
         const pad=plate(s.x+side*.08,s.y,10,44,.78);
@@ -168,10 +213,20 @@ export function mechanismArt(scene:T.Scene,g:Game){
       }
     }else if(liftsBars(d)){
       const a=stations[0],u=x+w/2,top=y+travel;
-      if(control==='kick')chain(a.x,a.y+2,top-a.y-2,false,.65);
-      else chain(a.x,a.y,top-a.y);
-      chain((a.x+u)/2,top,Math.abs(a.x-u),true,.65);
-      pulley(a.x,top,.72);pulley(u,top,1.12);
+      const rail=id==='idol' ? Math.max(top,a.y+3.9) : id==='bars' && a.y>top ? a.y+2.5 : top;
+      if(id==='idol'){
+        chain(a.x,a.y+3,rail-a.y-3,false,.64);
+        chain(u,top,rail-top,false,1.08);
+        const {r}=plate(u,top-.12,34,10,1.1);
+        r(0,0,34,10,ink);r(2,2,30,6,iron);r(2,7,30,2,gold);
+        for(const x of [4,15,26])r(x,3,4,3,glint);
+      }else if(control==='kick')chain(a.x,a.y+2,top-a.y-2,false,.65);
+      else {
+        chain(a.x,a.y,rail-a.y);
+        if(rail>top)chain(u,top,rail-top,false,1.08);
+      }
+      chain((a.x+u)/2,rail,Math.abs(a.x-u),true,.65);
+      pulley(a.x,rail,.72);pulley(u,rail,1.12);
       if(id==='balance'){
         const {mesh,r}=plate(a.x,a.y,132,10,1.1);
         r(0,0,132,10,ink);r(2,2,128,6,oak);r(1,6,130,3,gold);r(3,8,126,1,glint);
@@ -183,7 +238,8 @@ export function mechanismArt(scene:T.Scene,g:Game){
       for(let i=2;i<n-2;i+=7){r(i,0,5,h,iron);r(i,0,2,h,light);}
       for(const j of [0,h-8,h/2]){r(0,j,n,8,oak);r(0,j+6,n,2,gold);r(3,j+2,3,3,glint);}
       const base=mesh.position.y;
-      updates.push(()=>{mesh.position.y=base+travel*d.progress;});
+      if(id==='idol')retract(mesh,travel,()=>d.progress);
+      else updates.push(()=>{mesh.position.y=base+travel*d.progress;});
     }else{
       const n=w*22,{mesh,r}=plate(x+w/2,y,n,20,.96);
       r(0,0,n,17,ink);r(1,2,n-2,13,iron);r(1,13,n-2,3,rim);

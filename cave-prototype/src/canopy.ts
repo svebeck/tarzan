@@ -1,3 +1,4 @@
+import RAPIER from '@dimforge/rapier2d-compat';
 import { type Patrol, type PatrolKind, patrolBetween, bossPatrol } from './enemy-catalog.ts';
 import {WIDTH,HEIGHT,Material as M,profile,ridge} from './generator.ts';
 import type {Game,AuthoredLevel} from './game.ts';
@@ -220,10 +221,29 @@ export function ropeHeight(t:number,x:number){
   return 39-Math.sin(Math.PI*(x-29)/40)*(1.4+.55*Math.sin(t*2));
 }
 
+// The upper edge runs from the stump to the ladder. Art and collision
+// share this transform so the landed oak needs no terrain underneath.
+const run=5.6,rise=3.25,thickness=2.1;
+export const windbreakLog={
+  left:60.5,base:45,length:Math.hypot(run,rise),thickness,angle:Math.atan2(rise,run),
+  pose(progress:number){
+    const t=progress*progress;
+    const angle=Math.PI/2+(this.angle-Math.PI/2)*t;
+    const hinge=58.5-thickness/2;
+    return {angle,x:hinge+(this.left-hinge)*t+this.length/2*Math.cos(angle)+thickness/2*Math.sin(angle),
+      y:this.base+this.length/2*Math.sin(angle)-thickness/2*Math.cos(angle)};
+  },
+  surface(x:number){return this.base+(x-this.left)*rise/run;}
+};
+
+export const vaultRungs={x:66.31,top:49,bottom:29};
+export const vaultFloor=24;
 export class Grove {
+  readonly sluiceLadder?:Ladder;
+  landedLog?:RAPIER.Collider;
   readonly kind:Challenge;
   readonly supports:{x:number;y:number;hearts:number;width:number;angle:number}[]=[];
-  get locked() {return !this.open && this.kind!=='watch' && this.kind!=='storm' && this.kind!=='logs';}
+  get locked() {return !this.open && this.kind!=='sluice' && this.kind!=='watch' && this.kind!=='storm' && this.kind!=='logs';}
   open=false;
   progress=0;
   balance=0;
@@ -232,7 +252,10 @@ export class Grove {
     this.kind=kind;
     const floor=(x:number,y:number,width:number)=>this.supports.push({x,y,width,hearts:1,angle:0});
     if(kind==='lift') floor(42,26.05,5);
-    if(kind==='sluice') floor(65.5,24.04,3.8);
+    if(kind==='sluice'){
+      floor(65.5,24.04,3.8);
+      this.sluiceLadder={...vaultRungs};
+    }
     if(kind==='logs') for(let i=0;i<7;i++) floor(22+8*i,26.5+i*.44,3.8);
     if(kind==='rope') floor(29,39,2);
   }
@@ -263,12 +286,13 @@ export class Grove {
         if(this.open && this.progress<1) {
           this.progress=Math.min(1,this.progress+.036);
           if(this.progress===1) {
-            for(let u=60;u<66;u++) cave.closeGate(u,45+Math.floor((u-60)/2),1);
-            // A runner can reach the hinge just as the trunk lands.
-            if(x>59.7 && x<66 && foot>=43 && foot<48) {
-              const top=46+Math.max(0,Math.floor((x-60)/2));
-              if(foot<top) g.player.setTranslation({x,y:top+g.footOffset},true);
-            }
+            const log=windbreakLog,pose=log.pose(1);
+            this.landedLog=g.physics.createCollider(RAPIER.ColliderDesc.cuboid(log.length/2,log.thickness/2)
+              .setRotation(pose.angle).setTranslation(pose.x,pose.y).setFriction(0));
+            // Catch a runner at the hinge without moving anyone below the log.
+            const top=log.surface(x);
+            if(x>=log.left-.25 && x<=log.left+run && foot<top && y>top-log.thickness)
+              g.player.setTranslation({x,y:top+g.footOffset},true);
           }
         }
         break;
@@ -284,10 +308,12 @@ export class Grove {
           cave.openGate(67,24,17);
         }
         const surface=cave.waterSurfaceAt(65,24.1);
-        if(surface>24) platform.y=Math.min(surface+.16,platform.y+.067);
-        if(this.progress===2 && x>64 && x<67.5 && foot<platform.y && platform.y<25 && y>24)
-          g.player.setTranslation({x,y:platform.y+g.footOffset},true);
-        if(platform.y>29) this.open=true;
+        if(surface>24) platform.y=Math.min(surface+.16,platform.y+.19);
+        // Contact with the log releases a rope extension for a fallen rider.
+        // Gravity Boots keep the miner on the bottom after a missed transfer.
+        const ladder=this.sluiceLadder!;
+        if(platform.y>=vaultRungs.bottom)this.open=true;
+        if(this.open)ladder.bottom=Math.max(vaultFloor,ladder.bottom-.1);
         break;
       }
       case 'lift': {

@@ -247,7 +247,9 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
     if(!enemy?.visible) return;
     const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;
     const hit=enemy.rules.windup;
-    const wind=T.MathUtils.smoothstep(t,0,hit-.1),bite=T.MathUtils.smoothstep(t,hit-.1,hit+.01);
+    // Show the coconut immediately when aim locks, then hold it high before the toss.
+    const wind=kind==='monkey' && t>=0 ? .24+.76*T.MathUtils.smoothstep(t,0,.24) : T.MathUtils.smoothstep(t,0,hit-.1);
+    const bite=T.MathUtils.smoothstep(t,hit-.1,hit+.01);
     const recover=1-T.MathUtils.smoothstep(t,hit+.08,hit+.37);
     const fall=fallPose(enemy.collapse);
     group.position.set(enemy.x,enemy.y,1.04);
