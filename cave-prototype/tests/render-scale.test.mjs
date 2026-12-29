@@ -1,12 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Texture, Vector3 } from 'three';
-import { CameraPeek, RenderScale, positionPixelCamera, resizePixelCamera, snapActor } from '../src/render-scale.ts';
+import { CameraPeek, RenderScale, poseCarry, positionPixelCamera, resizePixelCamera, snapActor } from '../src/render-scale.ts';
 import {alignActorSprites,pixelMap} from '../src/pixel-sheet.ts';
 import {framedPickup,pickupMarker,positionPickup} from '../src/gear-art.ts';
 import {pickupPixels} from '../src/pickup-pixels.ts';
 import {palette} from '../src/pixel-palette.ts';
 import {treasures} from '../src/exploration.ts';
+
+test('a held crate and both grips follow the spin pivot in either direction and reset on landing',()=>{
+  const rig=new Group(),grips=new Group(),crate=new Group();
+  rig.position.set(25.15,31.7,1);
+  snapActor(rig);
+  for(const facing of [-1,1]){
+    rig.scale.x=facing;
+    for(const angle of [Math.PI/2,Math.PI,4.7,0]){
+      rig.rotation.z=-facing*angle;
+      poseCarry(rig,grips,facing*.78,.07,angle!==0,crate);
+      const center=rig.localToWorld(new Vector3(.78,.07,0));
+      for(const object of [grips,crate]){
+        assert.ok(Math.abs(object.position.x-center.x)<1e-8);
+        assert.ok(Math.abs(object.position.y-center.y)<1e-8);
+        assert.ok(object.rotation.z===rig.rotation.z);
+      }
+    }
+  }
+});
 
 test('holding a direction peeks smoothly while short taps and double taps leave framing alone',()=>{
   const peek=new CameraPeek();

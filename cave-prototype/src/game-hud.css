@@ -37,6 +37,11 @@
 #stage .abilities {display:flex;align-items:center;gap:3px}
 #stage .abilities canvas,#stage #bearskin-hud canvas {width:var(--life);height:auto}
 #stage #health {flex-wrap:wrap}
+#stage #health[data-count] {align-items:center;flex-wrap:nowrap}
+#stage #health[data-count]::after {
+  content:attr(data-count);white-space:nowrap;color:#fff4d9;background:#180d21de;
+  font:bold clamp(11px,calc(var(--life)*.7),15px) monospace;padding:2px 4px;
+}
 #stage #mine-armour {flex-wrap:wrap}
 @media(min-width:931px){
   #stage:not([data-compact]) .hud-stats {max-width:min(30%,calc(50% - 225px))}

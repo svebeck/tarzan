@@ -394,7 +394,7 @@ export function underworldArt(root:T.Group,light:T.Texture){
         }
       }
     }
-    return {map,down};
+    return {map,down,mesh,x,top,bottom};
   });
   return {
     lights(field:LightField){
@@ -402,8 +402,16 @@ export function underworldArt(root:T.Group,light:T.Texture){
         if(mesh.visible)field.cool(x+.5,y+height-.06,radius);
       }
     },
-    animateWater(time:number){
-      for(const {map,down} of streams)map.offset.y=(Math.floor(time*12)*(down?7:-3)%72)/72;
+    animateWater(time:number,cityDrop:number){
+      for(const {map,down,mesh,x,top,bottom} of streams){
+        if(!down && (x===58 || x===38)){
+          const h=Math.max(0,Math.min(top,65-27*cityDrop)-bottom);
+          mesh.visible=h>0;
+          mesh.scale.y=map.repeat.y=h/6;
+          mesh.position.y=bottom-depth+h/2;
+        }
+        map.offset.y=(Math.floor(time*12)*(down?7:-3)%72)/72;
+      }
     },
     terrainChanged(solid:Uint8Array,width:number){
       settle(solid,width);

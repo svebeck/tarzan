@@ -139,7 +139,7 @@ export const jungleLevels:JunglePlan[]=[
     // Keep the key chamber dry. The water rises under the exit shaft.
     pools:[[34,44,25],[76,88,32]],riseFrom:67,
     rooms:[[20,29,26,27],[58,61,30,31],[61,70,30,35],[69,73,30,40]],
-    vines:[vine(38.5,35,26.3),vine(80,48,33.2),vine(86,49,33)],
+    vines:[vine(38.5,35,26.3),vine(80,48,33.2),vine(86,48,33)],
     walls:[{x:63,bottom:30,top:35}],
     thorns:[{x:21,y:31},{x:22,y:31},{x:25,y:31},{x:26,y:31},{x:50,y:30},{x:51,y:30},
       {x:59,y:40},{x:60,y:40},{x:62,y:40},{x:63,y:40},{x:91,y:35},{x:92,y:35}],

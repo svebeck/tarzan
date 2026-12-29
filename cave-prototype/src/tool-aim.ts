@@ -1,7 +1,16 @@
 type Direction = {x:number;y:number};
 export type AimMode = 'keyboard' | 'mouse';
+export type AimPreference = 'auto' | AimMode;
 export type ToolAim = {direction:Direction;keyboard:boolean};
 const PICKAXE_AXIS_SLOPE = Math.tan(Math.PI/12);
+
+export function aimPreference(value:string|null):AimPreference {
+  return value==='keyboard' || value==='mouse' ? value : 'auto';
+}
+
+export function activeAim(preference:AimPreference,source:AimMode):AimMode {
+  return preference==='auto' ? source : preference;
+}
 
 export function keyboardAim(horizontal:number, vertical:number, facing:number):Direction {
   const x = horizontal || (vertical ? 0 : facing);

@@ -55,10 +55,13 @@ export const strata:Record<number,number> = {
   [Material.Granite]:0xaf7875,[Material.DenseObsidian]:0x391553,[Material.Starstone]:0x97783a,[Material.Uraninite]:0x728a32,[Material.Blaststone]:0xb94230
 };
 
+export const ROCK_FRONT=.65;
+export const PACKED_SNOW_FRONT=1.46;
+
 // Materials can coexist on any map, including the Sandbox test chamber.
 // Interpolate masks across contour triangles, never the material IDs themselves.
 export function geology(chunk:Chunk,timberHull=false) {
-  const f=new Facets(), z=.65;
+  const f=new Facets(), z=ROCK_FRONT;
   // The Black Gale's reinforced hull keeps its indestructible collider.
   // Use timber for both the faces and the contour, including a cut in the deck.
   const surface=(v:Vertex):Vertex=>timberHull && v.material===Material.Bedrock && v.x>=54 && v.y>17
@@ -77,9 +80,12 @@ export function geology(chunk:Chunk,timberHull=false) {
     }
   }
   for(const polygon of chunk.faces) {
+    // Keep the entire cell in front of held tools, including the transition
+    // to the rock or ice under a drift. The powder lip sits just above it.
+    const front=polygon.some(v=>v.material===Material.Snow) ? PACKED_SNOW_FRONT : z;
     for(let i=1;i<polygon.length-1;i++) for(const k of [0,i,i+1]) {
       const v=surface(polygon[k]);
-      f.positions.push(v.x,v.y,z);
+      f.positions.push(v.x,v.y,front);
       finish(v.material,1);
     }
   }
@@ -160,7 +166,9 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
   const z=LIQUID_FRONT;
   const waterData:number[]=[];
   for(const patch of patches) {
-    const {face,surface,lip,mud=0,waterline}=patch;
+    const {face,surface,lip,mud=0,waterline,fall}=patch;
+    // Only the pool should tint submerged actors.
+    if(frontOnly && fall)continue;
     const icy=typeof cold==='boolean' ? cold : cold(patch);
     const marsh=typeof green==='boolean' ? green : green(patch);
     const start=f.positions.length;
@@ -177,7 +185,11 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
     if(!hot) for(let i=start;i<f.positions.length;i+=3) {
       const level=waterline ? waterline.y+(f.positions[i]-waterline.x)*waterline.slope : 0;
       const depth=level-f.positions[i+1];
-      waterData.push(depth>1e-8 ? depth : 0,mud,Number(icy));
+      // Depth is nonnegative in pools. Use the other half of the same
+      // channel for stream density without growing the water mesh.
+      // Water spreads across the lip before narrowing into strands.
+      const density=fall && Math.max(fall,Math.min(.9,fall*12)*(1-2*Math.max(0,depth)));
+      waterData.push(density ? -density : depth>1e-8 ? depth : 0,mud,Number(icy));
     }
   }
   const geometry=f.geometry();

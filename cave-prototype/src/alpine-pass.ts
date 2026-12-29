@@ -9,7 +9,7 @@ export const meltBasin={left:20,right:60,floor:20,ceiling:29} as const;
 export const meltGate={x:55,width:2,bottom:meltBasin.floor-1.55,top:26} as const;
 export const hooks=[{x:24,y:31},{x:39,y:42},{x:56,y:52}];
 export const beaconLanding=36;
-export const hangingDrift={left:32,right:49,top:47,height:9,travel:15,floor:17};
+export const hangingDrift={left:32,right:49,top:47,bottom:38,bank:32,floor:23};
 export const falls=[
   {x:23.32,bottom:17,top:28},{x:44.32,bottom:28,top:39},{x:70.32,bottom:39,top:50}
 ];
@@ -36,6 +36,8 @@ export class AlpinePass {
   open=false;
   released=false;
   drop=0;
+  fallingSnow?:Uint8Array;
+  get driftDistance(){return (hangingDrift.bottom-hangingDrift.floor)*this.drop*this.drop;}
   gateRise=0;
   private lastPoolRevision=-1;
   private floatHeight=0;
@@ -44,16 +46,13 @@ export class AlpinePass {
   keyBuried:boolean;
   constructor(id:number){this.id=id;this.keyBuried=id===120;}
   get frozen(){return this.id===124 && !this.open;}
-  get locked(){return [125,127,130,131].includes(this.id) && !this.open;}
   get whiteout(){return this.id===130 ? Math.min(1,Math.abs(this.wind)/20) : 0;}
   get hint(){
     switch(this.id){
       case 120:return this.checkpoint ? 'Take the key to the last ice ledge.' : undefined;
       case 124:return this.open?'The pack has thawed. Head east.':'Hold Up to climb the ice. Amber means it’s about to thaw. Jet packs freeze here.';
-      case 125:return this.open?'Cross the fallen drift and shovel through the snow.':this.released?'Stand back!':'Break the timber from the left. Let the drift settle.';
+      case 125:return this.open?'Cross the fallen drift and shovel through the snow.':this.released?'Stand back!':'Break the striped post. Let the snow settle.';
       case 127:return this.open?'Ride the eastern bubbles up through the ice.':'Pick through the ice. Look for an air pocket under the ridge.';
-      case 131:return this.open?'Get past the troll and enter the portal.':`Hook the three marked overhangs from below. Reel up and jump right. ${this.lit.size}/3`;
-      case 130:return this.open?'Cross the last gap in a lull.':`Stand under the bells to ring them. Wait for the whiteout to pass. ${this.lit.size}/3`;
     }
   }
   // It takes about 2.4s to climb. Show amber rungs for the last three seconds.
@@ -143,9 +142,8 @@ export class AlpinePass {
             if(Math.abs(tip.x-x)<5 && Math.abs(tip.y-y)<.65)this.lit.add(i);
           });
         }
-        // Mining a grip away also frees the catch.
+        // Retire the marker if the supporting rock was mined away.
         if(cave.revision)hooks.forEach(({x,y},i)=>{if(empty(x,y))this.lit.add(i);});
-        this.open=this.lit.size===hooks.length;
         break;
       }
       case 120:
@@ -158,13 +156,8 @@ export class AlpinePass {
           if(Math.abs(p.x-x)>2.6 || Math.abs(p.y-game.footOffset-y)>.6)return;
           if(this.lit.has(i))return;
           this.lit.add(i);
-          // A flyer can skip a stop. Never respawn past an unfinished one.
-          for(const [index,flag] of watch.entries()){
-            if(!this.lit.has(index))break;
-            this.checkpoint={x:flag.x,y:flag.y+.81};
-          }
+          if(!this.checkpoint || x>this.checkpoint.x)this.checkpoint={x,y:y+.81};
         });
-        this.open=this.lit.size===watch.length;
         break;
       }
       case 121:
@@ -185,22 +178,43 @@ export class AlpinePass {
       case 124:if(p.y>=50 && p.x>71)this.open=true;break;
       case 125:{
         if(this.open)break;
-        const {left,right,top,height,travel,floor}=hangingDrift;
-        if(!this.released && (empty(31,32)||empty(31,33))){
-          cave.openGate(31,32,6);
-          for(let x=left;x<right;x++)cave.openGate(x,top-height,height);
+        const {left,right,top,bottom,bank}=hangingDrift;
+        if(!this.fallingSnow){
+          if(!cave.revision)break;
+          let intact=!empty(left-1,bank-1);
+          for(let y=bank;y<bottom;y++)if(empty(left-1,y))intact=false;
+          for(let x=left;x<right;x++)if(empty(x,bottom-1))intact=false;
+          if(intact)break;
+          // Carry the actual remaining snow through the fall, including any
+          // cuts the player made before knocking out the timber support.
+          this.fallingSnow=new Uint8Array(cave.solid.length);
+          cave.openGate(left-1,bank,bottom-bank);
+          for(let x=left;x<right;x++){
+            for(let y=bottom;y<top;y++){
+              const i=x+y*WIDTH;
+              if(cave.solid[i]===Material.Snow)this.fallingSnow[i]=Material.Snow;
+            }
+            cave.openGate(x,bottom-1,top-bottom+1);
+          }
           this.released=true;
         }
-        if(this.released){
-          this.drop=Math.min(1,this.drop+dt/1.3);
-          const crown=top-travel*this.drop*this.drop;
-          const base=this.drop===1 ? floor : crown-height;
-          if(this.drop===1){
-            for(let x=left;x<right;x++)cave.closeGate(x,floor,crown-floor,Material.Snow);
-            this.open=true;
-          }
-          if(p.x>=left && p.x<right && p.y-game.footOffset<crown && p.y+game.footOffset>base)return true;
+        const snow=this.fallingSnow;
+        this.drop=Math.min(1,this.drop+dt/1.3);
+        const distance=this.driftDistance;
+        const x=Math.floor(p.x);
+        let hit=false;
+        if(x>=left && x<right){
+          for(let y=bottom;y<top;y++)if(snow[x+y*WIDTH] &&
+            p.y-game.footOffset<y+1-distance && p.y+game.footOffset>y-distance)hit=true;
         }
+        if(this.drop===1){
+          for(let x=left;x<right;x++)for(let y=bottom;y<top;y++){
+            if(snow[x+y*WIDTH])cave.closeGate(x,y-distance,1,Material.Snow);
+          }
+          this.fallingSnow=undefined;
+          this.open=true;
+        }
+        if(hit)return true;
         break;
       }
       case 129:

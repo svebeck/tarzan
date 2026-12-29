@@ -8,7 +8,8 @@ import { deathFinish } from './death-art.ts';
 import { BOSS_WEB_WINDUP, PATROL_SPIDER_SCALE, SPIDER_BITE_DURATION,
   SPIDER_BITE_WINDUP, SPIDER_BOSS_SCALE, type PatrolMonster } from './patrol-monster.ts';
 import { gearModel } from './gear-art.ts';
-import type { SpiderWebs } from './spider-web.ts';
+import type { SpiderWebs,WebImpact } from './spider-web.ts';
+import { glow } from './art.ts';
 import type { Upgrade } from './upgrades.ts';
 
 // The same joint layout drives the ambush, small spiders and web boss.
@@ -29,11 +30,22 @@ export function spiderModel(size:'intro'|'small'|'ice'|'queen'='intro') {
   abdomen.scale.x=spiderHead.scale.x=-1;
   body.add(abdomen,spiderHead);
   materials.push(abdomen.material,spiderHead.material);
-  const web=boss ? piece(['...hhh..','..hhwwh.','.hwwhhwh','hwhwwwhh','hwwhhwhh','.hhwwhh.','..hhh...'],0,0,.03,4,3) : null;
+  const web=boss ? piece([
+    '....h..h...',
+    '.h..whhw.h.',
+    '..whwwwwh..',
+    '..hwwhhwwh.',
+    '.hwwhwwhwwh',
+    'hwwhwwwwwh.',
+    '.hwwwwhwh..',
+    '..hhwwwh.h.',
+    '.h..whh....',
+    '....h......'
+  ],0,0,.03,5,5) : null;
   if(web){
     web.name='winding-silk';
     spiderHead.add(web);
-    web.position.set(6/22,-7/22,.03);
+    web.position.z=.06;
   }
   const legs:{upper:T.Mesh;lower:T.Mesh;side:number;i:number}[]=[];
   // Clone the two textured segments. Each leg retains its own animated
@@ -69,9 +81,13 @@ export function spiderModel(size:'intro'|'small'|'ice'|'queen'='intro') {
     body.rotation.z=-.23*windup+.22*lunge+.12*brace;
     spiderHead.rotation.z=Math.sin(threatTime*13)*.10*motion-.12*windup+.11*lunge;
     if(web){
-      web.visible=windup>.04;
-      web.scale.setScalar(.3+(paired ? 1.35 : .94)*windup);
-      web.rotation.z=threatTime*7;
+      // Keep the gathered silk between the fangs through the forward snap.
+      web.visible=attackTime!==null && attackTime>0 && attackTime<windupEnd;
+      const charge=T.MathUtils.smoothstep(attackTime ?? 0,0,snapStart);
+      web.position.x=(9+2*lunge)/22;
+      web.position.y=(-8+8*lunge)/22;
+      web.scale.setScalar(.28+(paired ? 1.07 : .84)*charge);
+      web.rotation.z=body.rotation.z+spiderHead.rotation.z;
     }
     const breathing=Math.sin(threatTime*4.3)*(1-collapse);
     abdomen.rotation.z=.06*breathing+.22*windup-.09*lunge;
@@ -173,46 +189,124 @@ export function patrolSpiderModel(boss=false,icy=false) {
   }};
 }
 
-export function spiderWebArt() {
-  const root=new T.Group(),white=0xf0f0ee,tinted=0xe6b8ff;
+// Three loose filaments follow the projectile. Fade their ends independently
+// so a travelling web never reads as a taut grapple line.
+function silkWake() {
+  const count=21;
+  const threads=[0,1,-1].map(side=>{
+    const geometry=new T.BufferGeometry();
+    const points=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+    const colors=new T.BufferAttribute(new Float32Array(count*4),4);
+    for(let i=0;i<count;i++) {
+      const t=i/(count-1);
+      colors.setXYZW(i,1,1,1,(1-t*t)*(side ? .72 : .98));
+    }
+    geometry.setAttribute('position',points);
+    geometry.setAttribute('color',colors);
+    const line=new T.Line(geometry,new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}));
+    line.frustumCulled=false;
+    return {side,line,points};
+  });
+  const group=new T.Group();
+  group.add(...threads.map(t=>t.line));
+  return {group,update(dx:number,dy:number,length:number,tint:number,time:number) {
+    group.visible=length>.08;
+    if(!group.visible)return;
+    for(const {side,line,points} of threads) {
+      line.material.color.setHex(tint);
+      const reach=length*(side===0 ? 1 : side>0 ? .81 : .66);
+      for(let i=0;i<count;i++) {
+        const d=reach*i/(count-1);
+        const wave=Math.sin(d*5.2-time*18+side*2);
+        const drift=Math.min(1,d*2)*(.115*wave+side*(.18+.08*Math.sin(d*3-time*11)));
+        points.setXYZ(i,-dx*d-dy*drift,-dy*d+dx*drift,0);
+      }
+      points.needsUpdate=true;
+    }
+  }};
+}
+
+export function spiderWebArt(texture:T.Texture) {
+  const root=new T.Group(),white=0xe1f6ff,tinted=0xf5b3ff;
   const silk=new T.LineBasicMaterial({color:white,transparent:true,opacity:.85,depthWrite:false});
+  // Uneven anchors and sagging spans give the opened web a torn edge.
   const points:T.Vector3[]=[];
-  const point=(i:number,r:number)=>new T.Vector3(r*Math.cos(i*Math.PI/4),r*Math.sin(i*Math.PI/4),0);
+  const anchors:T.Vector3[]=[];
+  const lengths=[1.06,.87,1.08,.96,.90,1.12,.84,1.03];
+  const point=(i:number,r:number)=>{
+    const angle=i*Math.PI/4+.09*Math.sin(i*Math.PI/2);
+    return new T.Vector3(r*Math.cos(angle),r*Math.sin(angle),0);
+  };
   for(let i=0;i<8;i++) {
-    points.push(point(i,0),point(i,1));
-    for(const radius of [.37,.66,.92]) {
-      const dip=point(i+.5,radius*.92);
-      points.push(point(i,radius),dip,dip,point(i+1,radius));
+    const a=lengths[i],b=lengths[(i+1)%8];
+    anchors.push(point(i,a));
+    points.push(point(i,0),anchors[i]);
+    for(const radius of [.4,.68,.94]) {
+      const dip=point(i+.5,radius*.79*(a+b)/2);
+      points.push(point(i,radius*a),dip,dip,point(i+1,radius*b));
     }
   }
   const net=new T.BufferGeometry().setFromPoints(points);
   const slow=new T.LineSegments(net,silk);
   const stash=new T.LineSegments(net,new T.LineBasicMaterial({color:tinted,transparent:true,opacity:.76,depthWrite:false}));
+  const splat=new T.LineSegments(net,silk.clone());
+  splat.name='silk-impact';
+  // The anchors break loose as the net catches, then fall away in strands.
+  const ends=new T.BufferAttribute(new Float32Array(lengths.length*6),3).setUsage(T.DynamicDrawUsage);
+  const scraps=new T.LineSegments(new T.BufferGeometry().setAttribute('position',ends),silk.clone());
+  scraps.frustumCulled=false;
+  const flash=glow(texture,white,2.7,2.7,0,0,1.65,0);
+  const halo=glow(texture,white,1.9,1.9,0,0,1.68,0);
   const shot=spritePart([[
-    '.....kkk.....',
-    '.kk.khWhk.kk.',
-    '.kWWWhWhWWMk.',
-    '..Wk.WWW.kW..',
-    '.kW.WiWih.Wk.',
-    'khhWiWWWihhMk',
-    'kWWWWWWWWWhhk',
-    'khhWiWWWihhMk',
-    '.kW.hiWih.hk.',
-    '..hk.hhh.kh..',
-    '.kMhhhWhhhMk.',
-    '.kk.kMhMk.kk.',
-    '.....kkk.....',
-  ],13,13,6.5,6.5]);
+    '.........i.........',
+    '..i.....iWi........',
+    '..Wh....iWi....hi..',
+    '..iWh..hWWWih.hW...',
+    '...hWWh..W..hWWh...',
+    '...h.Wi.hWh.iW.h...',
+    '...M..WWWhWWW..M...',
+    '..ih..Wh.W.hW..hi..',
+    '.iWWhhW.WWW.WhhWWi.',
+    'ihhhWWWWWWWWWWWhhhi',
+    '...M..WhWWW.W..M...',
+    '...h..WW.h.WW..h...',
+    '...M..hWWWWW...M...',
+    '..ih.hWi.h.iWh.hi..',
+    '...hWWh..W..hWWh...',
+    '..iWh.iMhWhMi.hWi..',
+    '..hi....iWi....ih..',
+    '........ihi........',
+    '.........i.........',
+  ],19,19,9.5,9.5]);
+  shot.name='flying-silk';
   alignActorSprites(shot);
-  const tail=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3()]),silk.clone());
+  const tail=silkWake();
   const drag=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(),new T.Vector3()]),
     new T.LineBasicMaterial({color:tinted,transparent:true,opacity:0,depthWrite:false}));
-  tail.frustumCulled=false;
   drag.frustumCulled=false;
-  root.add(shot,tail,slow,stash,drag);
+  root.add(shot,halo,tail.group,splat,scraps,flash,slow,stash,drag);
   root.visible=false;
-  let draggedAt=-Infinity;
+  let draggedAt=-Infinity,burstAt=-Infinity;
+  let fangs:T.Object3D|undefined;
+  const mouth=new T.Vector3();
+  let released:SpiderWebs['shot']=null;
   return {root,
+    bind(queen?:T.Group) {
+      fangs=queen?.getObjectByName('winding-silk');
+      released=null;
+      draggedAt=burstAt=-Infinity;
+    },
+    // Capture at the physics tick, since a hit can be gone by the next render.
+    burst(impact:WebImpact,time:number) {
+      burstAt=time;
+      const {x,y}=impact.position;
+      splat.position.set(x,y,1.76);
+      flash.position.set(x,y,1.78);
+      splat.material.color.setHex(impact.snare ? tinted : white);
+      flash.material.color.copy(splat.material.color);
+      scraps.position.copy(splat.position);
+      scraps.material.color.copy(splat.material.color);
+    },
     steal(from:{x:number;y:number},to:{x:number;y:number},time:number) {
       draggedAt=time;
       const positions=drag.geometry.getAttribute('position');
@@ -222,33 +316,76 @@ export function spiderWebArt() {
       positions.needsUpdate=true;
     },
     update(webs:SpiderWebs|null,player:{x:number;y:number},snared:boolean,stolen:{x:number;y:number}|null,time:number) {
-    root.visible=!!webs;
-    if(!webs) return;
-    const active=webs.shot;
-    shot.visible=tail.visible=!!active;
-    if(active) {
-      const {x,y}=active.position;
-      shot.position.set(x,y,1.36);
-      shot.material.color.setHex(active.snare ? tinted : white);
-      const pos=tail.geometry.getAttribute('position');
-      const length=Math.min(active.snare ? 4.2 : 2,Math.hypot(x-active.origin.x,y-active.origin.y));
-      pos.setXYZ(0,x,y,1.36);
-      pos.setXYZ(1,x-active.direction.x*length,y-active.direction.y*length,1.36);
-      pos.needsUpdate=true;
+      root.visible=!!webs;
+      if(!webs) return;
+      const active=webs.shot;
+      shot.visible=!!active;
+      tail.group.visible=false;
+      halo.visible=!!active || !!webs.aim && !!fangs?.visible;
+      if(active) {
+        const {x,y}=active.position;
+        const tint=active.snare ? tinted : white;
+        const distance=Math.hypot(x-active.origin.x,y-active.origin.y);
+        // Physics starts at the body's centre. Let the silk clear the
+        // animated jaws before following the ray, also when upside down.
+        shot.position.set(x,y,1.79);
+        if(fangs && distance<3) {
+          // Sample once. The head recoils faster than the shot moves.
+          if(released!==active) {
+            released=active;
+            fangs.getWorldPosition(mouth);
+          }
+          const blend=1-distance/3;
+          shot.position.x+=(mouth.x-active.origin.x)*blend;
+          shot.position.y+=(mouth.y-active.origin.y)*blend;
+        }
+        shot.material.color.setHex(tint);
+        halo.position.set(shot.position.x,shot.position.y,1.74);
+        halo.material.color.setHex(active.snare ? 0xdf68ff : 0x97beff);
+        halo.material.opacity=.54;
+        tail.group.position.set(shot.position.x,shot.position.y,1.72);
+        tail.update(active.direction.x,active.direction.y,Math.min(active.snare ? 4.2 : 3.1,distance-2.1),tint,time);
+      }else if(halo.visible && fangs) {
+        fangs.getWorldPosition(halo.position);
+        halo.material.color.setHex(0xc59cff);
+        halo.material.opacity=.8*fangs.scale.x;
+      }
+      const age=time-burstAt;
+      splat.visible=flash.visible=age<.42;
+      if(splat.visible) {
+        const spread=.24+.85*(1-(1-Math.min(1,age/.17))**3);
+        splat.scale.set(spread,spread*.89,1);
+        splat.material.opacity=1-T.MathUtils.smoothstep(age,.08,.42);
+        flash.material.opacity=.67*(1-T.MathUtils.smoothstep(age,0,.19));
+      }
+      const t=(age-.09)/.34;
+      scraps.visible=t>=0 && t<1;
+      if(scraps.visible) {
+        for(let i=0;i<lengths.length;i++) {
+          const anchor=anchors[i];
+          const distance=1+(1.1+.36*Math.sin(7*i))*t;
+          const fall=1.6*t*t;
+          const end=distance+.29*(1-t);
+          ends.setXYZ(i*2,anchor.x*distance,anchor.y*distance-fall,0);
+          ends.setXYZ(i*2+1,anchor.x*end,anchor.y*end-fall-.14*t,0);
+        }
+        ends.needsUpdate=true;
+        scraps.material.opacity=.95*(1-t*t);
+      }
+      slow.visible=snared;
+      if(snared) {
+        slow.position.set(player.x,player.y-.29,1.62);
+        slow.scale.set(.62,.54,1);
+        slow.material.opacity=.77*T.MathUtils.smoothstep(age,0,.23);
+      }
+      stash.visible=!!stolen;
+      drag.visible=!!stolen && time-draggedAt<.33;
+      if(drag.visible) drag.material.opacity=.85*(1-(time-draggedAt)/.33);
+      if(stolen) {
+        stash.position.set(stolen.x,stolen.y,1.46);
+        stash.scale.setScalar(.68);
+        stash.rotation.z=.12*Math.sin(time*2.7);
+      }
     }
-    slow.visible=snared;
-    if(snared) {
-      slow.position.set(player.x,player.y-.12,1.42);
-      slow.rotation.z=-.22;
-      slow.scale.set(.55,.65,1);
-    }
-    stash.visible=!!stolen;
-    drag.visible=!!stolen && time-draggedAt<.33;
-    if(drag.visible) drag.material.opacity=.85*(1-(time-draggedAt)/.33);
-    if(stolen) {
-      stash.position.set(stolen.x,stolen.y,1.46);
-      stash.scale.setScalar(.68);
-      stash.rotation.z=.12*Math.sin(time*2.7);
-    }
-  }};
+  };
 }

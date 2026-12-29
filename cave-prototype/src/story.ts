@@ -2,13 +2,15 @@ import {basinRig,caveLevel,CaveTrial} from './cave-trials.ts';
 import {sealedSpringSuccessor} from './desert-maps.ts';
 import {storyFires,readFire,type FireSave} from './story-fires.ts';
 import {buildKeyExit} from './key-exits.ts';
+import {storyHearts} from './story-hearts.ts';
+import {bossNames,type BossId} from './enemy-catalog.ts';
 import {expedition,routes,caves,snows,forests,swamps,deserts,islands,castles,entryGear} from './expedition.ts';
 import { HEIGHT, Material, WIDTH, profile } from './generator.ts';
 import {recessPools} from './cave.ts';
 import {patrol} from './enemy-catalog.ts';
 import type { AuthoredLevel } from './game.ts';
 import { stampUnityMap, type UnityScene } from './story-unity-maps.ts';
-import { readAmmo,isEquipment, upgrades, type Equipment, type Pickup, type Tool, type Upgrade } from './upgrades.ts';
+import { isEquipment, isUpgrade, usesAmmo, type Equipment, type Pickup, type Tool, type Upgrade } from './upgrades.ts';
 import { mountainLevel, MOUNTAIN_NAMES } from './mountain-levels.ts';
 import { environmentLevel, trailGear, trails, type Environment } from './environments.ts';
 import { woods, woodlandLevel, type ForestPlan } from './woodlands.ts';
@@ -23,8 +25,8 @@ export function readGameMode(mode:string|null):GameMode {
   return mode==='expedition' ? mode : 'story';
 }
 export type StorySave = {
+  bossHearts?:BossId[];
   camp?:FireSave;
-  ammo?:import('./upgrades.ts').Ammo;
   chapter:number;introSeen:boolean;gear:Upgrade[];equippedTool:Tool|null;
   weatherSeed?:number;
   familySeen?:boolean;
@@ -89,6 +91,7 @@ export const AMBUSH_SPELL_SECONDS=1.65;
 export const AMBUSH_LAUGH_SECONDS=2.16;
 export const AMBUSH_SECONDS=4.4;
 export const SUMMIT_CHAPTER=39;
+export const JUNGLE_CHAPTER=25;
 export const MOUNTAIN_CHAPTERS=[18,19,20,21,22,23,24,SUMMIT_CHAPTER] as const;
 export const FIRST_MOUNTAIN_CHAPTER=MOUNTAIN_CHAPTERS[0];
 export const FROSTFANG_CHAPTER=MOUNTAIN_CHAPTERS[3];
@@ -96,7 +99,7 @@ export const CASTLE_CHAPTER=29;
 const TRAIL_CHAPTERS:Readonly<Partial<Record<number,Environment>>>={
   25:'swamp',26:'forest',27:'desert',28:'island',[CASTLE_CHAPTER]:'castle'
 };
-const trailOrder=[25,...jungleLevels.map(map=>map.id),...swamps,26,...woods.map(map=>map.id),...forests,
+const trailOrder=[JUNGLE_CHAPTER,...jungleLevels.map(map=>map.id),...swamps,26,...woods.map(map=>map.id),...forests,
   27,...deserts,28,...islands,...upperMaps.map(m=>m.id),...castles,CASTLE_CHAPTER];
 const backfill=[...caves,...snows,...trailOrder];
 // Chapter numbers are saved IDs. Keep existing checkpoints when inserting a map.
@@ -154,7 +157,7 @@ export function storyChapterName(chapter:number) {
 }
 export function storyLevelNumber(chapter:number) { return TIMED_CHAPTERS.indexOf(chapter)+1; }
 
-export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER || chapter===FIRST_MOUNTAIN_CHAPTER || chapter===FROSTFANG_CHAPTER || chapter===THRONE.id; }
+export function hasStoryIntro(chapter:number) { return chapter===0 || chapter===AMBUSH_CHAPTER || chapter===FIRST_MOUNTAIN_CHAPTER || chapter===FROSTFANG_CHAPTER || chapter===JUNGLE_CHAPTER || chapter===THRONE.id; }
 
 function savedTime(value:unknown) {
   return typeof value==='number' && value>=0 && Number.isFinite(value) ? value : undefined;
@@ -166,6 +169,11 @@ function legacyGear(chapter:number,shovelUnlocked:boolean):Upgrade[] {
   if(shovelUnlocked) gear.push('shovel');
   if(chapter===LAST_CHAPTER) gear.push('grapple');
   return gear;
+}
+
+// Older Story saves can still carry Expedition's ranged weapons.
+function isStoryUpgrade(kind:unknown):kind is Upgrade {
+  return typeof kind==='string' && isUpgrade(kind) && !usesAmmo(kind);
 }
 
 export function readStorySave(value:string|null):StorySave|null {
@@ -189,21 +197,24 @@ export function readStorySave(value:string|null):StorySave|null {
       (mapTimes[CASTLE_CHAPTER]!==undefined && mapTimes[castles[castles.length-1]]===undefined ? backfill : trailOrder).find(id=>mapTimes[id]===undefined) : undefined;
     const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : resumesAtMountain ? FIRST_MOUNTAIN_CHAPTER : nextMountain ?? nextTrail ?? resumeChapter;
     const savedGear:unknown[]|null=Array.isArray(saved.gear) ? saved.gear : null;
-    const gear=savedGear ? Array.from(new Set(savedGear.filter(
-      (kind:unknown):kind is Upgrade=>typeof kind==='string' && Object.hasOwn(upgrades,kind)
-    ))) : legacyGear(resumeChapter,saved.shovelUnlocked===true);
+    const gear=savedGear ? Array.from(new Set(savedGear.filter(isStoryUpgrade))) : legacyGear(resumeChapter,saved.shovelUnlocked===true);
     const selected=saved.equippedTool;
+    const bossHearts=Array.isArray(saved.bossHearts) ? [...new Set<BossId>(saved.bossHearts.filter((id:unknown):id is BossId=>
+      typeof id==='string' && Object.hasOwn(bossNames,id)))] : [];
     const equippedTool=selected==='hands' || isEquipment(selected) && gear.includes(selected) ? selected : null;
     const resumesAtNewAct=chapter!==saved.chapter;
     const sealed=chapter===ENTRY.id && resumesAtNewAct;
     const frostfang=chapter===FROSTFANG_CHAPTER;
     const frostfangSeen=frostfang && !resumesAtNewAct && saved.frostfangIntroSeen===true;
     const camp=!resumesAtNewAct && readFire(chapter,saved.camp);
-    return {chapter,...(camp?{camp}:{}),introSeen:frostfang ? frostfangSeen : !hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true,
+    // Only an explicit pending arrival can replay the theft. Existing Jungle
+    // saves and players entering through a campaign migration keep their gear.
+    const introSeen=chapter===JUNGLE_CHAPTER ? resumesAtNewAct || saved.introSeen!==false || gear.includes('jet') :
+      frostfang ? frostfangSeen : !hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true;
+    return {chapter,...(bossHearts.length?{bossHearts}:{}),...(camp?{camp}:{}),introSeen,
       ...(Number.isFinite(saved.weatherSeed) && saved.weatherSeed>=0 && saved.weatherSeed<1 ? {weatherSeed:saved.weatherSeed} : {}),
       ...(frostfangSeen ? {frostfangIntroSeen:true as const} : {}),
       ...(!resumesAtNewAct && (!frostfang || frostfangSeen) && saved.familySeen===true ? {familySeen:true} : {}),
-      ...(saved.ammo && !sealed ? {ammo:readAmmo(gear,saved.ammo)} : {}),
       gear:sealed ? [] : gear,equippedTool:sealed ? 'hands' : equippedTool,
       elapsedMs:resumesAtNewAct ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
@@ -234,10 +245,11 @@ export function completeStoryMap(save:StorySave):StorySave|null {
   const next=(backfill.includes(save.chapter) || save.chapter===SUMMIT_CHAPTER) && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
     backfill.find(id=>id!==save.chapter && save.mapTimes[id]===undefined) ?? LAST_CHAPTER : nextStoryChapter(save.chapter);
   if(next===undefined) return null;
-  const gear=next===ENTRY.id ? [] : entryGear(next,save.gear);
+  const gear=next===ENTRY.id ? [] : entryGear(next,save.gear.filter(isStoryUpgrade));
   const disarmed=next===ENTRY.id || isEquipment(save.equippedTool) && !gear.includes(save.equippedTool);
   const {familySeen:_,frostfangIntroSeen:__,camp:___,...progress}=save;
-  return {...progress,chapter:next,introSeen:!hasStoryIntro(next),elapsedMs:0,gear,
+  const introSeen=next===JUNGLE_CHAPTER ? !save.gear.includes('jet') : !hasStoryIntro(next);
+  return {...progress,chapter:next,introSeen,elapsedMs:0,gear,
     equippedTool:disarmed ? 'hands' : save.equippedTool,
     mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
 }
@@ -441,7 +453,7 @@ function cinderShaft(startingGear:readonly Upgrade[]):StoryChapter {
   rect(30,40,44,44,Material.Stone);
   rect(10,21,14,27,Material.Stone);
   rect(19,49,26,51,Material.Stone);
-  rect(39,48,44,51,Material.Stone);
+  rect(39,49,44,51,Material.Stone);
   rect(25,8,30,12,Material.Air);
   rect(25,8,30,11,1,layout.lava);
   profile(layout.solid,15,12,[-1,-1,-2,-1],Material.Air);
@@ -482,19 +494,21 @@ function sandfallCavern(startingGear:readonly Upgrade[]):StoryChapter {
   const {layout,point,paint}=unityTiles(7,{x:14,y:10});
   // Rock ledges carry the high sand banks. The bedrock under them keeps
   // the pool in place and leaves the flooded sand seam as the way through.
-  paint(12,12,32,14,Material.Bedrock);
+  paint(12,12,33,14,Material.Bedrock);
   paint(9,17,13,18,Material.Stone);
   paint(10,20,13,21,Material.Stone);
   paint(13,14,18,24,Material.Air);
   paint(18,17,26,19,Material.Bedrock);
   paint(18,19,24,20,Material.Stone);
-  paint(26,18,32,20,Material.Bedrock);
-  paint(31,14,32,19,Material.Bedrock);
+  paint(26,18,33,22,Material.Bedrock);
+  paint(27,18,32,20,Material.Air);
+  paint(28,20,31,21,Material.Air);
+  paint(32,14,33,19,Material.Bedrock);
   paint(18,14,25,17,Material.Sand);
-  paint(25,14,31,17,Material.Air);
-  paint(26,17,31,18,Material.Air);
+  paint(25,14,32,17,Material.Air);
+  paint(26,17,32,18,Material.Air);
   paint(26,14,27,15,Material.Stone);
-  paint(27,14,31,16,Material.Stone);
+  paint(27,14,32,16,Material.Stone);
   profile(layout.solid,14,42,[-4,-3,-3,-2,-1,-1,0,0,-1,-2,-4,-4,-3,-2,-1],Material.Stone);
   profile(layout.solid,32,42,[-1,-2,-2,-3,-4,-4,-5,-5,-4,-3,-3,-2,-1,-1],Material.Bedrock);
   layout.water.fill(0);
@@ -581,7 +595,7 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
     profile(layout.solid,56,36,[1,1,2,2,2,1,1],Material.Clay);
     profile(layout.solid,55,40,[1,2,3,4,4,4,3,2,2,1],Material.Air);
     profile(layout.solid,31,30,[-1,-1,-2,-2,-1],Material.Air);
-    profile(layout.solid,75,30,[1,1,2,1,1],Material.Stone);
+    profile(layout.solid,75,30,[1,2,1],Material.Stone);
     profile(layout.solid,76,36,[1,2,3,2,1],Material.Air);
     spawn=point(4.5,14.81);
     portal=point(66.5,14.88);
@@ -778,23 +792,11 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
   };
 }
 
-// Bombs face a seam, sluice plug, or a downhill throw. Bows have room
-// to aim before a patrol or crossing. Both return after each gear loss.
-const weaponCaches:Partial<Record<number,Pickup>>={
-  [LONG_SEAM_CHAPTER]:{kind:'bombs',x:23.5,y:30.82}, // First clay seam
-  [EMBER_CROSSING_CHAPTER]:{kind:'bow',x:15,y:29.82}, // Lava fly over the gap
-  [TWIN_SLUICES_CHAPTER]:{kind:'bombs',x:14.5,y:37.82}, // Upper reservoir's clay plug
-  100:{kind:'bow',x:29.5,y:42.82}, // Lantern Drift, bat above the shaft
-  19:{kind:'bow',x:9.5,y:35.82}, // Gale Ridge, before the wolf
-  23:{kind:'bombs',x:21.5,y:32.82}, // The Icicle Vault, spider at the lake
-  220:{kind:'bombs',x:18.5,y:24.82}, // The Servants’ Stairs, cracked masonry
-  221:{kind:'bow',x:36.5,y:27.82} // The Broken Gallery, archer across the furnaces
-};
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
-  const chapter=buildStoryChapter(index,startingGear,introPending);
+  const chapter=buildStoryChapter(index,startingGear.filter(isStoryUpgrade),introPending);
   chapter.level.fires=storyFires[index];
-  const weapon=weaponCaches[index];
-  if(weapon && !startingGear.includes(weapon.kind))chapter.level.pickups.push({...weapon});
+  const heart=storyHearts[index];
+  if(heart)chapter.level.healing={x:heart[0]+.5,y:heart[1]+.65};
   const {level,portal}=chapter;
   if(level.key && portal && !level.keyDoor && level.flood?.kind!=='lava' && level.alpine?.id!==127)
     buildKeyExit(chapter,index);
@@ -914,7 +916,8 @@ function buildStoryChapter(index:number,startingGear:readonly Upgrade[],introPen
   rect(28,36,37,38,Material.Stone);
   profile(layout.solid,13,26,[-1,-2,-2,-1],Material.Air);
   profile(layout.solid,24,32,[1,1,1],Material.Stone);
-  profile(layout.solid,36,32,[1,1,2,2,2],Material.Bedrock);
+  profile(layout.solid,37,32,[1,2,2,2],Material.Bedrock);
+  rect(33,35,36,37,Material.Air);
   const hasHook=startingGear.includes('grapple');
   return {
     name:storyChapterName(3),objective:'Take the grappling hook to the arrows.',portal:{x:34.5,y:32.88},

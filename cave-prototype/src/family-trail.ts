@@ -1,4 +1,5 @@
 import type {Game} from './game.ts';
+import {ferryDock,ferryWidth,ferryStart} from './river-trial.ts';
 import type {ActiveEffect,EffectSound} from './effect-sounds.ts';
 import type {StorySave} from './story.ts';
 import {boatPosition,bridgePosition,escapeInView,escapeKinds,terrainEscape,type EscapeActor,type EscapeKind,type EscapeView} from './family-escape.ts';
@@ -14,13 +15,14 @@ export function isEscapeKind(kind:Moment):kind is EscapeKind {
   return (escapeKinds as readonly Moment[]).includes(kind);
 }
 export type Reaction='jar'|'chart'|'pipes';
-type Sound=Exclude<EffectSound,ActiveEffect>;
+type Sound=Exclude<EffectSound,ActiveEffect>|'childCry';
 type Point={x:number;y:number};
 
 export const taps=[.55,.91,1.66] as const;
+export const ferryScene={call:.55,laugh:1.55,back:2.48,end:3.1};
 const sounds:Partial<Record<Moment,[number,Sound][]>>={
   sled:[[sledLaunch,'shovelSwing'],[sledLaunch+.46,'trollGrunt']],
-  briars:[[1.25,'enemyThump'],[1.37,'trollGrunt']],
+  briars:[[ferryScene.call,'childCry'],[ferryScene.laugh,'wizardLaugh']],
   sneeze:[[.28,'trollGrunt'],[.56,'steamHiss'],[1.32,'landSoft']],
   jar:[[.34,'hookPlink']],chart:[[.16,'handsLift']]
 };
@@ -52,6 +54,15 @@ export class FamilyTrail {
   constructor(save:StorySave){
     this.save=save;
     this.kind=scenes[save.chapter as keyof typeof scenes];
+  }
+  get watchingRaft(){
+    return this.kind==='briars' && this.elapsed>=0 && this.elapsed<ferryScene.end && !this.escapeDone;
+  }
+  get raftLine(){
+    if(!this.watchingRaft)return;
+    const t=this.elapsed;
+    if(t>=ferryScene.call && t<ferryScene.laugh)return {actor:this.escapeActors[2],text:'Dad! Help!'};
+    if(t>=ferryScene.laugh && t<ferryScene.back)return {actor:this.escapeActors[0],text:'Ha ha ha!'};
   }
   get answering(){
     return this.kind==='home'||this.kind==='pipes' ? reply(this.elapsed) : 0;
@@ -103,9 +114,25 @@ export class FamilyTrail {
       return;
     }
     if(kind==='sled' && intro!==null && this.elapsed<0)this.elapsed=0;
+    if(kind==='briars'){
+      const raft=game.river!.escapeRaft!;
+      // Push off slowly during the exchange, then take full strokes downriver.
+      const t=Math.max(0,this.elapsed),run=Math.max(0,t-ferryScene.back);
+      const start=ferryStart+ferryWidth+.5;
+      const push=run<.8 ? run*run/1.6 : run-.4;
+      raft.x=Math.min(ferryDock,start+.92*t+8.8*push);
+      // Wait for the camera to return and the stern to clear the right edge.
+      if(t>=ferryScene.end && raft.x-raft.width/2>view.x+view.halfWidth+1){
+        raft.hearts=0;
+        this.escapeActors=[];
+        this.save.familySeen=this.escapeDone=true;
+        return;
+      }
+      raft.hearts=1;
+    }
     if(this.elapsed>=0 && (kind==='boat' && game.island?.escapeMoored ||
       kind==='sled' && this.sled?.parked ||
-      kind==='briars' && (this.ashore || game.river!.pads[0].x>=69.7)))this.ashore+=dt;
+      kind==='briars' && game.river!.escapeRaft!.x===ferryDock))this.ashore+=dt;
     const t=this.elapsed;
     this.escapeActors=Array.from({length:6},(_,i)=>{
       if(kind==='boat')return boatPosition(game,this.ashore,i);
@@ -131,11 +158,12 @@ export class FamilyTrail {
       fall.x=Math.min(fall.end,fall.x+dt*4.6);
       return {x:fall.x,y:fall.y,motion:fall.vy<0?'jump':'walk',finished:fall.x>=fall.end && fall.vy===0};
     });
-    const triggerView=kind==='pool' ? {...view,halfWidth:view.halfWidth-1.6} : view;
+    const triggerView=kind==='pool' ? {...view,halfWidth:view.halfWidth-1.6} :
+      kind==='briars' ? {...view,halfWidth:Math.max(4,view.halfWidth-1.3)} : view;
     const visible=this.escapeActors.some(actor=>escapeInView(actor,triggerView));
-    const ready=kind==='pipes' ? !!game.castle?.doors[0].taken :
+    const ready=kind==='briars' ? p.x>=16 : kind==='pipes' ? !!game.castle?.doors[0].taken :
       kind==='sneeze' ? p.x>=74 && p.y>29 : kind==='pool' ? p.x>=48 && p.y>19 : true;
-    if(this.elapsed<0 && visible && ready) {
+    if(this.elapsed<0 && ready && (visible || kind==='briars' && game.river!.stage>0)) {
       this.elapsed=0;
       if(kind==='boat' && game.island)game.island.escapeSailing=true;
       if(kind==='bridge'||kind==='boat')play('trollGrunt',.53);
@@ -145,6 +173,7 @@ export class FamilyTrail {
       this.effects(kind,t,this.elapsed,play,say);
     }
     if(this.escapeActors.every(actor=>actor.finished && (!escapeInView(actor,view)||actor.scale===0))) {
+      if(kind==='briars')game.river!.escapeRaft!.hearts=0;
       this.save.familySeen=true;
       this.escapeDone=true;
       this.escapeActors=[];

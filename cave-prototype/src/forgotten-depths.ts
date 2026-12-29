@@ -41,7 +41,8 @@ export const caches=[
   ['belfry',11,86,6],['hut',171,65,4],['loft',203,69,5],['forge',252,48,8],
   ['silk',129,90,7],['frost',617,75,9],['coals',136,26,8],['apse',103,19,6],
   ['jail',322,68,5],['prism',519,100,9],['landing',483,66,4],['roots',160,48,5],
-  ...routeGold,...settlementGold,...secretGold
+  ...routeGold,...settlementGold,...secretGold,
+  ['nest',172.5,240,5],['well',81,21,6]
 ] as const;
 
 export function carveDepths(level:AuthoredLevel) {

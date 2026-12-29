@@ -486,6 +486,17 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   font-size:14px;margin:0;padding:0;line-height:24px;color:#ffe2b1;
 }
 [data-emberdeep] #emberdeep-link {float:left}
+@media (min-width:570px) {
+  .game-options:has(label:not([hidden]) > #mine-aim) {
+    display:grid;clear:both;grid-template-columns:repeat(3,max-content);
+    justify-content:space-between;column-gap:8px;padding-top:5px;
+  }
+}
+#mine-aim {
+  background:#190e20;color:#ffca76;border:2px solid #da9357;
+  font:inherit;line-height:normal;padding:2px 4px;cursor:pointer;
+}
+#mine-aim:focus-visible {outline:2px solid #ffe098;outline-offset:2px}
 :is(.game-options,.camera-options) input {
   appearance:none;width:16px;height:16px;margin:0;background:#190e20;
   border:2px solid #da9357;box-shadow:0 0 0 2px #110817;cursor:pointer;

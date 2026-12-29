@@ -4,13 +4,13 @@ import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './
 import {Material as M} from './generator.ts';
 import {mapGlowcap as glowcap,mapAcid,mapQuicksand,mapSpore,mapEye,mapShell,mapMaw} from './survey.ts';
 import {glowcaps} from './deep-materials.ts';
-import {portals,socketFor} from './relic-portals.ts';
+import {portals} from './relic-portals.ts';
 import {treasurePixels} from './exploration-art.ts';
 import {caches,chambers,stalls} from './forgotten-depths.ts';
-import {stallStanding,upgradesForSale} from './mora.ts';
+import {stallStanding} from './mora.ts';
 import {settlements} from './lost-settlements.ts';
 import {bagPixels} from './mine-bags.ts';
-import {backpack,chest,enhancements} from './depths-art.ts';
+import {backpack,chest} from './depths-art.ts';
 import {depth} from './world-depth.ts';
 import {finds} from './underworld.ts';
 import {locationAt} from './open-world.ts';
@@ -20,7 +20,8 @@ import {bandHeight,liftX,type Goldshaft} from './goldshaft.ts';
 import {cavernRewards} from './mine-depths.ts';
 import {center,floor} from './tomb.ts';
 import {seals} from './royal-seals.ts';
-import {archState,fieldJournal,knownArch,surveyed,type Page} from './field-journal.ts';
+import {archState,fieldJournal,knownArch,type Page} from './field-journal.ts';
+import {expeditionPack} from './expedition-pack.ts';
 import './explorer-map.css';
 
 
@@ -80,6 +81,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     <button data-act="legend" aria-controls="material-legend" aria-pressed="false" aria-keyshortcuts="L">Materials</button>
     <small></small></footer>`;
   stage.append(button,dialog);
+  const inventory=expeditionPack(stage,()=>{if(!dialog.open)onClose();});
   const canvas=dialog.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
   const land=document.createElement('canvas'),ink=land.getContext('2d')!;
   const pack=pixels(backpack),pouch=pixels(bagPixels);
@@ -141,7 +143,9 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     if(sites.length)focusSite(siteIndex<0 ? (step>0 ? 0 : sites.length-1) : (siteIndex+step+sites.length)%sites.length);
   }
   function showGear(show:boolean){
-    gear.hidden=!show;gearToggle.setAttribute('aria-pressed',String(show));
+    gear.hidden=!show;
+    if(game.goldshaft)gearToggle.setAttribute('aria-pressed',String(show));
+    else gearToggle.removeAttribute('aria-pressed');
     if(show)gear.scrollTop=0;
     dialog.classList.toggle('show-equipment',show);
   }
@@ -402,6 +406,8 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       mark(t.x,t.y+depth,'✓','#a8df89',true);
       if(Math.hypot(cx-t.x,cy-t.y-depth)<2)notes.push(t.label+(e.installed.has(t.id)?' · Installed':' · Found'));
     }
+    landmark(60,40,e.city.opened?'✓':'⚙',e.city.opened?'#8af9be':'#69e7ff',e.city.opened?'Great Drain · Open':'Great Drain · Valve');
+    landmark(86,32,'▥',e.city.opened?'#8af9be':'#ffce68',e.city.opened?'Cathedral gate · Open':'Cathedral gate · Closed');
     for(const {door} of e.shortcuts)mark(door.x,door.y+1,'▥',door.unlocked?'#8af9be':'#ffce68');
     for(const gate of portals){
       const {from,to,color,relic}=gate;
@@ -448,6 +454,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   function action(name:string){
     if(name==='close'){dialog.close();return;}
     if(name==='home'){home();return;}
+    if(name==='gear' && game.expedition){inventory.show(game);return;}
     if(name==='gear'){showLegend(false);showGear(gear.hidden);}
     if(name==='legend')showLegend(legend.hidden);
     if(name==='in')zoom=Math.min(24,zoom*2);
@@ -475,8 +482,8 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
   canvas.onlostpointercapture=()=>{drag=undefined;};
   canvas.onwheel=ev=>{ev.preventDefault();action(ev.deltaY>0?'out':'in');};
   window.addEventListener('resize',()=>{if(dialog.open)draw();});
-  return {button,get open(){return dialog.open;},
-    show(g:Game,pad:boolean,marker:HTMLCanvasElement,openGear=false){
+  return {button,backpack:inventory.show,get open(){return dialog.open || inventory.open;},
+    show(g:Game,pad:boolean,marker:HTMLCanvasElement){
       game=g;
       hero=marker;
       dialog.querySelector('.chart-key b')!.replaceChildren(hero);
@@ -488,7 +495,8 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       dialog.querySelector<HTMLElement>('.ore-key')!.hidden=!mine?.hasScanner;
       dialog.setAttribute('aria-label',mine?'Mine map':'Field journal');
       dialog.querySelector('header strong')!.textContent=mine?'MINE MAP':'FIELD JOURNAL';
-      gear.setAttribute('aria-label',mine?'Cavern discoveries':'Equipment and portal artifacts');
+      gear.setAttribute('aria-label','Cavern discoveries');
+      gearToggle.setAttribute('aria-controls',mine?'equipment':'expedition-pack');
       toggle.textContent=pad?'Materials (X)':'Materials (L)';
       if(mine){
         mine.survey(g.cave,g.player.translation());
@@ -499,31 +507,6 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       }
       const {width,height}=g.cave,e=g.expedition!;
       e.survey(g,g.player.translation());
-      for(const item of upgradesForSale)if(e.purse.upgrades.has(item.id)){
-        const row=document.createElement('span');
-        row.textContent=item.name+' · '+item.help;
-        gear.append(row);
-      }
-      for(const find of finds){
-        if(!e.relics.has(find.id))continue;
-        const gate=socketFor(find.id);
-        if(!gate)continue;
-        const row=document.createElement('span');
-        row.style.color=gate.color;
-        const {from,to}=gate;
-        const known=e.discovered.has(to.id) && e.discovered.has(from.id);
-        const route=known || !to.shortcut ? from.name+' ↔ '+to.name : from.name;
-        row.append(pixels(treasurePixels(find)),find.label+(e.installed.has(find.id)?' · Installed · ':' → ')+route);
-        gear.append(row);
-      }
-      for(const c of chambers){
-        if(c.id==='heart6' || c.id==='heart7')continue;
-        const row=document.createElement('span'),owned=g.expedition!.relics.has(c.id);
-        if(owned)row.append(pixels(enhancements[c.id]));
-        const [x,y]=c.entry;
-        row.append(owned ? c.label : surveyed(g,x,y) ? c.name+' · '+c.label.split(' · ')[0] : '◇  Undiscovered');
-        gear.append(row);
-      }
       gearToggle.textContent=pad?'Gear (L3)':'Gear (G)';
       const journalState=fieldJournal(g);
       pages=journalState.pages;
@@ -545,17 +528,13 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       }
       dialog.querySelector('small')!.textContent=pad?'R3 page · LT/RT clues · LB/RB zoom · A pin · Y center':'Tab page · 1–8 clues · P pin · Scroll to zoom';
       dialog.showModal();home();
-      if(openGear)showGear(true);
     },
     key(ev:KeyboardEvent){
+      if(inventory.open)return inventory.key(ev);
       if(game.goldshaft && (ev.code==='Tab' || ev.code==='Enter' || ev.code==='Space'))return;
       ev.preventDefault();
       if(game.goldshaft && !gear.hidden && (ev.code==='ArrowUp' || ev.code==='ArrowDown')){
         cycleSite(ev.code==='ArrowDown'?1:-1);return;
-      }
-      if(!gear.hidden && gear.scrollHeight>gear.clientHeight && (ev.code==='ArrowUp' || ev.code==='ArrowDown')){
-        gear.scrollTop+=ev.code==='ArrowDown' ? 36 : -36;
-        return;
       }
       if(ev.code==='Tab'){if(!ev.repeat)showPage((page+(ev.shiftKey?-1:1)+pages.length)%pages.length);return;}
       if(!game.goldshaft && /^Digit[1-8]$/.test(ev.code)){if(!ev.repeat)inspect(Number(ev.code.slice(-1))-1);return;}
@@ -565,6 +544,7 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
       cy+=24/zoom*(Number(ev.code==='ArrowUp')-Number(ev.code==='ArrowDown'));draw();
     },
     pad(press:number,x:number,y:number){
+      if(inventory.open)return inventory.pad(press,y);
       if(press&(Pad.map|Pad.menu|Pad.crouch))action('close');
       else if(press&Pad.roll)action('legend');
       else if(press&Pad.boots)action('gear');

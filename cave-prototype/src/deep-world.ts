@@ -9,7 +9,7 @@ import {siphons} from './gear-routes.ts';
 // bubble curtains and the force in exactly the same columns.
 export const vents=[
   seaCurrent,
-  {x:38,bottom:29,top:51,width:5},{x:58,bottom:28,top:55,width:4},
+  {x:38,bottom:29,top:51,width:5},{x:58,bottom:39,top:55,width:4},
   ...siphons
 ];
 export const falls=[{x:413,top:82,bottom:55},{x:451,top:94,bottom:55}];

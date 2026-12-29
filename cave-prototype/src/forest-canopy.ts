@@ -10,7 +10,7 @@ const oldSpans=[
 ];
 
 export const spans=[oldSpans[0],oldSpans[1],{left:188,right:206,y:114}];
-export const forestSpin={x:200,y:118.8};
+export const forestSpin={x:182,y:118.8};
 export const lairFire={x:212,y:121};
 export const lair={x:226,y:121,left:216,right:235};
 

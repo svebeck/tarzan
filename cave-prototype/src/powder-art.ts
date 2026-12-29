@@ -146,7 +146,7 @@ export function powderView(texture:T.Texture){
     return {group,barrel,bundle,rock,flash,halo};
   }
   const pool:ReturnType<typeof make>[]=[];
-  return {root,update(powder:Powder|undefined,x:number,y:number,time:number,held:Point|null,blasts:Blast[]){
+  return {root,update(powder:Powder|undefined,x:number,y:number,time:number,held:T.Object3D|null,blasts:Blast[]){
     root.visible=!!powder;
     if(!powder)return;
     for(let i=0;i<blasts.length;i++){
@@ -167,7 +167,11 @@ export function powderView(texture:T.Texture){
       const carried=held && c===powder.carried;
       const z=carried ? 1.36 : c.barrel || c.dynamite ? 1 : .86;
       group.visible=true;
-      group.position.set(carried ? held.x : c.x,(carried ? held.y-.15 : c.y)+z/7,z);
+      group.rotation.z=carried ? held.rotation.z : 0;
+      if(carried){
+        group.position.set(held.position.x,held.position.y+z/7,z);
+        group.translateY(-.15);
+      }else group.position.set(c.x,c.y+z/7,z);
       barrel.visible=c.barrel;
       bundle.visible=!!c.dynamite;
       rock.visible=!c.barrel && !c.dynamite;

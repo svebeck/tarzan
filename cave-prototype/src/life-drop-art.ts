@@ -45,13 +45,13 @@ export function lifeDropArt(texture:T.Texture){
       bomb.visible=d.ammo==='bombs';
       aura.material.color.set(d.ammo ? 0xffbb39 : 0xff2647);
       const pulse=Math.sin(d.age*6);
-      root.position.set(d.x,d.y+(d.bounced ? .13+.07*pulse : 0),1.42);
+      root.position.set(d.x,d.y+(d.bounced ? (d.full ? .48 : .13)+.07*pulse : 0),1.42);
       snapActor(root);
       aura.material.opacity=.72+.17*pulse;
       const phase=d.age%1.1;
       glint.visible=phase<.26;
       glint.position.set(Math.floor(d.age/1.1)%2 ? -.28:.28,.14+phase*.6,.03);
-      root.scale.setScalar(Math.min(1,(12-d.age)*2));
+      root.scale.setScalar((d.full ? 1.45 : 1)*(d.placed ? 1 : Math.min(1,(12-d.age)*2)));
     }
   }};
 }

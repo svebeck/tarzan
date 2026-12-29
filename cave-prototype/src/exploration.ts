@@ -1,6 +1,7 @@
 import { expeditionHealth } from './enemy-catalog.ts';
 import {surveyTiles} from './survey.ts';
 import {Abyss,lastFire,pit,crackFloor} from './abyss.ts';
+import {GreatDrain} from './great-drain.ts';
 import {Tomb,tombRunes,atTomb} from './tomb.ts';
 import {Purveyor,sealGold} from './mora.ts';
 import {chambers} from './forgotten-depths.ts';
@@ -74,6 +75,8 @@ export const arenas=[...([
   {id:'demon',x:266,y:3,rx:17,ry:7,reward:'crown'}
 ] as const;
 export type Encounter=typeof arenas[number];
+// Leave the pedestal clear for the guardian's original tool or relic.
+export const bossChests=arenas.map(a=>({id:a.id,x:a.x+2,y:a.y}));
 export {mapWater,mapLava,mapAir,mapMarsh,mapMud} from './survey.ts';
 
 // Only the local arena simulates a boss. Its prize stays at its pedestal,
@@ -81,6 +84,7 @@ export {mapWater,mapLava,mapAir,mapMarsh,mapMud} from './survey.ts';
 export class Expedition {
   readonly bosses=new Map<PatrolMonster,Encounter>();
   readonly won=new Set<Encounter['id']>();
+  readonly looted=new Set<Encounter['id']>();
   readonly socketed=new Set<SealId>();
   bearskin=0;
   vaultSeen=false;
@@ -89,6 +93,7 @@ export class Expedition {
   prize?:{id:SealId;time:number};
   get vaultReady(){return this.socketed.size===seals.length;}
   get sealCount(){return seals.filter(s=>this.won.has(s.id)).length;}
+  readonly city=new GreatDrain();
   readonly tomb:Tomb;
   readonly abyss:Abyss;
   readonly purse=new Purveyor();
@@ -126,14 +131,15 @@ export class Expedition {
   }
   newReward?:typeof treasures[number];
   get findsCount(){return finds.filter(t=>this.relics.has(t.id)).length;}
-  get maxHearts() {return 3+heartContainers.reduce((count,t)=>count+Number(this.relics.has(t.id)),0);}
+  // The Centipede's physical heart is already counted with the hidden containers.
+  get maxHearts() {return 3+this.won.size-Number(this.won.has('centipede'))+heartContainers.reduce((count,t)=>count+Number(this.relics.has(t.id)),0);}
   get checkpoint() {
     const fire=camps[this.camp];
     return fire && {x:fire.x,y:fire.y+.9};
   }
   progress(){
-    return {bearskin:this.bearskin,bearskinPending:this.won.has('bear') && !this.relics.has('bearskin'),relics:[...this.relics],won:[...this.won],purse:this.purse.save(),
-      tombSockets:[...this.tomb.fitted],installed:[...this.installed],socketed:[...this.socketed]};
+    return {bearskin:this.bearskin,bearskinPending:this.won.has('bear') && !this.relics.has('bearskin'),relics:[...this.relics],won:[...this.won],looted:[...this.looted],purse:this.purse.save(),
+      cityDrained:this.city.opened,draining:this.city.busy,tombSockets:[...this.tomb.fitted],installed:[...this.installed],socketed:[...this.socketed]};
   }
   onDeath(game:Game){
     this.purse.drop(game);
@@ -154,6 +160,7 @@ export class Expedition {
   victory(game:Game,arena:Encounter,restoring=false) {
     if(this.won.has(arena.id))return;
     this.won.add(arena.id);
+    if(!restoring && arena.id!=='centipede')game.gainBossHeart({x:arena.x,y:arena.y+1.4});
     const seal=seals.find(s=>s.id===arena.id);
     if(seal && !restoring){
       this.prize={id:seal.id,time:0};
@@ -276,6 +283,16 @@ export class Expedition {
   }
   update(game:Game,p:Point,tick:number,dt:number) {
     this.purse.tick(game,dt);
+    if(this.looted.size<this.won.size && !game.dead){
+      for(const chest of bossChests){
+        if(!this.won.has(chest.id) || this.looted.has(chest.id))continue;
+        if(Math.hypot(p.x-chest.x,p.y-chest.y-.8)>1.25)continue;
+        this.looted.add(chest.id);
+        this.purse.coins+=5;
+        this.notice='Guardian chest · +5 gold';
+        this.revision++;
+      }
+    }
     this.updateSeals(game,p,dt);
     this.openedShortcut=undefined;
     for(const {door,x,inside} of this.shortcuts){
@@ -388,6 +405,11 @@ export class Expedition {
       if(gate)return this.relics.has('wallJump') ?
         'Jump against the brass boot plate to kick the bars open.' : 'The boot on this plate matches a treasure beneath the rune vault.';
     }
+    if(p.x>=55 && p.x<90 && p.y>=29 && p.y<69){
+      if(!this.city.started)return !game.owned.has('gravityBoots') ? 'The current is too strong. Look for boots on the coast.' :
+        p.x>=63 ? 'The drain valve is under the bubbles west of the ladder.' : 'Wear Gravity Boots to sink to the valve.';
+      return p.y>=38 ? 'Take the east ladder down to the float.' : 'Dive beneath the raised gate. The cathedral lies east.';
+    }
     if(atTomb(p.x,p.y))return this.tomb.hint(game);
     const gate=portalAt(p);
     if(gate && game.grounded)return this.portalHint(game,gate);
@@ -477,7 +499,7 @@ export class Expedition {
       if(p.x>=603 && p.x<616 && p.y>=75 && p.y<80)return 'The ice shelves lead back to the high spire.';
       if(p.x>=104 && p.x<=113 && p.y>=69 && p.y<75)return 'Ride the cable east to the freight lift.';
       if(p.x>=108 && p.x<114 && p.y>=48 && p.y<52)return this.relics.has('tideRune') ?
-        'Climb to the cable above the water.' : 'Dive west to the Sunken Cathedral.';
+        'Climb to the cable above the water.' : this.city.opened ? 'Dive west to the Sunken Cathedral.' : 'Reach the drain valve beneath the belfry.';
       if(p.x>=109 && p.x<157 && p.y>=89 && p.y<99)return 'Spider Nursery · Swing from the timbers.';
       if(p.x>=612 && p.x<636 && p.y>=64 && p.y<91)return 'Frozen Observatory · Rest on the ice to refuel.';
       if(p.x>=112 && p.x<153 && p.y>=26 && p.y<34)return 'The Furnace · Let the drill cool between seams.';
@@ -611,6 +633,10 @@ export class Expedition {
         if(p.x>=46 && p.y>90)return game.weighted ? 'Walk the seabed in your boots.' : 'Keep moving on the sinking logs, or swim across.';
       }
     }
+    if(p.x>=143 && p.x<216 && p.y>=131){
+      if(p.x>=211)return 'Climb down to the lair. Unbolt the way back on the left.';
+      return p.y>=144 ? 'Follow the sunlit branches east.' : 'Spin jump west to the highest ladder.';
+    }
     if(p.x>=146 && p.x<238 && p.y>109){
       if(game.zipline)return 'Ride to the landing.';
       if(p.x<177){
@@ -621,7 +647,7 @@ export class Expedition {
       }
       if(p.y<118)return 'Climb back up at either end of the bridge.';
       if(!game.owned.has('spin'))return 'Jump across the branches to Spin Jump.';
-      if(p.x<210)return 'Spin jump east to the lair or return west to the coast.';
+      if(p.x<210)return this.shortcuts.find(s=>s.id==='den')?.door.unlocked ? 'The lair is through the cliff.' : 'Climb the east tree for the lair or go west to the coast.';
       if(!this.won.has('bear'))return 'Rest at the fire before facing the bear.';
       return 'Hold Up to ride to the desert.';
     }

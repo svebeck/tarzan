@@ -7,6 +7,41 @@ export function combatGain(distance:number,boss:boolean){
   return boss ? .68+.32*gain : gain;
 }
 
+// Gather all the physics ticks in one rendered frame. Gas fronts arrive
+// 160 ms apart and lit neighbours follow after about 340 ms.
+export class DemolitionMix {
+  private impact?:{radius:number;gain:number};
+  private fuse?:{gain:number;submerged:boolean};
+  private lastBlast=-Infinity;
+  private lastFuse=-Infinity;
+
+  ignite(gain:number,submerged:boolean){
+    if(gain>(this.fuse?.gain ?? 0))this.fuse={gain,submerged};
+  }
+
+  blast(radius:number,gain:number){
+    if(gain<=0)return;
+    const old=this.impact;
+    if(!old || gain>old.gain || gain===old.gain && radius>old.radius)this.impact={radius,gain};
+  }
+
+  flush(now:number){
+    const {impact,fuse}=this;
+    this.impact=this.fuse=undefined;
+    const elapsed=now-this.lastBlast;
+    if(impact){
+      if(elapsed<.22)return;
+      this.lastBlast=now;
+      const secondary=elapsed<.85;
+      return {kind:'blast' as const,secondary,radius:impact.radius,gain:impact.gain*(secondary ? .38 : 1)};
+    }
+    if(fuse && elapsed>.4 && now-this.lastFuse>.45){
+      this.lastFuse=now;
+      return {kind:'fuse' as const,...fuse};
+    }
+  }
+}
+
 // A transparent centre with a soft shoulder for simultaneous impacts.
 // Web Audio saturates at the ends of the curve for inputs outside [-1,1].
 export function peakCurve(){

@@ -10,7 +10,6 @@ export function readGraphicsSettings(raw:string|null) {
   return {
     shake:saved?.shake!==false,
     pans:saved?.pans!==false,
-    pickupFrames:saved?.pickupFrames===true,
     quality:level(saved?.quality),
     particles:level(saved?.particles),
   };
@@ -24,7 +23,7 @@ export function graphicsSettings(menu:HTMLDialogElement) {
   function save() {
     try {localStorage.setItem(storageKey,JSON.stringify(settings));} catch { /* Session only. */ }
   }
-  for(const key of ['shake','pans','pickupFrames'] as const) {
+  for(const key of ['shake','pans'] as const) {
     const box=panel.querySelector<HTMLInputElement>('input[name="'+key+'"]')!;
     box.checked=settings[key];
     box.onchange=()=>{settings[key]=box.checked;save();};
@@ -46,7 +45,6 @@ export function graphicsSettings(menu:HTMLDialogElement) {
   };
   return {
     settings,
-    togglePickupFrames(){panel.querySelector<HTMLInputElement>('input[name="pickupFrames"]')!.click();},
     // Both shaders share one live uniform. No material rebuild on menu changes.
     detail:{get value(){return levels.indexOf(settings.quality);}},
     get density(){return density[settings.particles];},

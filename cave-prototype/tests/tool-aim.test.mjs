@@ -3,9 +3,26 @@ import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game } from '../src/game.ts';
 import { SHELF } from '../src/cave.ts';
-import { toolAim } from '../src/tool-aim.ts';
+import { activeAim, aimPreference, toolAim } from '../src/tool-aim.ts';
 
 await RAPIER.init();
+
+test('new and invalid settings use Auto, while existing manual choices survive', () => {
+  for(const saved of [null,'','invalid','auto']) assert.equal(aimPreference(saved),'auto');
+  for(const saved of ['keyboard','mouse']) assert.equal(aimPreference(saved),saved);
+});
+
+test('Auto aims the first strike from its input and manual modes stay fixed', () => {
+  const pointer={x:-1,y:0};
+  for(const setting of ['auto','keyboard','mouse']) {
+    for(const source of ['mouse','keyboard','mouse']) {
+      const aim=toolAim(activeAim(setting,source),0,1,1,false,pointer);
+      const followsCursor=setting==='mouse' || (setting==='auto' && source==='mouse');
+      assert.deepEqual(aim.direction,followsCursor ? pointer : {x:0,y:1});
+      assert.equal(aim.keyboard,!followsCursor);
+    }
+  }
+});
 
 test('mouse mode uses the pointer even while moving, crouching or aiming upward with the keys', () => {
   const pointer={x:-.6,y:.8};

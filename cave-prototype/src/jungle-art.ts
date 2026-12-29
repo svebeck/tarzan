@@ -3,7 +3,9 @@ import { pixelRig } from './forest-enemies.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import { deathFinish, fallPose, topple } from './death-art.ts';
 import type { Jungle } from './jungle.ts';
-import { WIDTH } from './cave.ts';
+import { HEIGHT, WIDTH } from './cave.ts';
+import { gardenBeds } from './river-trial.ts';
+import { ART_PIXELS } from './render-scale.ts';
 
 export const nut=[
   '..kkkkk','.kphppck','kpppckdck','kpcpkcdck','kcccddkdk','kccdcdddk','.kdddddk','..kkkkk'
@@ -238,7 +240,9 @@ export function jungleEnemy(kind:'monkey'|'snake'|'piranha'|'shark'|'crocodile')
     };
   }
   const finish=deathFinish(group);
-  return {group,update(enemy:PatrolMonster|null,time:number,acc:number) {
+  return {group,walk(time:number){
+    animate(Math.sin(time*20),time,0,0,1,0);
+  },update(enemy:PatrolMonster|null,time:number,acc:number) {
     group.visible=!!enemy?.visible;
     if(!enemy?.visible) return;
     const t=enemy.attackTime===null ? -1 : enemy.attackTime+acc*enemy.attackRate;
@@ -304,31 +308,64 @@ export function jungleArt(junglePlan:Jungle['plan']) {
     '.kGFLBkGFLFBkGBFFBGk','kGBkGBBGkBBGGkBGkGBBk','kkkkkkkkkkkkkkkkkkkkkk'
   ];
   const anchored:{mesh:T.Mesh;cell:number}[]=[];
-  // Continue the vine into the canopy. Only the length below the knot swings.
-  const canopy=Array.from({length:400},(_,i)=>['kBFGk','kFLBk','kLFBk','kBFFk','kGBFk'][i%5]);
+  const canopy=['kBFGk','kFLBk','kLFBk','kBFFk','kGBFk'];
   const knot=[
     '....kkkk..kLLFk..kkk','..kkLYLLkkkLFFkkkLLFkk','kLLFFFLFFLLFFLFLFLFFBGk',
     'kFFBGGGFLYLLLFFBGBBBGGk','kGBGkkFLFFBBBFLFFGkkGGk','kkk..kFFGkooydkBFGk..kk',
     '.....kFGkkpyydkkBGk','.....kk.kpocook..kk','........koyyydk','.........kkkkk'
   ];
+  const tendrils=[
+    '..kk..kkk..kk','..kFkBFLFkFGk','kkLFLYLLFLFBkk','kLFFBFLFBBGGBk',
+    'kBGkkLFBGkkkGk','kk..kFLFBk..kk','....kBFFGk','....kkGGkk'
+  ];
+  // A platform overhead is the anchor. In open sky continue beyond the camera.
+  // Tile the braid from its lower end so adjusting the span never stretches the pixels.
+  const supports:((solid:Uint8Array)=>void)[]=[];
+  function addSupport(x:number,y:number,z:number,cell?:number,angle=0) {
+    const rope=piece(canopy,x*ART_PIXELS,y*ART_PIXELS,z,2,canopy.length);
+    rope.rotation.z=angle;
+    const texture=rope.material.map!;
+    texture.wrapT=T.RepeatWrapping;
+    const tie=piece(tendrils,x*ART_PIXELS,y*ART_PIXELS,.76,7,4);
+    const dx=-Math.tan(angle);
+    supports.push(solid=>{
+      rope.visible=tie.visible=false;
+      if(cell!==undefined && !solid[cell])return;
+      let top=Math.floor(y);
+      while(top<HEIGHT && !solid[Math.floor(x+(top-y)*dx)+top*WIDTH])top++;
+      if(top<=y)return; // The swing knot itself touches the ceiling.
+      if(top===HEIGHT)top+=10;
+      else {
+        tie.visible=true;
+        tie.position.set(x+(top-y)*dx,top,tie.position.z);
+      }
+      rope.visible=true;
+      rope.scale.y=texture.repeat.y=(top-y)*ART_PIXELS/(canopy.length*Math.cos(angle));
+    });
+  }
   for(const {x,y,ceiling} of junglePlan.vines) {
-    if(!ceiling) piece(canopy,x*22,y*22,.75,2,canopy.length);
+    if(!ceiling) addSupport(x,y,.75);
     piece(knot,x*22,y*22,.88,11,5);
+  }
+  if(junglePlan.id===146)for(const {left,right,top} of gardenBeds){
+    for(const x of [left+.5,right-.5]){
+      addSupport(x,top,.46);
+      piece(tendrils,x*22,top*22,.76,7,5);
+    }
   }
   for(const perch of junglePlan.patrols) {
     if(perch.kind!=='monkey') continue;
     for(const side of [-1,1]) {
       const x=perch.x+side*1.5;
       const cell=Math.floor(x)+(perch.y-1)*WIDTH;
-      anchored.push({mesh:piece(canopy,x*22,perch.y*22,.46,2,canopy.length),cell});
+      addSupport(x,perch.y,.46,cell);
       anchored.push({mesh:piece(knot,x*22,perch.y*22,.76,11,2),cell});
     }
   }
   for(const {x,bottom,top} of junglePlan.walls) {
     // The upper curtain still hangs from the canopy after the lower roots are cut.
-    for(const offset of top-bottom>5 ? [-.24,.05,.31] : []) {
-      const strand=piece(canopy,(x+.5+offset)*22,top*22,.49,2,canopy.length);
-      strand.rotation.z=offset*.32;
+    for(const offset of top-bottom>5 ? [-.24,.05,.31] : [0]) {
+      addSupport(x+.5+offset,top,.49,x+(top-1)*WIDTH,offset*.32);
     }
     for(let y=bottom;y<top;y++) {
       const mesh=piece(roots,(x+.5)*22,(y+1)*22,.76,12);
@@ -348,6 +385,7 @@ export function jungleArt(junglePlan:Jungle['plan']) {
     return {plant,mesh};
   });
   return {group,update(state:Jungle,solid:Uint8Array,x:number,y:number,time:number){
+    for(const updateSupport of supports)updateSupport(solid);
     for(const {mesh,cell} of anchored) mesh.visible=!!solid[cell];
     for(const {mesh,plant} of bushes) {
       mesh.visible=state.hasThorn(plant,solid);
@@ -365,7 +403,7 @@ export function jungleArt(junglePlan:Jungle['plan']) {
       const positions=mesh.geometry.attributes.position;
       const grip=held ? Math.max(1,Math.hypot(x-vine.x,y-vine.y)-state.stretch) : vine.length;
       for(let j=0;j<positions.count;j++) {
-        const d=-rest.getY(j)*state.growth,u=Math.min(1,d/grip);
+        const d=-rest.getY(j),u=Math.min(1,d/grip);
         const bow=Math.sin(u*Math.PI)*((strand.lag-mesh.rotation.z)*1.5+.09*Math.sin(time*2+i-u*3));
         const tail=Math.max(0,d-grip)*Math.sin(strand.lag-mesh.rotation.z);
         positions.setXY(j,rest.getX(j)+bow+tail,-d-(held?state.stretch*u:0));

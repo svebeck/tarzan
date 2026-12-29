@@ -80,6 +80,47 @@ test('the Crown Relay party walks the real bridge, climbs and rides the cable ou
   } finally { game.dispose(); }
 });
 
+test('Thorn Ferry launches on sight, calls once and clears the escape raft beyond the camera',t=>{
+  const {tick,trail,sounds,save}=scene(142);
+  const g=new Game(undefined,storyChapter(142).level);
+  t.after(()=>g.dispose());
+  const [ours,theirs]=g.river.pads;
+  const view={x:18,y:27,halfWidth:8,halfHeight:7};
+  const frame=()=>tick(g,view,1/60,null,view);
+  frame();
+  assert.equal(trail.elapsed,-1);
+  const start=theirs.x;
+  assert.ok(start>ours.x+ours.width);
+  view.x=21;
+  frame();
+  assert.ok(trail.watchingRaft);
+  const lines=new Set();
+  for(let i=0;i<850&&!save.familySeen;i++){
+    frame();
+    if(trail.raftLine)lines.add(trail.raftLine.text);
+    for(const actor of trail.escapeActors)if(actor.motion==='deck'){
+      assert.ok(Math.abs(actor.x-theirs.x)<theirs.width/2);
+      assert.equal(actor.y,theirs.y);
+    }
+    if(i===90)assert.ok(theirs.x>start && trail.watchingRaft);
+  }
+  assert.deepEqual([...lines],['Dad! Help!','Ha ha ha!']);
+  assert.deepEqual(sounds,['childCry','wizardLaugh']);
+  assert.ok(save.familySeen && !trail.watchingRaft);
+  assert.equal(ours.x,23);
+  assert.equal(g.river.stage,0);
+  assert.ok(theirs.x-theirs.width/2>view.x+view.halfWidth);
+  assert.equal(theirs.hearts,0);
+  assert.ok(ours.hearts);
+  const resumed=scene(142,readStorySave(JSON.stringify(save)));
+  const restored=new Game(undefined,storyChapter(142).level);
+  t.after(()=>restored.dispose());
+  resumed.tick(restored,view,1/60,null,view);
+  assert.equal(restored.river.escapeRaft.hearts,0);
+  assert.equal(resumed.trail.escapeActors.length,0);
+  assert.ok(!resumed.trail.watchingRaft);
+});
+
 test('the rival skiff sails and remains moored while the player still has a separate raft',()=>{
   const {tick,trail,save}=scene(202);
   const game=new Game(undefined,storyChapter(202).level);
@@ -223,7 +264,7 @@ test('Frozen Beacon stages a single portal escape on solid ice ahead of a fast f
 });
 
 for(const [id,x,y,motions,cue,signal] of [
-  [142,23,26,['deck','jump','walk']],
+  [142,23,26,['deck']],
   [185,80,31,['walk']],
   [244,58,25,['swim','jump','walk']],
   [231,79,27,['walk'],'pipes','familyKnock'],

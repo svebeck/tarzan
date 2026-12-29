@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
 import {Cave,WIDTH,HEIGHT,Material} from '../src/cave.ts';
 import {patrol} from '../src/enemy-catalog.ts';
-import {completeStoryMap,newStorySave,readStorySave,storyChapter} from '../src/story.ts';
+import {STORY_ORDER,completeStoryMap,newStorySave,readStorySave,storyChapter} from '../src/story.ts';
 import {snapshot,resumeWorld} from '../src/open-world-save.ts';
 import {openWorld} from '../src/open-world.ts';
 import {ammoTypes,capacity} from '../src/upgrades.ts';
@@ -26,21 +26,25 @@ function room(t,gear=[],enemies=[16],wall=0,pickups=[],wallMaterial=Material.Bed
 }
 function advance(g,frames){for(let i=0;i<frames;i++)g.step(0);}
 
-test('weapon caches in both modes are in clear standing space, with solid footing',()=>{
-  for(const id of [6,8,16,100,19,23,220,221,0]){
-    const level=id ? storyChapter(id).level : openWorld(1479).level;
-    const {solid,width=WIDTH,water,lava}=level.layout;
-    const items=level.pickups.filter(p=>ammoTypes.includes(p.kind));
-    assert.equal(items.length,id ? 1 : 2);
-    for(const {kind,x,y} of items){
-      const i=Math.floor(x)+Math.floor(y)*width;
-      assert.ok(solid[i-width]&&!solid[i]&&!solid[i+width]&&!water[i]&&!lava[i],id+' '+kind);
-      if(id){
-        assert.ok(!storyChapter(id,[kind]).level.pickups.some(p=>p.kind===kind));
-        for(const guard of level.patrols ?? [])
-          assert.ok(Math.hypot(x-guard.x,y-guard.y)>5,id+' '+guard.kind);
-      }
+test('Story chapters never supply ranged weapons, even after losing gear or replaying a map',()=>{
+  for(const id of STORY_ORDER){
+    for(const gear of [[],ammoTypes]){
+      const {level}=storyChapter(id,gear);
+      assert.ok(!level.startingGear.some(kind=>ammoTypes.includes(kind)),id+' entry');
+      assert.ok(!level.pickups.some(p=>ammoTypes.includes(p.kind)),id+' pickup');
+      assert.ok(!level.patrols?.some(m=>ammoTypes.includes(m.carriedPickup?.kind)),id+' carrier');
     }
+  }
+});
+
+test('Expedition keeps both weapon caches on dry, solid ground',()=>{
+  const level=openWorld(1479).level;
+  const {solid,width=WIDTH,water,lava}=level.layout;
+  const items=level.pickups.filter(p=>ammoTypes.includes(p.kind));
+  assert.deepEqual(items.map(p=>p.kind).sort(),[...ammoTypes].sort());
+  for(const {kind,x,y} of items){
+    const i=Math.floor(x)+Math.floor(y)*width;
+    assert.ok(solid[i-width]&&!solid[i]&&!solid[i+width]&&!water[i]&&!lava[i],kind);
   }
 });
 
@@ -129,48 +133,6 @@ test('blasts respect protected floors, closed gates, special seams and the radiu
   assert.deepEqual(cave.solid,expected);
 });
 
-test('the first bomb opens the Long Seam on foot without digging',t=>{
-  const {level}=storyChapter(6,['pickaxe','shovel']);
-  const g=new Game(1479,level);
-  t.after(()=>g.dispose());
-  for(let f=0;f<120 && !g.owned.has('bombs');f++)g.step(1);
-  assert.ok(g.fireWeapon('bombs',right));
-  advance(g,65);
-  assert.equal(g.cave.mined,0);
-  advance(g,20);
-  for(const x of [26,27]){
-    assert.ok(g.cave.solid[x+29*WIDTH]);
-    for(const y of [30,31])assert.equal(g.cave.solid[x+y*WIDTH],Material.Air);
-  }
-  for(let f=0;f<85 && g.player.translation().x<29;f++)g.step(1);
-  assert.ok(g.player.translation().x>=29);
-  assert.equal(g.ammo.bombs,2);
-});
-
-test('the Ember Crossing bow can shoot the lava fly from the bank',t=>{
-  const {level}=storyChapter(8,['pickaxe','shovel','bombs']);
-  const g=new Game(1479,level);
-  t.after(()=>g.dispose());
-  for(let f=0;f<80 && !g.owned.has('bow');f++)g.step(1);
-  assert.equal(g.monster.kind,'lavaFly');
-  assert.ok(g.fireWeapon('bow',right));
-  advance(g,60);
-  assert.equal(g.monster.hearts,0);
-  assert.ok(g.grounded);
-});
-
-test('a thrown bomb can release the Twin Sluices water and cool the entire first crossing',t=>{
-  const {level}=storyChapter(16,['shovel','roll']);
-  const g=new Game(1479,level);
-  t.after(()=>g.dispose());
-  for(let f=0;f<100 && !g.owned.has('bombs');f++)g.step(1);
-  assert.ok(g.grounded && !g.inWater);
-  assert.ok(g.fireWeapon('bombs',right));
-  advance(g,400);
-  assert.equal(g.cave.cooled,12);
-  assert.equal(g.cave.solid[20+34*WIDTH],Material.Air);
-});
-
 test('a missed bomb waits for the fuse and a checkpoint clears live projectiles',t=>{
   const g=room(t,ammoTypes,[]);
   g.rememberCheckpoint();
@@ -186,19 +148,33 @@ test('a missed bomb waits for the fuse and a checkpoint clears live projectiles'
   assert.deepEqual(g.ammo,{bow:10,bombs:3});
 });
 
-test('Story portals and Expedition saves preserve spent ammunition including zero',t=>{
-  const save={...newStorySave(),chapter:6,gear:[...ammoTypes],equippedTool:'bow',ammo:{bow:0,bombs:1}};
-  const next=readStorySave(JSON.stringify(completeStoryMap(save)));
-  assert.deepEqual(next.ammo,save.ammo);
-  assert.equal(next.equippedTool,'bow');
+test('old Story saves retire the bow, bombs and ammo without resetting progress',()=>{
+  for(const equippedTool of [...ammoTypes,'pickaxe']){
+    const legacy={...newStorySave(),chapter:6,gear:['pickaxe',...ammoTypes,'shovel'],
+      equippedTool,ammo:{bow:0,bombs:1},elapsedMs:2400,mapTimes:{1:1234}};
+    const save=readStorySave(JSON.stringify(legacy));
+    assert.deepEqual(save.gear,['pickaxe','shovel']);
+    assert.equal(save.equippedTool,equippedTool==='pickaxe'?'pickaxe':null);
+    assert.ok(!('ammo' in save));
+    assert.equal(save.chapter,6);
+    assert.equal(save.elapsedMs,2400);
+    assert.deepEqual(save.mapTimes,legacy.mapTimes);
+    const next=completeStoryMap(save);
+    assert.deepEqual(next.gear,save.gear);
+    assert.ok(!('ammo' in next));
+  }
+});
+
+test('Expedition saves preserve spent ammunition including zero',t=>{
+  const ammo={bow:0,bombs:1};
   const {game}=resumeWorld(1479);
   t.after(()=>game.dispose());
   for(const kind of ammoTypes)game.owned.add(kind);
-  Object.assign(game.ammo,save.ammo);
+  Object.assign(game.ammo,ammo);
   const world=snapshot(game,1479,42,'bombs');
   game.ammo.bombs=2;
   const restored=resumeWorld(1479,world).game;
   t.after(()=>restored.dispose());
-  assert.deepEqual(restored.ammo,save.ammo);
+  assert.deepEqual(restored.ammo,ammo);
   assert.ok(restored.owned.has('bow') && restored.owned.has('bombs'));
 });

@@ -302,6 +302,7 @@ export function caveLevel(id:number,name:string,startingGear:readonly Upgrade[])
     // Both routes join at the ladder landing, outside the locked exit alcove.
     // Once it lands, cross it and take the far steps to the lower passage.
     fill(13,43,24,28);
+    fill(14,17,28,29);
     // The bridge needs a flat socket, but the old haul road dips beneath it.
     profile(solid,23,24,[-1,-1,-2,-2,-2,-1,-1],M.Air);
     profile(solid,39,24,[1,1,1,1,1],M.Stone);

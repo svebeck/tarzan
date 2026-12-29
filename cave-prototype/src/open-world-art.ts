@@ -270,8 +270,8 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     terrainChanged(level.layout.solid);
     fetchSky('castle');
   }
-  function update(cx:number,cy:number,halfWidth:number,halfHeight:number,bridgeAngle:number,time:number) {
-    if(cy-halfHeight<depth)underground.animateWater(time);
+  function update(cx:number,cy:number,halfWidth:number,halfHeight:number,bridgeAngle:number,time:number,cityDrop:number) {
+    if(cy-halfHeight<depth)underground.animateWater(time,cityDrop);
     cy-=depth;
     if(cx>300 && cx<405 && cy<104)for(const flame of flames)flame.update(Math.floor(time*12));
     castleView.update(cx,cy,bridgeAngle);

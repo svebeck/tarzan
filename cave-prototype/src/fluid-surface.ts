@@ -5,9 +5,44 @@ import { VISIBLE_FLUID } from './cave.ts';
 // (e.g. behind a waterfall or under an overhang) separate from the water above.
 type Band = { x:number; bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number; streamWidth:number; mud:number; waterline?:number };
 export type Section = { x:number; bottom:number; top:number; cap:number; waterline:number };
-export type Ribbon = { left:Section; right:Section; mud?:number };
+export type Ribbon = { left:Section; right:Section; fall?:number; mud?:number };
 const MIN_HAZARDOUS_LAVA_DEPTH=.12;
 const FOOT_CONTACT_TOLERANCE=.035;
+
+// Follow water over a bank, even when only a trickle remains. Free falls
+// need a distinct core to exclude spray spreading sideways under a ceiling.
+function fallingWater(band:Band,column:Band[],mass:Float32Array|Uint8Array,solid:Uint8Array,width:number) {
+  const {x,topRow,top}=band,topCell=x+topRow*width;
+  let high=topRow+mass[topCell],fall=0,spill=false;
+  for(let y=Math.ceil(top);y<=topRow;y++) {
+    const i=x+y*width;
+    if(mass[i]>=.8*Math.max(mass[i-1],mass[i+1]))fall=Math.max(fall,mass[i]);
+    for(const side of [-1,1]) {
+      // The centre of a three-tile drain is one wet cell from the bank.
+      const adjacent=i+side;
+      if(!solid[adjacent] && (x+2*side<0 || x+2*side>=width))continue;
+      const bank=solid[adjacent] ? adjacent : adjacent+side;
+      if(!solid[bank] || mass[bank+width]<VISIBLE_FLUID || mass[i+width]<VISIBLE_FLUID)continue;
+      if(bank!==adjacent && (mass[adjacent]<VISIBLE_FLUID || mass[adjacent+width]<VISIBLE_FLUID))continue;
+      high=y+1+Math.min(.2,mass[i+width]);
+      fall=Math.max(fall,mass[i]);
+      spill=true;
+    }
+  }
+  if(high-top<=1 || !spill && (solid[topCell+width] || fall<.05))return;
+  let low=top;
+  if(spill && !band.floor) {
+    // At the end of a pour individual cells can fall below the pool
+    // visibility threshold. Bridge only a continuous film down to water.
+    const pool=column.find(b=>b.floor && b.top<band.bottom);
+    if(pool) {
+      let row=band.bottom-1;
+      while(row>pool.topRow && mass[x+row*width]>0 && !solid[x+row*width])row--;
+      if(row===pool.topRow)low=pool.top;
+    }
+  }
+  return {low,high,fall};
+}
 
 export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
     width:number, height:number, time:number, lava=false, sampleX?:number, swamp?:Float32Array,range?:{left:number;right:number}):Ribbon[] {
@@ -108,6 +143,21 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
   }
   for(let x=first;x<=last;x++) for(const band of bands(x)) {
     const center=x+.5;
+    // Render falling water independently of the compacted pool used for
+    // swimming, without adding a second splash surface.
+    if(!lava && sampleX===undefined && band.topRow>band.top) {
+      const flow=fallingWater(band,bands(x),mass,solid,width);
+      if(flow) {
+        const {low,high,fall}=flow;
+        const mid=section(center,low,high,false);
+        result.push(
+          {left:section(x,low,high,false),right:mid,fall,mud:band.mud},
+          {left:mid,right:section(x+1,low,high,false),fall,mud:band.mud}
+        );
+        // A trickle reaching the pool below has no suspended surface of its own.
+        if(low<band.top)continue;
+      }
+    }
     for(const direction of [-1,1]){
       const neighbors=bands(x+direction).filter(other=>connected(band,other));
       function emit(a:Section,b:Section) {
@@ -181,7 +231,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
 type Point = { x:number; y:number };
 type SurfacePoint = Point & { cap:number };
 export type FluidSurface = [SurfacePoint,SurfacePoint];
-export type FluidPatch = { face:Point[]; surface?:FluidSurface; lip?:Point[]; mud?:number; waterline?:Point & { slope:number } };
+export type FluidPatch = { face:Point[]; fall?:number; surface?:FluidSurface; lip?:Point[]; mud?:number; waterline?:Point & { slope:number } };
 
 // Find the first exposed surface crossed by a moving point. Using the clipped
 // edges keeps splashes off banks and lets them work in separate stacked pools.
@@ -233,7 +283,7 @@ function clip(points:Point[], distance:(p:Point)=>number):Point[] {
 export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
     width:number, height:number, time:number, lava=false, sampleX?:number, swamp?:Float32Array,range?:{left:number;right:number}):FluidPatch[] {
   const patches:FluidPatch[]=[];
-  for(const {left,right,mud} of fluidRibbons(mass,solid,width,height,time,lava,sampleX,swamp,range)) {
+  for(const {left,right,mud,fall} of fluidRibbons(mass,solid,width,height,time,lava,sampleX,swamp,range)) {
     if(sampleX!==undefined && (sampleX<left.x || sampleX>right.x)) continue;
     // Every half-ribbon (including its extension into a bank) lies between
     // two terrain sample centers, so it only crosses squares in one column.
@@ -257,6 +307,7 @@ export function fluidPatches(mass:Float32Array | Uint8Array, solid:Uint8Array,
         if(face.length<3) continue;
         const patch:FluidPatch={face};
         if(mud!==undefined) patch.mud=mud;
+        if(fall!==undefined) patch.fall=fall;
         patches.push(patch);
         if(sampleX!==undefined) continue; // Contact only needs the front face.
         if(waterline) patch.waterline=waterline;

@@ -355,7 +355,7 @@ Use the D-pad or left stick to move the cyan focus outline. In Story, **Restart 
 | Fly with the jet pack | Hold F, hold the right mouse button in Mouse aim, or hold Fly on touch. Land and release to refuel. |
 | Swim up | Hold Space, W, or Up while in water. With Gravity Boots, press Space to jump off the bottom. |
 | Choose an unlocked tool | Scroll or click a badge. Press 1 for Hands, 2 for Shovel, 3 for Pickaxe, 4 for Grappling hook, or 5 for Drill. |
-| Choose aim controls | The toolbar button switches between Keyboard aim and Mouse aim. WASD still controls movement in both modes. |
+| Choose aim controls | Open the menu with Esc and choose **Aim**. **Auto** (default) aims at the cursor when you left-click and uses directional keys when you press E or Ctrl. Moving the mouse alone never switches modes. Select **Keyboard** or **Mouse** to lock aiming. Your choice is saved. |
 | Show or hide level hints | Press H, use the arrow beside the timer, or change **Level hints** in the menu. Your browser remembers the setting. |
 | Use the selected tool | Press Ctrl or E, or left-click. Mouse aim follows the cursor. In Keyboard aim, use W / S or Up / Down to aim vertically and add Left / Right for a diagonal. |
 | Backpedal | In Keyboard aim, hold Alt with A / D or Left / Right to move backward while facing the other way. |

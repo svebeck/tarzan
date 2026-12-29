@@ -2,12 +2,44 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game } from '../src/game.ts';
-import { Cave, Material, WIDTH } from '../src/cave.ts';
+import { RepeatWrapping } from 'three';
+import { Jungle } from '../src/jungle.ts';
+import { jungleArt } from '../src/jungle-art.ts';
+import { Cave, Material, WIDTH, HEIGHT } from '../src/cave.ts';
 import { environmentLevel } from '../src/environments.ts';
 import { jungleLevels, monsoon } from '../src/jungle-levels.ts';
 import { atStoryPortal, completeStoryMap, LAST_CHAPTER, newStorySave, readStorySave, STORY_ORDER, storyChapter, storyResults } from '../src/story.ts';
 
 await RAPIER.init();
+
+test('Thorncoil vines end at the aqueduct underside and follow changes to their supports',t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+  t.after(()=>delete globalThis.document);
+  const {level}=storyChapter(35);
+  const jungle=new Jungle(level.jungle),view=jungleArt(jungle.plan);
+  const solid=level.layout.solid;
+  const refresh=()=>view.update(jungle,solid,0,0,0);
+  refresh();
+  const ropes=view.group.children[0].children.filter(mesh=>mesh.material.map.wrapT===RepeatWrapping);
+  const span=(x,y)=>ropes.find(mesh=>mesh.position.x===x && mesh.position.y===y);
+  const end=mesh=>mesh.position.y+mesh.geometry.parameters.height*mesh.scale.y;
+  for(const x of [80,86]){
+    const vine=jungle.plan.vines.find(v=>v.x===x);
+    assert.equal(vine.y,48);
+    assert.equal(span(x,vine.y).visible,false);
+  }
+  for(const x of [82.5,85.5]){
+    const rope=span(x,36);
+    assert.ok(rope.visible);
+    assert.equal(end(rope),48);
+    assert.equal(rope.material.map.repeat.y,rope.scale.y);
+  }
+  assert.ok(end(span(24.5,35))>HEIGHT);
+  solid[82+35*WIDTH]=0;
+  refresh();
+  assert.equal(span(82.5,36).visible,false);
+  assert.ok(span(85.5,36).visible);
+});
 
 test('isolated swamp shafts fill gradually with muddy water and refill after drilling',()=>{
   const cave=new Cave(undefined,environmentLevel('swamp').level.layout);

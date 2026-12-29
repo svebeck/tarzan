@@ -100,9 +100,9 @@ export function terrainEscape(kind:Exclude<EscapeKind,'bridge'|'boat'>,game:Game
       ]);
     }
     case 'briars': {
-      const raft=game.river!.pads[0];
+      const raft=game.river!.escapeRaft!;
       const x=offsets[i];
-      if(ashore<i*.26 || !ashore)return {x:raft.x+x,y:raft.y,motion:'deck'};
+      if(ashore<i*.26 || !ashore)return {x:raft.x+x,y:raft.y,motion:'deck',face:i===2 || i===0 ? -1 : 1};
       return route(ashore-i*.26,[
         [raft.x+x,raft.y,.95,'jump'],[74.2,26,1.4],[81,26,0],
       ],true);

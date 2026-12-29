@@ -7,7 +7,7 @@ const heroes=['hearthkeeper','wayfarer','tinkerer'];
 const chapter=name=>STORY_ORDER.find(id=>storyChapterName(id)===name);
 
 test('Expedition observations wait for footing and never talk through a fight',()=>{
-  for(const [x,y,gear] of [[141,195,[]],[140,195,['roll']],[201,215,['spin']],[41,192,['gravityBoots']],[530,27,[]]]) {
+  for(const [x,y,gear] of [[141,195,[]],[140,195,['roll']],[183,215,['spin']],[41,192,['gravityBoots']],[530,27,[]]]) {
     const lines=heroes.map(hero=>{
       const speech=new HeroDialogue();
       speech.character=hero;

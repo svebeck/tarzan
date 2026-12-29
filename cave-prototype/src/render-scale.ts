@@ -17,6 +17,21 @@ export function snapActor({position:p}:Object3D) {
   p.y=snapPixel(p.y-tilt)+tilt;
 }
 
+// The clearance check already accounts for facing. Rotate the load about
+// the snapped actor pivot without applying the actor's mirror a second time.
+export function poseCarry(actor:Object3D,grips:Object3D,dx:number,dy:number,spinning:boolean,crate?:Object3D,lift=0) {
+  grips.position.set(dx,dy,0);
+  if(spinning)grips.position.applyQuaternion(actor.quaternion);
+  grips.position.add(actor.position);
+  grips.position.z=1.48;
+  grips.rotation.z=spinning ? actor.rotation.z : 0;
+  if(crate){
+    crate.position.set(grips.position.x,grips.position.y,1.20);
+    crate.rotation.z=grips.rotation.z;
+    if(lift)crate.translateY(lift);
+  }
+}
+
 // Keep the look offset separate from follow inertia and scripted camera targets.
 export class CameraPeek {
   private held=0;

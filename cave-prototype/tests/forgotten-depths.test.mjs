@@ -97,6 +97,7 @@ route('heart7',551,85,['roll','ballBoost'],({g,p,step})=>{
   }
 });
 route('mask',83,32,[],({g,e,step,walk})=>{
+  e.city.finish(g);
   e.relics.add('tank');
   const before=g.maxOxygen;
   walk(96);step(140,0,down);

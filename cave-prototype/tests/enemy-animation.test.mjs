@@ -5,7 +5,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import {BEAR_ROAR_AT,PatrolMonster} from '../src/patrol-monster.ts';
 import {jungleEnemy} from '../src/jungle-art.ts';
 import {castleEnemy} from '../src/castle-enemies.ts';
-import {patrolSpiderModel} from '../src/spider-art.ts';
+import {patrolSpiderModel,spiderWebArt} from '../src/spider-art.ts';
 import {worldBossArt} from '../src/world-boss-art.ts';
 import {YetiFight} from '../src/yeti.ts';
 import {yetiArt} from '../src/yeti-art.ts';
@@ -96,6 +96,52 @@ test('the spider queen gathers silk before firing and releases it on the strike'
   const silk=attack('webSpider',patrolSpiderModel(true),'winding-silk',1);
   assert.equal(silk(-.1).visible,true);
   assert.equal(silk(0).visible,false);
+});
+
+test('webs leave the fangs once, clear the recoil and join the simulated ray',()=>{
+  const rig=patrolSpiderModel(true),art=spiderWebArt(new Texture());
+  art.bind(rig.group);
+  const silk=art.root.getObjectByName('flying-silk');
+  for(const facing of [-1,1])for(const inverted of [false,true]){
+    const queen=new PatrolMonster('webSpider',{x:0,y:0,left:-5,right:5});
+    queen.inverted=inverted;
+    queen.beginAttack(facing);
+    const origin=queen.center;
+    const shot={origin,direction:{x:facing,y:0},snare:inverted};
+    let previous=-Infinity;
+    for(let i=0;i<=18;i++){
+      const time=i/60,distance=time*13;
+      rig.update(queen,time,(queen.rules.windup+time)/queen.attackRate);
+      shot.position={x:origin.x+facing*distance,y:origin.y};
+      art.update({shot},origin,false,null,time);
+      const x=silk.position.x*facing;
+      assert.ok(x>previous,'silk must not follow the recoiling head');
+      if(!i) {
+        const jaw=rig.group.getObjectByName('winding-silk').getWorldPosition(new Vector3());
+        assert.ok(x>1 && silk.position.x===jaw.x && silk.position.y===jaw.y);
+      }
+      if(distance>=3)assert.deepEqual([silk.position.x,silk.position.y],[shot.position.x,shot.position.y]);
+      previous=x;
+    }
+  }
+});
+
+test('a web opens at the impact point and clears on expiry or level change',()=>{
+  const art=spiderWebArt(new Texture()),hit=art.root.getObjectByName('silk-impact');
+  const player={x:1,y:2};
+  art.burst({position:{x:4,y:3},snare:true,hitPlayer:false},1);
+  const draw=time=>art.update({shot:null},player,false,null,time);
+  draw(1);
+  const start=hit.scale.x;
+  draw(1.15);
+  assert.ok(hit.visible && hit.scale.x>start);
+  assert.deepEqual([hit.position.x,hit.position.y],[4,3]);
+  draw(1.5);
+  assert.equal(hit.visible,false);
+  art.burst({position:player,snare:false,hitPlayer:true},2);
+  art.bind();
+  draw(2.01);
+  assert.equal(hit.visible,false);
 });
 
 test('the captain primes his pistol and the macaw folds its raised wing as it dives',()=>{

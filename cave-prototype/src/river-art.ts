@@ -2,7 +2,8 @@ import * as T from 'three';
 import {LIQUID_FRONT} from './art.ts';
 import {stormFlash} from './storm-art.ts';
 import {panel} from './woodland-art.ts';
-import {type RiverTrial,jaws,jawGap,briars,briarTip,rootTop} from './river-trial.ts';
+import {templeJaw} from './temple-jaw.ts';
+import {type RiverTrial,gardenBloomTicks,jaws,briars,briarTip,rootTop,riverRoot} from './river-trial.ts';
 
 type Brush=ReturnType<typeof panel>['rect'];
 const ink='#20182c',bronze='#99441f',gold='#ffad25',shine='#fff3a1';
@@ -15,6 +16,48 @@ function gem(r:Brush,x:number,y:number,n:number,tint:string) {
     if(w>0)r(x-w+1,y+i,2*w-1,1,i<0?bronze:tint);
   }
   r(x-1,y+1,2,2,shine);
+}
+
+// The exposed joint is the landing surface. The rest curves behind the water
+// so swimmers can pass in front of the skeleton.
+function fossilRib(root:T.Group,p:RiverTrial['pads'][number],bend:number) {
+  const scale=22,bed=18,h=Math.round((p.y-bed)*scale),w=Math.round(p.width*scale);
+  const {rect:r}=panel(root,p.x,bed,LIQUID_FRONT+.012,p.width+4,p.y-bed,scale);
+  const left=2*scale,mid=left+w/2;
+  const shade='#563747',umber='#905953',sand='#cc916b',bone='#f0c98b',light='#fff1bc';
+  for(let y=0;y<h-12;y++){
+    const t=y/(h-12),curve=1-t;
+    const center=mid+Math.round(bend*curve*(156*t-36));
+    const radius=11+Math.round(9*curve**3+12*t**9);
+    const u=center-radius;
+    r(u,y,2*radius,1,ink);
+    r(u+2,y,2*radius-4,1,shade);
+    r(u+3,y,2*radius-8,1,umber);
+    r(u+4,y,radius,1,sand);
+    r(u+5,y,6,1,bone);
+    if(t>.75)r(u+6,y,2,1,light);
+    if(y%23<13)r(center+2,y,2,1,umber);
+  }
+  // Rounded knuckles with a worn central groove and chipped enamel.
+  for(let v=0;v<21;v++){
+    const inset=Math.round(12*(1-v/20)**3)+Math.max(0,v-17);
+    const x=left+inset,n=w-2*inset,y=h-21+v;
+    r(x,y,n,1,ink);
+    if(v===0)continue;
+    r(x+2,y,n-4,1,v<4?shade:v<8?umber:v<13?sand:v<18?bone:light);
+    r(x+n-7,y,5,1,v<9?shade:v<17?umber:sand);
+    const seam=mid+bend*(5+Math.floor(v/5));
+    r(seam,y,3,1,v<7?shade:v<15?umber:sand);
+    r(seam-2,y,2,1,v<10?sand:light);
+  }
+  for(const [dx,dy] of [[-18,8],[-14,10],[14,12],[-4,13],[17,9]]){
+    r(mid+dx*bend,h-dy,3,2,umber);r(mid+dx*bend,h-dy-1,3,1,bone);
+  }
+  for(let i=0;i<11;i++)r(mid-bend*(11+Math.floor(i/3)-(i>5?4:0)),h-1-i,2,1,shade);
+  for(const dx of [-26,-21,-17,22]){
+    const x=mid+dx*bend,y=h-(dx===-21?15:9);
+    r(x,y,5,h-y,moss);r(x,y+3,4,h-y-4,leaf);r(x,y+5,2,3,lime);
+  }
 }
 
 export function stoneEgg() {
@@ -111,6 +154,71 @@ export function jungleLandmarks(root:T.Group,id:number) {
   });
 }
 
+function gardenFlower(root:T.Group,trial:RiverTrial){
+  const [flower]=trial.pads;
+  const plug=panel(root,21.5,28,.89,1,1,22);
+  plug.rect(0,3,22,13,ink);
+  for(let y=0;y<8;y++)for(let x=0;x<22;x++){
+    if((x-y+12)%12<6)plug.rect(x,y+5,1,1,y>5?shine:gold);
+  }
+  // The runner dips into the spill at the bank and curls round the stem.
+  const runner=panel(root,24,24.5,.63,5,1.5,22).rect;
+  for(let u=11;u<110;u++){
+    const v=25+Math.round(3*Math.sin(u/13))-Math.min(11,Math.max(0,u-51));
+    runner(u,v-3,1,7,ink);runner(u,v-2,1,5,leaf);runner(u,v+1,1,1,lime);
+    if(u%18===0){runner(u,v+2,9,4,moss);runner(u+3,v+5,8,2,leaf);}
+  }
+  // Reveal rows of stalk from the riverbed up, keeping the leaves at native scale.
+  const stalk=panel(root,flower.x,19,LIQUID_FRONT+.014,3,17,22);
+  for(let y=0;y<17*22;y++){
+    const u=31+4*Math.sin(y/17);
+    stalk.rect(u-7,y,15,1,ink);stalk.rect(u-5,y,11,1,moss);
+    stalk.rect(u-3,y,5,1,leaf);stalk.rect(u-2,y,1,1,lime);
+    if(y%36===8){
+      const side=y%72===8?1:-1;
+      for(let i=0;i<21;i++){
+        const v=y+Math.round(i*.7),h=Math.min(i+1,21-i,6);
+        stalk.rect(u+side*(4+i),v-h,1,2*h+1,moss);
+        stalk.rect(u+side*(4+i),v,1,h,leaf);
+        stalk.rect(u+side*(4+i),v+h-1,1,1,lime);
+      }
+    }
+  }
+  const petals=Array.from({length:6},(_,frame)=>{
+    const {rect:r,mesh}=panel(root,flower.x,flower.base-1,.78,flower.width,2,22);
+    // Flat green leaves support the player even while the bud is closed.
+    for(let i=0;i<55;i++){
+      const v=5+Math.round(i*i/220);
+      for(const u of [54-i,55+i]){
+        r(u,v,1,22-v,ink);r(u,v+2,1,20-v,moss);
+        r(u,Math.floor((v+22)/2),1,3,leaf);r(u,21,1,1,lime);
+      }
+    }
+    for(const dir of [-1,1])for(let petal=3;petal>=0;petal--){
+      const reach=(petal+1)*(2+frame*2);
+      const height=26-frame*2-petal;
+      for(let y=0;y<height;y++){
+        const t=y/height,w=Math.round(1+8*Math.sin(t*Math.PI));
+        const x=55+dir*Math.round(reach*t+3*petal*(1-t));
+        r(x-w,12+y,2*w+1,1,ink);
+        r(x-w+1,12+y,2*w-1,1,t<.32?'#9c4379':t<.68?'#ff9da7':'#fff7cd');
+        if(t>.36 && w>=4)r(x-2,12+y,3,1,'#fffada');
+      }
+    }
+    if(frame>2)gem(r,55,21,5,gold);
+    return mesh;
+  });
+  return ()=>{
+    plug.mesh.visible=!trial.open;
+    const length=flower.y-19;
+    stalk.mesh.scale.y=length/17;
+    stalk.mesh.material.map!.repeat.y=length/17;
+    stalk.mesh.position.y=19+length/2+stalk.mesh.position.z/7;
+    const frame=Math.round(trial.clock*(petals.length-1)/gardenBloomTicks);
+    petals.forEach((mesh,i)=>{mesh.visible=i===frame;mesh.position.y=flower.y+mesh.position.z/7;});
+  };
+}
+
 export function riverArt(root:T.Group,trial:RiverTrial) {
   const {id,pads}=trial;
   const ticks:((t:number)=>void)[]=[];
@@ -144,6 +252,14 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
     });
   }
   for(const [i,p] of pads.entries()) {
+    if(p.kind==='bloom'){
+      ticks.push(gardenFlower(root,trial));
+      continue;
+    }
+    if(p.kind==='rib'){
+      fossilRib(root,p,i===0?1:-1);
+      continue;
+    }
     const {mesh,rect:r}=image(p.x,p.y-.8,p.width,1);
     if(id===141) {
       const stem=image(p.x,19,1,16,-.1);
@@ -160,6 +276,7 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
     }
     deck(r,Math.round(p.width*16),p.kind,i===pads.length-1);
     ticks.push(t=>{
+      if(p.kind==='raft')mesh.visible=!!p.hearts;
       const folding=p.timer>0 && p.hearts>0;
       mesh.position.x=p.x;
       mesh.position.y=p.y-.3+.78/7;
@@ -169,6 +286,23 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
     });
   }
   if(id===142) {
+    // A red-spined root arches out of the near water, in front of the passing deck.
+    const {rect:r}=image(riverRoot.x,riverRoot.tip-2.25,2,2.25,1.32);
+    for(let j=0;j<27;j++){
+      const u=11+Math.round(4*Math.sin(j*.22));
+      r(u,j,10,1,ink);r(u+1,j,8,1,moss);r(u+2,j,3,1,leaf);
+      if(j%8<3)r(u+2,j,2,1,lime);
+    }
+    for(const [u,v] of [[6,17],[10,21],[14,23],[18,21],[21,17]]){
+      r(u-3,v-3,7,5,ink);r(u-2,v-2,5,3,'#93202c');
+      for(let j=0;j<12;j++){
+        const w=Math.floor((11-j)/3);
+        r(u-w,v+j,2*w+1,1,ink);
+        if(w)r(u-w+1,v+j,2*w-1,1,j>=6?shine:'#ff493d');
+      }
+    }
+    r(1,5,28,2,moss);r(3,6,9,1,jade);r(17,5,11,1,jade);
+    r(0,3,8,1,leaf);r(21,3,10,1,leaf);
     for(const x of briars) {
       const {rect:r}=image(x+1.5,briarTip,3,1.3);
       r(0,12,48,7,ink);r(0,15,48,3,'#93202c');
@@ -188,37 +322,8 @@ export function riverArt(root:T.Group,trial:RiverTrial) {
     }
     ticks.push(()=>{for(const m of chains)m.visible=!trial.open;});
   }
-  if(id===144)jaws.forEach((x,i)=>{
-    const {mesh,rect:r}=image(x,26,4,6);
-    r(0,12,64,84,ink);r(3,14,58,82,moss);
-    for(let k=0;k<64;k+=8) {
-      r(k,14,6,82,leaf);r(k,16,6,2,lime);
-      for(let j=0;j<4;j++)r(k+3-j,3*j,1+2*j,4,j<2?shine:'#e88748');
-    }
-    r(0,21,64,17,ink);gem(r,15,29,8,gold);gem(r,48,29,8,gold);
-    r(0,37,64,3,bronze);r(0,40,64,2,gold);
-    ticks.push(t=>{
-      const h=jawGap(t,i);
-      mesh.position.y=29+h+.78/7;
-      mesh.material.color.setHex(h<4?0xff8050:0xffffff);
-    });
-  });
-  if(id===145)for(const [x,y] of [[31,26],[51,29]]) {
-    const {mesh,rect:r}=image(x,y-1,14,1,.97);
-    r(0,4,224,10,ink);
-    for(let u=0;u<222;u+=10) {
-      r(u,3,9,12,'#946355');r(u+1,7,7,9,'#ffd289');r(u+1,13,6,3,'#fffada');
-    }
-    ticks.push(()=>{mesh.visible=x===31?!!trial.stage:trial.open;});
-  }
-  if(id===146) {
-    const {mesh,rect:r}=image(22,25,7,5,-.14);
-    for(let i=0;i<106;i++) {
-      const v=70-Math.round(i*i/157);
-      r(i,v,3,7,'#159396');r(i,v+6,3,2,i%8<3?shine:jade);
-    }
-    ticks.push(t=>{mesh.visible=!!trial.stage;mesh.position.y=27.5+.05*Math.sin(t*18);});
-  }
+  if(id===144)jaws.forEach((x,i)=>ticks.push(templeJaw(root,x,i)));
+
   if(id===149)for(let i=0;i<24;i++) {
     const {mesh,rect:r}=image(24.5+i,rootTop(24+i)-1,1,1,.95);
     r(0,0,16,16,'#623131');r(0,5,16,8,'#a35731');r(0,12,16,4,leaf);

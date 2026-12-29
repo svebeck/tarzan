@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
 import {WIDTH,Material as M} from '../src/generator.ts';
 import {debugMaps} from '../src/debug-maps.ts';
-import {STORY_ORDER,storyChapter,completeStoryMap,newStorySave,readStorySave,LAST_CHAPTER,atStoryPortal} from '../src/story.ts';
+import {STORY_ORDER,storyChapter,completeStoryMap,newStorySave,readStorySave,SUMMIT_CHAPTER,JUNGLE_CHAPTER,LAST_CHAPTER,atStoryPortal} from '../src/story.ts';
 import {valve} from '../src/flood.ts';
 import {routes,forests,deserts,islands,swamps,castles,caves} from '../src/expedition.ts';
 import {stormPhase,thunderDue} from '../src/canopy.ts';
@@ -72,6 +72,22 @@ test('equipment losses affect real progression, with recovery and consistent deb
     }
     assert.equal(start.equippedTool,lost.includes('drill')?'hands':'drill');
   }
+});
+
+test('the Jungle theft waits for arrival, survives a reload and only plays for a carried jet pack',()=>{
+  const summit={...newStorySave(),chapter:SUMMIT_CHAPTER,gear:['pickaxe','spin','jet','grapple'],equippedTool:'pickaxe'};
+  const arrival=completeStoryMap(summit);
+  assert.equal(arrival.chapter,JUNGLE_CHAPTER);
+  assert.equal(arrival.introSeen,false);
+  assert.deepEqual(arrival.gear,['pickaxe','spin','grapple']);
+  assert.equal(arrival.equippedTool,'pickaxe');
+  const reload=save=>readStorySave(JSON.stringify(save));
+  assert.deepEqual(reload(arrival),arrival);
+  const seen={...arrival,introSeen:true};
+  assert.deepEqual(reload(seen),seen);
+  assert.deepEqual(completeStoryMap({...summit,gear:arrival.gear}),seen);
+  assert.equal(reload({...arrival,introSeen:undefined}).introSeen,true);
+  assert.deepEqual(completeStoryMap(seen).gear,arrival.gear);
 });
 
 test('every added forest ride sags under load and lights its lantern',()=>{

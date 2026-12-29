@@ -1640,7 +1640,7 @@ test('the Twin Sluices cools two basins and teaches a spin jump with a safe swim
     for(let i=0;i<400;i++) game.step(0);
     assert.equal(game.cave.solid[69+27*WIDTH],Material.Obsidian);
     advanceUntil(game,()=>p().x>=79.35,520,1,{swim:true});
-    assert.deepEqual([...game.owned],['shovel','roll','bombs','spin']);
+    assert.deepEqual([...game.owned],['shovel','roll','spin']);
     game.jump();
     game.step(0);
     assert.equal(game.spinning,false);
@@ -1941,7 +1941,7 @@ test('the Wizard’s Lock patrol drops the drill and the final seal leads into t
     assert.ok(game.cave.mined>=12);
     assert.equal(game.monster.hearts,0);
     assert.equal(game.activeBoss,null);
-    assert.equal(game.hearts,3);
+    assert.equal(game.hearts,4);
     assert.equal(game.respawns,0);
   } finally { game.dispose(); }
 });

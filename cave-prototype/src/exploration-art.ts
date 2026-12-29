@@ -16,7 +16,8 @@ import {kingRig} from './royal-court.ts';
 import {topple,deathFinish} from './death-art.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 import type {Game} from './game.ts';
-import {arenas,camps,treasures} from './exploration.ts';
+import {guardianChest} from './guardian-chest.ts';
+import {arenas,bossChests,camps,treasures} from './exploration.ts';
 import {seals,sealFlightTime} from './royal-seals.ts';
 
 import {bearskinPixels} from './bearskin.ts';
@@ -191,6 +192,16 @@ export function explorationArt(texture:T.Texture){
     group.add(rig.group,field.group);
     return {gate,rig,socket,field,halo};
   });
+  const frames=Array.from({length:6},(_,i)=>guardianChest(i));
+  const chests=bossChests.map(({id,x,y})=>{
+    const stand=new T.Group();
+    stand.position.set(x,y,.6);
+    stand.scale.setScalar(2/3);
+    const poses=frames.map(f=>f.clone());
+    stand.add(...poses);
+    group.add(stand);
+    return {id,stand,poses,closed:false,openedAt:-Infinity};
+  });
   const items=treasures.map(t=>{
     const match=portals.find(g=>g.relic.id===t.id);
     const color='rows' in t ? t.color : match?.color ?? '#ffb534';
@@ -242,6 +253,15 @@ export function explorationArt(texture:T.Texture){
     group.visible=!!e;if(!e)return;
     shell(e.relics.has('crown') && e.newReward?.id!=='crown' ? Infinity : -1);
     vaultTrim.update(g,x,y);
+    for(const c of chests){
+      c.stand.visible=e.won.has(c.id);
+      if(!c.stand.visible){c.closed=false;continue;}
+      const closed=!e.looted.has(c.id);
+      if(c.closed && !closed)c.openedAt=time;
+      c.closed=closed;
+      const frame=closed ? 0 : Math.min(5,1+Math.floor((time-c.openedAt)*12));
+      c.poses.forEach((pose,i)=>pose.visible=i===frame);
+    }
     depths(g,x,y,time);
     shutters.forEach((show,i)=>show(e.shortcuts[i].door.lift));
     for(const {gate,rig,socket,field,halo} of gates){

@@ -79,6 +79,9 @@ test('digging out a support drops the sand stack and preserves damage on the mov
   assert.equal(cave.solid[cell(8,11)],Material.Sand);
   assert.equal(cave.solid[cell(8,12)],Material.Air);
   assert.equal(cave.mined,1);
+  // Two hits before the fall and two more at the new location.
+  assert.ok(cave.dig(8,10,8.5,10.5,'pickaxe'));
+  assert.equal(cave.solid[cell(8,10)],Material.Sand);
   assert.ok(cave.dig(8,10,8.5,10.5,'pickaxe'));
   assert.equal(cave.solid[cell(8,10)],Material.Air);
   assert.equal(cave.mined,2);

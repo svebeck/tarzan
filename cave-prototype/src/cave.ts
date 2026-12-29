@@ -23,7 +23,7 @@ export function digTool(mode:DigMode):DigTool {
 const DIG_STROKES:Readonly<Record<DigTool,Readonly<Record<number,number>>>> = {
   hands:{[Material.Sand]:12,[Material.Snow]:12},
   shovel:{[Material.Grass]:1,[Material.Dirt]:1,[Material.Sand]:1,[Material.Snow]:1,[Material.Clay]:1,[Material.Gravel]:1},
-  pickaxe:{[Material.Grass]:2,[Material.Dirt]:2,[Material.Sand]:3,[Material.Snow]:3,[Material.Clay]:1,
+  pickaxe:{[Material.Grass]:2,[Material.Dirt]:2,[Material.Sand]:4,[Material.Snow]:4,[Material.Clay]:1,
     [Material.Stone]:2,[Material.Obsidian]:3,[Material.Foundation]:5,
     [Material.Ice]:2,[Material.Wood]:3,[Material.Gravel]:2,[Material.Crystal]:3,[Material.OilShale]:2,[Material.Glass]:1,[Material.Granite]:3,[Material.Uraninite]:3,[Material.Blaststone]:1}
 };
@@ -41,6 +41,8 @@ export type CaveLayout = {
   width?:number; height?:number;
   solid:Uint8Array; water:Float32Array; lava:Float32Array; swamp?:Float32Array;
   waterline?:Uint8Array; chutes?:readonly Chute[];
+  // Outlets for finite reservoirs that have no replenishing chute.
+  drains?:readonly {x:number;y:number}[];
   miningGear?:{pickLevel:number;drillLevel:number};
   reinforced?:Map<number,number>;
 };
@@ -138,8 +140,9 @@ export class Cave {
     this.swamp=new Float32Array(size);
     this.runoff=new Float32Array(size);
     this.chutes=layout?.chutes ?? [];
-    if(this.chutes.length) {
+    if(this.chutes.length || layout?.drains?.length) {
       this.spillways=new Uint8Array(this.width*this.height);
+      for(const {x,y} of layout?.drains ?? [])this.spillways[x+y*this.width]=1;
       for(const {drain,source} of this.chutes) {
         for(let y=drain.y;y<=source.y;y++) this.spillways[drain.x+y*this.width]=1;
       }

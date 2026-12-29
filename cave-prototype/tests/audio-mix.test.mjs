@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BackgroundMix,combatGain,peakCurve} from '../src/audio-mix.ts';
+import {BackgroundMix,combatGain,DemolitionMix,peakCurve} from '../src/audio-mix.ts';
 
 test('melee stays close, distant attacks fade, boss cues remain audible',()=>{
   for(const boss of [true,false]){
@@ -40,4 +40,40 @@ test('overlapping warnings extend one dip across music and both ambience paths',
   context.currentTime=1.5;
   mix.reset();
   for(const bus of buses)assert.deepEqual(bus.gain.events.at(-1),[1,1.5]);
+});
+
+test('a simultaneous demolition selects the closest blast, even across several physics ticks',()=>{
+  for(const order of [1,-1]){
+    const mix=new DemolitionMix();
+    const events=[[5,.1],[4,.8],[2.5,.8],[3,.25]];
+    if(order<0)events.reverse();
+    for(const [radius,gain] of events){
+      mix.ignite(.75,false);
+      mix.blast(radius,gain);
+    }
+    assert.deepEqual(mix.flush(0),{kind:'blast',radius:4,gain:.8,secondary:false});
+    assert.equal(mix.flush(.01),undefined);
+  }
+});
+
+test('gas fronts and neighbours share the first boom and leave room for the next independent explosion',()=>{
+  const mix=new DemolitionMix();
+  for(let i=0;i<20;i++)mix.ignite(.7,true);
+  mix.ignite(.2,false);
+  assert.deepEqual(mix.flush(0),{kind:'fuse',gain:.7,submerged:true});
+  mix.ignite(.55,false);
+  assert.equal(mix.flush(.1),undefined);
+  mix.blast(3,1);
+  assert.equal(mix.flush(1).secondary,false);
+  mix.blast(3,1);
+  assert.equal(mix.flush(1.16),undefined);
+  mix.ignite(1,false);
+  assert.equal(mix.flush(1.17),undefined);
+  mix.blast(3,1);
+  const echo=mix.flush(1.32);
+  assert.ok(echo.secondary && echo.gain>0 && echo.gain<.5);
+  mix.blast(5,1);
+  assert.equal(mix.flush(1.34),undefined);
+  mix.blast(4,.9);
+  assert.deepEqual(mix.flush(2.4),{kind:'blast',radius:4,gain:.9,secondary:false});
 });

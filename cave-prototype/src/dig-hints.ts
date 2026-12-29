@@ -49,6 +49,14 @@ export class DigHints {
   private last?:{tool:Suggestion;x:number;y:number;at:number;until:number};
   clear(){this.last=undefined;}
 
+  // A pickaxe still makes progress in loose material. Suggest the faster
+  // tool on first contact, using the material from before the tile broke.
+  dug(tool:DigTool,material:number,x:number,y:number,time:number){
+    if(tool==='pickaxe' && (material===Material.Snow || material===Material.Sand))
+      this.suggest('shovel',x,y,time,true);
+    else this.clear();
+  }
+
   blocked(game:Game,tool:Tool,{direction,keyboard}:ToolAim,hit:Contact,time:number){
     const {cave}=game;
     let tile=hit?.tile;
@@ -69,9 +77,13 @@ export class DigHints {
     }
     const next=tile && requirement(game,tool,tile.x+tile.y*cave.width);
     if(!tile || !next){this.clear();return;}
-    const x=tile.x+.5,y=tile.y+.5,prev=this.last;
+    const immediate=tool==='drill' || next==='steel' || next==='diamond' || next==='plasma' || next==='repair';
+    this.suggest(next,tile.x+.5,tile.y+.5,time,immediate);
+  }
+
+  private suggest(next:Suggestion,x:number,y:number,time:number,immediate:boolean){
+    const prev=this.last;
     if(!prev || prev.tool!==next || time-prev.at>4 || Math.hypot(x-prev.x,y-prev.y)>1.5){
-      const immediate=tool==='drill' || next==='steel' || next==='diamond' || next==='plasma' || next==='repair';
       this.last={tool:next,x,y,at:time,until:immediate ? time+2.6 : 0};
       return;
     }

@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { Cave, WIDTH, HEIGHT, SHELF, Material } from '../src/cave.ts';
 import { generate } from '../src/generator.ts';
 import { contour } from '../src/contour.ts';
-import { geology } from '../src/art.ts';
+import { geology, PACKED_SNOW_FRONT, ROCK_FRONT } from '../src/art.ts';
 import { Game } from '../src/game.ts';
 import { keyboardAim } from '../src/tool-aim.ts';
 import { DigHints } from '../src/dig-hints.ts';
@@ -56,6 +56,27 @@ test('the loose snow face overlaps the packed base on a slope', () => {
     assert.ok(Math.min(...ys)<end.y && Math.max(...ys)>end.y+.4);
   }
   geometry.dispose();
+});
+
+test('packed snow covers held tools below the lip, including mixed slopes in both directions',()=>{
+  for(const direction of [-1,1]) {
+    const a={x:4,y:5,material:Material.Snow};
+    const b={x:4.5,y:5+.5*direction,material:Material.Snow};
+    const c={x:4.5,y:4,material:Material.Ice};
+    const chunk={faces:[[a,b,c]],edges:[[a,b]],version:0};
+    const geometry=geology(chunk);
+    const positions=geometry.getAttribute('position');
+    for(let i=0;i<3;i++)assert.equal(positions.getZ(i),Math.fround(PACKED_SNOW_FRONT));
+    assert.ok(PACKED_SNOW_FRONT>1.3 && PACKED_SNOW_FRONT<1.48);
+    geometry.dispose();
+
+    // Digging the drift away must also remove its foreground mask.
+    a.material=b.material=Material.Ice;
+    const exposed=geology(chunk);
+    const face=exposed.getAttribute('position');
+    for(let i=0;i<3;i++)assert.equal(face.getZ(i),Math.fround(ROCK_FRONT));
+    exposed.dispose();
+  }
 });
 
 test('mining at a four-chunk junction refreshes every touching contour', () => {
@@ -179,6 +200,50 @@ function diggingRoom(material,openAt) {
   for(let i=0;i<60;i++)game.step(0);
   return game;
 }
+
+test('snow and sand take four pickaxe strikes or one shovel scoop, with a shovel thought on the first strike',()=>{
+  for(const material of [Material.Snow,Material.Sand])for(const side of [-1,1]){
+    for(const tool of ['pickaxe','shovel']){
+      const solid=new Uint8Array(WIDTH*HEIGHT);
+      solid.fill(Material.Stone,0,20*WIDTH);
+      for(let y=20;y<=21;y++)solid[20+side+y*WIDTH]=material;
+      const game=new Game(undefined,{
+        layout:{solid,water:new Float32Array(solid.length),lava:new Float32Array(solid.length)},
+        spawn:{x:20.5,y:20.81},pickups:[],crates:[],startingGear:['pickaxe','shovel']
+      });
+      game.step(0);
+      try{
+        const p=game.player.translation(),hints=new DigHints(),direction={x:side,y:0};
+        const strikes=tool==='pickaxe'?4:1;
+        const target=game.digTarget(side,0,tool,true);
+        assert.ok(target);
+        const tile=target.x+target.y*WIDTH;
+        for(let n=1;n<=strikes;n++){
+          const before=game.cave.solid[tile];
+          assert.equal(before,material);
+          assert.ok(game.dig(target.x,target.y,tool,direction,true));
+          hints.dug(tool,before,target.x+.5,target.y+.5,n*.4);
+          assert.equal(hints.current(p,n*.4),tool==='pickaxe'?'shovel':undefined);
+          assert.equal(game.cave.solid[tile],n===strikes?Material.Air:material);
+          for(let t=0;t<15;t++)game.step(0);
+        }
+      }finally{game.dispose();}
+    }
+  }
+});
+
+test('a shovel tip fades during repeated swings and clears on a different tool or material',()=>{
+  const hints=new DigHints(),p={x:20,y:20};
+  for(let t=0;t<4;t+=.4)hints.dug('pickaxe',Material.Sand,21,20,t);
+  assert.equal(hints.current(p,4),undefined);
+  hints.dug('pickaxe',Material.Snow,21,20,9);
+  assert.equal(hints.current(p,9),'shovel');
+  hints.dug('shovel',Material.Snow,21,20,9.4);
+  assert.equal(hints.current(p,9.4),undefined);
+  hints.dug('pickaxe',Material.Snow,21,20,10);
+  hints.dug('pickaxe',Material.Ice,21,20,10.4);
+  assert.equal(hints.current(p,10.4),undefined);
+});
 
 test('all eight directions cut the previewed terrain with keyboard and pointer aim',()=>{
   for(const [dx,dy] of [[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]]){

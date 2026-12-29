@@ -12,11 +12,13 @@ import {type Upgrade,type Tool,upgrades} from './upgrades.ts';
 
 export type WorldSave={
   cottageIntro?:boolean;
+  cityDrained?:boolean;draining?:boolean;
   bearskin?:number;bearskinPending?:boolean;
   purse?:import('./mora.ts').Purse;
   version:WorldVersion;bootsOff?:boolean;unbolted?:string[];seed:number;elapsed:number;tool:Tool;
   machines?:string[];
   clearedElites?:string[];
+  looted?:Encounter['id'][];
   ammo?:import('./upgrades.ts').Ammo;
   gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;answered?:number[];
   discovered?:string[];installed?:string[];
@@ -119,15 +121,20 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     for(const {id,door} of e.shortcuts){
       // A previously visited surface arch remains accessible after migration.
       const boarded=save.version<30 && id==='sea' && save.won.includes('captain');
-      if(boarded || save.unbolted?.includes(id) || save.opened && id==='return' || save.version<3 && e.discovered.has(id))door.restoreOpen();
+      if(boarded || save.version<37 && id==='den' && save.won.includes('bear') || save.unbolted?.includes(id) || save.opened && id==='return' || save.version<3 && e.discovered.has(id))door.restoreOpen();
     }
     e.chart.set(save.chart);
     // Correct previously explored holes without revealing undiscovered tiles.
     if(level.layout.reinforced)for(const [i,material] of level.layout.reinforced){
       if(e.chart[i])e.chart[i]=material;
     }
+    if(save.cityDrained || save.draining || save.version<38 && (e.relics.has('tideRune') || e.relics.has('mask')))
+      e.city.finish(game,!!save.cityDrained);
     e.pins.push(...save.pins);
-    for(const a of arenas)if(save.won.includes(a.id))e.victory(game,a,true);
+    for(const a of arenas)if(save.won.includes(a.id)){
+      e.victory(game,a,true);
+      if(save.looted?.includes(a.id))e.looted.add(a.id);
+    }
     // Older victories equipped the armour automatically, even if its charge was spent.
     if(e.won.has('bear') && !save.bearskinPending){
       e.relics.add('bearskin');

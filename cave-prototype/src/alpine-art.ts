@@ -1,14 +1,84 @@
 import * as T from 'three';
 import type {AuthoredLevel} from './game.ts';
 import {panel} from './woodland-art.ts';
-import {LIQUID_FRONT} from './art.ts';
+import {geology,LIQUID_FRONT} from './art.ts';
+import {CHUNK_SIZE,contour} from './contour.ts';
+import {WIDTH,HEIGHT} from './generator.ts';
 import {takeoffMarkers} from './desert-art.ts';
 import {drains,falls,hangingDrift,hooks,meltBasin,meltGate,quarryLift,tarnValve,tarnStreams,streamRadius,watch,type AlpinePass} from './alpine-pass.ts';
 
 const ink='#201933',gold='#ec8b28',sun='#ffe780',ice='#89efff',light='#efffff',teal='#158f9c';
 
+function driftView(root:T.Group,terrainMaterial:T.Material){
+  const {left,right,bank,bottom}=hangingDrift;
+  const post=left-1;
+  const timber=panel(root,post+.5,bank,.72,1,bottom-bank,22);
+  const r=timber.rect;
+  // A continuous upright with an iron shoe and a bolted collar at the joint.
+  r(0,0,22,121,ink);r(2,0,18,121,'#7f3724');r(3,0,4,121,'#bd6030');
+  r(17,0,3,121,'#57232a');
+  for(let i=0;i<15;i++)r(4+i*7%14,4+i*7,1,6+i%8,i%2?'#5e2923':'#d78344');
+  for(const y of [2,34,98]){
+    r(0,y,22,9,ink);r(1,y+2,20,6,'#503947');r(1,y+7,20,1,'#c28760');
+    for(const x of [3,16]){r(x,y+3,3,3,gold);r(x,y+5,3,1,sun);}
+  }
+  // Three joined timbers break loose ahead of the snow. The end braces
+  // run from the upright and the cliff socket to the underside of the span.
+  const length=(right-post)/3;
+  const sections=[0,1,2].map(i=>{
+    const {mesh,rect:b}=panel(root,post+length*(i+.5),bottom-4,1.51,length,4,22);
+    const w=length*22;
+    if(i!==1){
+      for(let j=0;j<68;j++){
+        const x=i===0 ? 9+j : w-1-j, y=4+Math.floor(j*.9);
+        b(x,y,1,14,ink);b(x,y+2,1,10,'#703227');b(x,y+6,1,5,'#ad552e');b(x,y+10,1,2,'#e28d49');
+      }
+    }
+    if(i===0){
+      b(6,5,12,12,ink);b(8,7,8,8,'#5b4558');
+      b(10,9,4,4,gold);b(10,12,4,1,sun);
+    }
+    b(0,65,w,23,ink);b(1,67,w-2,19,'#773224');b(1,71,w-2,14,'#a94e29');
+    b(1,83,w-2,3,'#e18a43');b(1,68,w-2,1,'#bf642f');
+    for(let j=0;j<24;j++)b(3+j*29%(w-23),71+j*5%12,5+j%14,1,j%3?'#793427':'#d4793b');
+    for(const x of [4,Math.floor(w/2)-5,w-14]){
+      b(x,64,10,24,ink);b(x+2,66,6,20,'#554052');b(x+2,66,1,20,'#aa7263');
+      for(const y of [68,81]){b(x+3,y,4,4,ink);b(x+4,y+1,2,2,sun);}
+    }
+    return {mesh,x:mesh.position.x,y:mesh.position.y,tilt:[-.55,.42,-.33][i],slide:1-i};
+  });
+  const drift=new T.Mesh(new T.BufferGeometry(),terrainMaterial);
+  root.add(drift);
+  let snapshot:Uint8Array|undefined;
+  return (p:AlpinePass)=>{
+    timber.mesh.visible=!p.released;
+    for(const {mesh,x,y,tilt,slide} of sections){
+      mesh.visible=p.drop<.86;
+      mesh.rotation.z=tilt*p.drop;
+      mesh.position.x=x+slide*p.drop*2.5;
+      mesh.position.y=y-p.driftDistance*1.35-p.drop*2;
+    }
+    // Rebuild only at release. The terrain shader samples the original
+    // vertex positions, so moving the mesh carries every fleck with it.
+    if(snapshot!==p.fallingSnow){
+      snapshot=p.fallingSnow;
+      drift.geometry.dispose();
+      if(snapshot){
+        const chunk=contour(snapshot,WIDTH,HEIGHT,left-1,bottom-1,0);
+        for(let x=left-1+CHUNK_SIZE;x<right;x+=CHUNK_SIZE){
+          const more=contour(snapshot,WIDTH,HEIGHT,x,bottom-1,0);
+          chunk.faces.push(...more.faces);chunk.edges.push(...more.edges);
+        }
+        drift.geometry=geology(chunk);
+      }
+    }
+    drift.visible=!!snapshot;
+    drift.position.y=-p.driftDistance;
+  };
+}
+
 // Cached by chapter. Read animation state from the active run, including after a retry.
-export function alpineArt(root:T.Group,level:AuthoredLevel){
+export function alpineArt(root:T.Group,level:AuthoredLevel,terrainMaterial:T.Material){
   const id=level.alpine?.id;
   const animate:((pass:AlpinePass)=>void)[]=[];
   if(level.course)takeoffMarkers(root,level.course);
@@ -39,6 +109,22 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
   }
   if(id===130){
     watch.forEach(({x,y},i)=>{
+      // Recessed timber framing leaves the path past each bell clear.
+      const {rect:t}=panel(root,x,y-.15,-.55,6,4.4,22);
+      for(const side of [1,-1]){
+        const post=side===1?24:95;
+        for(let j=0;j<28;j++){
+          const u=post+6+side*j;
+          t(u,53+j,1,11,ink);t(u,55+j,1,7,'#723622');t(u,60+j,1,2,'#b66a36');
+        }
+        t(post,0,13,91,ink);t(post+2,0,9,91,'#713025');
+        t(post+3,0,3,91,'#ae5729');t(post+8,27,1,38,'#492031');
+        for(const v of [3,53,79]){
+          t(post-1,v,15,8,ink);t(post,v+2,13,5,'#574153');
+          t(post,v+6,13,1,'#a87964');t(post+5,v+3,3,3,gold);t(post+5,v+5,3,1,sun);
+        }
+      }
+      t(11,86,110,11,ink);t(13,88,106,7,'#773624');t(13,89,106,2,'#be6c36');
       const {rect:r}=panel(root,x,y,-.4,.4,3.8,22);
       r(1,0,7,82,ink);r(3,0,3,80,gold);r(3,71,1,8,sun);
       const flag=new T.Group();
@@ -158,12 +244,9 @@ export function alpineArt(root:T.Group,level:AuthoredLevel){
     });
   });
   if(id===125){
-    stripe(31.5,32.8,1,p=>p.released);
-    const {left,right,top,height,travel}=hangingDrift;
-    const {mesh,rect:r}=panel(root,(left+right)/2,top-height,.4,right-left,height,22);
-    r(0,0,374,198,'#7599c0');r(0,36,374,162,'#abcde7');r(0,166,374,32,light);
-    for(let i=0;i<200;i++)r(i*71%367,i*53%182,6,3,i%2?ice:light);
-    animate.push(p=>{mesh.visible=p.released&&!p.open;mesh.position.y=top-height/2-travel*p.drop*p.drop;});
+    const {left,bank}=hangingDrift;
+    stripe(left-.5,bank+.8,1,p=>p.released);
+    animate.push(driftView(root,terrainMaterial));
   }
   if(id===127||id===129){
     for(const stream of id===127?tarnStreams:[{x:56,bottom:30,top:38,before:-4.5,after:-4.5}]){

@@ -5,13 +5,14 @@ import {keep,citadel} from './open-world.ts';
 import {depth as worldDepth} from './world-depth.ts';
 import type {AuthoredLevel} from './game.ts';
 import * as T from 'three';
-import { snapPixel as snap } from './render-scale.ts';
-import { glow, noise, type miner } from './art.ts';
+import { CAMERA_DISTANCE, CAMERA_LIFT, snapPixel as snap } from './render-scale.ts';
+import { glow, noise, PACKED_SNOW_FRONT, ROCK_FRONT, type miner } from './art.ts';
 import { COTTAGE_X, SURFACE_Y, emberSceneFor, type EmberScene, type StoryChapter } from './story.ts';
 import type { FluidPatch } from './fluid-surface.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { trails, type Environment } from './environments.ts';
 import {alpineArt} from './alpine-art.ts';
+import {hangingDrift} from './alpine-pass.ts';
 import {caveTrialArt} from './cave-trial-art.ts';
 import {trailMarkers} from './woodland-art.ts';
 import type {Zipline} from './woodlands.ts';
@@ -220,6 +221,12 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
       soilMask=ground;
       climate=weather;
       rock=position;
+      // Move packed snow along the camera ray, keeping the projected contour
+      // and the texture coordinates identical to the surrounding rock.
+      if(position.z==${PACKED_SNOW_FRONT}) {
+        transformed.y+=${(PACKED_SNOW_FRONT-ROCK_FRONT)*CAMERA_LIFT/CAMERA_DISTANCE};
+        rock.z=${ROCK_FRONT};
+      }
     `);
     shader.fragmentShader=varyings+`
       uniform int terrainDetail;
@@ -1469,7 +1476,9 @@ function winterForest(root:T.Group,texture:T.Texture) {
     let next=0;
     for(const tree of trees) tree.visible=false;
     const original=chapter.level.layout.solid;
+    const avalanche=chapter.level.alpine?.id===125;
     for(let x=4;x<WIDTH-2 && next<trees.length;x++) {
+      if(avalanche && x>=hangingDrift.left && x<hangingDrift.right)continue;
       let i=x+(HEIGHT-1)*WIDTH;
       while(i>=WIDTH && !original[i]) i-=WIDTH;
       if(original[i]!==Material.Snow || !original[i-1] || !original[i+1] ||
@@ -1480,7 +1489,8 @@ function winterForest(root:T.Group,texture:T.Texture) {
       tree.position.set(x+.5,Math.floor(i/WIDTH)+1+h*.5-.24,-.56);
       x+=2+Math.floor(noise(x,19)*4);
     }
-    const roof=original.indexOf(Material.Wood);
+    // The drift has its own braced span, not a shelter beneath the post.
+    const roof=avalanche ? -1 : original.indexOf(Material.Wood);
     shelter.visible=roof>=0 && solid[roof]===Material.Wood;
     if(!shelter.visible) return;
     let end=roof;
@@ -1504,23 +1514,14 @@ function winterForest(root:T.Group,texture:T.Texture) {
   }};
 }
 
-// Match the arch to the authored passage without changing the trigger or
-// letting the portal grow when the player digs the ceiling away.
+// Story exits all use the same arch. Levels reserve space above its sill.
 export function portalFrame(chapter:StoryChapter) {
   if(!chapter.portal) return null;
   const {x,y}=chapter.portal,base=y-.88;
-  const {solid}=chapter.level.layout;
-  let clearance=5;
-  for(let col=Math.floor(x)-1;col<=Math.floor(x)+1;col++) {
-    for(let row=0;row<clearance;row++) {
-      if(solid[col+(Math.round(base)+row)*WIDTH]) clearance=row;
-    }
-  }
-  const scale=T.MathUtils.clamp(clearance/4.5,.44,1);
-  return {x,base,scale,center:base+1.6*scale};
+  return {x,base,center:base+1.6};
 }
 
-export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon) {
+export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon,terrainMaterial:T.Material) {
   const root=new T.Group();
   const layers={start:new T.Group(),cave:new T.Group(),snow:new T.Group()};
   root.add(layers.start,layers.cave,layers.snow);
@@ -1638,7 +1639,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
       if(!passage) {
         const group=new T.Group();
         root.add(group);
-        passage={group,alpine:chapter.level.alpine && alpineArt(group,chapter.level),cues:caveTrialArt(group,chapter.level,texture),markers:trailMarkers(group,texture,chapter.level,[],[])};
+        passage={group,alpine:chapter.level.alpine && alpineArt(group,chapter.level,terrainMaterial),cues:caveTrialArt(group,chapter.level,texture),markers:trailMarkers(group,texture,chapter.level,[],[])};
         passages.set(chapter.name,passage);
       }
       passage.group.visible=true;
@@ -1660,15 +1661,14 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     const frame=chapter && portalFrame(chapter);
     if(frame) {
       gateway.position.set(frame.x,frame.base,0);
-      gateway.scale.set(frame.scale,frame.scale,1);
       portal.position.set(frame.x,frame.center,-.14);
-      portal.scale.set(1.89*frame.scale,1.68*frame.scale,1);
+      portal.scale.set(1.89,1.68,1);
     }
     for(const wisp of wisps) {wisp.start=-10;wisp.puff.visible=false;}
     lastTick=-1;
   }
   function lights(field:LightField){world?.lights(field);}
-  return {root,steam,reset,terrainChanged,lavaChanged,lights,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number,bridgeAngle=0,density=1) {
+  return {root,steam,reset,terrainChanged,lavaChanged,lights,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number,bridgeAngle=0,density=1,cityDrop=0) {
     const {kind,intensity,drift}=weather;
     const storm=kind==='thunderstorm';
     // Keep passing clouds lighter than the two permanent thunderstorms.
@@ -1678,7 +1678,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     if(current?.level.alpine)passage?.alpine?.(current.level.alpine);
     if(current?.level.trial)passage?.cues(current.level.trial,simulationTime);
     gateway.visible=!!current?.portal && showPortal;
-    if(world?.root.visible) world.update(cx,cy,halfWidth,halfHeight,bridgeAngle,simulationTime);
+    if(world?.root.visible) world.update(cx,cy,halfWidth,halfHeight,bridgeAngle,simulationTime,cityDrop);
     else if(scene==='cave' || scene==='snow' || scene==='start') {
       views[scene].sky(cx,cy,halfWidth,halfHeight,time,shade);
       views[scene].middle(time,cx,cy);

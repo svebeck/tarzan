@@ -169,6 +169,7 @@ export class Purveyor {
     for(const [id,x,y,n] of caches){
       if(Math.abs(x-p.x)>1 || Math.abs(y+.75-p.y)>1 || this.taken.has(id))continue;
       this.taken.add(id);this.coins+=n;
+      if(g.hearts<g.maxHearts)g.rewards.cacheHeart({x,y});
       e.notice='+'+n+' gold · '+this.coins+' in purse';e.revision++;
     }
     for(const {id,x,y,kind} of supplies){

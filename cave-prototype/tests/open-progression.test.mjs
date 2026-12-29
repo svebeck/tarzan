@@ -307,12 +307,13 @@ play('Bearskin takes a hit before tonic, ignores falls, and recharges only at a 
   assert.equal(e.bearskin,1);
   assert.equal(mantleFor(e),'charged');
   assert.ok(!g.owned.has('spin'));
+  assert.equal(g.maxHearts,4);
   g.takeDamage(1,'fall');
-  assert.equal(g.hearts,2);
+  assert.equal(g.hearts,3);
   assert.equal(e.bearskin,1);
   e.purse.bonus=2;
   g.takeDamage(1,'bite');
-  assert.equal(g.hearts,2);
+  assert.equal(g.hearts,3);
   assert.equal(e.purse.bonus,2);
   assert.equal(e.bearskin,0);
   const r=resumeWorld(1479,snapshot(g,1479,0,'hands')).game;
@@ -1061,7 +1062,7 @@ play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids a
   const save=structuredClone(snapshot(g,1479,38,'hands'));
   const r=resumeWorld(1479,save).game;
   try{
-    assert.equal(r.hearts,15);
+    assert.equal(r.hearts,16);
     assert.equal(r.player.translation().x,222);
     assert.deepEqual(r.expedition.chart,e.chart);
     assert.deepEqual(r.expedition.pins,e.pins);
@@ -1070,7 +1071,7 @@ play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids a
     assert.deepEqual(r.cave.lava,g.cave.lava);
     assert.ok(r.expedition.relics.has('map'));
     assert.equal(r.pickups.filter(p=>p.kind==='spin').length,1);
-    r.player.setTranslation({x:200,y:214.8},true);r.step(0);
+    r.player.setTranslation({x:182,y:214.8},true);r.step(0);
     assert.ok(r.owned.has('spin'));
   }finally{r.dispose();}
 });
@@ -1150,7 +1151,7 @@ test('a v29 Expedition keeps earned Spin, the captain shortcut and previously co
     assert.ok(game.owned.has('spin'));
     assert.equal(game.expedition.bearskin,1);
     assert.ok(game.expedition.shortcuts.find(s=>s.id==='sea').door.unlocked);
-    assert.equal(game.maxHearts,4);
+    assert.equal(game.maxHearts,6);
     assert.equal(game.pickups.filter(p=>p.kind==='grapple').length,1);
   }finally{game.dispose();}
 });
@@ -1401,7 +1402,9 @@ test('a v31 excavation survives the new forest, shrine and Spires ledges',()=>{
   try{
     const {width,solid}=game.cave;
     assert.equal(solid[537+25*width],Material.Air);
-    assert.equal(solid[209+219*width],Material.Bedrock);
+    assert.equal(solid[209+220*width],Material.Bedrock);
+    assert.equal(solid[209+219*width],Material.Air);
+    assert.ok(!game.expedition.shortcuts.find(s=>s.id==='den').door.unlocked);
     assert.equal(solid[415+206*width],Material.Foundation);
     assert.equal(solid[538+36*width],Material.Crystal);
   }finally{game.dispose();}
@@ -1659,7 +1662,7 @@ play('swing from the tomb exit, defeat the Orchid Viper, dive for the roost and 
   const phases=defeatGuardian(g,'orchid',(axis,input)=>step(1,axis,input));
   finishBoss(g);
   assert.ok(phases.has('spit') && phases.has('snap') && e.won.has('serpent'));
-  assert.equal(g.hearts,3);
+  assert.equal(g.hearts,4);
   cross(447);
   step(44);
   assert.ok(e.relics.has('tank'));
@@ -1698,7 +1701,7 @@ play('swing from the tomb exit, defeat the Orchid Viper, dive for the roost and 
   }
   assert.ok(g.grounded && pos().x>510 && pos().y>198);
   assert.equal(g.respawns,0);
-  assert.equal(g.hearts,3);
+  assert.equal(g.hearts,4);
 });
 
 play('missed swings and a missed shaft jump have recovery ladders',(g,e,step,place)=>{

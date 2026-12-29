@@ -4,7 +4,7 @@ import type {Game} from './game.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 
 type Point={x:number;y:number};
-export type CombatDrop=Point & {ammo?:AmmoType;vy:number;age:number;bounced:boolean};
+export type CombatDrop=Point & {ammo?:AmmoType;full?:boolean;placed?:boolean;vy:number;age:number;bounced:boolean};
 const wildlife=new Set(['spider','bat','maggot','caveHopper','lavaFly','thornBeetle','puffer','sunfin','dartFrog','crystalSlime',
   'rimebell','capling','cinderRay']);
 const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
@@ -27,12 +27,21 @@ export class CombatRewards {
   private shape=new RAPIER.Ball(.22);
   inView?:(point:Point)=>boolean;
   onAmmo?:(point:Point,kind:AmmoType)=>void;
-  onHeal?:(point:Point,slot:number)=>void;
+  onHeal?:(point:Point,slot:number,permanent?:boolean)=>void;
   random=()=>Math.random();
 
+  private site?:Point;
+  placeHeart(p:Point){
+    this.site=p;
+    this.drops.push({...p,full:true,placed:true,vy:0,age:0,bounced:true});
+  }
+  cacheHeart(p:Point){
+    this.drops.push({x:p.x,y:p.y+.7,full:true,vy:4,age:0,bounced:false});
+  }
   reset(){
     this.returning.clear();
     this.drops.length=this.criticalMisses=0;
+    if(this.site)this.placeHeart(this.site);
   }
 
   private nearby(m:PatrolMonster,p:Point){
@@ -85,13 +94,14 @@ export class CombatRewards {
       const d=this.drops[i];
       d.age+=dt;
       const dx=p.x-d.x,dy=p.y-d.y,r=Math.hypot(dx,dy);
-      if(d.age>12 || r>25 || d.ammo && !game.owned.has(d.ammo)){
+      if(!d.placed && (d.age>12 || r>25 || d.ammo && !game.owned.has(d.ammo))){
         this.drops.splice(i,1);
         continue;
       }
+      if(d.placed && r>25)continue;
       const limit=d.ammo ? game.maxAmmo[d.ammo] : game.maxHearts;
       const needed=(d.ammo ? game.ammo[d.ammo] : game.hearts)<limit;
-      if(d.age>=.28 && needed && r<2.35 &&
+      if(d.age>=.28 && needed && r<(d.placed ? 1.15 : 2.35) &&
         (r<.01 || !game.physics.castRay(new RAPIER.Ray(d,{x:dx,y:dy}),1,true,fixed))){
         if(r<.52){
           this.drops.splice(i,1);
@@ -99,7 +109,7 @@ export class CombatRewards {
             game.ammo[d.ammo]=Math.min(limit,game.ammo[d.ammo]+ammoBundle[d.ammo]);
             this.onAmmo?.(d,d.ammo);
           }else{
-            game.hearts=Math.min(game.maxHearts,game.hearts+.5);
+            game.hearts=Math.min(game.maxHearts,game.hearts+(d.full ? 1 : .5));
             this.onHeal?.(d,Math.ceil(game.hearts)-1);
           }
         }else{

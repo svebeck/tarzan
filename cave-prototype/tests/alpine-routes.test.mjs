@@ -6,11 +6,46 @@ import {STRIKE_TICK,SWING_TICKS} from '../src/tool-swing.ts';
 import {snows,routes} from '../src/expedition.ts';
 import {atStoryPortal,completeStoryMap,newStorySave,readStorySave,storyChapter,storyPortalReady,SUMMIT_CHAPTER} from '../src/story.ts';
 import {debugMaps} from '../src/debug-maps.ts';
-import {drains,meltGate,meltBasin} from '../src/alpine-pass.ts';
+import {drains,hangingDrift,meltGate,meltBasin} from '../src/alpine-pass.ts';
+import {fluidPatches} from '../src/fluid-surface.ts';
+import {liquidGeometry} from '../src/art.ts';
 import {WIDTH,Material} from '../src/generator.ts';
 
 await RAPIER.init();
 const maps=debugMaps().filter(m=>m.world==='Mountains');
+
+test('both Meltwater Shelf drains show falling water along the ladder until the reservoirs empty',()=>{
+  for(const x of drains) {
+    const g=new Game(undefined,storyChapter(121,['pickaxe']).level);
+    try {
+      const c=g.cave;
+      const render=()=>fluidPatches(c.water,c.solid,c.width,c.height,0);
+      assert.ok(!render().some(p=>p.fall));
+      c.openGate(x,33,1);
+      let tick=0,previous=Infinity;
+      for(const until of [36,90,120,420]){
+        while(tick<until){g.step(0);tick++;}
+        const falls=render().filter(p=>p.fall);
+        if(tick===420){
+          assert.equal(falls.length,0);
+          continue;
+        }
+        assert.ok(falls.every(p=>!p.surface && !p.lip && p.face.every(v=>v.x>=x && v.x<=x+3)));
+        for(let lane=x;lane<x+3;lane++) {
+          const points=falls.flatMap(p=>p.face).filter(v=>v.x===lane+.5);
+          assert.ok(Math.max(...points.map(v=>v.y))>=34 && Math.min(...points.map(v=>v.y))<28);
+        }
+        const density=Math.max(...falls.map(p=>p.fall));
+        assert.ok(density<previous);
+        previous=density;
+        const water=liquidGeometry(falls,false,false,true),tint=liquidGeometry(falls,false,true,true);
+        assert.ok(water.getAttribute('waterData').getX(0)<0);
+        assert.equal(tint.getAttribute('position').count,0);
+        water.dispose();tint.dispose();
+      }
+    } finally { g.dispose(); }
+  }
+});
 
 test('mountain layouts and objectives are distinct and saved chapters stay in order',()=>{
   const chapters=maps.map(m=>storyChapter(m.id,m.gear));
@@ -73,7 +108,7 @@ function cross(id,gear,delay=0,offset=0,route='mine'){
         }
         for(const [x,y] of [[32,37],[38,44],[48,53],[54,60.5]])leap(x,y);
         wait(15);
-        assert.ok(pass.keyBuried && !g.hasKey && !pass.locked);
+        assert.ok(pass.keyBuried && !g.hasKey && g.trailLocked);
         until(()=>g.hasKey,0,0,'shovel',0,-1);
         wait(20);
         assert.ok(g.trailLocked && g.keysCarried===1);
@@ -204,15 +239,50 @@ function cross(id,gear,delay=0,offset=0,route='mine'){
         until(()=>pass.open,0,1,pick,0,1);until(arrived,-1,1);
         break;
       case 130:
-        for(const [x,y] of [[16,25],[31,37],[39,48],[54.6,62],[65,75],[81,90]])leap(x,y);
-        assert.equal(pass.lit.size,3);
+        for(const [x,y] of [[16,25],[31,37],[39,48],[54.6,62]])leap(x,y);
+        if(route==='fly'){
+          // Fly over the last flag and the key. Hit the closed door, then
+          // return across the gap to collect the key without ringing the bell.
+          until(()=>p.y>=45,1,0,'jet');
+          while(p.x<80)step(1,0,p.y<44?'jet':'');
+          until(()=>g.grounded);
+          until(()=>!!g.keyRequiredAt);
+          for(let i=0;i<30;i++)step();
+          assert.ok(!g.hasKey && g.trailLocked && p.x<g.keyDoor.x);
+          until(()=>p.x<86,-1);
+          until(()=>p.y>=42,-1,0,'jet');
+          while(!g.hasKey)step(p.x>76.9?-1:p.x<76?1:0,0,p.x>78 && p.y<42?'jet':'');
+          assert.equal(pass.lit.size,2);
+        }else{
+          leap(65,75);
+          assert.equal(pass.lit.size,3);
+          assert.ok(!g.hasKey && g.trailLocked);
+          leap(78.1,81);
+          g.jump();
+          until(()=>g.hasKey,-1);
+        }
+        assert.ok(g.trailLocked && g.keysCarried===1);
+        until(()=>g.grounded,0);
+        until(()=>g.grounded && p.y<39);
+        leap(81,88);
+        run(92);
+        assert.ok(g.keyDoor.unlocked && g.keysCarried===0);
         break;
       case 131:
         for(const [x,y] of [[24,28],[39,39],[56,49]]){
-          stop(x);g.useGrapple({x:0,y:1});until(()=>p.y>=y,0,0,'reel');
-          g.jump();run(x+6);
+          stop(x);
+          if(route==='fly'){
+            until(()=>p.y>=y,0,0,'jet');
+            run(x+6);
+          }else{
+            g.useGrapple({x:0,y:1});until(()=>p.y>=y,0,0,'reel');
+            g.jump();run(x+6);
+          }
         }
-        assert.ok(pass.open);lip(73);run(79);lip(80);
+        assert.equal(pass.lit.size,route==='fly'?0:3);
+        lip(73);run(79);lip(80);
+        until(()=>atStoryPortal(ch,p));
+        assert.ok(!g.trailLocked,'The North Face exit must accept either climb');
         break;
     }
     until(arrived);
@@ -233,6 +303,25 @@ test('the twelve alpine routes carry equipment through saves and on to the yeti'
 });
 
 for(const id of snows)test(routes.get(id).name+' supplies its own route without carryover',()=>cross(id,[]));
+test('only physical key doors lock alpine exits, even before optional route actions',()=>{
+  for(const id of snows){
+    const chapter=storyChapter(id,maps.find(m=>m.id===id).gear);
+    const g=new Game(undefined,chapter.level);
+    try{
+      assert.equal(g.trailLocked,!!g.keyDoor,chapter.name);
+    }finally{g.dispose();}
+  }
+});
+
+test('Whiteout Watch blocks a jetpack detour at the door, then accepts the key without every bell',()=>{
+  cross(130,maps.find(m=>m.id===130).gear,0,0,'fly');
+});
+test('The North Face accepts a jetpack climb without touching any grapple marks',()=>{
+  const gear=maps.find(m=>m.id===131).gear;
+  assert.ok(gear.includes('jet'));
+  assert.doesNotMatch(storyChapter(131,[]).objective,/fly/);
+  cross(131,gear,0,0,'fly');
+});
 test('Needle Pass lets a flyer dodge a dive and finish through the keyed door',()=>cross(120,['jet','spin','shovel'],0,0,'fly'));
 for(const hover of [true,false])test(hover
   ? 'Needle Pass ice bat bites a flyer hovering at the warning position'
@@ -296,6 +385,39 @@ test('Cracked Glacier allows early and late ledge jumps with the crate and keeps
 });
 test('the Blue Quarry ridge reaches the key and returns on the lift without digging',()=>cross(123,[],0,0,'ridge'));
 
+test('the drift rests on its timber span and lands with its excavated shape intact',()=>{
+  const {left,right,bottom,top,bank,floor}=hangingDrift;
+  const g=new Game(undefined,storyChapter(125).level);
+  try{
+    const c=g.cave,pass=g.alpine;
+    const at=(x,y)=>c.solid[x+y*WIDTH];
+    for(let y=bank;y<bottom;y++)assert.equal(at(left-1,y),Material.Wood);
+    for(let x=left;x<right;x++){
+      assert.equal(at(x,bottom-1),Material.Wood);
+      assert.equal(at(x,bottom),Material.Snow);
+    }
+    c.openGate(left+2,top-2,2);
+    g.step(0);
+    assert.ok(!pass.released);
+    const before=c.solid.slice();
+    c.openGate(left-1,bank+2,1);
+    g.step(0);
+    assert.ok(pass.released && pass.fallingSnow);
+    for(let x=left;x<right;x++){
+      assert.equal(at(x,bottom-1),Material.Air);
+      for(let y=bottom;y<top;y++){
+        assert.equal(at(x,y),Material.Air);
+        assert.equal(pass.fallingSnow[x+y*WIDTH],before[x+y*WIDTH]);
+      }
+    }
+    for(let i=0;i<90;i++)g.step(0);
+    assert.ok(pass.open && !pass.fallingSnow);
+    assert.equal(pass.driftDistance,bottom-floor);
+    for(let x=left;x<right;x++)for(let y=bottom;y<top;y++)
+      assert.equal(at(x,y-pass.driftDistance),before[x+y*WIDTH]);
+  }finally{g.dispose();}
+});
+
 test('the Hanging Drift snow basin gives room to jump out before the icicles drop',()=>{
   for(const offset of [-.6,.6])cross(125,[],0,offset);
 });
@@ -324,7 +446,7 @@ test('the open ravine on Frozen Beacon causes a fall death if the jump is missed
   } finally { game.dispose(); }
 });
 
-test('a missed bell keeps the previous checkpoint and the portal stays locked',()=>{
+test('skipping a bell keeps the furthest checkpoint and only the roof key opens the door',()=>{
   const g=new Game(undefined,storyChapter(130).level);
   try{
     function land(x,y){
@@ -339,10 +461,10 @@ test('a missed bell keeps the previous checkpoint and the portal stays locked',(
     assert.equal(g.respawns,0);
     for(let i=0;i<120 && !g.respawns;i++)g.step(0);
     assert.equal(g.respawns,1);
-    assert.ok(Math.abs(g.player.translation().x-26)<.5);
+    assert.ok(Math.abs(g.player.translation().x-75)<.5);
     land(49,34);
-    assert.ok(!g.trailLocked);
     assert.equal(g.alpine.checkpoint.x,75);
+    assert.ok(g.trailLocked && !g.hasKey);
     assert.equal(storyChapter(130).level.alpine.lit.size,0);
   }finally{g.dispose();}
 });

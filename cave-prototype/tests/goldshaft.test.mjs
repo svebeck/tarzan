@@ -448,6 +448,9 @@ test('a guardian awards a core and leaves a persistent single-use chest after it
   for(let i=0;i<500 && game.bossEnding;i++)game.step(0);
   assert.equal(mine.gold,0);
   assert.equal(mine.cores,1);
+  assert.equal(game.maxHearts,4);
+  assert.equal(game.hearts,4);
+  assert.equal(mine.extraHearts,0);
   const [chest]=mine.trophies;
   assert.equal(chest.gold,18);
   assert.equal(chest.x,boss.spawnPoint.x);
@@ -458,6 +461,7 @@ test('a guardian awards a core and leaves a persistent single-use chest after it
   const restored=new Goldshaft(mine.seed,save);
   assert.ok(!restored.level(save).patrols.some(m=>m.boss==='pharaoh'));
   assert.ok(restored.level(save).patrols.some(m=>m.boss==='bear'));
+  assert.equal(restored.guardianHearts,1);
   assert.deepEqual(restored.trophies,[chest]);
   const edge={x:chest.x+2.3,y:chest.y-.2};
   assert.ok(!restored.openChest({...edge,y:chest.y-1.2}));
@@ -1578,7 +1582,7 @@ test('only defeated guardians yield cores and armour protects against enemies un
   assert.equal(resumed.cores,0);
   mine.visitLodge(game,game.player.translation());
   assert.equal(mine.shield,1);
-  assert.equal(game.hearts,3);
+  assert.equal(game.hearts,4);
 });
 
 test('ore pops loose, rests on rock and survives streaming and a reload before collection',t=>{

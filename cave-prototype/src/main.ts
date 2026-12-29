@@ -25,7 +25,8 @@ import {goldshaftArt,marketSigns} from './goldshaft-art.ts';
 import {mineBackdrop} from './emberdeep.ts';
 import {resumeWorld,worldStorage,snapshot} from './open-world-save.ts';
 import type {Passage} from './relic-portals.ts';
-import {heartContainers,treasures,camps} from './exploration.ts';
+import {treasures,camps} from './exploration.ts';
+import {drainArt} from './great-drain-art.ts';
 import {atTomb} from './tomb.ts';
 import {tombArt,plinth} from './tomb-art.ts';
 import {openWorld,locationAt,alpineAt,keep} from './open-world.ts';
@@ -34,7 +35,7 @@ import * as T from 'three';
 import { bindControlTips, pickupHint, renderHint, type HintInput } from './control-hints.ts';
 import {stoneEgg} from './river-art.ts';
 import { debugMaps, debugStart, mapPicker } from './debug-maps.ts';
-import { meltBasin, meltGate } from './alpine-pass.ts';
+import { hangingDrift, meltBasin, meltGate } from './alpine-pass.ts';
 import { GateFeedback,PuzzleReveal,type RevealKind } from './puzzle-reveal.ts';
 import { chapterAction, hasZoneMap, worldTransition } from './atlas.ts';
 import { worldMap } from './world-map.ts';
@@ -52,7 +53,7 @@ import { Decorations } from './decorations.ts';
 import {torchArt,torchIcon} from './torch-art.ts';
 import {inTorchRange} from './wall-torches.ts';
 import { caveLight } from './cave-light.ts';
-import { ART_PIXELS, CAMERA_DISTANCE, CAMERA_LIFT, CameraPeek, resizePixelCamera, positionPixelCamera, snapActor, snapPixel } from './render-scale.ts';
+import { ART_PIXELS, CAMERA_DISTANCE, CAMERA_LIFT, CameraPeek, resizePixelCamera, positionPixelCamera, poseCarry, snapActor, snapPixel } from './render-scale.ts';
 import {watercourseHint} from './watercourses.ts';
 import { Weather } from './weather.ts';
 import { mountainWeather } from './mountain-weather.ts';
@@ -69,7 +70,7 @@ import { armourFor,baseArmour } from './hero-armour.ts';
 import { lavaBurnEffect } from './lava-burn.ts';
 import {powderView} from './powder-art.ts';
 import {oilFireView} from './desert-art.ts';
-import { pickaxeAim, toolAim, type AimMode, type ToolAim } from './tool-aim.ts';
+import { activeAim, aimPreference, pickaxeAim, toolAim, type AimMode, type AimPreference, type ToolAim } from './tool-aim.ts';
 import {rangedArt} from './ranged-art.ts';
 import {pickupPixels} from './pickup-pixels.ts';
 import { usesAmmo,isEquipment, upgrades, type Equipment, type Tool, type Upgrade } from './upgrades.ts';
@@ -77,13 +78,14 @@ import { WalkCycle } from './walk-cycle.ts';
 import { actionPose, airAction, pointingArm, tiltedAim, type Action } from './action-poses.ts';
 import { STRIKE_TICK, SWING_TICKS, toolSwing } from './tool-swing.ts';
 import { IdleAnimation } from './idle-animation.ts';
-import {FamilyTrail} from './family-trail.ts';
+import {FamilyTrail,ferryScene} from './family-trail.ts';
 import { HeroDialogue } from './hero-dialogue.ts';
 import { DigHints, thoughts } from './dig-hints.ts';
+import {RollHint} from './roll-hint.ts';
 import { heroRoster } from './hero-roster.ts';
 import {
   AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER, FROSTFANG_CHAPTER,
-  INTRO_QUIET_SECONDS, INTRO_SECONDS, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
+  INTRO_QUIET_SECONDS, INTRO_SECONDS, JUNGLE_CHAPTER, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
   PORTAL_PACK_SECONDS, PORTAL_PACK_WARP, portalPackInView, familyEscapeTime, TWIN_SLUICES_CHAPTER,
   STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, emberSceneFor, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
   atStoryPortal, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
@@ -106,6 +108,7 @@ import { environments } from './environments.ts';
 import { cableY, woods, ziplineHang } from './woodlands.ts';
 import { zipPulley } from './woodland-art.ts';
 import { jungleArt } from './jungle-art.ts';
+import { theft, theftScene } from './jungle-theft.ts';
 import {setbacks} from './expedition.ts';
 import {driftwoodArt} from './world-boss-art.ts';
 import { falls } from './island-trial.ts';
@@ -164,14 +167,20 @@ const bossMeter=bossHealth.querySelector('progress')!;
 const bossCount=bossHealth.querySelector('.boss-count')!;
 const armour=document.querySelector<HTMLElement>('#bearskin-hud')!;
 const health=document.querySelector<HTMLElement>('#health')!;
-for(let i=health.children.length;i<MAX_HEARTS+heartContainers.length;i++) {
+const heartLimit=10;
+for(let i=health.children.length;i<heartLimit;i++) {
   const extra=health.firstElementChild!.cloneNode(true) as HTMLElement;
   extra.style.display='none';health.append(extra);
 }
 const heartIcons=health.querySelectorAll('span');
 
+function heartSlot(slot:number,max:number){return heartIcons[max>heartLimit ? 0 : slot];}
 function showHearts(hearts:number,previous=hearts,max=MAX_HEARTS) {
   health.setAttribute('aria-label',`${hearts} of ${max} hearts`);
+  if(max>heartLimit){
+    health.dataset.count=hearts+' / '+max;
+    max=1;
+  }else delete health.dataset.count;
   heartIcons.forEach((heart,i)=>{
     heart.style.display=i<max ? '' : 'none';
     heart.querySelectorAll('canvas.filled').forEach((piece,side)=>{
@@ -301,6 +310,8 @@ async function start() {
   } catch { /* The game can run without browser storage. */ }
   const menu=document.querySelector<HTMLDialogElement>('#game-menu')!;
   const graphics=graphicsSettings(menu);
+  // Compare the old bezel in debug sessions without changing the saved art style.
+  let previewPickupFrames=false;
   const playButton=document.querySelector<HTMLButtonElement>('#play-game')!;
   const restartGameButton=document.querySelector<HTMLButtonElement>('#restart-game')!;
   const pad=new Controller(),padMenu=controllerMenu(menu);
@@ -332,7 +343,7 @@ async function start() {
   heartbeat.onchange=()=>{
     try {localStorage.setItem(beatKey,heartbeat.checked?'on':'off');} catch { /* Optional. */ }
   };
-  const mineAim=document.querySelector<HTMLInputElement>('#mine-aim')!;
+  const mineAim=document.querySelector<HTMLSelectElement>('#mine-aim')!;
   const objectiveKeys={story:'basalt-hollow-story-hints',expedition:'basalt-hollow-expedition-hints',goldshaft:'basalt-hollow-mine-hints'};
   const objectives={story:false,expedition:false,goldshaft:false};
   for(const mode of Object.keys(objectives) as GameMode[]){
@@ -416,7 +427,8 @@ async function start() {
   });
   const texture=glowTexture();
   const tomb=tombArt(texture,tombPreview);
-  scene.add(tomb.root);
+  const drain=drainArt(texture);
+  scene.add(tomb.root,drain.root);
   if(ironPreview || shipPreview || guardianPreview){
     selectedMode='expedition';
     const {centipedeTrial,shipTrial,guardianTrial}=await import('./centipede-trial.ts');
@@ -436,9 +448,9 @@ async function start() {
   const discharge=shockArcs();
   scene.add(abyss.root,extras.group,king.group,echo.group,shock.group,discharge.group);
   const hasMap=()=>game.goldshaft?.hasMap || game.expedition?.relics.has('map');
-  function openChart(gear=false){
+  function openChart(){
     if(hasStarted && !controlsLocked() && hasMap() && !game.dead){
-      clearInput();chart.show(game,usingPad,journalHero(dialogue.character,armourFor(game)),gear);updateAudioPause();
+      clearInput();chart.show(game,usingPad,journalHero(dialogue.character,armourFor(game)));updateAudioPause();
     }
   }
   chart.button.onclick=()=>openChart();
@@ -448,10 +460,14 @@ async function start() {
   hudActions.prepend(chart.button);
   const hasEquipment=()=>game.goldshaft?.hasEquipment(game) || !!game.expedition && hasMap();
   loadout.button.onclick=()=>{
-    if(game.expedition)return openChart(true);
-    if(!hasStarted || controlsLocked() || !game.goldshaft?.hasEquipment(game) || game.dead)return;
+    if(!hasStarted || controlsLocked() || !hasEquipment() || game.dead)return;
     swing=queuedAim=undefined;
     clearInput();
+    if(game.expedition){
+      chart.backpack(game);
+      updateAudioPause();
+      return;
+    }
     shaft.gear(game,()=>{audio.playEffect('hookPlink');saveMine();});
   };
   const equippedTools=new WeakMap<Game,Tool>();
@@ -512,13 +528,16 @@ async function start() {
   }
   const carryGrips=new T.InstancedMesh(new T.BoxGeometry(.15,.125,.11),
     new T.MeshStandardMaterial({color:0xd8ad86,roughness:.88}),2);
+  // Both hands stay in the load's local frame, including during a spin jump.
+  carryGrips.setMatrixAt(0,new T.Matrix4().makeTranslation(-.245,-.26,0));
+  carryGrips.setMatrixAt(1,new T.Matrix4().makeTranslation(.245,-.26,0));
   carryGrips.frustumCulled=false;
   scene.add(carryGrips);
   const weather=mountainWeather(rockSurface.material.map!);
   scene.add(weather.root);
   const markers=new Map((Object.keys(upgrades) as Upgrade[]).map(kind=>[kind,pickupMarker(kind,texture)]));
   const storyVisuals=storyArt(texture);
-  const scenery=emberdeepScenery(texture,standalone && sceneName==='cave',ripples.lagoon);
+  const scenery=emberdeepScenery(texture,standalone && sceneName==='cave',ripples.lagoon,rockSurface.material);
   scene.add(scenery.root);
   const backdrop=mineBackdrop();
   const cottage=cottageArt(backdrop.cottage,backdrop.earth);
@@ -561,7 +580,7 @@ async function start() {
   const shots=projectileArt(texture);
   scene.add(shots.group);
   const fallingIce=icicleArt();
-  const spiderWebs=spiderWebArt();
+  const spiderWebs=spiderWebArt(texture);
   const yeti=yetiArt();
   scene.add(yeti.group);
   const starShape=new T.Shape(Array.from({length:10},(_,i)=>{
@@ -606,9 +625,8 @@ async function start() {
   const jetpack=pixelJetpack(texture),jetOrigin=new T.Vector3();
   let jetSparks=0;
   avatar.torso.add(jetpack.pack);
-  const snaggedPack=jetpack.pack.clone();
-  snaggedPack.visible=false;
-  scene.add(snaggedPack);
+  const packTheft=theftScene(texture);
+  scene.add(packTheft.root);
   const shovel=shovelModel();
   const snowballGeometry=new T.IcosahedronGeometry(SNOWBALL_RADIUS,1);
   const snowballMaterial=new T.MeshStandardMaterial({color:0xe9f7ff,roughness:.96});
@@ -678,6 +696,9 @@ async function start() {
     copy.getContext('2d')!.drawImage(icon,0,0);
     return copy;
   }
+  const ballThought=document.createElement('span');
+  ballThought.append(pixels(pickupPixels.roll));
+  ballThought.setAttribute('aria-label',upgrades.roll.name);
   const thoughtButtons={shovel:shovelButton,pickaxe:pickaxeButton,drill:drillButton};
   const toolThoughts=Object.fromEntries(Object.entries(thoughts).map(([id,{icon,label}])=>{
     const row=document.createElement('span');
@@ -900,7 +921,7 @@ async function start() {
     if(!gain)return;
     if(explosion.radius && game.powder && !spore){
       const r=explosion.radius;
-      audio.demolition(r,gain);
+      audio.demolition.blast(r,gain);
       const count=graphics.count(8+r*3);
       for(let i=0;i<count && puffs.length<smoke.instanceMatrix.count;i++){
         const a=i*2.4,s=r*(.45+Math.random());
@@ -1105,7 +1126,7 @@ async function start() {
     const pitView=narrowFight ? T.MathUtils.lerp(5.1,6.6,T.MathUtils.smoothstep(halfWidth,7,14)) : 6.6;
     const floorView=inDepths ? T.MathUtils.lerp(pitView,viewY,T.MathUtils.smoothstep(game.player.translation().y,8,12)) : viewY;
     // Keep the demon's feet and the erupting floor clear of the mission HUD.
-    const view=tomb.frame(game,center,floorView,halfWidth);
+    const view=game.expedition?.city.frame(center,floorView,graphics.settings.pans) ?? tomb.frame(game,center,floorView,halfWidth);
     const entrance=introductions.current;
     if(entrance){
       const {focus,framing,progress,impact}=entrance;
@@ -1249,8 +1270,9 @@ async function start() {
   const useKeys=['KeyE','ControlLeft','ControlRight'];
   const pointer=new T.Vector2(),hit=new T.Vector3(),facePlane=new T.Plane(new T.Vector3(0,0,1),-.66);
   let showAimTiles=false;
-  let aimMode:AimMode='keyboard';
-  try { if(localStorage.getItem(AIM_MODE_STORAGE)==='mouse') aimMode='mouse'; } catch { /* Storage is optional. */ }
+  let aimSetting:AimPreference='auto';
+  try { aimSetting=aimPreference(localStorage.getItem(AIM_MODE_STORAGE)); } catch { /* Storage is optional. */ }
+  let aimMode=activeAim(aimSetting,'keyboard');
   let pointerKnown=false,pressed=false,seenRevision=-1,flowFrame=0,time=0,last=0,acc=0,lastPhase=-1,messageUntil=0;
   let mouseJetHeld=false;
   let drillMouseMoved=false;
@@ -1263,6 +1285,7 @@ async function start() {
   let tool:Tool='hands', drillTap=false,handPressHandled=false,keyPressHandled=false;
   let pendingEquip:Equipment|null=null;
   const digHints=new DigHints();
+  const rollHint=new RollHint();
   let swing:{target:ToolTarget|null;aim:Aim;facing:number;angle:number;tick:number;strikeTick:number;throwing:boolean;blocked:boolean;rebound?:boolean} | undefined;
   let hitStop=0;
   let playingEnding:Game['bossEnding'];
@@ -1271,7 +1294,8 @@ async function start() {
   function itemUseHeld() { return !game.zipline && (padHeld(Pad.use) || pressed || useKeys.some(code=>held.has(code))); }
   function jetHeld() { return padHeld(Pad.jet) || held.has('KeyF') || mouseJetHeld; }
   function jumping() { return padHeld(Pad.jump) || held.has('Space'); }
-  function controlsLocked() { return opening() || homecoming() || !!introductions.current || !!game.bossEnding || !!game.rewardReveal || !!game.expedition?.abyss.busy || !!game.expedition?.tomb.busy || game.machinery.busy || !!game.trial?.hoistPreview || !!lift || shaft.dialog.open || shop.dialog.open || chart.open || menu.open || !!reveal.current || portalTravel!==null || (chapter!==null && introTime!==null); }
+  const watchingRaft=()=>game===storyGame && trail?.watchingRaft;
+  function controlsLocked() { return watchingRaft() || opening() || homecoming() || !!introductions.current || !!game.bossEnding || !!game.rewardReveal || !!game.expedition?.abyss.busy || !!game.expedition?.city.busy || !!game.expedition?.tomb.busy || game.machinery.busy || !!game.trial?.hoistPreview || !!lift || shaft.dialog.open || shop.dialog.open || chart.open || menu.open || !!reveal.current || portalTravel!==null || (chapter!==null && introTime!==null); }
   function clearToolInput() {
     pad.consume(Pad.use);
     pressed=drillTap=keyPressHandled=false;
@@ -1305,17 +1329,20 @@ async function start() {
   }
   function updateAimHints() {
     const mouse=aimMode==='mouse';
-    mineAim.checked=mouse;
+    mineAim.value=aimSetting;
     refreshNotice();
     updateHookTip();
-    for(const row of menu.querySelectorAll<HTMLElement>('[data-control-hint]'))
-      renderHint(row,mouse && row.dataset.mouseHint ? row.dataset.mouseHint : row.dataset.controlHint!,aimMode);
+    for(const row of menu.querySelectorAll<HTMLElement>('[data-control-hint]')) {
+      const {autoHint,mouseHint,controlHint}=row.dataset;
+      renderHint(row,aimSetting==='auto' && autoHint ? autoHint : mouse && mouseHint ? mouseHint : controlHint!,aimMode);
+    }
     renderHint(fuel.querySelector('label')!,'Jet Pack (F or Fly)',hintInput());
   }
   mineAim.onchange=()=>{
     lastPhase=-1;
-    aimMode=mineAim.checked ? 'mouse' : 'keyboard';
-    try { localStorage.setItem(AIM_MODE_STORAGE,aimMode); } catch { /* Storage is optional. */ }
+    aimSetting=aimPreference(mineAim.value);
+    aimMode=activeAim(aimSetting,aimMode);
+    try { localStorage.setItem(AIM_MODE_STORAGE,aimSetting); } catch { /* Storage is optional. */ }
     swing=queuedAim=undefined;
     idleAnimation.cancel();
     mouseJetHeld=false;
@@ -1386,8 +1413,9 @@ async function start() {
   }
   function machineHint(){
     const hit=game.machinery.nearby(game);
-    if(!hit)return;
     const use=usingPad?'RT':touch?'Tap Use':aimMode==='mouse'?'Left-click':'E';
+    if(game.expedition?.city.nearby(game))return use+' · Open the drain';
+    if(!hit)return;
     if(hit.m.id==='toolGate')return hit.m.latched ? 'Door open · '+use+' to push back in' : use+' · Pull lever out';
     return use+' · '+(hit.m.control==='lever'?'Throw lever':hit.m.control==='button'?'Push button':'Pull piston');
   }
@@ -1402,7 +1430,7 @@ async function start() {
       site==='board' ? 'Read' : site==='cottage' ? 'Enter' : site==='smith' ? 'Smith' :
       game.goldshaft?.atAnvil(game) ? 'Repair' :
       game.goldshaft?.stall(game) && game.grounded ? 'Buy' :
-      game.machinery.nearby(game) ? 'Use' : game.keyTarget() ? 'Unlock' :
+      game.expedition?.city.nearby(game) || game.machinery.nearby(game) ? 'Use' : game.keyTarget() ? 'Unlock' :
       tool==='hands' ? game.crates.carried ? 'Drop' : game.holdingSnowball ? 'Throw' : 'Use' :
       tool==='drill' ? game.goldshaft?.drillBroken ? 'Broken' : game.drillCoolingDown ? 'Cooling…' : 'Drill' :
       tool==='bow' ? 'Shoot' : tool==='bombs' ? 'Throw' :
@@ -1462,6 +1490,7 @@ async function start() {
   },{passive:false});
   function activateGame(next:Game,nextChapter:StoryChapter|null) {
     feedback.reset(next.goldshaft);
+    rollHint.reset();
     stage.toggleAttribute('data-goldshaft',!!next.goldshaft);
     if(game.goldshaft && !next.goldshaft)fuel.removeAttribute('title');
     clearTouch();
@@ -1522,10 +1551,11 @@ async function start() {
       jungleView.group.visible=true;
     }
     views.bind(game.monsters);
+    spiderWebs.bind(activeMonsterViews.find(({monster})=>monster===game.webSpider)?.view.group);
     rafts.set(game.driftwood);
     playerSnow=0;
     storyVisuals.lostGear.clear();
-    snaggedPack.visible=false;
+    packTheft.root.visible=false;
     // Use the authored rock for the rear wall, since mining changes only the foreground.
     weather.activate(chapter?.level.mountain,chapter?.level.layout.solid);
     stage.toggleAttribute('data-mountain',chapter?.mountain!==undefined);
@@ -1536,7 +1566,7 @@ async function start() {
     game.onShatter=shatterTile;
     if(game.powder)game.powder.onIgnite=p=>{
       const gain=blastGain(p);
-      if(gain)playWorldEffect('steamHiss',p,gain);
+      if(gain)audio.demolition.ignite(gain,game.cave.isWaterAt(p.x,p.y));
     };
     game.onCarBell=car=>playWorldEffect('hookHit',car,.55);
     if(game.goldshaft)game.goldshaft.corruption.onWake=({x})=>{
@@ -1604,9 +1634,10 @@ async function start() {
       const {sprite,glow}=mineArt.treasureIcon(gem);
       pickupEffects.flyToSlot('ore',shop.mineBalance,(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2,sprite,glow);
     };
-    game.rewards.onHeal=(p,slot)=>{
+    game.rewards.onHeal=(p,slot,permanent)=>{
+      if(permanent)showHearts(game.hearts,game.hearts,game.maxHearts);
       const origin=new T.Vector3(p.x,p.y,1.42).project(camera);
-      pickupEffects.flyToSlot('life',heartIcons[slot],(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2,life.icon);
+      pickupEffects.flyToSlot(permanent ? 'container' : 'life',heartSlot(slot,game.maxHearts),(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2,life.icon);
       audio.heal(game.inWater);
     };
     game.onMonsterHit=(monster,weapon)=>{
@@ -1676,14 +1707,14 @@ async function start() {
     else if(introTime!==null && introTime>=INTRO_QUIET_SECONDS) audio.setScene('raid');
     else {
       audio.setScene('woodland');
-      if(introTime!==null) audio.preloadRaid();
+      if(introTime!==null || game.river?.escapeRaft) audio.preloadRaid();
     }
   }
   function updateAudioPause() { audio.setPaused(menu.open || shop.dialog.open || chart.open || document.hidden); }
   function captureStoryGear(continuingMap=true) {
     if(!storySave || game!==storyGame) return;
     storySave.camp=game.campSave;
-    storySave.ammo={...(game.dead || continuingMap && !!game.camp ? game.checkpointProgress.ammo : game.ammo)};
+    if(game.storyBossHearts.size)storySave.bossHearts=[...game.storyBossHearts];
     storySave.gear=game.dead || continuingMap && !!game.camp ? [...game.checkpointProgress.gear] : [...game.owned];
     if(continuingMap && !game.camp && !game.dead && game.stolenPickup) storySave.gear.push(game.stolenPickup.kind);
     storySave.equippedTool=tool==='hands' || storySave.gear.includes(tool) ? tool : 'hands';
@@ -1752,9 +1783,9 @@ async function start() {
       storyMap.level.spawn={x:KEEP.west-2,y:KEEP.floor+.81};
       storyMap.level.patrols=[];
     }
-    storyMap.level.startingAmmo=save.ammo;
     storyGame=new Game(undefined,storyMap.level);
     if(save.camp)storyGame.resumeCamp(save.camp);
+    if(save.bossHearts)storyGame.restoreBossHearts(save.bossHearts);
     storyGame.weather=new Weather(storyMap,save);
     dialogue.enter(save.chapter,save.elapsedMs===0 && (introTime!==null || !hasStoryIntro(save.chapter)));
     demoCleared=false;
@@ -1762,11 +1793,7 @@ async function start() {
     if(save.equippedTool) equippedTools.set(storyGame,save.equippedTool);
     activateGame(storyGame,storyMap);
     const loss=setbacks.get(save.chapter);
-    if(loss && !save.elapsedMs && previous && loss.items.some(item=>previous.owned.has(item))) {
-      if(save.chapter===25){
-        snaggedPack.visible=true;
-        dialogue.say('snagged');
-      }
+    if(loss?.message && !save.elapsedMs && previous && loss.items.some(item=>previous.owned.has(item))) {
       status.textContent=loss.message;messageUntil=time+3.8;
     }
     saveStory();
@@ -2043,6 +2070,14 @@ async function start() {
     storySave.introSeen=true;saveStory();
   }
   function finishIntro() {
+    if(game.expedition?.city.busy){
+      game.expedition.city.finish(game);
+      skipIntroButton.hidden=true;
+      skipIntroButton.lastChild!.textContent=' Skip intro';
+      audio.puzzle('solved');
+      clearInput();
+      return;
+    }
     if(opening()){
       // Skip the establishing shots. Walk the last few steps so the
       // shovel, HUD and checkpoint still use the ordinary pickup path.
@@ -2054,7 +2089,12 @@ async function start() {
       return;
     }
     if(introTime===null || game!==storyGame || !storySave) return;
-    if(storySave.chapter===THRONE.id || storySave.chapter===FROSTFANG_CHAPTER) {
+    if(storySave.chapter===JUNGLE_CHAPTER) {
+      // The pack was set aside at the world transition. Never clear the other tools.
+      storySave.introSeen=true;
+      dialogue.say('monkeyTheft');
+      saveStory();
+    } else if(storySave.chapter===THRONE.id || storySave.chapter===FROSTFANG_CHAPTER) {
       if(storySave.chapter===FROSTFANG_CHAPTER) {
         storySave.frostfangIntroSeen=true;
         if(introTime<frostfangIntroSeconds) {
@@ -2106,6 +2146,16 @@ async function start() {
     if(!chapter || introTime===null || !hasStarted || menu.open || document.hidden || portalTravel) return;
     const previous=introTime;
     introTime+=dt;
+    if(storySave?.chapter===JUNGLE_CHAPTER) {
+      if(previous<theft.land && introTime>=theft.land)audio.playEffect('landSoft',.65);
+      if(previous<theft.grab && introTime>=theft.grab)audio.playEffect('hookHit',.55);
+      if(previous<theft.ignite && introTime>=theft.ignite){
+        audio.playEnemy({sound:'chatter',strength:2,rate:1.04,pan:-.1,submerged:false});
+        storySpeech.textContent='A monkey steals your jet pack and flies into the canopy.';
+      }
+      if(introTime>=theft.end)finishIntro();
+      return;
+    }
     if(storySave?.chapter===FROSTFANG_CHAPTER) {
       game.storySled?.playIntro(game.physics,introTime);
       if(previous<sledArrival && introTime>=sledArrival)audio.playEffect('landSoft',.65);
@@ -2365,7 +2415,7 @@ async function start() {
     const ore=!!game.goldshaft?.ore[tile];
     const hit=tool==='hands' ? null : tool==='shovel' ? game.shovelImpact(direction) : game.terrainImpact({x:dx,y:dy},distance);
     if(!game.dig(target.x,target.y,tool,direction,keyboard)) return;
-    digHints.clear();
+    if(hintsChoice.checked)digHints.dug(tool,material,x,y,time);
     if(game.goldshaft && hintsChoice.checked && (tool==='shovel' || tool==='pickaxe') &&
         !game.goldshaft.condition(tool))feedback.repair(game.goldshaft,time);
     if(tool!=='hands') {
@@ -2462,8 +2512,15 @@ async function start() {
     }
     if(swing.tick>=SWING_TICKS) swing=undefined;
   }
-  function useTool() {
+  function useTool(source?:AimMode) {
     if(game.dead || game.stunned || game.zipline) return;
+    // Resolve the press before the first strike, without resetting a held or queued action.
+    const nextAim=activeAim(aimSetting,source ?? aimMode);
+    if(nextAim!==aimMode) {
+      aimMode=nextAim;
+      lastPhase=-1;
+      updateAimHints();
+    }
     idleAnimation.cancel();
     handPressHandled=keyPressHandled=false;
     if(game.powder?.carried){
@@ -2554,7 +2611,7 @@ async function start() {
       }
       return;
     }
-    if(game.machinery.use(game)){
+    if(game.expedition?.city.use(game) || game.machinery.use(game)){
       keyPressHandled=true;
       swing=queuedAim=undefined;
       drillTap=false;
@@ -2628,7 +2685,7 @@ async function start() {
       }
     }
     if(code==='Space' && !held.has(code)) game.jump();
-    if(usesTool && !held.has(code)) useTool();
+    if(usesTool && !held.has(code)) useTool('keyboard');
     held.add(code);
   }
   const keyboardLabel=canvas.getAttribute('aria-label')!;
@@ -2830,8 +2887,8 @@ async function start() {
       if(!e.repeat)toggleTorch();
       return;
     }
-    if(e.code==='KeyI' && !e.ctrlKey && !e.altKey && !e.metaKey){
-      if(!e.repeat)graphics.togglePickupFrames();
+    if(debug && e.code==='KeyI' && !e.ctrlKey && !e.altKey && !e.metaKey){
+      if(!e.repeat)previewPickupFrames=!previewPickupFrames;
       return;
     }
     if(e.code==='KeyB' && !e.ctrlKey && !e.altKey && !e.metaKey && game.expedition){
@@ -2890,7 +2947,7 @@ async function start() {
   function pressCanvas(e:PointerEvent) {
     if(game.dead || controlsLocked()) return false;
     if(e.button===0) {
-      point(e);pressed=true;useTool();
+      point(e);pressed=true;useTool(e.pointerType==='mouse' ? 'mouse' : 'keyboard');
     } else if(e.button===2 && e.pointerType==='mouse' && aimMode==='mouse') {
       mouseJetHeld=true;idleAnimation.cancel();
     } else return false;
@@ -3241,6 +3298,7 @@ async function start() {
     const coinsBefore=game.expedition?.purse.coins ?? 0;
     const findsBefore=game.expedition?.relics.size ?? 0;
     while(acc>=STEP) {
+      if(watchingRaft()){priorPosition=game.player.translation();acc-=STEP;continue;}
       if(advanceBossIntro()){
         acc-=STEP;
         continue;
@@ -3272,13 +3330,34 @@ async function start() {
         game.step(0);
         if(!game.bossEnding){
           playingEnding=undefined;
-          if(ending.id==='wizard' && game.castle)saveStory();
+          if(game===storyGame)saveStory();
         }
         if(age<.35 && ending.age>=.35)audio.playEffect('portalWarp',.68);
         if(age<burstAt && ending.age>=burstAt){
           audio.playEffect('thunder',ending.id==='demon' ? .92 : .55);
           audio.playEffect('portalBlink',.84);
         }
+        priorPosition=game.player.translation();
+        acc-=STEP;
+        continue;
+      }
+      if(game.expedition?.city.busy){
+        const {city}=game.expedition,t=city.age;
+        if(!t){
+          clearInput();
+          skipIntroButton.lastChild!.textContent=' Skip';
+          skipIntroButton.hidden=false;
+          audio.playEffect('plateClick');
+        }
+        game.step(0);
+        flowFrame++;
+        const crossed=(s:number)=>t<s && city.age>=s;
+        if(crossed(.35))audio.playEffect('gateCreak');
+        if(crossed(1.7)||crossed(3.6)||crossed(5.5)||crossed(7.2))audio.playEffect('waterEnter',.95,false,{rate:.63});
+        if(crossed(7.6)||crossed(8.9)||crossed(10.3))audio.playEffect('chain',.84);
+        if(crossed(8.5))audio.playEffect('gateCreak');
+        if(crossed(11.5)){audio.playEffect('latch');audio.puzzle('solved');}
+        if(city.opened){skipIntroButton.hidden=true;skipIntroButton.lastChild!.textContent=' Skip intro';}
         priorPosition=game.player.translation();
         acc-=STEP;
         continue;
@@ -3474,7 +3553,13 @@ async function start() {
         }
       }
       if(river && !game.dead){
-        if(!riverStage && river.stage && [142,145,146].includes(river.id)){
+        if(!riverStage && river.stage && river.id===146){
+          splash(22.5,25,1,true,3,-8);
+          confirmResult('bloom',river.pads[0]);
+        }
+        if(river.id===146 && riverStage===1 && river.stage===2 && !game.hasKey && game.key)
+          showResult('garden-key',game.key);
+        if(!riverStage && river.stage && river.id===142){
           playWorldEffect('woodThud');
           audio.puzzle('progress',game.inWater);
         }
@@ -3485,7 +3570,7 @@ async function start() {
           }else if(river.id===147 || river.id===143){
             audio.playEffect(river.id===147?'lockSnap':'woodThud',.75);
             audio.puzzle('progress');
-          }else if(river.id===145)confirmResult('ribs',{x:45,y:29});
+          }
         }
         if(river.id===147 && game.key && keyY && keyY>26.85 && game.key.y===26.85 && !game.hasKey)
           confirmResult('cage',game.key);
@@ -3561,7 +3646,25 @@ async function start() {
         } else if(trial.kind!=='basin' && ((trial.open && !wasOpen) || (trial.released && !wasReleased)))playWorldEffect('plateClick');
       }
       if(pass){
-        if(!passReleased && pass.released) playWorldEffect(pass.id===125?'landHard':'plateClick');
+        if(!passReleased && pass.released){
+          if(pass.id===125){
+            const {left,right,bottom,bank}=hangingDrift;
+            playWorldEffect('woodThud');
+            burst(left-.5,bank+1,'wood');
+            for(let x=left;x<right;x+=4)burst(x,bottom-.5,'wood');
+          }else playWorldEffect('plateClick');
+        }
+        if(pass.fallingSnow && time>=nextSnowPowder){
+          const {left,right,bottom}=hangingDrift;
+          const y=bottom-pass.driftDistance;
+          snowPowder(left,y,4);
+          snowPowder(right,y,-4);
+        }
+        if(pass.id===125 && !passOpen && pass.open){
+          const {left,right,bank}=hangingDrift;
+          playWorldEffect('landHard');
+          for(let x=left;x<right;x+=2)snowPowder(x,bank,x<(left+right)/2 ? 6 : -6);
+        }
         if(pass.id===121 && lit!==pass.lit.size){
           playWorldEffect('waterEnter');
           audio.puzzle('progress',game.inWater);
@@ -3703,8 +3806,7 @@ async function start() {
         const impact=game.webs.impact;
         if(impact) {
           playWorldEffect('hookHit',impact.position,.65);
-          flashImpact(impact.position.x,impact.position.y,.36);
-          impactFlash.material.color.setHex(impact.snare ? 0xe6b8ff : 0xf0f0ee);
+          spiderWebs.burst(impact,time);
         }
         const stolen=game.stolenPickup;
         if(stolen && stolen!==wasStolen) {
@@ -4050,6 +4152,7 @@ async function start() {
       acc-=STEP;flowFrame++;
       if(pickupsThisFrame || game.expedition?.newReward){acc=0;break;}
     }
+    audio.flushDemolition();
     const findReward=game.goldshaft?.newFind ? game.goldshaft.notice : '';
     if(game.goldshaft && hasStarted && !menu.open){
       const mine=game.goldshaft;
@@ -4066,6 +4169,7 @@ async function start() {
       mine.notice='';
       if(mine.deposited || now>mineSaveAt){mine.deposited=false;saveMine();}
     }
+    drain.update(game);
     tomb.update(game,time,graphics.settings.shake);
     shop.update(usingPad,controlsLocked() || !hasStarted || game.dead);
     chart.button.hidden=menu.open || !hasMap();
@@ -4089,15 +4193,15 @@ async function start() {
         messageUntil=time+3.5;
       }
     }else if(loadout.button.parentNode)loadout.button.remove();
-    const smallFind=keyPickup || (game.expedition && (game.expedition.purse.coins>coinsBefore ||
-      game.expedition.relics.size>findsBefore));
+    const goldCollected=game.expedition && game.expedition.purse.coins>coinsBefore;
+    const smallFind=keyPickup || (game.expedition && game.expedition.relics.size>findsBefore);
     if(game.expedition && hasStarted && !menu.open){
       const e=game.expedition;
       if(e.newReward?.id==='crown')e.notice='';
       if(e.notice) {
         status.textContent=e.notice;
         e.notice='';messageUntil=time+2.4;
-        if(!smallFind && !game.expedition.newReward)playWorldEffect('portalBlink',game.player.translation());
+        if(!goldCollected && !smallFind && !game.expedition.newReward)playWorldEffect('portalBlink',game.player.translation());
       }
       if(now>saveAt || savedRevision!==e.revision || pickupsThisFrame || game.keyDoorOpened)saveWorld();
       if((!store && !debug && !standalone && !rehearsal || storageFailed) && !chart.button.dataset.warned){
@@ -4267,7 +4371,7 @@ async function start() {
         // Clear the raised snow lip at the bottom of the bob without moving the trigger.
         const tile=Math.floor(x)+Math.floor(pickup.y)*game.cave.width;
         const onSnow=game.cave.solid[tile-game.cave.width]===Material.Snow && !game.cave.solid[tile+game.cave.width];
-        positionPickup(marker,x,pickup.y+(onSnow ? .34 : 0),time,i,graphics.settings.pickupFrames);
+        positionPickup(marker,x,pickup.y+(onSnow ? .34 : 0),time,i,previewPickupFrames);
       }
       const dx=pickup.x-p.x, dy=pickup.y-p.y, distance=Math.hypot(dx,dy);
       if(!game.surface && !game.trial?.hoistPreview && !owned && distance<closestDistance) {
@@ -4413,12 +4517,6 @@ async function start() {
       if(game.crates.active.has(crate.collider.handle)) continue;
       removeCrateVisual(visual);crateMeshes.delete(crate);
     }
-    const carryPosition=game.carrying ? game.crates.carryPosition(game.player,game.facing) : null;
-    if(carryPosition) {
-      carryPosition.x+=renderX-p.x;
-      carryPosition.y+=renderY-p.y;
-    }
-    carryGrips.visible=!!carryPosition;
     let nearbyCrateBurning=false;
     for(const crate of game.crates.active.values()){
       let visual=crateMeshes.get(crate);
@@ -4427,10 +4525,10 @@ async function start() {
         scene.add(visual.mesh);crateMeshes.set(crate,visual);
       }
       const {mesh}=visual;
-      const carried=game.crates.carried===crate;
-      const position=carried && carryPosition ? carryPosition : crate.body.translation();
-      mesh.position.set(position.x,position.y+(game.river?.id===154 ? .15 : 0),carried ? 1.20 : .99);
-      mesh.rotation.z=carried ? 0 : crate.body.rotation();
+      if(game.crates.carried===crate)continue; // Posed with the avatar below.
+      const position=crate.body.translation();
+      mesh.position.set(position.x,position.y+(game.river?.id===154 ? .15 : 0),.99);
+      mesh.rotation.z=crate.body.rotation();
       if(crate.burnRemaining>0) {
         const nearby=Math.hypot(position.x-p.x,position.y-p.y)<8;
         nearbyCrateBurning ||= nearby;
@@ -4447,12 +4545,6 @@ async function start() {
         visual.fire.update(progress,position.x,position.y+.09);
       }
     }
-    if(carryPosition){
-      carryGrips.setMatrixAt(0,transform.makeTranslation(carryPosition.x-.245,carryPosition.y-.26,1.48));
-      carryGrips.setMatrixAt(1,transform.makeTranslation(carryPosition.x+.245,carryPosition.y-.26,1.48));
-      carryGrips.instanceMatrix.needsUpdate=true;
-    }
-    powderArt.update(game.powder,p.x,p.y,game.simulationTime,carryPosition,game.blasts);
     const nearOil=oilView.update(game.oil,p.x,p.y,game.simulationTime);
     if(nearOil && !oilAudible && !game.onFire && !portalTravel)playWorldEffect('burnIgnite',p,.65);
     oilAudible=nearOil;
@@ -4501,7 +4593,8 @@ async function start() {
     const court=chapter?.level.upper?.map.id===THRONE.id ? introTime : null;
     const sledChase=storySave?.chapter===FROSTFANG_CHAPTER ? introTime : null;
     game.positionCourtLift(court);
-    const attackTime=chapter?.outdoors && chapter.mountain===undefined && introTime!==null && court===null ? introTime-INTRO_QUIET_SECONDS : null;
+    const theftTime=chapter && storySave?.chapter===JUNGLE_CHAPTER ? introTime : null;
+    const attackTime=chapter?.outdoors && chapter.mountain===undefined && introTime!==null && court===null && theftTime===null ? introTime-INTRO_QUIET_SECONDS : null;
     const spellTime=chapter && storySave?.chapter===AMBUSH_CHAPTER && introTime!==null ? introTime-AMBUSH_SPELL_SECONDS : null;
     const packExit=chapter?.portalEscape?.kind==='pack' && portalGlimpseTime!==null && portalGlimpseTime<PORTAL_PACK_SECONDS ? chapter.portal : null;
     // The escape can begin mid-flight. Keep the miner in shot while framing the portal.
@@ -4597,6 +4690,13 @@ async function start() {
       focus=T.MathUtils.lerp(T.MathUtils.lerp(framing,THRONE.gate,pan),renderX+1,back);
       focusY=29.25-2.65*T.MathUtils.smoothstep(court,3.8,5.1)*(1-T.MathUtils.smoothstep(court,5.1,6.1));
     }
+    if(watchingRaft() && game.river?.escapeRaft){
+      const t=trail!.elapsed;
+      const weight=graphics.settings.pans ? T.MathUtils.smoothstep(t,0,ferryScene.call)*
+        (1-T.MathUtils.smoothstep(t,ferryScene.back,ferryScene.end)) : Number(t<ferryScene.back);
+      focus=T.MathUtils.lerp(follow,game.river.escapeRaft.x,weight);
+      focusY=T.MathUtils.lerp(followY,game.river.escapeRaft.y+1,weight);
+    }
     if(sledChase!==null && game.storySled) {
       const {x,y}=game.storySled;
       const returnStart=sledArrival+.88;
@@ -4660,7 +4760,7 @@ async function start() {
     endingArt.update(game.bossEnding,game.rewardReveal,entrance);
     life.update(game.rewards.drops);
     ranged.update(game);
-    extras.update(game,renderX,renderY,time,graphics.settings.pickupFrames);
+    extras.update(game,renderX,renderY,time,previewPickupFrames);
     const ruler=game.king;
     shock.update(game.dead ? undefined : game.expedition?.abyss.bell ?? ruler ?? (game.goldshaft ? game.activeBoss ?? undefined : undefined));
     discharge.update(renderX,renderY,game.lastDamage==='shock' ? game.hurtTicks : 0);
@@ -4689,7 +4789,7 @@ async function start() {
     const jetting=jetHeld() && game.jetting;
     audio.setEffectActive('drillMotor',drillRunning && !drillCutting,1,drillSubmerged);
     audio.setEffectActive('drillCut',drillCutting,1,drillSubmerged);
-    audio.setEffectActive('jetThrust',jetting);
+    audio.setEffectActive('jetThrust',jetting || theftTime!==null && theftTime>=theft.ignite && theftTime<theft.ignite+1.05);
     if(game.goldshaft){
       const rider=game.goldshaft.carts.riding;
       if(rider && Math.abs(rider.speed)>.35 && !cartFlying(rider) && !game.dead){
@@ -4699,7 +4799,7 @@ async function start() {
     }
     const overheat=game.drillCoolingDown ? game.drillHeat : 0;
     const toolHeld=itemUseHeld();
-    const watchingIntro=attackTime!==null || spellTime!==null || court!==null || sledChase!==null;
+    const watchingIntro=theftTime!==null || attackTime!==null || spellTime!==null || court!==null || sledChase!==null;
     const stroke=portalTravel || dead || watchingIntro ? null : game.swimStrokeProgress;
     const strokeWeight=stroke===null ? 0 : T.MathUtils.smoothstep(stroke,0,.13)*(1-T.MathUtils.smoothstep(stroke,.76,1));
     const reaction=spellTime!==null ? T.MathUtils.smoothstep(spellTime,-.08,.16)*(1-T.MathUtils.smoothstep(spellTime,.24,.92)) :
@@ -4707,7 +4807,11 @@ async function start() {
     const family=game===storyGame && hasStarted ? trail : undefined;
     if(family?.kind && !portalTravel && !document.hidden){
       const before=family.elapsed;
-      family.tick(game,p,dt,introTime,(sound,strength)=>playWorldEffect(sound,p,strength),cue=>dialogue.say(cue),
+      family.tick(game,p,dt,introTime,(sound,strength)=>{
+        if(sound==='childCry')audio.childCry(0);
+        else if(sound==='wizardLaugh')audio.playEffect(sound);
+        else playWorldEffect(sound,p,strength);
+      },cue=>dialogue.say(cue),
         {x:camera.position.x,y:camera.position.y-CAMERA_LIFT,halfWidth,halfHeight});
       if(family.kind==='home' && before<4){
         if(before>=0){
@@ -4757,7 +4861,7 @@ async function start() {
     const hurtFlash=portalTravel ? 0 : T.MathUtils.smoothstep(game.hurtTicks-acc/STEP,HURT_TICKS-10,HURT_TICKS-2);
     const riding=dead ? undefined : game.zipline;
     updatePulley(riding,renderX);
-    const facing=opening() || riding || pulling ? 1 : carrying || dead || game.knockdown ? game.facing : swing?.facing ??
+    const facing=theftTime!==null ? (theftTime<theft.ignite+.52 ? -1 : 1) : opening() || riding || pulling ? 1 : carrying || dead || game.knockdown ? game.facing : swing?.facing ??
       (stroke!==null && axis && !toolHeld ? Math.sign(axis) : isAiming && Math.abs(direction.x)>.06 ? Math.sign(direction.x) : game.facing);
     const poseEase=1-Math.exp(-dt*19);
     // Keep feet and collision fixed. Local X mirrors when the miner turns.
@@ -4773,8 +4877,9 @@ async function start() {
     spinTuck=curling ? T.MathUtils.lerp(spinTuck,1,poseEase) : 0;
     const swinging=game.jungle?.held && !swing && !toolHeld && !dead ? game.jungle.held : undefined;
     const vineAngle=swinging ? Math.atan2(renderX-swinging.x,swinging.y-renderY) : 0;
-    const posePitch=game.spinning || swinging || riding || pixelIdle ? 0 : pitch*(1-idleWeight);
-    crouchBlend=T.MathUtils.lerp(crouchBlend,game.crouching ? 1 : 0,poseEase);
+    const dozing=theftTime!==null && theftTime<theft.ignite;
+    const posePitch=theftTime!==null ? (dozing ? -.95 : 1.34) : game.spinning || swinging || riding || pixelIdle ? 0 : pitch*(1-idleWeight);
+    crouchBlend=dozing ? 1 : T.MathUtils.lerp(crouchBlend,game.crouching ? 1 : 0,poseEase);
     const aimDip=Math.max(0,-posePitch)/(Math.PI/2);
     const stretch=Math.max(0,posePitch)/(Math.PI/2);
     const slideDirection=Math.sign(game.slideSpeed);
@@ -4898,6 +5003,14 @@ async function start() {
       curling ? avatar.group.rotation.z-game.facing*dt*14 :
       game.knockdown ? facing*1.56*game.knockdown : posed ? 0 :
       game.stunned ? facing*(.17+.12*Math.sin(time*28)) : riding ? .16 : vineAngle*.72+ropeLean;
+    // Resolve clearance in the upright physics pose before posing the load.
+    const carryPosition=carrying ? game.crates.carryPosition(game.player,game.facing) : null;
+    carryGrips.visible=!!carryPosition;
+    if(carryPosition){
+      const crate=game.crates.carried ? crateMeshes.get(game.crates.carried)?.mesh : undefined;
+      poseCarry(avatar.group,carryGrips,carryPosition.x-p.x,carryPosition.y-p.y,curling,crate,game.river?.id===154 ? .15 : 0);
+    }
+    powderArt.update(game.powder,p.x,p.y,game.simulationTime,carryPosition ? carryGrips : null,game.blasts);
     stunStars.visible=game.stunned && !dead && !portalTravel;
     if(stunStars.visible) {
       stunStars.position.set(renderX-facing*.56*game.knockdown,baseY+1.79-.78*game.knockdown,1.34);
@@ -4958,11 +5071,7 @@ async function start() {
       }
     } else trailDistance=0;
     jetpack.pack.visible=!dead && game.owned.has('jet') && !game.swimming && !game.rolling && !game.spinning;
-    if(snaggedPack.visible) {
-      const snag=T.MathUtils.smoothstep(game.simulationTime,.3,1.15);
-      snaggedPack.position.set(16.1-1.6*snag,26.6+3*snag,.65);
-      snaggedPack.rotation.z=snag*(.45+.13*Math.sin(time*4));
-    }
+    packTheft.update(theftTime,renderX,baseY);
     const thrust=jetpack.pack.visible && game.jetting && !portalTravel;
     let clearance=2;
     if(thrust) {
@@ -5038,7 +5147,9 @@ async function start() {
     if(holdingSnowball) {armAngle=-.20;reach=.65;closed=1;}
     if(carryPosition) {
       avatar.arm.getWorldPosition(shoulder);
-      armAngle=Math.atan2(carryPosition.y-shoulder.y,Math.max(.18,Math.abs(carryPosition.x-shoulder.x)));
+      avatar.group.worldToLocal(shoulder);
+      const dx=(carryPosition.x-p.x)*facing-shoulder.x;
+      armAngle=Math.atan2(carryPosition.y-p.y-shoulder.y,Math.max(.18,Math.abs(dx)));
     }
     if(burn!==null) {
       armAngle=.62+Math.sin(burn*28)*.88*(1-soot)-soot*1.6;
@@ -5070,7 +5181,11 @@ async function start() {
     const aimed=!!swing || holdingSnowball || action==='brace' || action==='reel' || isAiming && tool!=='hands';
     // Keep the stride and free arm moving while the tool follows the aim.
     const limbs=body && aimed && !stowed ? {...body,far:pointingArm(armAngle,reach>.55)} : body;
-    if(limbs) {
+    if(theftTime!==null) {
+      avatar.pickaxe.visible=shovel.visible=bit.visible=false;
+      avatar.poseArms(undefined,dozing ? {weight:1,frontArm:.14,frontElbow:1.16,backArm:.2,backElbow:.88} :
+        {weight:1,frontArm:2.17,frontElbow:.36,backArm:1.12,backElbow:.42});
+    } else if(limbs) {
       if(stowed) avatar.pickaxe.visible=shovel.visible=bit.visible=false;
       if(!aimed) avatar.grip.rotation.z=-avatar.arm.rotation.z;
       avatar.poseArms(undefined);
@@ -5236,29 +5351,32 @@ async function start() {
       cottage.update(t);
       storyVisuals.morning(t,time);
     }
-    const speech=storyVisuals.speech;
+    const speech=storyVisuals.speech,raftLine=family?.raftLine;
     if(dead || !hintsChoice.checked)digHints.clear();
     const canThink=!speech.text && !heroLine && !controlsLocked() && !game.rolling && !game.spinning &&
       !document.hidden && !dead && hintsChoice.checked;
     const suggestedTool=canThink && digHints.current(p,time);
     const mineThought=canThink && game.goldshaft && feedback.current(time);
-    const thoughtBubble=suggestedTool ? toolThoughts[suggestedTool] : mineThought;
     const approachingLockedDoor=controlsLocked() || dead || document.hidden ? undefined : game.keyRequiredAt;
     if(approachingLockedDoor!==keyNoticeDoor) {
       keyNoticeDoor=approachingLockedDoor;
       keyNoticeUntil=time+2.25;
     }
     const keyNotice=time<keyNoticeUntil ? keyNoticeDoor : undefined;
+    const suggestRoll=game===storyGame && rollHint.update(game,p,time,canThink && !suggestedTool && !keyNotice);
+    const thoughtBubble=suggestedTool ? toolThoughts[suggestedTool] : suggestRoll ? ballThought : mineThought;
     const spokenHint=keyNotice ? (game.expedition && !game.expedition.vaultReady ?
       (game.hasKey ? 'Six seals for six bolts…' : 'Six seals and a key…') : 'You need a key') :
-      suggestedTool ? thoughts[suggestedTool].label : mineThought ? mineThought.getAttribute('aria-label')! : heroLine;
-    if(heroSpeech.textContent!==spokenHint) heroSpeech.textContent=spokenHint;
+      thoughtBubble ? thoughtBubble.getAttribute('aria-label')! : heroLine;
+    const caption=raftLine?.text ?? spokenHint;
+    if(heroSpeech.textContent!==caption) heroSpeech.textContent=caption;
     if(finale?.busy){
       const t=finale.age;
       if(t<1.7)drawSpeech("I'm sorry...",finale.origin,17.35);
       else if(t>2.65 && t<4.9)drawSpeech("Fool. He kept us silent.",finale.origin,18.9);
       else drawSpeech('',0,0);
-    }else if(keyNotice) drawSpeech(spokenHint,keyNotice.x,keyNotice.y+(game.expedition ? 4.18 : 1.65));
+    }else if(raftLine) drawSpeech(raftLine.text,raftLine.actor.x,raftLine.actor.y+2);
+    else if(keyNotice) drawSpeech(spokenHint,keyNotice.x,keyNotice.y+(game.expedition ? 4.18 : 1.65));
     else if(speech.text) drawSpeech(speech.text,speech.x,speech.y);
     else if(heroLine && !game.rolling && !game.spinning) {
       avatar.head.getWorldPosition(speaker);
@@ -5296,7 +5414,7 @@ async function start() {
     if(exploring){
       // Keep attack tells and remote mechanism reveals readable.
       const revealing=reveal.current || entrance || game.activeBoss || game.bossEnding || game.rewardReveal ||
-        game.machinery.busy || game.expedition?.abyss.busy || game.expedition?.tomb.busy;
+        game.machinery.busy || game.expedition?.city.busy || game.expedition?.abyss.busy || game.expedition?.tomb.busy;
       const target=revealing ? 0 : T.MathUtils.smoothstep(depth,5,70)*(1-torchlight);
       shadowMix ??= target;
       shadowMix+=(target-shadowMix)*(1-Math.exp(-dt*7));
@@ -5304,6 +5422,11 @@ async function start() {
       headlamp.field.begin(game.cave,camera.position.x,viewY,halfWidth,halfHeight);
       if(shadowMix>0){
         headlamp.field.molten(game.cave);
+        if(game.expedition){
+          headlamp.field.cool(60,40,6);
+          headlamp.field.fire(79.5,game.expedition.city.float.y,6);
+          headlamp.field.cool(86,33,5);
+        }
         if(game.goldshaft){
           if(game.goldshaft.loadout.artifact==='prism')headlamp.field.cool(renderX,renderY+.5,8);
           const eye=game.goldshaft.corruption.awake;
@@ -5360,7 +5483,7 @@ async function start() {
     }
     wallLights.update(game,headlamp.field,camera.position.x,viewY,halfWidth,halfHeight,time);
     scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible,
-      game.hasKey || game.keyHidden,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle,graphics.density);
+      game.hasKey || game.keyHidden,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle,graphics.density,game.expedition?.city.drop);
     worn=armourFor(game,worn);
     pixelHero.wear(worn);
     pixelHero.update(time,dt,strideSpeed,game.grounded ? 0 : v.y,game.inWater,
@@ -5375,9 +5498,9 @@ async function start() {
       const lightX=T.MathUtils.lerp(renderX,focus,lanternPan);
       const lightY=T.MathUtils.lerp(renderY+(game.rolling ? .2 : .58),focusY,lanternPan);
       // Follow the reveal with the light, including the cut on reduced motion.
-      const lightWeight=entrance ? graphics.settings.pans ? entrance.framing : 1 : 0;
+      const lightWeight=game.expedition?.city.busy ? 1 : entrance ? graphics.settings.pans ? entrance.framing : 1 : 0;
       headlamp.update(camera,T.MathUtils.lerp(lightX,camera.position.x,lightWeight),
-        T.MathUtils.lerp(lightY,camera.position.y-CAMERA_LIFT,lightWeight),1,lampDepth,game.goldshaft?.surface ?? outdoorSurface,exploring ? shadowMix : 0);
+        T.MathUtils.lerp(lightY,camera.position.y-CAMERA_LIFT,lightWeight),1,game.expedition?.city.busy ? 6 : lampDepth,game.goldshaft?.surface ?? outdoorSurface,exploring ? shadowMix : 0);
     }
     if(dt || changed) decorations.animate(time,camera.position.x,halfWidth,viewY,halfHeight,game.cave,graphics.density);
     weather.update(time,dt,game.wind,camera,viewY,snowfallChange,graphics.density);
@@ -5389,6 +5512,7 @@ async function start() {
     const prize=acquired?.at(-1);
     const showPickup=!dead && respawns===game.respawns && !portalTravel;
     if(showPickup && (prize || reward || smallFind))audio.pickup(!!(prize || reward));
+    else if(showPickup && goldCollected)audio.mineral(false,game.inWater);
     if((prize || reward) && showPickup){
       const art=prize ? (isEquipment(prize) && !usesAmmo(prize) ? prize : pickupPixels[prize]) : treasurePixels(reward!);
       const heart=reward?.id.startsWith('heart');
@@ -5413,7 +5537,7 @@ async function start() {
           else pickupEffects.flyToSlot(kind,pickupSlots[kind],x,y);
         }
         if(reward){
-          const slot=heart ? heartIcons[game.maxHearts-1] : reward.id==='bearskin' ? armour : shop.rewardSlot(reward.id);
+          const slot=heart ? heartSlot(game.maxHearts-1,game.maxHearts) : reward.id==='bearskin' ? armour : shop.rewardSlot(reward.id);
           if(slot)pickupEffects.flyToSlot('relic',slot,x,y);
         }
       }};

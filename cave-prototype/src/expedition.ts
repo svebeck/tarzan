@@ -96,8 +96,8 @@ for(const [map,world,order,after] of [[pines,'forest',forests,166],[furnace,'cas
   order.splice(index,0,map.id);
   routes.set(map.id,{...map,world,rooms:'',index});
 }
-export const setbacks=new Map<number,{items:Upgrade[];message:string}>([
-  [25,{items:['jet'],message:'The vines tore off my jet pack! I’ll have to swing across.'}],
+export const setbacks=new Map<number,{items:Upgrade[];message?:string}>([
+  [25,{items:['jet']}],
   [27,{items:['drill','jet'],message:'Sand in the motors! I’ll have to dig with my shovel.'}],
   [28,{items:['jet','gravityBoots'],message:'The tide took my gear! I’ll have to swim or use the driftwood.'}]
 ]);

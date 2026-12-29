@@ -4,7 +4,7 @@ import R from '@dimforge/rapier2d-compat';
 import {Game} from '../src/game.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {storyChapter,atStoryPortal} from '../src/story.ts';
-import {jaws,jawGap} from '../src/river-trial.ts';
+import {jaws,jawGap,riverRoot,ferryDock} from '../src/river-trial.ts';
 
 await R.init();
 const jungle=debugMaps().filter(m=>m.world==='Jungle');
@@ -30,6 +30,45 @@ test('no jungle portal checks which platforms, lifts or wheels were touched',()=
       if(g.keyDoor) g.keyDoor.restoreOpen();
       assert.equal(g.trailLocked,false,name);
     } finally { g.dispose(); }
+  }
+});
+
+test('walk from the bank onto the first lily, ride it down and walk back without jumping',t=>{
+  const map=jungle.find(m=>m.id===141);
+  for(const gear of [map.gear,[]])for(const speed of [1,.25]){
+    const g=new Game(undefined,storyChapter(map.id,gear).level);
+    t.after(()=>g.dispose());
+    const [lily,flower]=g.river.pads;
+    const foot=()=>g.player.translation().y-g.footOffset;
+    for(let i=0;i<450 && g.player.translation().x<lily.x;i++){
+      g.step(speed);
+      assert.ok(foot()>=lily.y-.01);
+    }
+    assert.ok(Math.abs(g.player.translation().x-lily.x)<.2);
+    for(let i=0;i<60;i++){
+      g.step(0);
+      assert.ok(g.grounded && Math.abs(foot()-lily.y)<.01);
+    }
+    assert.ok(lily.y<lily.base && flower.y>flower.base);
+    for(let i=0;i<90 && g.player.translation().x>16;i++)g.step(-1);
+    assert.ok(g.player.translation().x<=16 && g.grounded && foot()>25.9);
+  }
+});
+
+test('Fishbone Run leaves both pools open and a swimmer can climb out on either bank',t=>{
+  for(const [x,bank,height] of [[30,24,26],[30,38,29],[52,44,29],[52,62,30]]){
+    const g=new Game(undefined,storyChapter(145).level);
+    t.after(()=>g.dispose());
+    g.player.setTranslation({x,y:29},true);
+    for(let i=0;i<100 && !g.inWater;i++)g.step(0);
+    assert.ok(g.inWater);
+    const dir=Math.sign(bank-x);
+    for(let i=0;i<600 && g.player.translation().y<height+.75;i++){
+      const axis=dir*(bank-g.player.translation().x)>.75?dir:0;
+      g.step(axis,{vertical:1,swim:true});
+    }
+    assert.ok(!g.dead && !g.respawns && g.player.translation().y>=height+.75,
+      JSON.stringify({bank,at:g.player.translation()}));
   }
 });
 
@@ -86,7 +125,12 @@ function play(t,map,gear){
       break;
     case 142:
       walk(22,0,'cut');wait(45);
-      until(()=>p.x>68,0,-1);
+      until(()=>p.x>41,0,-1);
+      until(()=>p.x>=riverRoot.x-1.6,0);
+      g.jump();
+      until(()=>p.x>riverRoot.x+2,0);
+      assert.ok(g.grounded && Math.abs(p.x-r.pads[0].x)<3.5);
+      until(()=>r.pads[0].x===ferryDock,0,-1);
       assert.equal(g.hearts,3);
       break;
     case 143:
@@ -103,17 +147,41 @@ function play(t,map,gear){
       walk(73);jump(84,1,'swing');
       break;
     case 145:
-      walk(37,0,'cut');climb(29);jump(41);wait(60);walk(62);
+      walk(22);
+      for(const rib of r.pads){
+        jump(rib.x);wait(65);
+        assert.ok(g.grounded && Math.abs(p.y-g.footOffset-rib.y)<.01,location());
+      }
+      jump(38.85);wait(65);jump(41);wait(65);
+      assert.ok(g.hasKey,location());
+      walk(43);g.jump();
+      for(const vine of g.jungle.plan.vines)until(()=>g.jungle.held===vine,1,1,'swing');
+      walk(63,1,'swing');wait(80);
+      assert.ok(g.grounded && p.y>30 && !g.inWater,location());
       break;
     case 146:
-      walk(21,0,'cut');wait(90);
-      if(gear.length) jump(33,1,'swing');
-      else {
-        jump(27);until(()=>g.grounded,0);
-        jump(35);until(()=>g.grounded,0);
-        assert.ok(!g.jungle.held && !g.inWater,location());
-      }
-      until(()=>p.y>43.7,0);
+      walk(21.1);wait(12);
+      until(()=>{
+        if(!g.digCooldown){
+          const tile=g.digTarget(0,1,'pickaxe',true);
+          assert.deepEqual(tile,{x:21,y:28},location());
+          g.dig(tile.x,tile.y,'pickaxe',{x:0,y:1},true);
+        }
+        return !g.cave.solid[21+28*g.cave.width];
+      },0);
+      until(()=>r.stage,0);
+      walk(26);until(()=>p.y>36.76,0);
+      assert.equal(r.stage,2);
+      jump(20);wait(60);jump(15);wait(55);
+      assert.ok(g.hasKey,location());
+      walk(21);jump(26);until(()=>g.grounded,0);
+      until(()=>p.y>36.76,0);
+      g.jump();until(()=>g.jungle.held,1,1);
+      walk(39.5,1,'swing');wait(85);
+      assert.ok(g.grounded && p.y>38,location());
+      walk(41.5);jump(48);wait(65);
+      assert.ok(g.grounded && p.y>40,location());
+      jump(55);wait(60);
       break;
     case 147:
       walk(39.5,1);until(()=>r.open,0);wait(35);
@@ -179,6 +247,29 @@ function play(t,map,gear){
   assert.ok(cleared(),location());
 }
 
+test('walk straight from the opened Thorn Ferry mooring onto the player raft',t=>{
+  const game=new Game(undefined,storyChapter(142,['gravityBoots']).level);
+  t.after(()=>game.dispose());
+  game.cave.openGate(19,26,2);
+  const raft=game.river.pads[0];
+  for(let i=0;i<150 && game.player.translation().x<22;i++){
+    game.step(1);
+    assert.ok(game.player.translation().y-game.footOffset>25.9);
+  }
+  assert.ok(raft.x>23 && game.grounded && game.player.translation().x>=22);
+});
+
+test('staying crouched clears the hanging briars but hits the low root',t=>{
+  const g=new Game(undefined,storyChapter(142).level);
+  t.after(()=>g.dispose());
+  g.cave.openGate(19,26,2);
+  for(let i=0;i<150 && g.player.translation().x<22;i++)g.step(1);
+  for(let i=0;i<450 && g.hearts===3;i++)g.step(0,{vertical:-1});
+  assert.equal(g.lastDamage,'thorns');
+  assert.ok(Math.abs(g.player.translation().x-riverRoot.x)<1);
+  assert.ok(g.hearts<3);
+});
+
 test('a missed ferry comes back and swimming to the dock is also valid',t=>{
   const game=new Game(undefined,storyChapter(142).level);
   t.after(()=>game.dispose());
@@ -186,10 +277,41 @@ test('a missed ferry comes back and swimming to the dock is also valid',t=>{
   game.cave.openGate(19,26,2);
   trial.update(game,raft);
   for(let i=0;i<350;i++)trial.update(game,undefined);
-  assert.equal(raft.x,70);
-  for(let i=0;i<500;i++)trial.update(game,undefined);
+  assert.ok(raft.x>45 && raft.x<50);
+  for(let i=0;i<320;i++)trial.update(game,undefined);
+  assert.equal(raft.x,ferryDock);
+  for(let i=0;i<820;i++)trial.update(game,undefined);
   assert.equal(raft.x,23);
   assert.ok(!game.trailLocked);
+});
+
+test('Mossback Lagoon lets you collect the exposed key while the log is still hanging',t=>{
+  const g=new Game(undefined,storyChapter(143,['grapple','spin']).level);
+  t.after(()=>g.dispose());
+  const log=g.river.pads[0];
+  // Land on the left end from above, then approach the key without baiting a bite.
+  g.player.setTranslation({x:log.x-2.5,y:log.y+2},true);
+  for(let i=0;i<30;i++)g.step(0);
+  assert.ok(g.grounded && !g.hasKey);
+  for(let i=0;i<30 && !g.hasKey;i++)g.step(1);
+  assert.ok(!g.river.open && log.y===log.base);
+  assert.ok(g.hasKey && !g.keyUsed && g.trailLocked);
+});
+
+test('a fall past the last Hanging Garden platform lets the player swim back to the flower',t=>{
+  for(const gear of [[],jungle.find(m=>m.id===146).gear]){
+    const game=new Game(undefined,storyChapter(146,gear).level);
+    t.after(()=>game.dispose());
+    game.cave.openGate(21,28,1);
+    game.player.setTranslation({x:52,y:38},true);
+    for(let i=0;i<150 && !game.inWater;i++)game.step(0);
+    assert.ok(game.inWater);
+    for(let i=0;i<1000 && game.player.translation().y<26.75;i++){
+      game.step(game.player.translation().x>27.7?-1:0,{vertical:1,swim:true});
+    }
+    const p=game.player.translation();
+    assert.ok(!game.dead && !game.respawns && p.y>=26.75 && p.x<29,JSON.stringify(p));
+  }
 });
 
 test('the flower returns to the water after its rider falls off',t=>{
@@ -197,6 +319,14 @@ test('the flower returns to the water after its rider falls off',t=>{
   t.after(()=>game.dispose());
   const trial=game.river,flower=trial.pads[0];
   for(let i=0;i<120;i++)trial.update(game,flower);
+  assert.equal(flower.y,flower.base);
+  game.cave.openGate(21,28,1);
+  trial.update(game,flower);
+  assert.equal(trial.stage,0,'opening the plug alone does not water the bud');
+  for(let i=0;i<180;i++){
+    game.cave.flow();
+    trial.update(game,flower);
+  }
   assert.ok(flower.y>34);
   for(let i=0;i<60;i++)trial.update(game,undefined);
   assert.equal(flower.y,flower.base);

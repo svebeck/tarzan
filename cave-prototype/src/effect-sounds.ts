@@ -22,7 +22,7 @@ export const foleySounds={
 };
 export const effectSounds={
   ...foleySounds,
-  goldPickup:{url:new URL('./assets/audio/effects/gold-pickup.mp3',import.meta.url),gain:.52},
+  goldPickup:{url:new URL('./assets/audio/effects/gold-clink.wav',import.meta.url),gain:.44},
   crystalPickup:{url:new URL('./assets/audio/effects/crystal-pickup.mp3',import.meta.url),gain:.74},
   eelShock:{url:new URL('./assets/audio/effects/eel-shock.wav',import.meta.url),gain:.65},
   gateCreak:{url:new URL('./assets/audio/effects/gate-creak.wav',import.meta.url),gain:0.45},

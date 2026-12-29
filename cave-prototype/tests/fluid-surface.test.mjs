@@ -119,6 +119,23 @@ test('stacked wet cells have a single surface while a genuine air pocket remains
   assert.equal(edge[1].bottom,6);
 });
 
+test('thin runoff can connect to a pool but stops at a dry gap',()=>{
+  const c=channel();
+  c.floor(4,1);
+  c.fill(4,1,1);
+  c.rock(3,6);
+  c.fill(3,7,.6);
+  for(let y=4;y<=7;y++)c.fill(4,y,.08);
+  const streams=()=>c.patches().filter(p=>p.fall);
+  assert.ok(covers(streams(),4.5,6.5));
+  assert.ok(!covers(streams(),4.5,3.5));
+  c.fill(4,2,.003);
+  c.fill(4,3,.003);
+  assert.ok(covers(streams(),4.5,3.5));
+  assert.ok(c.patches().every(({surface})=>!surface || surface.every(v=>v.y<3 || v.y>=6)));
+  assert.ok(c.patches(0,true).every(p=>!p.fall));
+});
+
 test('branching water at an overhang preserves the gap and emits no internal top face', () => {
   const c=channel();
   for(let y=2;y<=7;y++) c.fill(3,y,.9);

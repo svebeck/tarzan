@@ -119,10 +119,13 @@ test('every story map has a backdrop and its portal fits the passage',()=>{
       continue;
     }
     assert.equal(frame.x,chapter.portal.x);
-    assert.ok(frame.center>frame.base && frame.scale>0 && frame.scale<=1);
-    for(let row=0;row<Math.ceil(4.5*frame.scale);row++) {
-      const tile=Math.floor(frame.x)+(Math.round(frame.base)+row)*WIDTH;
-      assert.equal(chapter.level.layout.solid[tile],Material.Air,chapter.name);
+    assert.equal(frame.center,frame.base+1.6);
+    for(let col=Math.floor(frame.x)-1;col<=Math.floor(frame.x)+1;col++) {
+      for(let row=0;row<5;row++) {
+        const y=Math.round(frame.base)+row;
+        assert.equal(chapter.level.layout.solid[col+y*WIDTH],Material.Air,
+          `${chapter.name} obstructs the full-size portal at ${col},${y}`);
+      }
     }
   }
 });

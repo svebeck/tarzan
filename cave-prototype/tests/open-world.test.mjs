@@ -538,6 +538,27 @@ function coastRoute(game,step,advance,place,heart=false){
     assert.equal(game.respawns,0);
 }
 
+function overTheHorn(game,step,advance){
+  const pos=()=>game.player.translation();
+  function run(dir,target,jumps){
+    for(let i=0;(target-pos().x)*dir>.06;i++){
+      assert.ok(i<1200,'high boughs '+JSON.stringify(pos()));
+      if(game.grounded && jumps.some(x=>(pos().x-x)*dir>=0 && (pos().x-x)*dir<.55))game.jump();
+      const foe=game.monsters.some(m=>m.hearts && !m.boss && (m.x-pos().x)*dir>0 && (m.x-pos().x)*dir<1.6 && Math.abs(m.y-pos().y)<1.6);
+      if(foe && i%21===5)game.strikeMonster({x:dir,y:0},'pickaxe',true);
+      step(foe && game.grounded?0:dir);
+    }
+  }
+  advance(240,0,{vertical:1});
+  run(-1,147,[197.2,185.5,171.2,156.5]);
+  advance(145,0,{vertical:1});
+  run(1,213,[156.8,169.6,184.8,199.5]);
+  advance(360,0,{vertical:-1});
+  run(-1,211,[]);
+  advance(45);
+  assert.ok(game.expedition.shortcuts.find(s=>s.id==='den').door.unlocked);
+}
+
 function forestRoute(game,step,advance,place,bearFirst=true,heart=true){
     const pos=()=>game.player.translation();
     const climb=n=>advance(n,0,{vertical:1});
@@ -587,10 +608,11 @@ function forestRoute(game,step,advance,place,bearFirst=true,heart=true){
     ride();
     const e=game.expedition;
     assert.deepEqual(e.checkpoint,{x:180,y:214.9});
-    cross(203.5,[game.owned.has('spin') ? 185.6 : 187.1,193.8]);
+    cross(182);
     assert.ok(game.owned.has('spin'));
     if(!bearFirst)return;
-    cross(212,[203.5,207.3]);advance(26);
+    cross(203.5,[185.6,193.8]);
+    overTheHorn(game,step,advance);
     assert.equal(e.checkpoint.x,212);
     if(e.won.has('bear'))return;
     cross(217);
@@ -628,7 +650,7 @@ function descendCanopy(game,step,advance){
       step(-1);
     }
   }
-  west(171,[213,198.5,191,179.6]);
+  west(171,[198.5,191,179.6]);
   advance(114,0,{vertical:-1});
   west(162,[169.8]);
   advance(150,0,{vertical:-1});
@@ -658,6 +680,67 @@ test('return from Silk Hollow on foot, climb the canopy and leap over Bristlebac
   });
 });
 
+function drainRoute(game,step,advance){
+  const pos=()=>game.player.translation(),city=game.expedition.city;
+  const down={vertical:-1},up={vertical:1};
+  function walk(x,input={}){
+    const d=Math.sign(x-pos().x);
+    for(let i=0;i<560 && (x-pos().x)*d>.05;i++){
+      const foe=game.monsters.some(m=>m.hearts && !m.boss && Math.abs(m.y-pos().y)<1.9 && (m.x-pos().x)*d>0 && (m.x-pos().x)*d<1.6);
+      if(i%21===5){
+        if(foe)game.strikeMonster({x:d,y:0},'pickaxe',true);
+        else if(pos().y>110){
+          const t=game.digTarget(d,0,'pickaxe',true);
+          if(t)game.dig(t.x,t.y,'pickaxe',{x:d,y:0},true);
+        }
+      }
+      step(foe?0:d,input);
+    }
+    assert.ok(Math.abs(x-pos().x)<.35,'toward '+x+' from '+JSON.stringify(pos()));
+  }
+  function descend(y){
+    for(let i=0;i<580 && pos().y>y+.88;i++)step(0,down);
+    advance(10);
+    assert.ok(Math.abs(y+.8-pos().y)<.35,'descent '+y+' '+JSON.stringify(pos()));
+  }
+  if(game.weighted)game.toggleBoots();
+  walk(79);
+  game.jump();walk(81);advance(40);
+  descend(176);walk(78);descend(159);walk(86);descend(135);
+  walk(91);descend(112);walk(80);descend(78);
+  walk(79);game.jump();walk(69);advance(40);walk(60,{vertical:1,swim:true});
+  game.toggleBoots();
+  descend(39);
+  assert.ok(city.use(game));
+  while(city.busy)step(0);
+  assert.ok(city.opened);
+  walk(71);descend(34);game.toggleBoots();walk(83,{swim:true});
+  walk(95);advance(115,0,up);advance(145,0,down);
+  walk(104);
+  assert.ok(game.oxygen>2);
+  advance(60,0,up);
+  walk(109);advance(55,0,down);walk(116);
+  assert.ok(game.expedition.relics.has('tideRune'));
+  assert.ok(game.expedition.relics.has('mask'));
+  walk(110);advance(70,0,up);walk(104);advance(75,0,up);
+  advance(90,0,down);walk(96);advance(213,0,up);
+  advance(62,0,down);walk(83);advance(70,0,up);
+  walk(71,{vertical:1,swim:true});advance(90,0,up);
+  walk(67);advance(410,0,up);
+  assert.ok(pos().y>66,'exit '+JSON.stringify(pos()));
+  assert.equal(game.respawns,0);
+}
+
+test('on foot from the cottage to the Tide rune through the mine, canopy, coast and Great Drain',()=>{
+  fromMine((game,step,advance,place)=>{
+    backToCamp(game,step,advance,place);
+    forestRoute(game,step,advance,place,true);
+    descendCanopy(game,step,advance);
+    coastRoute(game,step,advance,place);
+    drainRoute(game,step,advance);
+  });
+});
+
 function backFromCoast(game,step,advance){
   const pos=()=>game.player.translation();
   for(let i=0;pos().x<141;i++){
@@ -673,19 +756,21 @@ function backFromCoast(game,step,advance){
 }
 
 for(const [seed,bearFirst,hearts,cache] of [[1479,true,true,false],[42,false,false,false],[42,false,true,true]]){
-  test(`opening guardians on seed ${seed}, ${bearFirst?'bear':'captain'} first, ${hearts?(cache?6:5):3} hearts`,()=>{
+  test(`opening guardians on seed ${seed}, ${bearFirst?'bear':'captain'} first, ${hearts?(cache?3:2):0} hidden hearts`,()=>{
     fromMine((game,step,advance,place)=>{
       backToCamp(game,step,advance,place);
       forestRoute(game,step,advance,place,bearFirst,hearts);
       descendCanopy(game,step,advance);
       coastRoute(game,step,advance,place,cache);
-      assert.equal(game.maxHearts,hearts?(cache?6:5):3);
+      const base=hearts?(cache?6:5):3;
+      assert.equal(game.maxHearts,base+(bearFirst?3:2));
       if(!bearFirst){
         backFromCoast(game,step,advance);
         forestRoute(game,step,advance,place,true,false);
       }
       const order=bearFirst?['bear','captain']:['captain','bear'];
       assert.deepEqual([...game.expedition.won],['webSpider',...order]);
+      assert.equal(game.maxHearts,base+3);
       assert.equal(game.respawns,0);
     },seed,hearts);
   });
@@ -718,7 +803,7 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     assert.equal(place(),'Castle gate');
     while(step(-1).x>282) {}
     assert.equal(place(),'Castle dungeons');
-    assert.equal(game.hearts,4);
+    assert.equal(game.hearts,5);
 
     // Leave the underground gallery and enter the well just east of the drawbridge.
     ascendStairs();

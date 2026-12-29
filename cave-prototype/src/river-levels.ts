@@ -4,7 +4,7 @@ import {Material as M, WIDTH, HEIGHT, ridge} from './generator.ts';
 import {environmentLevel} from './environments.ts';
 import type {JunglePlan} from './jungle-levels.ts';
 import type {Upgrade} from './upgrades.ts';
-import {RiverTrial} from './river-trial.ts';
+import {RiverTrial,briars,gardenBeds,ferryWidth,ferryStart} from './river-trial.ts';
 
 // IDs are saved chapter IDs. Each river has its own cross section and route.
 export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
@@ -55,16 +55,20 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       exitY=33;j.exit=73;
       break;
     case 142:
-      j.objective='Cut the mooring and board the raft. Duck under the red briars.';
+      j.objective='Cut the mooring. Duck under the briars and jump over the thorny root.';
       bank(20,26);slope([[20,19],[25,19],[32,17],[39,18],[46,20],[54,17],[65,20],[71,19],[73,19]],M.Bedrock);
       j.pools.push([20,73,25]);bank(WIDTH,26);
-      curtain(19,26,30);trial.pad('raft',23,26,7);
-      for(const x of [34,52,61]) fill(x,x+3,28,33,M.Wood);
+      curtain(19,26,30);
+      trial.pad('raft',ferryStart,26,ferryWidth);
+      // Only the escape scene brings the second raft into the river.
+      trial.pad('raft',ferryStart+ferryWidth+.5,26,ferryWidth);
+      trial.escapeRaft!.hearts=0;
+      for(const x of briars) fill(x,x+3,28,33,M.Wood);
       enemy('piranha',45,23,17);ladder(20,19,26,true);ladder(73,19,26);
       j.exit=81;
       break;
     case 143:
-      j.objective='Bait a bite beside the hanging log. Jump onto the log to reach the nest.';
+      j.objective='Take the key on the hanging log. A crocodile bite can lower it.';
       bank(14,26);slope([[14,26],[18,29],[23,26],[25,26]]);pool(25,54);bank(WIDTH,34);
       fill(25,29,24,26,M.Wood);
       enemy('crocodile',32,24.5,3);enemy('piranha',44,23,6);
@@ -85,22 +89,34 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
       vine(77,35,26);ladder(81,19,27);exitY=27;
       break;
     case 145:
-      j.objective='Cut a rib loose. Cross its spine to the key or follow the lower ribs through the fish.';
-      bank(24,26);pool(24,58,18);bank(WIDTH,30);
-      curtain(23,26,34);curtain(18,26,31);
-      fill(38,44,18,29);fill(50,53,18,24);fill(40,43,29,31,M.Foundation);
-      ladder(38,18,29);ladder(44,18,29,true);ladder(58,18,30);
-      vine(47,39,29);vine(54,40,28);key(41,31);
+      j.objective='Jump across the exposed ribs to the key on the island.';
+      j.afterKey='Swing across the second pool. The ladders lead back out of the water.';
+      bank(24,26);pool(24,62,18);
+      slope([[62,30],[64,30],[67,32],[70,32]]);bank(WIDTH,32);
+      trial.pad('rib',27.5,26.5,3);trial.pad('rib',33.5,28,3);
+      fill(38,44,18,29);fill(40,43,29,31,M.Foundation);
+      fill(49,54,18,21);fill(50,53,21,23);
+      ladder(24,18,26,true);ladder(38,18,29);ladder(44,18,29,true);ladder(62,18,30);
+      vine(47,39,29);vine(56,42,28);key(41,31);
       enemy('piranha',30,22,5);enemy('piranha',48,22,3);
-      j.exit=69;exitY=30;
+      j.exit=75;exitY=32;
       break;
     case 146:
-      j.objective='Cut through the vines. Ride the white flower up to the ledge.';
-      bank(22,26);pool(22,41);bank(WIDTH,43);
-      curtain(19,26,30);
-      fill(16,19,29,30,M.Wood);
-      vine(26,42,26);trial.pad('flower',35.5,26.5,8);trial.pad('lily',27,25.6,4);
-      ladder(22,19,26,true);ladder(35,19,26.5);j.exit=53;exitY=43;
+      j.objective='Break the striped plug overhead to water the bud.';
+      j.afterKey='Ride the flower back up and swing east across the hanging gardens.';
+      bank(24,26);pool(24,54);bank(WIDTH,41);
+      // Reach the cistern from below, then double back over its roof for the key.
+      fill(0,23,29,37);fill(16,22,29,35,M.Air);
+      fill(15,21,28,29,M.Foundation);fill(21,22,28,29,M.Wood);
+      fill(22,23,28,29,M.Foundation);fill(13,17,37,38,M.Foundation);
+      key(15,38);supply('pickaxe',14);
+      trial.pad('bloom',25.9,26,5);
+      ladder(24,19,26,true);ladder(28.39,19,26);
+      vine(32,47,34);
+      for(const {left,right,top} of gardenBeds)fill(left,right,top-2,top,M.Foundation);
+      j.props.fern.push([17,37],[38,38],[49,40]);
+      enemy('piranha',42,22,7);
+      j.exit=64;exitY=41;
       break;
     case 147:
       j.objective='Stand under the cage. Dodge when the monkey throws so the coconut breaks it.';
@@ -215,6 +231,16 @@ export function riverLevel(id:number,name:string,gear:readonly Upgrade[]) {
   for(const [a,b,y,top,m] of patches) for(let row=y;row<top;row++) {
     const start=row*WIDTH+a,end=row*WIDTH+b;
     solid.fill(m,start,end);water.fill(0,start,end);swamp!.fill(0,start,end);
+  }
+  if(id===146){
+    // A finite volume above the swamp's water table. Only the wooden plug gives way.
+    for(let y=29;y<34;y++)water.fill(1,16+y*WIDTH,22+y*WIDTH);
+    // The runner drinks the spill just above the reflected swamp surface.
+    level.layout.drains=[{x:23,y:26},{x:23,y:27}];
+    reinforceFloor(level.layout,15,21,28,29);
+    reinforceFloor(level.layout,22,23,28,29);
+    reinforceFloor(level.layout,19,24,24,26);
+    for(const {left,right,top} of gardenBeds)reinforceFloor(level.layout,left,right,top-2,top);
   }
   if(id===155)reinforceFloor(level.layout,35,40,24,26);
   return chapter;

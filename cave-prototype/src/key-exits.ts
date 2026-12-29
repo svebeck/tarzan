@@ -27,10 +27,13 @@ export function buildKeyExit(chapter:StoryChapter,id:number) {
   // Embed the moving gate in fixed terrain. The exit can be reached by
   // walking through the gate, including on maps where flight and digging
   // make the outside of its shelter accessible.
-  for(let y=floor-1;y<=Math.min(floor+4,HEIGHT-1);y++) {
-    for(let x=left;x<=right;x++) {
+  // Raise the vault over the crest, keeping the lintel against the door.
+  for(let x=left;x<=right;x++) {
+    const offset=Math.abs(x-column);
+    const roof=floor+(offset<=2 ? 5 : 4);
+    for(let y=floor-1;y<=Math.min(roof,HEIGHT-1);y++) {
       const i=x+y*WIDTH;
-      solid[i]=x===wall || y===floor-1 || y===floor+4 ? Material.Bedrock : Material.Air;
+      solid[i]=x===wall || y===floor-1 || y===roof || (offset===2 && y===floor+4) ? Material.Bedrock : Material.Air;
       water[i]=lava[i]=0;
       if(swamp)swamp[i]=0;
     }

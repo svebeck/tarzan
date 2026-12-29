@@ -86,6 +86,9 @@
   #explorer-map .royal-journal .pages button{padding:3px}
   #explorer-map .royal-journal .badges:has(:nth-child(7)) button{font-size:11px;gap:2px}
 }
+@media(max-width:520px) and (max-height:500px){
+  #explorer-map .royal-journal .badges button{flex-direction:column;gap:2px}
+}
 @media(max-width:680px){
   #explorer-map small,#explorer-map header strong{display:none}
   #explorer-map footer{justify-content:center}

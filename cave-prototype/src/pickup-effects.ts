@@ -249,12 +249,12 @@ export class PickupEffects {
     effect.root.visible=true;
   }
 
-  flyToSlot(kind:Upgrade|'key'|'relic'|'life'|'ore',slot:HTMLElement,x:number,y:number,sprite?:HTMLCanvasElement,glow?:string) {
+  flyToSlot(kind:Upgrade|'key'|'relic'|'life'|'container'|'ore',slot:HTMLElement,x:number,y:number,sprite?:HTMLCanvasElement,glow?:string) {
     const icon=slot.querySelector<HTMLCanvasElement>('canvas.better-tool') ?? slot.querySelector('canvas');
     if(!icon) return;
     const bounds=icon.getBoundingClientRect();
     if(!bounds.width) return;
-    const duration=kind==='ore' ? 510 : kind==='life' ? 450 : 820;
+    const duration=kind==='container' ? 1240 : kind==='ore' ? 510 : kind==='life' ? 450 : 820;
     // The slot stays filled. A separate sprite can pass over the hints and
     // toolbar without inheriting button clipping or disabled styles.
     const copy=icon.cloneNode() as HTMLCanvasElement;
@@ -264,7 +264,7 @@ export class PickupEffects {
     copy.setAttribute('aria-hidden','true');
     Object.assign(copy.style,{left:bounds.left+'px',top:bounds.top+'px',
       width:bounds.width+'px',height:bounds.height+'px',
-      color:kind==='ore' ? glow : kind==='life' ? '#ff354d' : kind==='key' || kind==='relic' ? '#ffd34d' : upgrades[kind].color});
+      color:kind==='ore' ? glow : kind==='life' || kind==='container' ? '#ff354d' : kind==='key' || kind==='relic' ? '#ffd34d' : upgrades[kind].color});
     document.body.append(copy);
     const dx=x-bounds.left-bounds.width/2,dy=y-bounds.top-bounds.height/2;
     // Ease the arc along with the travel so it settles at the top row
@@ -272,7 +272,7 @@ export class PickupEffects {
     const lift=Math.min(104,Math.max(0,y-40)*.28);
     const size=kind==='ore' ? 1.65 : kind==='life' ? 1 : T.MathUtils.clamp(48/bounds.width,1.25,3);
     const frames=Array.from({length:31},(_,i)=>{
-      const t=i/30,travel=T.MathUtils.smoothstep(t,.08,1),arc=Math.sin(travel*Math.PI);
+      const t=i/30,travel=T.MathUtils.smoothstep(t,kind==='container' ? .34 : .08,1),arc=Math.sin(travel*Math.PI);
       const scale=T.MathUtils.lerp(size,1,travel)*(.52+.48*T.MathUtils.smoothstep(t,0,.14));
       const turn=kind==='ore' ? 0 : Math.sign(dx)*arc*16;
       return {

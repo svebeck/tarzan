@@ -75,11 +75,11 @@ export const counter=[
     {name:'Ore scanner',price:38,depth:74,benefit:'Show buried valuables within 16 m on the map.'}
   ]},
   {x:100,kind:'heart',stock:[
-    {name:'Fourth heart',price:24,depth:15,benefit:'Permanently gain one heart.'},
-    {name:'Fifth heart',price:55,depth:76,benefit:'Permanently gain one heart.'},
-    {name:'Sixth heart',price:110,depth:198,benefit:'Permanently gain one heart.'},
-    {name:'Seventh heart',price:190,depth:370,benefit:'Permanently gain one heart.'},
-    {name:'Eighth heart',price:320,depth:570,benefit:'Permanently gain one heart.'}
+    {name:'Heart upgrade 1',price:24,depth:15,benefit:'Permanently gain one heart.'},
+    {name:'Heart upgrade 2',price:55,depth:76,benefit:'Permanently gain one heart.'},
+    {name:'Heart upgrade 3',price:110,depth:198,benefit:'Permanently gain one heart.'},
+    {name:'Heart upgrade 4',price:190,depth:370,benefit:'Permanently gain one heart.'},
+    {name:'Heart upgrade 5',price:320,depth:570,benefit:'Permanently gain one heart.'}
   ]},
   {x:103,kind:'protection',stock:[
     {name:'Scuba tank',price:16,depth:46,benefit:'Double your air for flooded passages.'},
@@ -336,6 +336,7 @@ export class Goldshaft {
   enhanced(tool:string){
     return tool==='shovel' && this.shovelLevel>=2 || tool==='pickaxe' && this.pickLevel>=2;
   }
+  get guardianHearts(){return this.guardiansCleared;}
   get chestsOpened(){return this.guardiansCleared-this.unclaimed.size;}
   owns(item:MineItem){
     if('kind' in item)return this.discoveries.has(item.kind);
@@ -1246,6 +1247,7 @@ export class Goldshaft {
     }else if(cache.ruin==='temple')reward='Healing spring uncovered';
     this.award(reward,cache.gold);
     this.onTreasure?.({x:cache.x,y:cache.y+.5},0,'cache',cache.ruin ? this.ruins.find(r=>r.id===cache.id) : undefined);
+    return cache;
   }
   private award(label:string,gold:number){
     this.gold+=gold;

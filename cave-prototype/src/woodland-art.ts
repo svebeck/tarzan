@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { ART_PIXELS, snapActor } from './render-scale.ts';
 import { pixelMap } from './pixel-sheet.ts';
+import {boughs} from './high-boughs.ts';
 import { lair } from './forest-canopy.ts';
 import { glow, noise, LIQUID_FRONT } from './art.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
@@ -235,14 +236,16 @@ export function bearDen(root:T.Group,foot:{x:number;y:number}){
 
 export function canopyTrees(root:T.Group,surface:Uint8Array,anchors:Anchors){
   const s=12,left=138,bottom=88,width=96;
-  const {rect}=panel(root,left+width/2,bottom,-1.2,width,56,s);
+  const {rect}=panel(root,left+width/2,bottom,-1.2,width,72,s);
   // Sink each root flare to the downhill edge of its trunk.
   const bases=surface.map((_,x)=>Math.min(...surface.subarray(Math.max(0,x-3),x+4)));
   const {supportTree,brace,crown}=forestPainter((x,y,w,h,tint)=>rect(x-left*s,y-bottom*s,w,h,tint),bases,s);
-  for(const [x,y] of [[150,133],[163,136],[172,124],[180,127],[192,128],[202,125],[214,128],[224,136],[231,132]]){
+  for(const [x,y] of [[150,151],[163,154],[172,141],[180,152],[192,154],[202,151],[214,148],[224,136],[231,132]]){
     supportTree(x*s,y*s);
   }
-  crown(154*s,135*s);
+  for(const [a,b,y] of boughs)timberWalk(root,{left:a,right:b,y:y-96,bridge:false},anchors,surface.length);
+  for(const x of [150,163,180,192,202])crown(x*s,(x===163||x===192?154:152)*s);
+  for(const [a,b,y] of boughs)brace((a+b)*.5*s,(y-96+.32)*s,(b-a)*.44*s);
   lairRecess(root);
   bearDen(root,lair);
   // Paint each cuttable section independently so holes follow the pickaxe.

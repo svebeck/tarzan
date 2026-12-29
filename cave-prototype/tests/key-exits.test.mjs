@@ -10,7 +10,7 @@ await RAPIER.init();
 test('all keyed exits have a physical door on their approach',()=>{
   const exits=debugMaps().filter(map=>map.id!==null)
     .map(map=>storyChapter(map.id,map.gear)).filter(chapter=>chapter.level.keyDoor);
-  assert.equal(exits.length,38);
+  assert.equal(exits.length,40);
   for(const chapter of exits) {
     const {layout,keyDoor}=chapter.level, direction=Math.sign(chapter.portal.x-keyDoor.x);
     const spawn={x:keyDoor.x-direction*1.35,y:keyDoor.y+.81};

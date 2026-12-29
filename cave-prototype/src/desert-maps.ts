@@ -247,9 +247,12 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       pool(14,32,12,16);
       climb(47.7,12,26);climb(53,12,26);climb(15.5,12,21);
       ruin(12,45,12,6,true);
-      rect(17,19,20,21);
+      rect(16,20,20,21);
       dunes([[14,26],[20,30],[25,26],[30,26],[37,31],[40,31],[46,26],
         [56,26],[62,29],[66,29],[74,26]]);
+      // Keep a solid cap under the dunes above the exit.
+      rect(16,20,23,26,M.Air);
+      rect(15,21,26,27);
       profile(solid,23,18,[1,1,2,2,3,2,2,1],M.Air);
       profile(solid,39,18,[-1,-1,-2,-2,-1],M.Bedrock);
       guard('cactus',27,28);

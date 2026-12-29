@@ -141,7 +141,7 @@ export function mountainLevel(pass:number):{level:AuthoredLevel;portal:{x:number
   }
   if(pass===2) {
     // The den opens onto the ridge, with headroom for a jump past the troll.
-    const ceiling=[51,52,52,52,51,50,46,46];
+    const ceiling=[51,52,52,52,52,51,50,46];
     const summit=[53,54,55,56,57,58,58,57];
     for(let i=0;i<ceiling.length;i++) {
       const x=88+i,top=summit[i];

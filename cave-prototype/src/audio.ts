@@ -6,7 +6,7 @@ import {enemySample,enemySampleRate,type EnemySample} from './enemy-sounds.ts';
 import type {Game} from './game.ts';
 import {battleMusic,type Theme} from './score.ts';
 import {caveAccent} from './foley.ts';
-import {BackgroundMix,peakCurve} from './audio-mix.ts';
+import {BackgroundMix,DemolitionMix,peakCurve} from './audio-mix.ts';
 
 const sounds={
   ...effectSounds,
@@ -389,11 +389,16 @@ export class GameAudio {
     }
   }
 
-  // A low rolling impact plus a rougher band audible on small speakers.
-  demolition(radius:number,gain:number){
+  demolition=new DemolitionMix();
+  flushDemolition(){
+    const cue=this.demolition.flush(this.context?.currentTime ?? 0);
+    if(!cue || !this.context || this.paused || this.muted)return;
+    if(cue.kind==='fuse')return this.playEffect('steamHiss',cue.gain,cue.submerged);
+    const {radius,gain,secondary}=cue;
     const force=Math.min(1,radius/5);
-    this.playEffect('grenade',gain,false,{rate:1.16-.37*force});
-    if(radius>=3 && gain>.1){
+    // Let the first rumble carry the chain. Later bursts add a short crack.
+    this.playEffect('grenade',gain,false,secondary ? {rate:1.12,fadeAfter:.12} : {rate:1.16-.37*force});
+    if(!secondary && radius>=3 && gain>.1){
       this.rumble(.45+.45*force,gain*.78*force);
       this.playEffect('landHard',gain*.56,false,{delay:.16,rate:.76});
     }
@@ -546,6 +551,8 @@ export class GameAudio {
 
   clearEffects() {
     this.lastPuzzle=this.lastSolve=-Infinity;
+    this.demolition=new DemolitionMix();
+    this.nextMineral=0;
     this.background?.reset();
     this.nextAccent=4+Math.random()*5;
     this.ambience=new EnemyAmbience();

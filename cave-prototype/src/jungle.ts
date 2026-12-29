@@ -14,7 +14,6 @@ export class Jungle {
   // Like dug terrain, cut bushes stay gone through a respawn. A new level
   // gets a fresh set without modifying the shared map definition.
   readonly thorns:Set<Point>;
-  growth=1;
   held?:Vine;
   private radius=0;
   private slack=0;
@@ -25,7 +24,6 @@ export class Jungle {
 
   constructor(plan:JungleFeatures) {
     this.plan=plan;
-    if(plan.id===146)this.growth=0;
     this.thorns=new Set(plan.thorns);
   }
 
@@ -51,7 +49,7 @@ export class Jungle {
     if(!free || vertical<0) { this.release();return; }
     if(!this.held && vertical>0) {
       this.held=this.plan.vines.find(vine=>!(this.cooldown && vine===this.released) &&
-        Math.abs(p.x-vine.x)<.69 && p.y<vine.y-1.6 && p.y+.65>=vine.y-vine.length*this.growth);
+        Math.abs(p.x-vine.x)<.69 && p.y<vine.y-1.6 && p.y+.65>=vine.y-vine.length);
       if(this.held) {
         this.radius=Math.hypot(p.x-this.held.x,p.y-this.held.y);
         this.slack=0;this.recoil=Math.min(3,Math.max(0,-v.y*.3));

@@ -84,6 +84,31 @@ for(const equipped of [false,true]) {
   });
 }
 
+test('holding back brakes both Twinjaw slides without stepping uphill',t=>{
+  for(const brake of [1,.5]){
+    const {game,until,wait}=play(t,switchback.id,true);
+    function descend(direction,from,to){
+      until(p=>(p.x-from)*direction>=0,direction);
+      const entrySpeed=direction*game.player.linvel().x;
+      let p=game.player.translation();
+      for(let i=0;i<100 && (to-p.x)*direction>0;i++){
+        game.step(-direction*brake,{swim:brake===.5});
+        const next=game.player.translation();
+        assert.ok((next.x-p.x)*direction>0 && next.y<=p.y,JSON.stringify({p,next}));
+        p=next;
+      }
+      assert.ok((p.x-to)*direction>=0);
+      assert.ok(direction*game.player.linvel().x<entrySpeed);
+    }
+    descend(-1,59.5,53);
+    until(p=>p.x<43.5,-1);
+    wait(25);
+    assert.ok(game.hasKey);
+    descend(1,51,56.5);
+    assert.equal(game.wheelsLit,2);
+  }
+});
+
 test('Missing the millrace launch leaves a safe route back to the ladder',t=>{
   const route=play(t,millrace.id,false);
   const {game,until,wait}=route;

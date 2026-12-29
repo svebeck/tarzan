@@ -3,7 +3,8 @@ import {dressFamily} from './emberdeep.ts';
 import {raiderPart,raidTroll} from './raider-sprites.ts';
 import {panel} from './woodland-art.ts';
 import {palette as c} from './pixel-palette.ts';
-import {beat,call,isEscapeKind,reply,type Moment,type FamilyTrail} from './family-trail.ts';
+import {briars,ferryDock} from './river-trial.ts';
+import {beat,call,ferryScene,isEscapeKind,reply,type Moment,type FamilyTrail} from './family-trail.ts';
 import type {EscapeKind} from './family-escape.ts';
 
 type Actor=Omit<ReturnType<typeof raidTroll>,'knees'>;
@@ -105,21 +106,51 @@ export function familyArt(parent:T.Group,person:(tunic:number,hair:number,size:n
     const clue=kind==='pipes' ? dungeon(root) : undefined;
     return {root,update(trail:FamilyTrail,p:Point) {clue?.(Math.max(0,trail.elapsed),p);}};
   }
+  function paddle(root:T.Group) {
+    const oar=group(root);
+    const {rect:r}=tile(oar,0,-1.62,.02,8,42);
+    r(2,1,4,41,c.k);r(3,3,2,38,c.B);r(3,14,1,26,c.E);
+    r(0,1,8,11,c.k);r(1,0,6,14,c.k);r(1,2,6,9,c.B);
+    r(2,1,4,12,c.c);r(2,2,1,9,c.E);r(3,14,2,2,c.y);
+    const foam=tile(root,0,0,.52,20,6);
+    foam.rect(0,0,17,1,c.a);foam.rect(3,1,16,1,c.l);
+    foam.rect(5,2,6,1,c.w);foam.rect(2,4,2,2,c.l);foam.rect(15,3,2,1,c.w);
+    return (active:boolean,x:number,y:number,phase:number)=>{
+      oar.visible=active;
+      foam.mesh.visible=active && Math.cos(phase)>.1;
+      if(!active)return;
+      oar.rotation.z=-.49*sin(phase);
+      oar.position.set(x,y+.72-.17*Math.cos(phase)+.44/7,.44);
+      foam.mesh.position.set(x+1.4*sin(oar.rotation.z)-.15,y-.84+.52/7,.52);
+    };
+  }
   function escapeCast() {
     const root=group(parent,0,0,.98);
     const {robe,staff,hat,bare}=wizard(root);
     const {mum,kid}=family(root);
     const actors=[mum,kid,...pack(root)];
+    const oars=[paddle(root),paddle(root)];
+    const duck=(x:number)=>briars.some(u=>x>u-1 && x<u+4);
     return {root,update(trail:FamilyTrail) {
       const time=Math.max(0,trail.elapsed);
       const party=trail.escapeActors;
       const leader=party[0];
+      const ferry=trail.kind==='briars' && leader.motion==='deck';
+      const rowing=ferry && time>0 && leader.x<ferryDock+2.6;
+      const laugh=ferry && time>ferryScene.laugh && time<ferryScene.back;
+      const stroke=time*6.8;
+      oars.forEach((draw,i)=>{
+        const troll=party[3+i*2];
+        draw(rowing,troll.x+.24,troll.y,stroke+i*.25);
+      });
       robe.visible=(leader.scale ?? 1)>.02;
       robe.position.set(leader.x,leader.y-(leader.motion==='swim'?.92:0),0);
       const size=leader.scale ?? 1;
-      robe.scale.set(size*(leader.face??1),size*(leader.motion==='deck'?.69:1),size);
+      const height=ferry && duck(leader.x) ? .49 : leader.motion==='deck' ? .69 : 1;
+      robe.scale.set(size*(leader.face??1),size*height,size);
       robe.rotation.z=leader.tilt ?? (leader.motion==='swim'?-.42:0);
-      staff.rotation.z=leader.motion==='deck' ? -.82 : .13*sin(time*11);
+      if(laugh)robe.rotation.z=-.1+.08*sin(time*21);
+      staff.rotation.z=ferry ? -.28 : leader.motion==='deck' ? -.82 : .13*sin(time*11);
       const sneeze=trail.kind==='sneeze' ? Math.sin(Math.PI*ease(time,.45,1.4)) : 0;
       hat.position.set(.06+.31*sneeze,1.86+1.15*sneeze,.13);
       hat.rotation.z=-1.38*sneeze;
@@ -137,9 +168,16 @@ export function familyArt(parent:T.Group,person:(tunic:number,hair:number,size:n
           actor.legs[0].rotation.z=-1.24;
           actor.legs[1].rotation.z=-.92;
           actor.group.position.y-=.13;
-          actor.group.scale.y*=.82;
+          actor.group.scale.y*=ferry && duck(x) ? .72 : .82;
         }
-        if(hanging || swimming || seated && i>1) {
+        if(rowing && i>1) {
+          const pull=.48*sin(stroke+(i-2)*.125);
+          actor.group.rotation.z+=.14*pull;
+          actor.arms[0].rotation.z=1.48-pull;
+          actor.arms[1].rotation.z=.74-pull;
+        } else if(ferry && i===1 && time>0 && time<ferryScene.laugh){
+          actor.arms[1].rotation.z=2.45+.36*sin(time*16);
+        } else if(hanging || swimming || seated && i>1) {
           actor.arms[0].rotation.z=1.65+.42*sin(phase*12);
           actor.arms[1].rotation.z=1.55-.42*sin(phase*12);
         } else if(motion==='jump') {

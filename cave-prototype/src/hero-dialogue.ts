@@ -98,10 +98,10 @@ const lines={
     wayfarer:"Too close. I'll keep a gap and throw snow.",
     tinkerer:"Long arms. Longer grappling hook. Round two!"
   },
-  snagged:{
-    hearthkeeper:"Those vines tore off my pack! Hold tight, little one.",
-    wayfarer:"Lost my pack to the canopy. Time to swing.",
-    tinkerer:"My jet pack! Those vines pulled the bolts clean out."
+  monkeyTheft:{
+    hearthkeeper:"Hey! That monkey took my jet pack!",
+    wayfarer:"There goes my jet pack. Good thing there are vines.",
+    tinkerer:"That monkey knows how to fly my jet pack?!"
   },
   swamp:{
     hearthkeeper:"Snow in my boots and now a swamp? Pass me a vine.",

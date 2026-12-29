@@ -1,3 +1,6 @@
+import {buildDrain} from './great-drain.ts';
+import {growHighBoughs} from './high-boughs.ts';
+import {divideRegions,linkEquipmentRoutes} from './expedition-regions.ts';
 import {coastalPass} from './coastal-pass.ts';
 import {foundry,carveBorerGallery} from './iron-centipede.ts';
 import {firstDescent} from './first-descent.ts';
@@ -68,6 +71,7 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
     if(x<287 || x>=315) return y>=119 ? 'Battlements' : 'Royal chambers';
     return y<114 ? 'Throne room' : 'Battlements';
   }
+  if(x>=143 && x<=215 && y>=131)return y>144 ? 'Sunlit crown' : 'Windfall branches';
   if(x>=146 && x<=237 && y>=109)return x<178 ? 'Crown walk' : x<210 ? 'High boughs' : 'Bristleback’s lair';
   if(x>=319 && x<384 && y>=73 && y<89){
     if(x<333)return 'Sand vault';
@@ -99,8 +103,8 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35;
-export const worldVersion=35;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38;
+export const worldVersion=38;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
@@ -622,7 +626,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   };
   if(version>=12){
     if(version>=30){
-      level.pickups!.push({kind:'spin',...forestSpin},
+      level.pickups!.push({kind:'spin',x:version>=37 ? forestSpin.x : 200,y:forestSpin.y},
         {kind:'bow',x:172.5,y:111.82},{kind:'bombs',x:68.5,y:96.82});
       enemy('crab',74,surface[74],2);
       enemy('pirate',107,surface[107],1);
@@ -679,6 +683,9 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
         if(layout.solid[i]===M.Stone && !layout.reinforced?.has(i))layout.solid[i]=M.Blaststone;
       }
     }
+    if(version>=36)divideRegions(level);
+    if(version>=37){growHighBoughs(level);linkEquipmentRoutes(level);}
+    if(version>=38)buildDrain(level);
     return {surface:level.surface!,level};
   }
   return {surface,level};
