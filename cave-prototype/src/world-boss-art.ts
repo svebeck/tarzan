@@ -8,6 +8,9 @@ import {deathFinish,fallPose,topple} from './death-art.ts';
 import {islandEnemy} from './island-enemies.ts';
 import {desertEnemy} from './desert-enemies.ts';
 import type {PatrolMonster,WorldBoss} from './patrol-monster.ts';
+import {beam,timberPost,lashing} from './timber-art.ts';
+import {flagship} from './ship-art.ts';
+import {snapPixel} from './render-scale.ts';
 import {panel} from './woodland-art.ts';
 import {bristleback} from './bristleback-art.ts';
 
@@ -221,17 +224,15 @@ export function driftwoodArt(scene:T.Scene) {
   return {set(next:typeof logs) {
     logs=next;
     while(meshes.length<logs.length) {
-      const {group,piece}=pixelRig();
-      const mesh=piece([
-        '..kkkkkkkkkkkkkkkkkkkkkkkkkk','kkyycchpppppccccphhhppcccccckk','kpcdddcddddccpppccddddpppcpcyk',
-        'kcdcccddddddccccccccdcccddccck','kdccccccccdddddddddddccccdddck','.kddddddddddddddddddddddddddk','..kkkkkkkkkkkkkkkkkkkkkkkkkk'
-      ],0,0,.68,15,0);
-      mesh.scale.x=1.84;
-      meshes.push(mesh);scene.add(group);
+      const {mesh,rect:r}=panel(scene,0,0,.68,2.5,12/22,22);
+      beam(r,0,0,55,12,meshes.length);
+      r(15,6,9,1,'#52232a');r(18,5,4,3,'#52232a');r(19,6,2,1,'#d88041');
+      r(30,4,13,1,'#9f4b2b');r(34,5,7,1,'#d47335');
+      meshes.push(mesh);
     }
     meshes.forEach((mesh,i)=>mesh.visible=i<logs.length);
   },update() {
-    logs.forEach(({x,y},i)=>meshes[i].position.set(x,y+.09,.68));
+    logs.forEach(({x,y},i)=>meshes[i].position.set(snapPixel(x),snapPixel(y)-6/22+.68/7,.68));
   }};
 }
 
@@ -257,50 +258,40 @@ function wreckedSail(r:ReturnType<typeof panel>['rect'],x:number,top:number){
   }
 }
 
-export function galleon(root:T.Group,coastal=false) {
-  // The sandbox cutter has a shorter hull. Keep the source pixel grid
-  // intact and fit its rail to the deck at y=95.
-  const {rect:r}=coastal ? panel(root,17.5,90,-.52,24,15,24) : panel(root,75,20,-.52,48,30,12);
-  const ink=coastal?'#16162b':'#21152b',gold=coastal?'#9e8960':'#ecaa43';
+// Expedition's smaller cutter keeps its cold palette, torn sails and broken rail.
+function ghostShip(root:T.Group){
+  const {rect:r}=panel(root,17.5,90,-.52,24,15,24);
+  const ink='#16162b',gold='#9e8960';
   for(let i=0;i<90;i++) {
     const inset=Math.round((90-i)**2/115);
     r(16+inset,10+i,544-2*inset,1,ink);
-    r(21+inset,10+i,534-2*inset,1,coastal ? (i%10<2?'#1f2038':'#3e3647') : i%10<2?'#442039':'#7e3940');
+    r(21+inset,10+i,534-2*inset,1,i%10<2?'#1f2038':'#3e3647');
   }
   for(const x of [140,320,463]) {
     const h=x===320?334:284;
-    r(x-6,97,13,h-97,ink);r(x-4,97,6,h-97,'#874539');
-    if(coastal)wreckedSail(r,x,h-42);
-    else for(let i=0;i<78;i++) {
-      const s=Math.floor(11*Math.sin(i/25));
-      r(x-69-s,h-43-i,138+2*s,1,ink);
-      r(x-66-s,h-43-i,132+2*s,1,i%26===0?'#532136':i>62?'#8f2139':'#bd3043');
-      r(x-63-s,h-43-i,4,1,'#fc7e48');
+    timberPost(r,x,97,h-97,13);
+    for(const y of [114,124,h-29])lashing(r,x-8,y,16);
+    wreckedSail(r,x,h-42);
+    beam(r,x-85,h-42,170,8);
+    for(let j=0;j<28;j++){
+      const w=30+Math.round(16*Math.abs(Math.sin(j*.27)))+j%5;
+      r(x===463?x:x-w,h-8+j,w,1,j===27?'#56687b':ink);
     }
-    r(x-85,h-42,170,7,ink);r(x-84,h-39,168,2,gold);
-    const flag=coastal && x===463 ? x : x-70;
-    if(coastal){
-      for(let j=0;j<28;j++){
-        const w=30+Math.round(16*Math.abs(Math.sin(j*.27)))+j%5;
-        r(x===463?x:x-w,h-8+j,w,1,j===27?'#56687b':ink);
-      }
-    }else r(flag,h-8,70,31,ink);
-    for(let i=0;i<2;i++) {
-      const a=i?1:-1;
-      for(let j=0;j<90;j++) r(x+a*j,h-41-j*2,2,3,ink);
-      if(!coastal)for(let j=0;j<20;j++) r(x-37+a*(j-10)*2,h-34+j,3,2,'#ede3be');
-    }
-    if(!coastal)for(const [j,row] of ['..#####..','.#######.','##..#..##','##..#..##','.#######.','..#.#.#..'].entries())
-      [...row].forEach((p,i)=>{if(p==='#')r(flag+20+i*3,h+14-j*3,3,3,'#ffe9b6');});
+    for(const a of [-1,1])for(let j=0;j<90;j++)r(x+a*j,h-41-j*2,2,3,ink);
   }
   for(let x=34;x<550;x+=26) {
-    const split=coastal && (x===112 || x===242 || x===398);
+    const split=x===112 || x===242 || x===398;
     r(x,100,6,split?9:22,ink);
     if(split){r(x+1,108,2,6,gold);continue;}
     r(x,120,7,4,gold);
-    if(coastal && x<528){r(x,116,26,5,ink);r(x,119,26,2,gold);}
+    if(x<528){r(x,116,26,5,ink);r(x,119,26,2,gold);}
   }
-  if(!coastal){r(34,116,512,5,ink);r(34,119,512,2,gold);}
+}
+
+export function galleon(root:T.Group,coastal=false) {
+  if(coastal)ghostShip(root);
+  else flagship(root);
+  const gold=coastal?'#9e8960':'#ecaa43',ink=coastal?'#16162b':'#21152b';
   // The rear plane is hidden by the solid deck. Fit the gunwale and ports
   // to the front of the reinforced timber, below the diggable top course.
   const {rect:trim}=coastal ? panel(root,17.5,93,.72,21.5,1,44) : panel(root,75.5,26,.72,43,2,22);

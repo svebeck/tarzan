@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { deckTile, timberPost, lashing, binding } from './timber-art.ts';
 import { ART_PIXELS, snapActor } from './render-scale.ts';
 import { forestWall, rockTone } from './forest-wall.ts';
 import { paintTrunk } from './forest-trunk.ts';
@@ -12,7 +13,7 @@ import { cableDeflection,cableY,postFoot, type ForestPlan, type Zipline } from '
 
 type Anchors={group:T.Object3D;cell:number}[];
 
-export function panel(root:T.Group,x:number,y:number,z:number,w:number,h:number,scale:number) {
+export function panel(root:T.Object3D,x:number,y:number,z:number,w:number,h:number,scale:number) {
   const canvas=document.createElement('canvas');
   canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
   const ctx=canvas.getContext('2d')!;
@@ -284,20 +285,7 @@ export function timberWalk(root:T.Group,{left,right,y,bridge}:ForestPlan['decks'
   for(let x=left;x<right;x++) {
     const {rect:r,mesh}=panel(root,x+.5,y-1,.69,1,1,22);
     anchors.push({group:mesh,cell:x+(y-1)*stride});
-    const n=bridge ? 2 : 1,w=22/n;
-    r(0,1,22,21,ink);
-    for(let i=0;i<2;i++) {
-      r(0,3+i*6,22,5,'#60232a');r(0,6+i*6,22,2,'#9b4124');
-      r(noise(x,i)*10,5+i*6,10,1,'#411727');
-    }
-    for(let u=0;u<22;u+=w) {
-      r(u,15,w-1,6,'#ac5025');r(u,19,w-1,2,'#ee9235');r(u+1,21,w-2,1,'#ffe899');
-      r(u+2,16,2,2,ink);r(u+2,17,1,1,'#ffd880');
-    }
-    if((x-left)%3===0 || x===right-1) {
-      r(6,0,9,15,ink);r(7,1,6,13,'#563042');r(7,2,1,12,'#b3593f');
-      for(const v of [3,10]) { r(9,v,3,3,ink);r(9,v+1,2,2,'#efaa50'); }
-    }
+    deckTile(r,x,bridge,(x-left)%3===0 || x===right-1);
   }
   if(!bridge) return;
   const {rect:r}=panel(root,(left+right)/2,y,-.4,right-left+1,3,22);
@@ -312,10 +300,8 @@ export function timberWalk(root:T.Group,{left,right,y,bridge}:ForestPlan['decks'
     r(11+i,h+3-(i%4<2 ? 1 : 0),1,1,'#ffcb71');
   }
   for(const u of [6,span+6]) {
-    r(u,0,11,57,ink);r(u+2,0,7,55,'#8e3c26');r(u+2,0,2,54,'#ec9036');
-    for(const v of [4,39,44,52]) {
-      r(u-1,v,13,5,ink);r(u,v+1,11,3,'#ad5525');r(u,v+3,10,1,'#ffdd83');
-    }
+    timberPost(r,u+5,0,58,11);
+    binding(r,u-1,3,13);lashing(r,u-2,39,15);binding(r,u-1,50,13);
   }
 }
 

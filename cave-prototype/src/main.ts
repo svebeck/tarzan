@@ -3553,7 +3553,19 @@ async function start() {
           playWorldEffect('landHard',{x:volleyX,y:28},.75);
           flashImpact(volleyX,28,.8);
         }
-        if(id===202) {
+        if(id===214) {
+          if(stage!==islandStage)playWorldEffect('chain',priorPosition,.52);
+          const impact=game.island.barricadeImpactX;
+          if(impact!==undefined && Math.abs(impact-priorPosition.x)<14){
+            flashImpact(impact,27.85,.58);
+            playWorldEffect('woodThud',{x:impact,y:27.85},.66);
+          }
+          const x=game.island.barricadeLatchedX;
+          if(x!==undefined){
+            playWorldEffect('woodThud',{x,y:27.5},.85);
+            playWorldEffect('lockSnap',{x,y:27.5},.8);
+          }
+        } else if(id===202) {
           const skiff=game.island.escapeRaft;
           if(game.island.escapeSplash && skiff && Math.abs(skiff.x-camera.position.x)<halfWidth+3)
             splash(skiff.x,falls.pool,1,true,7,-24);
@@ -3766,6 +3778,8 @@ async function start() {
       if(game.keyDoorOpened && game.keyDoor) playWorldEffect('hookHit',game.keyDoor,.86);
       if(!hadKey && game.hasKey) {
         keyPickup=game.key ?? treasures.find(t=>t.id==='key');
+        if(game.island?.id===215 && game.keyDoor)
+          showResult('brig-door',{x:game.keyDoor.x,y:game.keyDoor.y+2});
         showStatus(game.flood?.locked ? 'Cistern key found. Use it at the brass wheel.' :
           pass?.id===127 ? 'Brass key found. Use it at the valve.' : 'Brass key found.');
         messageUntil=time+2;
@@ -5328,6 +5342,10 @@ async function start() {
         nextBubble=time+.58+Math.random()*.61;
       }
     }
+    if(Math.floor(time*3)!==Math.floor((time-dt)*3)) {
+      for(const {vent} of game.fires)if(vent && Math.abs(camera.position.x-vent.x)<halfWidth+1)
+        bubbles.emit(vent.x,vent.y+.18,true);
+    }
     bubbles.update(dt,game.cave,waterSurfaces);
     lamp.visible=!portalTravel && !dead && !game.rolling && !game.spinning;
     const liveAim={direction,keyboard:inputAim.keyboard};
@@ -5427,7 +5445,8 @@ async function start() {
     const suggestRoll=game===storyGame && rollHint.update(game,p,time,canThink && !suggestedTool && !keyNotice);
     const thoughtBubble=suggestedTool ? toolThoughts[suggestedTool] : suggestRoll ? ballThought : mineThought;
     const spokenHint=keyNotice ? (game.expedition && !game.expedition.vaultReady ?
-      (game.hasKey ? 'Six seals for six bolts…' : 'Six seals and a key…') : 'You need a key') :
+      (game.hasKey ? 'Six seals for six bolts…' : 'Six seals and a key…') :
+      game.island?.id===215 ? (game.keyHidden ? 'The pirate below has the key!' : 'The key is below deck!') : 'You need a key') :
       thoughtBubble ? thoughtBubble.getAttribute('aria-label')! : heroLine;
     const caption=raftLine?.text ?? spokenHint;
     if(heroSpeech.textContent!==caption) heroSpeech.textContent=caption;

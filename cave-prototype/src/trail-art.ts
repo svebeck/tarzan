@@ -11,6 +11,8 @@ import {canopyArt} from './canopy-art.ts';
 import type {Chute} from './watercourses.ts';
 import type {Weather} from './weather.ts';
 import {furnaceArt} from './flood-art.ts';
+import {timberPost,lashing} from './timber-art.ts';
+import {islandPiers} from './pier-art.ts';
 import {islandArt} from './island-art.ts';
 import {riverArt,jungleLandmarks} from './river-art.ts';
 import {desertArt,takeoffMarkers} from './desert-art.ts';
@@ -146,8 +148,11 @@ export function trailProp(kind:Prop,theme:Environment) {
         line(x,y+4,x+7*s,y,vine[0],4);line(x,y+6,x+6*s,y+3,vine[2],2);
       } else rect(x+2,y+3,1,3,wood);
     }
+  } else if(kind==='post'){
+    timberPost(rect,0,0,20,13);
+    lashing(rect,-8,6,16);
   } else {
-    const h=kind==='post' ? 16 : kind==='torch' ? 23 : 55;
+    const h=kind==='torch' ? 23 : 55;
     // A hewn timber with iron straps, lit from the hanging side.
     rect(-4,0,8,h,dark);
     rect(-3,0,6,h-1,bark);rect(-1,0,4,h-1,wood);
@@ -298,6 +303,9 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const dunes=chapter.level.desert;
   const animateDesert=dunes && desertArt(root,dunes,chapter.level.ladders);
   const landmark=jungle && jungleLandmarks(root,jungle.id);
+  const island=chapter.level.island;
+  if(island && ![200,208,215,217,218].includes(island.id))
+    islandPiers(root,chapter.level.layout.solid,anchors);
   const animateIsland=chapter.level.island && islandArt(root,chapter.level.island);
   const animateRiver=chapter.level.river && riverArt(root,chapter.level.river);
   const animateGrove=chapter.level.grove && canopyArt(root,chapter.level.grove);

@@ -154,6 +154,39 @@ test('Sand Clock releases sand onto the plate and raises the grate',t=>{
   finish();
 });
 
+test('jumping over the tomb fire saves before the Sun King engages',t=>{
+  const {g,p,walk,until}=drive(t,198);
+  walk(26);g.jump();walk(31);g.jump();
+  until(()=>g.camp,1);
+  assert.ok(!g.grounded && p().y-g.footOffset>g.camp.y+1.65 && !g.combatStarted);
+  walk(46);
+  assert.ok(g.combatStarted && g.campSave?.id==='tomb');
+  until(()=>g.respawns===1,1,{},2400);
+  assert.ok(!g.combatStarted && Math.abs(p().x-36)<.1 && p().y>26);
+  assert.equal(g.hearts,g.maxHearts);
+});
+
+for(const surface of [false,true])test('Sunken Court saves at the dry hearth · '+(surface?'surface':'stay submerged'),t=>{
+  const {g,p,walk,until,finish}=drive(t,194);
+  const up={vertical:1,swim:true};
+  walk(19);until(()=>p().y<15,0,{vertical:-1});walk(28.3);
+  until(()=>p().y>=17.88,0,up);g.jump();walk(33);
+  const drill={drill:true,drillAim:{x:1,y:0}};
+  until(()=>g.camp,1,drill);
+  assert.ok(g.inWater && p().y<16 && g.campSave.id==='court');
+  const {g:retry,p:rest}=drive(t,194);
+  retry.resumeCamp(g.campSave);
+  retry.step(0);
+  assert.ok(!retry.inWater && rest().y>21 && Math.abs(rest().x-43)<.1);
+  if(surface){
+    until(()=>p().y>21,0,up);
+    walk(43);
+    assert.ok(!g.inWater && g.campSave.id==='court');
+    walk(46);until(()=>p().y<15,0,{vertical:-1});
+  }
+  until(()=>p().x>77.8,1,drill);until(()=>p().y>=26.9,0,up);g.jump();finish();
+});
+
 for(const [id,sites] of Object.entries(storyFires))for(const f of sites){
   test(f.id+' heals once, survives Continue and restores a safe landing',t=>{
     const chapter=Number(id),{g,place}=drive(t,chapter);

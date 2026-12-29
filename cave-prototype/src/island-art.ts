@@ -1,16 +1,15 @@
 import * as T from 'three';
+import {beam,timberPost,lashing,binding} from './timber-art.ts';
+import {canvasSail,cannonBattery,deckBarricade} from './ship-art.ts';
 import {panel} from './woodland-art.ts';
 import {channelFalls} from './island-falls.ts';
-import {falls,type IslandTrial,barrelHeight,ports,raceHeight,shields,volley} from './island-trial.ts';
+import {falls,type IslandTrial,barrelHeight,ports,raceHeight,winches,volley} from './island-trial.ts';
 
 type Brush=ReturnType<typeof panel>['rect'];
 const ink='#20122c',oak='#73332a',plank='#b3542f',gold='#ffac32',light='#fff39b',
   red='#dc3342',blue='#1160a6',foam='#a6ffff',green='#46f3ab',steel='#45445e';
 function spar(r:Brush,x:number,y:number,w:number) {
-  r(x,y,w,8,ink);r(x+1,y+1,w-2,6,oak);r(x+1,y+4,w-2,3,plank);r(x+2,y+6,w-4,1,gold);
-  for(let i=x+4;i<x+w-4;i+=15) {
-    r(i,y,4,8,ink);r(i+1,y+1,2,6,steel);r(i+1,y+5,2,2,light);
-  }
+  beam(r,x,y,w,8);
 }
 function rope(r:Brush,x:number,y:number,h:number) {
   r(x,y,4,h,ink);r(x+1,y,2,h,oak);
@@ -109,15 +108,10 @@ export function islandArt(root:T.Group,s:IslandTrial) {
     });
     if(kind==='sloop'||kind==='sail'||kind==='ferry') {
       const mast=draw(p.x,p.y,5,7,-.5),b=mast.rect;
-      rope(b,37,0,100);spar(b,5,74,70);
+      timberPost(b,40,0,107,9);spar(b,5,74,70);lashing(b,33,74,14);
       const tint=kind==='sloop'?blue:red;
       pennant(b,37,77,tint);
-      for(let j=0;j<58;j++) {
-        const d=Math.round(5*Math.sin(j/57*Math.PI));
-        b(9-d,16+j,62+d*2,1,ink);
-        b(11-d,16+j,58+2*d,1,j<4?oak:j<9?gold:j<49?tint:plank);
-        for(let i=0;i<3;i++)b(14+i*18-d,16+j,7,1,j<4?gold:j<8?light:'#fff1d2');
-      }
+      canvasSail(b,40,74,30,51,kind==='sloop');
       if(kind==='sail') {
         // The red sail is the upper yard of a second vessel.
         const hull=draw(p.x,24,10,9,-.85),h=hull.rect;
@@ -135,7 +129,7 @@ export function islandArt(root:T.Group,s:IslandTrial) {
       if(kind==='sloop') {
         const ladder=draw(p.x,p.y,1.3,5,-.1);
         rope(ladder.rect,2,0,80);rope(ladder.rect,15,0,80);
-        for(let j=0;j<10;j++)spar(ladder.rect,0,j*8,21);
+        for(let j=0;j<10;j++)beam(ladder.rect,0,j*8,21,5);
         ticks.push(()=>{ladder.mesh.position.x=p.x;});
       }
       ticks.push(()=>{mast.mesh.position.x=p.x;});
@@ -146,13 +140,23 @@ export function islandArt(root:T.Group,s:IslandTrial) {
     const w=16*(b-a);
     for(let v=0;v<(top-y)*16;v+=8) {
       r(0,v,w,8,ink);r(0,v+1,w,7,v%24===0?'#572636':'#452135');
-      for(let j=v%24*4;j<w;j+=96)r(j,v,2,8,ink);
+      r(0,v+7,w,1,'#6d3231');
+      for(let j=v%24*4;j<w;j+=96){
+        r(j,v,2,8,ink);r(j+5,v+4,2,2,ink);
+        r(j+11,v+5,18,1,'#321729');r(j+43,v+3,32,1,'#351827');
+      }
     }
     for(let row=0;row<(top-y)*16;row+=storey*16) {
       for(let u=0;u<w;u+=96) {
-        r(u,row,12,storey*16,ink);r(u+3,row,6,storey*16,oak);
-        for(let j=0;j<23;j++)for(const d of [-1,1])r(u+4+j*d,row+storey*16-39+j,6,6,ink);
-        const mid=row+42;
+        timberPost(r,u+6,row,storey*16);
+        binding(r,u-1,row+6,14);binding(r,u-1,row+storey*16-14,14);
+        for(let j=0;j<23;j++)for(const d of [-1,1]){
+          const x=u+4+j*d,y=row+storey*16-39+j;
+          r(x,y,6,6,ink);r(x+1,y+1,4,4,'#653032');
+          r(x+1,y+3,3,1,'#a3573a');
+        }
+        if(storey<4 || u+75>=w)continue;
+        const mid=row+(storey===8?60:42);
         for(const [radius,col] of [[21,ink],[18,plank],[16,gold],[14,ink],[12,blue],[9,'#288cb3']] as const)
           disc(r,u+54,mid,radius,col);
         r(u+46,mid+4,11,2,foam);r(u+53,mid-10,2,22,ink);r(u+42,mid,24,2,ink);
@@ -168,8 +172,11 @@ export function islandArt(root:T.Group,s:IslandTrial) {
       const ropes=draw(36,27,9,9,-.21);
       for(const i of [3,136])rope(ropes.rect,i,0,144);
       const davit=draw(24,26,4,10,-.51);
-      rope(davit.rect,2,0,160);
-      for(let i=0;i<48;i++)davit.rect(i,101+i,6,5,oak);
+      for(let i=0;i<48;i++){
+        davit.rect(i,101+i,6,9,ink);davit.rect(i,103+i,6,5,oak);davit.rect(i,107+i,6,1,gold);
+      }
+      timberPost(davit.rect,7,0,160,11);
+      binding(davit.rect,0,4,15);binding(davit.rect,0,101,15);lashing(davit.rect,0,144,15);
       ticks.push(()=>{mesh.visible=!s.stage;ropes.mesh.visible=!!s.stage;});
       break;
     }
@@ -289,10 +296,8 @@ export function islandArt(root:T.Group,s:IslandTrial) {
       }
       break;
     case 214:
+      cannonBattery(root,ports);
       for(const [i,x] of ports.entries()) {
-        const gun=draw(x,25,8,7,-.52),r=gun.rect;
-        for(let j=0;j<11;j++)spar(r,0,j*8,128);
-        disc(r,64,50,24,ink);disc(r,64,50,20,steel);disc(r,64,50,14,ink);
         const flash=draw(x,27,2,2,-.2);
         const powder=[
           '.....r......r..','..r..ro....ro..','..or.oy...ro...',
@@ -306,23 +311,30 @@ export function islandArt(root:T.Group,s:IslandTrial) {
         }));
         const ball=draw(x,27.35,1,1,.95);disc(ball.rect,8,8,7,ink);disc(ball.rect,8,8,5,steel);ball.rect(4,10,4,2,light);
         ticks.push(()=>{
-          const phase=volley(s.time,i),u=x-14*(phase-1);
+          const phase=volley(s.time,i),u=s.broadsideBalls[i];
           flash.mesh.visible=phase>.25 && phase<1.13;
           const fire=phase>=1;
           flash.mesh.scale.setScalar(fire ? 1.7-(phase-1)*8 : .18+phase*.43+.08*Math.sin(phase*47));
-          ball.mesh.visible=phase>=1 && phase<=1.92 && !shields.some((v,j)=>j<s.stage && v+2>u && v+2<x);
-          ball.mesh.position.x=u;
+          ball.mesh.visible=u!==undefined;
+          if(u!==undefined)ball.mesh.position.x=u;
         });
       }
-      for(const [i,x] of shields.entries()) {
-        marker(x,27,()=>s.stage>i);
-        const sail=draw(x+2,27,1,4,.85);
-        for(let j=0;j<64;j++)sail.rect(3,j,10,1,j%14<6?blue:light);
-        ticks.push(()=>{sail.mesh.rotation.z=s.stage>i?0:Math.PI/2;sail.mesh.position.y=s.stage>i?29:27.3;});
+      for(const [i,x] of winches.entries()) {
+        const raise=deckBarricade(root,x);
+        ticks.push(()=>raise(s.barricadeAngle(i)));
       }
       break;
     case 215: {
-      cabin(28,64,21,32,11);
+      cabin(28,64,24,32,8);
+      cabin(33,42,33,36,3);
+      cabin(46,65,33,36,3);
+      const bow=draw(26.5,31,6,3,-.4).rect;
+      beam(bow,13,26,81,10);
+      for(let j=0;j<30;j++){
+        bow(21+j,29-j,10,1,ink);bow(24+j,29-j,5,1,oak);
+      }
+      binding(bow,17,25,15);
+      cabin(54,61,38,43,5);
       chain(25,18,15);
       const anchor=draw(25,18,3,3,.75).rect;
       for(let i=-18;i<=18;i++) {
@@ -343,8 +355,29 @@ export function islandArt(root:T.Group,s:IslandTrial) {
       for(let j=0;j<200;j++) {
         b(141-.47*j,j,160+.47*j,1,ink);b(147-.47*j,j,154+.47*j,1,j%13===0?ink:j%13===1?plank:'#512339');
       }
-      for(let i=0;i<4;i++){disc(b,111+i*50,157,15,ink);disc(b,111+i*50,157,10,gold);disc(b,111+i*50,157,7,light);}
-      pennant(b,243,216,red);rope(b,44,220,53);spar(b,15,260,131);
+      for(let j=1;j<=6;j++){
+        const u=45+j*29;
+        for(let v=0;v<162;v+=13){
+          const x=u+Math.round((162-v)*.47);
+          for(let j=0;j<13;j++){
+            const start=x-Math.floor(j*.47);
+            b(start,v+j,6,1,ink);b(start+2,v+j,2,1,j===8?gold:oak);
+          }
+        }
+      }
+      for(const y of [134,180,193])beam(b,145-Math.floor(.47*y),y,158+Math.floor(.47*y),8);
+      for(let i=0;i<4;i++){
+        const u=111+i*50;
+        disc(b,u,157,15,ink);disc(b,u,157,12,plank);disc(b,u,157,10,gold);disc(b,u,157,7,light);
+        b(u-1,149,3,16,oak);b(u-8,156,16,2,oak);
+      }
+      for(const x of [91,162,243]){
+        timberPost(b,x,195,68);binding(b,x-8,207,16);
+        for(let j=0;j<32;j++){
+          b(x-j,222+j,1,10,ink);b(x-j,224+j,1,5,oak);
+        }
+      }
+      pennant(b,243,216,red);rope(b,44,220,53);spar(b,15,260,243);
       const lamp=draw(66.5,38.85,2,2),r=lamp.rect;
       disc(r,16,16,14,ink);disc(r,16,16,12,gold);disc(r,16,16,9,light);
       for(const x of [9,20])r(x,4,3,25,oak);
@@ -352,12 +385,7 @@ export function islandArt(root:T.Group,s:IslandTrial) {
       ticks.push(()=>lamp.mesh.scale.setScalar(1+.05*Math.sin(s.time*6)));
       break;
     }
-    case 218: {
-      const stern=draw(93,29,8,14,-.4);
-      for(let i=0;i<5;i++){rope(stern.rect,4+28*i,0,165);pennant(stern.rect,4+i*24,164,red);}
-      spar(stern.rect,0,148,128);
-      break;
-    }
+
   }
   return ()=>{for(const tick of ticks)tick();};
 }

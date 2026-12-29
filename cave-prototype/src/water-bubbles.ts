@@ -18,11 +18,11 @@ export class WaterBubbles {
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   }
 
-  emit(x:number,y:number) {
+  emit(x:number,y:number,vent=false) {
     const count=Math.random()<.54 ? 2 : 1;
     for(let i=0;i<count && this.bubbles.length<MAX_BUBBLES;i++) {
-      this.bubbles.push({x:x+(Math.random()-.5)*.11,y:y-i*.075,age:0,life:1.04+Math.random()*.73,
-        radius:.034+Math.random()*.034,speed:.65+Math.random()*.58,phase:Math.random()*Math.PI*2});
+      this.bubbles.push({x:x+(Math.random()-.5)*.11,y:y-i*.075,age:0,life:vent?3.5:1.04+Math.random()*.73,
+        radius:(vent ? .085 : .034)+Math.random()*.034,speed:(vent?1.9:.65)+Math.random()*.58,phase:Math.random()*Math.PI*2});
     }
   }
 

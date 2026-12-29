@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
+import {IslandTrial,winches} from '../src/island-trial.ts';
 import {Game} from '../src/game.ts';
 import {debugMaps} from '../src/debug-maps.ts';
 import {storyChapter,atStoryPortal} from '../src/story.ts';
@@ -15,9 +16,47 @@ test('each island has its own terrain, objective and saved chapter',()=>{
   assert.equal(new Set(maps.map(m=>m.id)).size,20);
 });
 
+test('Broadside Bay winches work independently and latch once per barricade',()=>{
+  const trial=new IslandTrial(214);
+  let x=winches[1];
+  const player={translation:()=>({x,y:27.8})};
+  const latches=[];
+  function tick(){
+    trial.update({player},null,1,1/60);
+    if(trial.barricadeLatchedX!==undefined)latches.push(trial.barricadeLatchedX);
+  }
+  for(const i of [1,0]){
+    x=winches[i];
+    assert.equal(trial.barricadeAngle(i),0);
+    for(let n=0;n<8;n++)tick();
+    assert.ok(trial.barricadeAngle(i)>0 && trial.barricadeAngle(i)<Math.PI/2);
+    for(let n=0;n<32;n++)tick();
+    assert.equal(trial.barricadeAngle(i),Math.PI/2);
+    assert.equal(trial.locked,false);
+  }
+  assert.deepEqual(latches,[39,19]);
+});
+
+test('Broadside Bay blocks incoming shots but keeps shots already past the hinge',()=>{
+  function cross(raiseAt){
+    const trial=new IslandTrial(214);
+    const player={translation:()=>({x:winches[0],y:27.8})};
+    let impacts=0,hit=false;
+    for(let frame=1;frame<=96;frame++){
+      if(trial.update({player},null,frame>=raiseAt?1:0,1/60)==='cannon')hit=true;
+      if(trial.barricadeImpactX!==undefined)impacts++;
+    }
+    return {impacts,hit,visible:trial.broadsideBalls[0]!==undefined};
+  }
+  assert.deepEqual(cross(1),{impacts:1,hit:false,visible:false});
+  // The winch catches a shot on the very tick the shutter starts moving.
+  assert.deepEqual(cross(78),{impacts:1,hit:false,visible:false});
+  assert.deepEqual(cross(81),{impacts:0,hit:true,visible:true});
+});
+
 // Drive the same physics as the game, from the actual spawn. No teleports,
 // inventory grants, forced switches, enemy removal or terrain edits.
-function play(t,id) {
+function play(t,id,alternate=false) {
   const {gear}=maps.find(m=>m.id===id);
   const chapter=storyChapter(id,gear);
   const g=new Game(undefined,chapter.level);
@@ -61,11 +100,17 @@ function play(t,id) {
       assert.ok(g.hasKey);
       break;
     case 201:
+      if(alternate){
+        while(x<53)step(1,1,g.grounded);
+        while(!reached())step(Math.abs(x-chapter.portal.x)<.2?0:Math.sign(chapter.portal.x-x),0,g.grounded);
+        break;
+      }
       walk(21.3);until(()=>s.stage,0);until(()=>g.grounded,0);
       jump();walk(29.35);jump();walk(35);until(()=>g.grounded,0);
       for(const u of [39.6,48.4,55.8]) {walk(u);jump();}
       break;
     case 202:
+      if(alternate){until(reached,1,1);break;}
       walk(17.45);until(()=>s.plunge==='rapids',0,-1);
       let fastest=0;
       while(s.plunge!=='beached') {
@@ -86,7 +131,8 @@ function play(t,id) {
       walk(17);walk(32,-1);walk(40.25);until(()=>s.open,0,1,false,'dig');climb(41);
       break;
     case 205:
-      walk(20);until(()=>s.stage,0,0,false,'dig');walk(25);walk(32,-1);walk(58.7);climb(26,1);
+      if(!alternate){walk(20);until(()=>s.stage,0,0,false,'dig');}
+      walk(25);walk(32,-1);walk(58.7);climb(26,1);
       break;
     case 206:case 216:
       g.requestStance('roll');
@@ -101,15 +147,18 @@ function play(t,id) {
       for(const [i,p] of s.pads.entries()) {
         const a=i===1?-1:1;
         until(()=>(x-p.x)*a>-.38,a);
+        if(alternate && i===0)step(0,1,true);
         until(()=>y>p.base+7.5,0,1);
         step(i===2 ? 1 : -a,0,true);
       }
       break;
     case 209:
+      if(alternate){until(reached,1,1);break;}
       walk(27);climb(28,1);walk(46,1);climb(29,1);walk(49,1);
       wait(230);walk(54);until(()=>s.open,0);jump();
       break;
     case 210:
+      if(alternate){until(reached,1,1);break;}
       walk(17.65);climb(31);until(()=>s.pads[0].x>=38,0,1);
       jump();until(()=>s.open);until(()=>s.pads[2].x>66,0);jump();
       break;
@@ -126,17 +175,32 @@ function play(t,id) {
       walk(59);climb(37,1);
       break;
     case 214:
+      if(alternate){while(x<64)step(1,0,g.grounded);break;}
       walk(17,1);walk(22,1);jump();walk(37,1);walk(44,1);jump();
       break;
     case 215:
       walk(49.4);climb(24);until(()=>x<44,-1);
+      if(alternate){
+        climb(38);jump();until(()=>g.keyRequiredAt);
+        assert.ok(g.keyHidden && g.trailLocked && !g.hasKey && x<g.keyDoor.x);
+        until(()=>x<43.7,-1);until(()=>y<25,0,-1);
+      }
       while(g.monsters[0].hearts) {
         if(!g.grapple.deployed && frames%16===0)g.useGrapple({x:-1,y:0});
         step(x>42?-1:0);
       }
-      until(()=>s.open,-1);walk(43);climb(38);jump();
+      assert.ok(!g.hasKey);
+      until(()=>!g.keyHidden,0);
+      assert.ok(g.trailLocked && !g.hasKey);
+      until(()=>g.hasKey,-1);walk(43);climb(38);jump();
       break;
     case 217:
+      if(alternate){
+        walk(67.26);until(()=>y>=34,0,1);step(1,1);
+        g.useGrapple({x:0,y:1});until(()=>y>37,0,0,false,'pull');jump();
+        assert.equal(s.ridden.size,0);
+        break;
+      }
       walk(14);
       for(let i=0;i<7;i++) {jump();walk(18.8+7*i);until(()=>g.grounded,0);}
       walk(60);climb(34,1);
@@ -161,8 +225,17 @@ function play(t,id) {
     default:assert.fail('Missing island route for '+id);
   }
   while(!reached())step(Math.abs(x-chapter.portal.x)<.22?0:Math.sign(chapter.portal.x-x));
+  if(alternate && id!==215 && id!==217)assert.equal(s.open,false);
+  if(id===215)assert.ok(g.keyDoor.unlocked && !g.monsters[0].hearts);
 }
 for(const {id,name} of maps)test('Reach the portal with story gear · '+name,t=>play(t,id));
+
+for(const [id,route] of [
+  [201,'jump past the cargo net'],[202,'swim past the raft'],[205,'dive without bait'],
+  [208,'jump early onto the first ladder'],[209,'swim past the ferry'],[210,'swim past the sails'],
+  [214,'dodge volleys without cover'],[215,'return from the locked door for the pirate key'],
+  [217,'hook the lantern from the last ladder without riding a spar']
+])test('Alternate Island route · '+route,t=>play(t,id,true));
 
 test('missing the second switch leaves the player on the deck and returning rearms the keg',t=>{
   const g=new Game(undefined,storyChapter(216,['roll']).level);

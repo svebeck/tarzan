@@ -310,22 +310,23 @@ export function dolphins(root:T.Group,sea:Lagoon) {
 
 // The pool is opaque. Draw the submerged timber just inside the front
 // terrain cutaway, behind the miner and the translucent water tint.
-export function submergedPile() {
+export function submergedPile(height=6) {
   const sheet=document.createElement('canvas');
-  sheet.width=24;sheet.height=6*22;
+  sheet.width=24;sheet.height=height*22;
   const ctx=sheet.getContext('2d')!;
   function stripe(x:number,y:number,w:number,h:number,color:string) {
     ctx.fillStyle=color;
     ctx.fillRect(x,y,w,h);
   }
-  stripe(8,0,8,sheet.height,'#082944');
-  stripe(9,0,4,sheet.height,'#225569');
-  stripe(9,0,1,63,'#468287');
+  stripe(5,0,14,sheet.height,'#082944');
+  stripe(6,0,10,sheet.height,'#123b53');
+  stripe(7,0,5,sheet.height,'#225569');
+  stripe(7,0,1,63,'#468287');
   for(let y=5;y<sheet.height;y+=36) {
-    stripe(7,y,10,5,'#09223f');
-    stripe(8,y,8,1,'#55878c');
-    stripe(8,y+2,6,1,'#355d73');
-    stripe(11,y+8,1,11,'#12304d');
+    stripe(3,y,18,6,'#09223f');
+    stripe(5,y+1,13,1,'#55878c');
+    stripe(5,y+3,11,1,'#355d73');
+    stripe(10,y+8,1,11,'#12304d');stripe(14,y+16,1,15,'#09223f');
   }
   stripe(0,0,24,2,'#174057');
   stripe(4,2,16,1,'#1d6773');
@@ -333,7 +334,7 @@ export function submergedPile() {
   map.magFilter=map.minFilter=T.NearestFilter;
   map.colorSpace=T.SRGBColorSpace;
   map.generateMipmaps=false;
-  const pile=new T.Mesh(new T.PlaneGeometry(sheet.width/22,6),
+  const pile=new T.Mesh(new T.PlaneGeometry(sheet.width/22,height),
     new T.MeshBasicMaterial({map,transparent:true,opacity:.63,depthWrite:false,alphaTest:.1}));
   pile.position.z=LIQUID_FRONT+.03;
   return pile;

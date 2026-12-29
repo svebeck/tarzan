@@ -30,8 +30,7 @@ const sounds:Partial<Record<Moment,[number,Sound][]>>={
 function ready(kind:Exclude<Moment,EscapeKind>,game:Game){
   switch(kind){
     case 'morning':case 'home':return true;
-    case 'jar':return game.hasKey;
-    case 'chart':return !!game.island?.open;
+    case 'jar':case 'chart':return game.hasKey;
   }
 }
 

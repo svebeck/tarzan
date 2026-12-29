@@ -184,6 +184,7 @@ export class Game {
   }
   get keyHidden(){
     return !!this.castle && this.duel?.throne==='wizard' ||
+      this.island?.id===215 && !this.island.open ||
       this.machinery.devices.some(m=>m.id==='chute' && !m.latched);
   }
   private resetThrone(){
@@ -222,11 +223,13 @@ export class Game {
     if(!this.fires.length || this.combatStarted || this.onFire || this.yeti?.thrown || this.yeti?.grabbing)return;
     const p=this.player.translation();
     for(const f of this.fires){
-      if(this.camp===f || Math.abs(p.x-f.x)>1.65)continue;
-      // The clearing has a single approach. A cable jump or jet flight over
-      // its fire must save before the player crosses into Bristleback's fight.
-      const aboveClearing=f.id==='clearing' && p.y>=f.y;
-      if(!aboveClearing && Math.abs(p.y-this.footOffset-f.y)>1.65)continue;
+      if(this.camp===f)continue;
+      // Single-approach boss rooms also save jumps over the fire. A flooded
+      // approach can share a checkpoint with the dry hearth above its vent.
+      const atHearth=Math.abs(p.x-f.x)<=1.65 &&
+        (Math.abs(p.y-this.footOffset-f.y)<=1.65 || f.overhead && p.y>=f.y);
+      const atVent=f.vent && Math.abs(p.x-f.vent.x)<=1.25 && p.y>=f.vent.y && p.y<=f.y+1;
+      if(!atHearth && !atVent)continue;
       if(f.id==='keep' && this.camp?.id==='throne' || f.id==='aqueduct' && !this.hasKey || f.id==='throne' && !this.keyDoor?.unlocked ||
         f.id==='keep' && this.castle?.doors.some(d=>!d.unlocked))continue;
       if(this.duel?.engaged && this.duel.boss.hearts)return;

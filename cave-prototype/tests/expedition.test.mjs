@@ -372,8 +372,8 @@ for(const upper of [false,true]) {
   });
 }
 
-test('Timber Tide teaches jumping off a floating log for the only island key',()=>{
-  assert.deepEqual(islands.filter(id=>storyChapter(id).level.key),[200]);
+test('Timber Tide teaches jumping off a floating log for the first island key',()=>{
+  assert.deepEqual(islands.filter(id=>storyChapter(id).level.key),[200,215]);
   const game=play(200);
   try {
     const {x}=game.key;

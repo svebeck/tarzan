@@ -3,13 +3,16 @@ import {WIDTH} from './generator.ts';
 
 type Craft='net'|'raft'|'skiff'|'rib'|'lift'|'ferry'|'sloop'|'mast'|'sail'|'dinghy'|'plank'|'spar';
 type Platform={kind:Craft;x:number;y:number;base:number;width:number;hearts:number;timer:number};
-const freeExits=new Set([200,206,218]); // key, jump course and captain each gate their own portal
+// Only required mechanisms gate the exit. A ride, lure or shield can help
+// with a crossing without being the only way to complete it.
+const requiredMechanisms=new Set([203,204,207,211,212,213,216]);
 export const powderDock={left:35,right:64};
 export const falls={dock:16.5,top:39,lip:63,pool:25};
 const escapeMooring=73.45;
 const glide=(x:number,to:number,step:number)=>x+Math.max(-step,Math.min(step,to-x));
 export const ports=[24,32,40,47,55,63];
-export const shields=[17,37];
+export const winches=[17,37];
+const raiseSeconds=.32;
 export const volley=(t:number,i:number)=>(t+4.8-i*.66)%4.8;
 export function barrelHeight(x:number) {return 33.6-Math.max(0,x-42)*.34;}
 export function raceHeight(x:number) {return 43.6-Math.max(0,Math.min(4,(x-25)*4/19))-Math.max(0,Math.min(5,(x-60)*5/21));}
@@ -26,6 +29,31 @@ export class IslandTrial {
   bootsOff=false;
   barrel=0;
   volleyX?:number;
+  private readonly raisedAt:(number|undefined)[]=[];
+  readonly broadsideBalls:(number|undefined)[]=[];
+  barricadeImpactX?:number;
+  barricadeLatchedX?:number;
+  barricadeAngle(i:number) {
+    const start=this.raisedAt[i];
+    if(start===undefined)return 0;
+    const t=Math.min(1,(this.time-start)/raiseSeconds);
+    return Math.PI/2*t*(2-t);
+  }
+  // Sample cover at the instant the ball reaches it. Raising a barricade
+  // after a shot has passed cannot erase that shot behind the player.
+  private broadsideBall(i:number,age:number,dt:number) {
+    if(age<0 || age>.92)return;
+    const x=ports[i]-14*age;
+    for(let j=0;j<winches.length;j++){
+      const start=this.raisedAt[j],face=winches[j]+2.75;
+      if(start===undefined || ports[i]<=face || x>face)continue;
+      const sinceContact=(face-x)/14;
+      if(this.time-sinceContact<start)continue;
+      if(sinceContact<dt)this.barricadeImpactX=face;
+      return;
+    }
+    return x;
+  }
   readonly ridden=new Set<Platform>();
   private boarded=false;
   // Steering ends at the rapids. The boat then moves independently, so
@@ -118,7 +146,7 @@ export class IslandTrial {
   pad(kind:Craft,x:number,y:number,width:number) {
     this.pads.push({kind,x,y,base:y,width,hearts:1,timer:0});
   }
-  get locked() {return !this.open && !freeExits.has(this.id);}
+  get locked() {return !this.open && requiredMechanisms.has(this.id);}
   get hint() {
     if(this.id===202) {
       if(this.plunge==='rapids' || this.plunge==='fall')return 'Waterfall ahead! Stay aboard for the plunge.';
@@ -131,20 +159,19 @@ export class IslandTrial {
         case 204:return 'Swim up through the broken plug. The blowhole will lift you over the lip.';
         case 207:return 'Ballast released! Climb the wooden ribs as the wreck rises.';
         case 211:return 'Boots stowed. Swim up the sheltered shaft and climb out.';
-        case 215:return 'Chart recovered. Climb the ladder through the skylight.';
+        case 215:return 'The key below deck unlocks the cabin above the skylight.';
         case 218:return 'Take the jet pack on the right. Fly around the stern to the upper portal.';
-        default:return 'The portal is open!';
+        default:return requiredMechanisms.has(this.id) ? 'The portal is open!' : 'Head for the portal.';
       }
     }
-    if(this.id===217 && this.ridden.size)return this.ridden.size>=3 ? 'Hook the gold stern lantern. Reel up and jump off to the right.' :
-      'Ride three different spars. ('+this.ridden.size+'/3) Climb the ropes if you fall.';
-    if(this.id===208 && this.stage)return 'Ride all three lifts to the ladders. ('+this.pads.filter((_,i)=>this.stage & (1<<i)).length+'/3)';
+    if(this.id===217 && this.ridden.size)return 'Climb the ropes if you fall. Hook the gold stern lantern and reel up.';
+    if(this.id===208 && this.stage)return 'Jump from the lifts to the ladders and climb to the top deck.';
     if(this.id===201 && this.stage)return 'Jump from the pier onto the cargo net.';
     if(this.id===205 && this.stage)return 'Swim under the reef. Hold Down to dive and Up to surface.';
     if(this.id===209 && this.stage)return 'Board the ferry to the right of the bell. Wait for it to return if you miss.';
     if(this.id===210 && this.stage)return 'Hold Up at the mast, then jump onto the red sail as it passes.';
     if(this.id===212 && this.stage)return 'The barrel is rolling down the ramp. Head for the last pier.';
-    if(this.id===214 && this.stage)return 'Press Up by the second sail. The bright gunports fire next.';
+    if(this.id===214 && this.stage)return 'Stay left of the barricade. Cross after the bright gunports fire.';
     return '';
   }
   // Returning to the runway rearms just this stretch of fuse.
@@ -172,6 +199,7 @@ export class IslandTrial {
   update(g:Game,ride:unknown,vertical:number,dt:number):'cannon'|undefined {
     const {x,y}=g.player.translation();
     const c=g.cave,p=this.pads,first=p[0],near=(u:number,v:number,r=1.6)=>Math.hypot(x-u,y-v)<r;
+    const previous=this.time;
     this.time+=dt;
     switch(this.id) {
       case 201: {
@@ -291,20 +319,34 @@ export class IslandTrial {
       case 213:
         if(vertical>0 && x>57 && x<62 && y<23)this.bootsOff=this.open=true;
         break;
-      case 214:
+      case 214: {
+        let struck=false;
         this.volleyX=undefined;
-        if(vertical>0 && this.stage<2 && near(shields[this.stage],28,2))this.stage++;
-        this.open=this.stage===2;
+        this.barricadeLatchedX=this.barricadeImpactX=undefined;
+        for(const [i,control] of winches.entries()){
+          const start=this.raisedAt[i];
+          if(start===undefined){
+            if(vertical>0 && near(control,28,2)){
+              this.raisedAt[i]=this.time;
+              this.stage++;
+            }
+          } else if(previous<start+raiseSeconds && this.time>=start+raiseSeconds){
+            this.barricadeLatchedX=control+2;
+          }
+        }
+        this.open=this.stage===winches.length;
         for(const [i,u] of ports.entries()) {
           const phase=volley(this.time,i);
           if(phase>=1 && phase<1+dt)this.volleyX=u;
-          const hit=u-14*(phase-1);
-          if(phase<1 || phase>1.92 || shields.some((v,j)=>j<this.stage && v+2>hit && v+2<u))continue;
-          if(near(hit,27.85,.88))return 'cannon';
+          const hit=this.broadsideBall(i,phase-1,dt);
+          this.broadsideBalls[i]=hit;
+          if(hit!==undefined && near(hit,27.85,.88))struck=true;
         }
+        if(struck)return 'cannon';
         break;
+      }
       case 215:
-        if(!g.monsters[0].hearts && near(39,25,1.8))this.open=true;
+        if(!g.monsters[0].hearts)this.open=true;
         break;
       case 216: {
         this.stage=g.landings;
@@ -330,7 +372,7 @@ export class IslandTrial {
           }
         }
         const hook=g.grapple.points[0];
-        if(this.ridden.size>=3 && g.grapple.attached && hook && hook.x>=64.8 && hook.x<68.1 && hook.y>38.8)this.open=true;
+        if(g.grapple.attached && hook && hook.x>=64.8 && hook.x<68.1 && hook.y>38.8)this.open=true;
         break;
       }
       case 218:this.open=!g.worldBoss?.hearts;break;

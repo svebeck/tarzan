@@ -109,7 +109,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       beach(51,64,38);exit(59,38);
       break;
     case 205:
-      objective='Chop the red bait line. Swim under the reef while the sharks feed.';
+      objective='Swim under the reef. Chop the red bait line to distract the sharks.';
       beach(4,16);supply('pickaxe');ladder(25.7,19,26);deck(16,25,26);deck(21,22,27);
       block(16,69,12,19);block(32,50,22,38);block(36,47,38,42);
       for(const x of [33,40,47])guard('shark',x,20.3,3);
@@ -141,7 +141,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       deck(57,68,39,2);ladder(56.3,12,33);ladder(32.7,12,26);exit(65,39);
       break;
     case 208:
-      objective='Climb the gun decks. Bait a shot and ride each recoil lift. A broken gun releases its lift too.';
+      objective='Climb the gun decks. Bait a shot to ride a recoil lift. A broken gun releases its lift too.';
       deck(4,48,26,2);supply('pickaxe');
       reef([[4,16],[14,20],[23,15],[33,12],[41,16],[45,16],[55,20],[62,12]]);
       for(const [i,x] of [33,19,36].entries()) {
@@ -153,7 +153,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       block(46,48,26,47,M.Wood);exit(41,47);
       break;
     case 209:
-      objective='Follow the footprints at low tide. Ring the bell with Up and board the ferry.';
+      objective='Follow the footprints at low tide. Press Up at the bell to call a ferry across the channel.';
       beach(4,15,29);start(29);
       for(let x=15;x<47;x++)beach(x,x+1,25+Math.floor(((x-31)/8)**2));
       block(28,32,12,28);ladder(27.3,24,28);beach(47,52,29);
@@ -195,7 +195,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       ladder(61.3,23,37);exit(73,37);
       break;
     case 214:
-      objective='Press Up at each folded sail to raise cover. Cross between broadsides.';
+      objective='Press Up at either winch to raise a barricade. Cross between cannon shots.';
       deck(4,24,27,2);start(27);deck(27,46,27);deck(49,74,27,2);
       reef([[4,19],[11,20],[17,16],[23,12],[28,12],[33,17],[39,19],[47,12],
         [50,12],[59,17],[67,14],[77,21],[88,12]]);
@@ -203,12 +203,19 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       ladder(24.7,12,27);exit(71,27);
       break;
     case 215:
-      objective='Follow the anchor under the brig. Take the chart from the pirate and escape through the skylight.';
+      objective='Follow the anchor under the brig. Defeat the pirate. Take the key by the chart and climb through the skylight.';
       beach(4,15);block(15,65,12,18);
       ridge([[17,18],[21,15],[25,16],[29,18],[36,18],[41,14],[48,18]],(x,h)=>block(x,x+1,h,18,M.Air));
       deck(27,33,33,12);deck(33,65,33,2);deck(33,49,24);deck(53,65,24);
       deck(61,65,31,13);deck(33,42,38,2);deck(46,65,38,2);
       block(42,46,31,33,M.Air);ladder(49.7,18,24);ladder(43.5,24,38);
+      reinforceFloor(level.layout,37,42,23,24);
+      // A sealed timber cabin on the upper deck, open only through the door.
+      deck(54,56,43);deck(55,61,44);deck(60,62,43);
+      block(61,62,38,43,M.Wood);
+      reinforceFloor(level.layout,54,62,36,44);
+      level.keyDoor={x:54.5,y:38};
+      level.key={x:39,y:24.85};
       guard('pirate',39,24,3);supply('pickaxe');exit(58,38);
       break;
     case 216:
@@ -223,7 +230,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       ];exit(94,34);
       break;
     case 217:
-      objective='Ride three rising spars. Hook the gold lantern under the stern and reel up. Catch the lifeboat if you fall.';
+      objective='Cross on the rising spars. Hook the gold lantern under the stern and reel up. Catch the lifeboat if you fall.';
       beach(4,16);supply('grapple');ladder(16.7,12,26);
       reef([[20,12],[28,19],[33,18],[38,12],[41,12],[47,17],[52,17],[59,12],[69,12],[77,19],[86,16]]);
       for(let i=0;i<7;i++)island.pad('spar',19+i*7,27+i*.42,4.2);

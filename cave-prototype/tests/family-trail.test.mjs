@@ -350,12 +350,12 @@ test('the firefly key and pirate chart trigger their clues in the real levels',(
 
 test('Continue suppresses repeat dialogue, restores the clue after recovery and clears it on advance',()=>{
   const first=scene(215);
-  first.tick({island:{open:true}},{x:39},2);
+  first.tick({hasKey:true},{x:39},2);
   const save=readStorySave(JSON.stringify(first.save));
   const resumed=scene(215,save);
-  resumed.tick({island:{open:false}});
+  resumed.tick({hasKey:false});
   assert.equal(resumed.trail.elapsed,-1);
-  resumed.tick({island:{open:true}});
+  resumed.tick({hasKey:true});
   assert.equal(resumed.trail.elapsed,4);
   assert.deepEqual(resumed.sounds,[]);
   assert.deepEqual(resumed.lines,[]);

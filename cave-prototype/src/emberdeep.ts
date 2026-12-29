@@ -182,12 +182,26 @@ const terrainFunctions=/* glsl */`
   }
 
   vec3 planks(vec2 p,float grit){
-    float joint=mod(p.y,9.);
-    vec3 color=joint<1. ? vec3(.024,.009,.031) :
-      vec3(.26,.061,.027)*(.53+grain(floor(p/vec2(7.,2.)))*.72+.21*grit);
-    if(mod(p.x,22.)<2.) color*=.36;
-    if(joint>7.) color+=vec3(.27,.114,.05);
-    return color;
+    // Two boards per tile. The end joints alternate along the grain.
+    float row=floor(p.y/11.);
+    float x=p.x+floor(grain(vec2(row,5.))*59.);
+    vec2 uv=mod(vec2(x,p.y),vec2(66.,11.));
+    float tone=grain(vec2(floor(x/66.),row));
+    vec3 seam=vec3(.018,.004,.014);
+    if(uv.x<1. || uv.y<1.)return seam;
+    vec3 board=mix(vec3(.23,.044,.024),vec3(.43,.11,.041),tone);
+    vec2 knot=uv-vec2(17.+floor(31.*tone),5.);
+    float ring=abs(knot.x)*.42+abs(knot.y);
+    float warp=step(.58,tone)*max(0.,2.-abs(knot.x)*.15)*sign(knot.y);
+    float fiber=grain(vec2(floor((p.x+uv.y*4.)/13.),p.y+floor(warp)));
+    board*=.83+.18*grit+(fiber>.8 ? .24 : fiber<.12 ? -.28 : 0.);
+    if(tone>.58 && ring<3.2)board*=ring<1.6 ? .31 : ring<2.6 ? 1.32 : .67;
+    if(uv.y==1. || uv.x==1.) board*=.54;
+    if(uv.y==10.)board+=vec3(.25,.136,.044)*(.52+fiber*.55);
+    if(uv.x==2.)board*=1.24;
+    if((uv.x==4. || uv.x==62.) && abs(uv.y-5.)<1.5)
+      return uv.y==6. ? vec3(.54,.24,.093) : seam;
+    return board;
   }
 `;
 
