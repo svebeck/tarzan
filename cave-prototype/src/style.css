@@ -101,7 +101,7 @@ kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #75827d80; border-
   padding:0;
   border-radius:7px;
 }
-#tool-select button[aria-keyshortcuts]::after {
+:is(#tool-select,#gear,.tools) button[aria-keyshortcuts]:not(:where(#game-menu-button))::after {
   content:attr(aria-keyshortcuts);
   position:absolute;
   top:-3px;

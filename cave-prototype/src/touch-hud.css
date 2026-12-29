@@ -53,7 +53,7 @@
   #stage[data-compact] #gear:not([hidden]) {max-width:205px}
 }
 @media (pointer:coarse) {
-  #stage #tool-select button::after {display:none}
+  #stage:not([data-controller]) :is(#tool-select,#gear,.tools) button::after {display:none}
   #stage {
     --pad-unit:clamp(40px,min(12vw,14vh),54px);
     --touch-bottom:max(10px,env(safe-area-inset-bottom));
@@ -102,14 +102,35 @@
     grid-template:var(--pad-unit) calc(var(--pad-unit) + 8px)/repeat(2,clamp(58px,16vw,80px));
     gap:8px;padding:0 2px 4px 0;
   }
+  #stage .touch-actions:has([data-key=BracketLeft]:not([hidden])):has([data-gear]:not([hidden])) {
+    grid-template-rows:var(--pad-unit) var(--pad-unit) calc(var(--pad-unit) + 8px);
+  }
   #stage .touch-actions button {
     border:2px solid #d59656;background:linear-gradient(#42263eea,#180e21e8);
     box-shadow:0 0 0 2px #190e20,0 4px #180b17,inset 0 2px #fff3cb33,inset 0 -3px #08041088;
     text-shadow:0 2px #1a0e20;
   }
-  #stage .touch-actions [data-gear=roll] {grid-area:1/1}
-  #stage .touch-actions [data-gear=jet] {grid-area:1/2;border-color:#82d8dd;color:#b8fbff}
-  #stage .touch-actions #touch-tool {grid-area:2/1}
-  #stage .touch-actions #touch-jump {grid-area:2/2;background:linear-gradient(#a94622ed,#642023ed);border-color:#ffbf4e}
+  #stage .touch-actions [data-key^=Bracket]:not([hidden]) {
+    grid-row:1;display:flex;align-items:center;justify-content:center;gap:6px;
+    background:linear-gradient(#34223ee8,#180e21e8);color:#ffd78c;
+  }
+  #stage .touch-actions [data-key=BracketLeft] {grid-column:-3}
+  #stage .touch-actions [data-key=BracketRight] {grid-column:-2;flex-direction:row-reverse}
+  #stage .touch-actions [data-key^=Bracket]::before {
+    content:'';width:10px;height:16px;background:currentColor;
+    clip-path:polygon(0 40%,20% 40%,20% 25%,40% 25%,40% 12%,60% 12%,60% 0,100% 0,100% 25%,80% 25%,80% 38%,60% 38%,60% 62%,80% 62%,80% 75%,100% 75%,100% 100%,60% 100%,60% 88%,40% 88%,40% 75%,20% 75%,20% 60%,0 60%);
+  }
+  #stage .touch-actions [data-key=BracketRight]::before {transform:scaleX(-1)}
+  #stage[data-emberdeep] .touch-actions [data-key^=Bracket] canvas {width:22px;margin:0}
+  #stage .touch-actions [data-gear=roll] {grid-area:var(--roll-cell,-3/1)}
+  #stage .touch-actions [data-gear=jet] {grid-area:var(--jet-cell,-3/2);border-color:#82d8dd;color:#b8fbff}
+  #stage .touch-actions #touch-tool {grid-area:-2/-3}
+  #stage .touch-actions #touch-jump {grid-area:-2/-2;background:linear-gradient(#a94622ed,#642023ed);border-color:#ffbf4e}
   #stage .touch-actions :is(#touch-jump,button)[data-held] {background:#ffc04a;color:#261228;text-shadow:none;transform:translateY(2px)}
+  @media (max-height:400px) and (min-width:500px) {
+    #stage .touch-actions:has([data-key=BracketLeft]:not([hidden])):has([data-gear]:not([hidden])) {
+      grid-template:var(--pad-unit) calc(var(--pad-unit) + 8px)/repeat(3,62px);
+      --roll-cell:1/1;--jet-cell:2/1;
+    }
+  }
 }

@@ -6,7 +6,7 @@ import {keep,citadel} from './open-world.ts';
 import {depth as worldDepth} from './world-depth.ts';
 import type {AuthoredLevel} from './game.ts';
 import * as T from 'three';
-import { CAMERA_DISTANCE, CAMERA_LIFT, snapPixel as snap } from './render-scale.ts';
+import { ART_PIXELS, CAMERA_DISTANCE, CAMERA_LIFT, snapPixel as snap } from './render-scale.ts';
 import { glow, noise, PACKED_SNOW_FRONT, ROCK_FRONT, type miner } from './art.ts';
 import { COTTAGE_X, SURFACE_Y, emberSceneFor, type EmberScene, type StoryChapter } from './story.ts';
 import type { FluidPatch } from './fluid-surface.ts';
@@ -182,26 +182,44 @@ const terrainFunctions=/* glsl */`
     return brick;
   }
 
-  vec3 planks(vec2 p,float grit){
+  vec3 planks(vec2 p,float edge){
+    // The top projects to seven pixels. Run the grain along the ledge
+    // instead of wrapping the front boards and their nail heads over it.
+    if(edge>0. && edge<1.5){
+      float depth=floor((${ROCK_FRONT}-rock.z)*${ART_PIXELS*CAMERA_LIFT/CAMERA_DISTANCE});
+      float strip=mod(depth,4.);
+      float joint=mod(p.x+step(4.,depth)*31.,66.);
+      float streak=grain(vec2(floor((p.x+depth*7.)/8.),depth));
+      vec3 cap=mix(vec3(.31,.089,.03),vec3(.73,.309,.107),streak);
+      if(strip==3. || joint==0.)cap*=.38;
+      else if(strip==0. || joint==1.)cap+=vec3(.19,.109,.047);
+      return cap*mix(.68,1.,edge);
+    }
+    if(edge>1.5)return mix(vec3(.51,.155,.038),vec3(.97,.49,.136),grain(floor(p/3.)));
     // Two boards per tile. The end joints alternate along the grain.
     float row=floor(p.y/11.);
     float x=p.x+floor(grain(vec2(row,5.))*59.);
     vec2 uv=mod(vec2(x,p.y),vec2(66.,11.));
     float tone=grain(vec2(floor(x/66.),row));
-    vec3 seam=vec3(.018,.004,.014);
-    if(uv.x<1. || uv.y<1.)return seam;
-    vec3 board=mix(vec3(.23,.044,.024),vec3(.43,.11,.041),tone);
+    vec3 seam=vec3(.022,.005,.014);
+    if(uv.x==0. || uv.y==0.)return seam;
+    vec3 board=mix(vec3(.21,.045,.026),vec3(.43,.12,.046),tone);
+    // Split fibres bend round a knot. Keep the shading in long pixel clusters.
     vec2 knot=uv-vec2(17.+floor(31.*tone),5.);
-    float ring=abs(knot.x)*.42+abs(knot.y);
-    float warp=step(.58,tone)*max(0.,2.-abs(knot.x)*.15)*sign(knot.y);
-    float fiber=grain(vec2(floor((p.x+uv.y*4.)/13.),p.y+floor(warp)));
-    board*=.83+.18*grit+(fiber>.8 ? .24 : fiber<.12 ? -.28 : 0.);
-    if(tone>.58 && ring<3.2)board*=ring<1.6 ? .31 : ring<2.6 ? 1.32 : .67;
-    if(uv.y==1. || uv.x==1.) board*=.54;
-    if(uv.y==10.)board+=vec3(.25,.136,.044)*(.52+fiber*.55);
-    if(uv.x==2.)board*=1.24;
-    if((uv.x==4. || uv.x==62.) && abs(uv.y-5.)<1.5)
-      return uv.y==6. ? vec3(.54,.24,.093) : seam;
+    float ring=abs(knot.x)*.4+abs(knot.y);
+    float warp=step(.58,tone)*max(0.,3.-abs(knot.x)*.19)*sign(knot.y);
+    float line=p.y-trunc(warp)+floor(1.25*sin(uv.x*.14+tone*8.));
+    float fiber=grain(vec2(floor((p.x+line*5.)/12.),line));
+    board*=fiber<.16 ? .56 : fiber>.77 ? 1.32 : .95;
+    if(tone>.58 && ring<3.2)board*=ring<1.3 ? .23 : ring<2.3 ? 1.44 : .54;
+    // Catch the light along the upper bevel and shade the lower edge.
+    if(uv.y==1. || uv.x==65.)board=mix(seam,board,.22);
+    else if(uv.y==2. || uv.x==64.)board*=.61;
+    else if(uv.y==10. || uv.x==1.)board+=vec3(.31,.15,.046)*(.6+fiber*.6);
+    else if(uv.y==9.)board*=1.29;
+    vec2 nail=vec2(min(abs(uv.x-4.),abs(uv.x-62.)),uv.y-6.);
+    if(nail.x+abs(nail.y)<=1.)board=nail.y==0. && nail.x==0. ? vec3(.78,.45,.18) : seam;
+    if(edge<0.)board*=.34;
     return board;
   }
 `;
@@ -370,7 +388,7 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
           if(edge>1.5) bark=mix(bark,vec3(.39,.49,.038),.6);
           stone+=surface.z*bark;
         } else {
-          vec3 board=planks(p,grit);
+          vec3 board=planks(floor(rock.xy*${ART_PIXELS}.),edge);
           if(connected && rock.x<29.5 && rock.y>=${worldDepth+89}. && rock.y<${worldDepth+106}.){
             // Salt-blackened oak on the wreck. Retain the plank grain and nails.
             float value=dot(board,vec3(.23,.66,.11));

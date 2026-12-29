@@ -107,6 +107,8 @@
         <button data-key="KeyS" aria-label="Crouch or aim down. Double-tap to roll once unlocked."></button>
       </div>
       <div class="touch-actions">
+        <button type="button" data-key="BracketLeft" aria-label="Previous tool" hidden></button>
+        <button type="button" data-key="BracketRight" aria-label="Next tool" hidden></button>
         <button data-key="ShiftLeft" data-gear="roll" hidden>Roll</button>
         <button data-key="KeyF" data-gear="jet" hidden>Fly</button>
         <button id="touch-tool" data-key="KeyE">Use</button>
@@ -157,10 +159,11 @@
           <span><kbd>W</kbd><kbd>S</kbd> Climb / aim</span>
           <span data-control-hint="Ctrl / E / Left click Use tool" data-auto-hint="Use tool · Ctrl / E to aim with keys · Left click to aim with cursor"></span>
           <span data-control-hint="F Jet pack" data-mouse-hint="F or right-click Jet pack"></span>
-          <span>Scroll or press <kbd>1</kbd>–<kbd>7</kbd> to switch tools</span>
+          <span>Scroll or press <kbd>[</kbd> <kbd>]</kbd> to cycle</span>
+          <span><kbd>1</kbd>–<kbd>7</kbd> Select tool</span>
           <span><kbd>H</kbd> Toggle objective</span>
           <span><kbd>Esc</kbd> Pause / settings</span>
-          <span data-field-controls><kbd>M</kbd> Map · <kbd>L</kbd> Equipment</span>
+          <span data-field-controls><kbd>M</kbd> Map · <kbd>L</kbd> Equipment · <kbd>T</kbd> Torch</span>
         </div>
         <div class="pad-only" id="pad-help">
           <span><kbd>Left stick</kbd> / <kbd>✚</kbd> Move / climb</span>
@@ -168,12 +171,13 @@
           <span><kbd>A</kbd> Jump / swim</span>
           <span><kbd>B</kbd> Hold to crouch</span>
           <span><kbd>RT</kbd> Use tool / hook</span>
-          <span><kbd>LB</kbd> <kbd>RB</kbd> Change tool</span>
+          <span><kbd>LB</kbd> Previous tool · <kbd>RB</kbd> Next tool</span>
           <span><kbd>X</kbd> Roll / stand</span>
           <span><kbd>LT</kbd> Jet pack</span>
           <span><kbd>↑</kbd> <kbd>↓</kbd> Adjust rope</span>
           <span><kbd>Y</kbd> Toggle objective</span>
           <span data-field-controls>Hold <kbd>Y</kbd> Equipment</span>
+          <span data-field-controls><kbd>View</kbd> Map · Hold <kbd>R3</kbd> Torch</span>
           <span><kbd>↑</kbd> Grab vine</span>
           <span><kbd>R3</kbd> Show targets</span>
           <span><kbd>☰</kbd> Pause / resume</span>

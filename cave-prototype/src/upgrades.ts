@@ -33,6 +33,11 @@ export function readAmmo(gear:readonly Upgrade[],saved?:Partial<Ammo>,limits=cap
 }
 export type Equipment = AmmoType | 'pickaxe' | 'shovel' | 'drill' | 'grapple';
 export type Tool = 'hands' | Equipment;
+export function adjacentTools(belt:readonly Tool[],current:Tool){
+  if(belt.length<2)return;
+  const i=Math.max(0,belt.indexOf(current));
+  return {previous:belt[(i+belt.length-1)%belt.length],next:belt[(i+1)%belt.length]};
+}
 export function isEquipment(kind:unknown):kind is Equipment {
   return usesAmmo(kind) || kind==='pickaxe' || kind==='shovel' || kind==='drill' || kind==='grapple';
 }

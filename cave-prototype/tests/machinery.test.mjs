@@ -324,6 +324,28 @@ test('Losing either throne stage brings back both guards and keeps the wizard de
   }
 });
 
+test('the mine lever can be pulled and pushed from the bevel against the wall',t=>{
+  const {game:g}=resumeWorld(1479);
+  t.after(()=>g.dispose());
+  const door=g.machinery.devices.find(m=>m.id==='toolGate'),s=door.stations[0];
+  g.player.setTranslation({x:s.x-1.4,y:s.y+g.footOffset},true);
+  for(const open of [true,false]){
+    for(let i=0;i<100;i++)g.step(1);
+    const p=g.player.translation();
+    assert.ok(g.grounded && p.x>s.x && p.y-g.footOffset>s.y+.2);
+    assert.equal(g.machinery.nearby(g)?.m,door);
+    // A pointer aimed back at the handle can face the miner away from the wall.
+    if(!open)g.step(0,{facing:-1});
+    assert.ok(g.machinery.use(g));
+    for(let i=0;i<12;i++)g.step(0);
+    assert.ok(g.machinery.pulling);
+    assert.equal(g.facing,1);
+    while(g.machinery.busy)g.step(0);
+    assert.ok(Math.abs(g.player.translation().y-g.footOffset-s.y)<.01);
+    assert.equal(door.latched,open);
+  }
+});
+
 test('the wall lever moves with the miner, reverses and saves the actual shutter state',t=>{
   const seed=1479,{game:g}=resumeWorld(seed);
   t.after(()=>g.dispose());

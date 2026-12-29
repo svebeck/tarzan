@@ -1,7 +1,7 @@
 import type {Goldshaft} from './goldshaft.ts';
 import {pixels} from './pixel-sheet.ts';
 import {abilityPixels,handPixels,toolPixels} from './pickup-pixels.ts';
-import type {Tool} from './upgrades.ts';
+import {upgrades,type Tool,type adjacentTools} from './upgrades.ts';
 import {railSection} from './goldshaft-art.ts';
 
 const shield=[
@@ -72,6 +72,14 @@ export function gameHud(stage:HTMLElement){
   const jumpIcon=pixels(jumpPixels);
   const actions={hands:handPixels,...toolPixels};
   const icons=new Map(Object.entries(actions).map(([name,rows])=>[name,pixels(rows)]));
+  const previous=button('[data-key=BracketLeft]'),next=button('[data-key=BracketRight]');
+  function preview(target:HTMLButtonElement,direction:string,tool?:Tool){
+    target.hidden=!tool;
+    if(!tool || target.dataset.preview===tool)return;
+    target.dataset.preview=tool;
+    const name=tool==='hands' ? 'Hands' : upgrades[tool].name;
+    action(target,direction+' tool · '+name,pixels(actions[tool]));
+  }
   function action(target:HTMLButtonElement,label:string,icon?:HTMLCanvasElement){
     if(target.getAttribute('aria-label')===label && target.firstElementChild===(icon ?? null))return;
     target.setAttribute('aria-label',label);
@@ -79,6 +87,10 @@ export function gameHud(stage:HTMLElement){
   }
   let shields='';
   return {
+    previewTools(pair:ReturnType<typeof adjacentTools>){
+      preview(previous,'Previous',pair?.previous);
+      preview(next,'Next',pair?.next);
+    },
     tool(tool:Tool,label:string){
       const useIcon=label==='Dig' || label==='Hook' || label==='Drill' || label==='Shoot' ||
         label==='Throw' && tool==='bombs' || label==='Use' && tool==='hands';

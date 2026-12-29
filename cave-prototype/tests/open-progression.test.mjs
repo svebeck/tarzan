@@ -259,6 +259,8 @@ play('nest passages stop crouching miners and an unclaimed Ball survives death a
     assert.ok(!r.owned.has('roll'));
     r.player.setTranslation({x:163,y:135.8},true);
     for(let i=0;i<10;i++)r.step(0);
+    assert.ok(!r.owned.has('roll'));
+    assert.equal(r.openGuardianChest().item,'roll');
     assert.ok(r.owned.has('roll'));
     const after=resumeWorld(1479,snapshot(r,1479,0,'hands')).game;
     try{assert.ok(after.owned.has('roll'));}finally{after.dispose();}
@@ -266,7 +268,7 @@ play('nest passages stop crouching miners and an unclaimed Ball survives death a
 });
 
 for(const [id,reward] of [['bear','bearskin'],['webSpider','roll']]){
-  play(id+' hides its prize until the finale ends, even standing on the drop',(g,e,step,place)=>{
+  play(id+' keeps its prize in the chest through the finale and reload',(g,e,step,place)=>{
     const [boss,a]=[...e.bosses].find(([,a])=>a.id===id);
     const visible=()=>id==='bear' ? e.available('bearskin') : g.pickups.some(p=>p.kind===reward);
     const collected=()=>e.relics.has(reward) || g.owned.has(reward);
@@ -283,15 +285,18 @@ for(const [id,reward] of [['bear','bearskin'],['webSpider','roll']]){
     assert.ok(!boss.visible && !visible() && !collected() && !e.won.has(id));
     assert.equal(e.purse.coins,coins);
     step(12);
-    assert.ok(!g.bossEnding && g.rewardReveal && visible() && !collected());
+    assert.ok(!g.bossEnding && g.rewardReveal && !visible() && !collected());
+    assert.ok(!g.openGuardianChest());
     assert.ok(e.won.has(id) && e.purse.coins>coins);
     const restored=resumeWorld(1479,structuredClone(snapshot(g,1479,0,'hands'))).game;
     try{
       assert.ok(!restored.bossEnding && !restored.rewardReveal);
-      assert.ok(id==='bear' ? restored.expedition.available('bearskin') :
-        restored.pickups.filter(p=>p.kind===reward).length===1);
+      restored.player.setTranslation({x:a.x,y:a.y+.8},true);
+      assert.equal(restored.openGuardianChest().item,reward);
     }finally{restored.dispose();}
     step(24);
+    assert.ok(!collected());
+    assert.equal(g.openGuardianChest().item,reward);
     assert.ok(collected());
     assert.equal(e.bearskin,id==='bear' ? 1 : 0);
   });
@@ -304,6 +309,9 @@ play('Bearskin takes a hit before tonic, ignores falls, and recharges only at a 
   assert.equal(e.bearskin,0);
   assert.equal(mantleFor(e),'none');
   place(arena.x,arena.y+.8);
+  assert.equal(e.bearskin,0);
+  place(arena.x+2,arena.y+.8);
+  assert.ok(g.openGuardianChest());
   assert.equal(e.bearskin,1);
   assert.equal(mantleFor(e),'charged');
   assert.ok(!g.owned.has('spin'));
@@ -482,12 +490,18 @@ play('all ten arenas have local fights, reset on retreat and pay out once',(g,e,
     boss.hearts=0;step(2);
     assert.ok(e.won.has(a.id));
     assert.ok(!g.activeBoss);
+    const hp=g.maxHearts;
     if(a.id==='king'){
       assert.ok(e.abyss.busy && !e.available('crown'));
       step(530);
       assert.ok(!e.abyss.busy);
-      continue;
     }
+    place(a.x+2,a.y+.8);
+    assert.equal(g.maxHearts,hp);
+    assert.ok(g.openGuardianChest(),a.id);
+    assert.equal(g.maxHearts,hp+1);
+    assert.ok(!g.openGuardianChest());
+    if(a.id==='king')continue;
     const relic=treasures.find(t=>t.id===a.reward);
     place(relic?.x ?? a.x,relic?.y ?? a.y+.8);
     if(a.id==='bear')assert.equal(e.bearskin,1);
@@ -1062,7 +1076,8 @@ play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids a
   const save=structuredClone(snapshot(g,1479,38,'hands'));
   const r=resumeWorld(1479,save).game;
   try{
-    assert.equal(r.hearts,16);
+    assert.equal(r.hearts,15);
+    assert.ok(r.expedition.pendingHearts.has('bear'));
     assert.equal(r.player.translation().x,222);
     assert.deepEqual(r.expedition.chart,e.chart);
     assert.deepEqual(r.expedition.pins,e.pins);
@@ -1152,7 +1167,7 @@ test('a v29 Expedition keeps earned Spin, the captain shortcut and previously co
     assert.equal(game.expedition.bearskin,1);
     assert.ok(game.expedition.shortcuts.find(s=>s.id==='sea').door.unlocked);
     assert.equal(game.maxHearts,6);
-    assert.equal(game.pickups.filter(p=>p.kind==='grapple').length,1);
+    assert.ok(!game.pickups.some(p=>p.kind==='grapple'));
   }finally{game.dispose();}
 });
 
@@ -1168,9 +1183,10 @@ test('a v6 captain victory survives the rebuilt coast and restores the unclaimed
   try{
     assert.equal(game.cave.solid[149+182*game.cave.width],Material.Air);
     assert.ok(game.ladders.some(l=>l.x===30 && l.top===191));
-    assert.equal(game.pickups.filter(p=>p.kind==='grapple').length,1);
+    assert.ok(!game.pickups.some(p=>p.kind==='grapple'));
     game.player.setTranslation({x:17,y:191.8},true);
     game.step(0);
+    assert.equal(game.openGuardianChest().item,'grapple');
     assert.ok(game.owned.has('grapple') && !game.activeBoss);
     game.player.setTranslation({x:41,y:191.8},true);
     game.step(0);
@@ -1178,8 +1194,7 @@ test('a v6 captain victory survives the rebuilt coast and restores the unclaimed
     try{
       assert.equal(saved.player.translation().x,41);
       assert.ok(saved.owned.has('grapple'));
-      // Owned pickup records stay in the world. Revisiting the mast
-      // must not award the hook a second time or restart the fight.
+      // Revisiting the mast must not award the hook twice.
       saved.player.setTranslation({x:17,y:191.8},true);
       saved.step(0);
       assert.ok(!saved.activeBoss);
@@ -1728,9 +1743,11 @@ play('swing from the tomb exit, defeat the Orchid Viper, dive for the roost and 
   const phases=defeatGuardian(g,'orchid',(axis,input)=>step(1,axis,input));
   finishBoss(g);
   assert.ok(phases.has('spit') && phases.has('snap') && e.won.has('serpent'));
-  assert.equal(g.hearts,4);
+  assert.equal(g.maxHearts,3);
   cross(447);
   step(44);
+  assert.ok(g.openGuardianChest());
+  assert.equal(g.hearts,4);
   assert.ok(e.relics.has('tank'));
   cross(459.5);
   step(18);
@@ -1837,6 +1854,7 @@ test('a v9 save moves an unclaimed jet pack to the new summit and preserves the 
     assert.equal(game.cave.solid[534+207*640],Material.Air);
     game.player.setTranslation({x:630,y:232.8},true);
     game.step(0);
+    assert.equal(game.openGuardianChest().item,'jet');
     assert.ok(!game.activeBoss && game.owned.has('jet'));
   }finally{game.dispose();}
 });
@@ -1955,6 +1973,7 @@ for(const grapple of [false,true])play('beat the Bellwing with '+(grapple?'the h
   assert.ok(!g.pickups.some(p=>p.kind==='jet'));
   finishBoss(g);
   hike(g,step,630);step(15);
+  assert.equal(g.openGuardianChest().item,'jet');
   assert.ok(e.won.has('yeti') && g.owned.has('jet'));
   step(94,-1,{jet:true});step(72,-1,{stroke:true});step(145,0,{stroke:true});
   assert.ok(g.grounded && g.player.translation().y>239);
@@ -1964,8 +1983,7 @@ for(const grapple of [false,true])play('beat the Bellwing with '+(grapple?'the h
   try{
     assert.ok(game.owned.has('jet') && game.expedition.won.has('yeti'));
     assert.equal(game.expedition.checkpoint.x,606);
-    // Collected gear stays registered, but cannot trigger a second pickup.
-    assert.equal(game.pickups.filter(p=>p.kind==='jet').length,1);
+    assert.ok(!game.pickups.some(p=>p.kind==='jet'));
     game.player.setTranslation({x:630,y:232.8},true);
     game.step(0);
     assert.ok(!game.activeBoss && !game.pickedUp.includes('jet'));

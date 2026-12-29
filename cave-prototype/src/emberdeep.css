@@ -128,7 +128,7 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 #stage:has(#game-menu[open]) .control-tooltip {display:none}
 [data-demo] :is(#game-mode,.progress,#controls-help),
 #stage[data-demo] #tool-select button::after { display:none }
-[data-emberdeep] #tool-select button[aria-keyshortcuts]::after {
+[data-emberdeep] :is(#tool-select,#gear,.tools) button[aria-keyshortcuts]::after {
   border-radius:0;background:#271729;border-color:#97664f;color:#ffdbaa;font-family:Consolas,monospace;
 }
 [data-emberdeep] .progress {margin-top:7px;gap:1px}
@@ -138,7 +138,7 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 #controls-help {float:left;font-size:13px;line-height:24px;color:#ffe9bf}
 #stage:not([data-controller]) .pad-only,
 #stage[data-controller] :is(.touch,#controls-help .controls,.map-filters input),
-#stage[data-controller] #tool-select button::after {display:none}
+#stage[data-controller] :is(#tool-select,#gear) button::after {display:none}
 #stage[data-controller] #controls-help {display:block;float:none;clear:both;margin:8px 0}
 #stage[data-controller] #controls-help summary {width:fit-content}
 #stage[data-controller] .game-options {justify-content:center;gap:8px 26px}

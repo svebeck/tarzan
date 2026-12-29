@@ -131,6 +131,8 @@ test('workshop protects armour, requires surface and charges each rank once',t=>
   assert.ok(!board.buy('bits',game));
   assert.ok(!board.buy('sell',game));
   guardians(mine,11);
+  assert.equal(mine.gold,1015,'five new victories pay three coins each');
+  mine.gold=1000;
   assert.equal(mine.spareCores,5);
   game.player.setTranslation({x:120,y:mine.surface-6},true);
   assert.ok(!board.buy('bits',game));

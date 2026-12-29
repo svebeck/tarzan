@@ -156,7 +156,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     return {slot,id,icon,title};
   });
   let prior:Game|undefined,revision=-1;
-  function update(pad:boolean,blocked:boolean){
+  function update(pad:boolean,blocked:boolean,pendingGold=0){
     gamepad=pad;
     const g=current(),e=g.expedition,p=e?.purse;
     const mine=g.goldshaft;
@@ -180,7 +180,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     const showPurse=p && (p.upgrades.size || p.taken.size || p.active || p.lock || p.lost || p.coins);
     hud.hidden=blocked || (!mine && !showPurse);
     button.hidden=blocked || !p?.near(g);
-    const action=pad?'↑  Trade with Mora':'Trade with Mora  ↑';
+    const action=pad?'RT · Trade with Mora':touch?'Trade with Mora':'E / Left-click · Trade with Mora';
     if(!button.hidden && button.textContent!==action)button.textContent=action;
     if(hud.hidden)return;
     effectLabel.hidden=!!mine;
@@ -198,7 +198,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
         warning.classList.toggle('danger',radiation ? hot && !suit : sick);
         bar.style.width=Math.ceil(16*(radiation ? signal : filter ? 1 : spores))*6.25+'%';
       }
-      gold.update(String(mine.gold));
+      gold.update(String(mine.gold-pendingGold));
       cores.update(mine.cores ? String(mine.cores) : '');
       depth.update(mine.depth(g.player.translation().y)+'m');
       return;
@@ -206,7 +206,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     if(!p)return;
     const effect=wares.find(w=>w.id===p.active);
     const bearing=p.bearing(g.player.translation());
-    gold.update(String(p.coins));
+    gold.update(String(p.coins-pendingGold));
     cores.update('');
     depth.update('');
     warning.hidden=true;
@@ -215,7 +215,7 @@ export function moraUI(stage:HTMLElement,current:()=>Game,hero:()=>HTMLElement,p
     const text=[effectText,p.hiccup?'Hic!':'',bearing].filter(Boolean).join(' · ');
     if(effectLabel.textContent!==text)effectLabel.textContent=text;
   }
-  return {dialog,open,update,hud,mineBalance:gold.row,
+  return {dialog,open,update,hud,goldBalance:gold.row,
     rewardSlot(id:string){return badges.find(b=>b.id===id)?.slot;},
     pad(press:number){
       if(press && !gamepad){gamepad=true;instructions();}

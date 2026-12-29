@@ -99,8 +99,9 @@ function sealPage(game:Game):Page{
         if(!e.relics.has(reward))unclaimed=reward==='tank' ? 'Air tank' : 'Bearskin Armour';
       }else if(isUpgrade(reward) && !game.owned.has(reward))unclaimed=upgrades[reward].name;
     }
+    const chest=!e.looted.has(a.id);
     const lead=!earned ? {text:s.route,focus:surveyed(game,a.x,a.y+1)?{x:a.x,y:a.y+1}:undefined} :
-      unclaimed ? {text:unclaimed+' left behind · Return to the guardian’s arena.',focus:{x:a.x,y:a.y+.8}} :
+      unclaimed ? {text:unclaimed+' left behind · '+(chest?'Open the guardian chest.':'Return to the guardian’s arena.'),focus:{x:a.x+(chest?2:0),y:a.y+.8}} :
       {text:s.name+' seal · '+(fitted?'Installed in the Royal Vault':'Collected for the Royal Vault'),focus:vault};
     return {label:s.region,icon:s,color:palette[s.ink],earned,fitted,unclaimed,leads:[lead]};
   });

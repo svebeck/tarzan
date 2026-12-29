@@ -102,12 +102,16 @@ test('the borer yields an optional heart after the ending and leaves the Queenâ€
     const want=e.phase==='turn' ? e.head.x-3.3*e.direction :
       e.phase==='recover' ? e.head.x-e.direction*1.35 :
       e.phase==='brace' || e.phase==='drop' ? e.head.x-e.direction*2.7 : p.x;
-    const target=m.hearts ? Math.min(e.right-.7,Math.max(e.left+.7,want)) : e.home;
+    const target=m.hearts ? Math.min(e.right-.7,Math.max(e.left+.7,want)) : e.home+2;
     if(e.open && f>nextSwing && m.hearts){
       const pt=e.links[e.phase==='turn'?3:1];
       if(g.strikeMonster({x:pt.x-p.x,y:pt.y-p.y},'pickaxe',true))nextSwing=f+22;
     }
     g.step(Math.abs(target-p.x)>.17 ? Math.sign(target-p.x) : 0);
+    if(g.guardianChest() && !g.rewardReveal){
+      assert.equal(g.maxHearts,3);
+      assert.ok(g.openGuardianChest());
+    }
     if(g.bossEnding){
       kill ??= f*STEP;
       ending=true;
@@ -129,6 +133,6 @@ test('the borer yields an optional heart after the ending and leaves the Queenâ€
   assert.equal(back.expedition.sealCount,0);
   assert.ok(!back.expedition.available('heart13'));
   assert.ok(g.owned.has('roll') && !g.owned.has('ballBoost'));
-  for(let i=0;i<60;i++)g.step(-1,{roll:true});
+  for(let i=0;i<90 && g.player.translation().x>=e.left-2;i++)g.step(-1,{roll:true});
   assert.ok(g.rolling && g.player.translation().x<e.left-2);
 });

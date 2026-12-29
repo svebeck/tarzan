@@ -376,6 +376,7 @@ function silkHollow(game,step,advance,place){
     assert.ok(e.won.has('webSpider'));
     assert.ok(game.simulationTime-start>=30);
     walkTo(163);
+    assert.equal(game.openGuardianChest().item,'roll');
     assert.ok(game.owned.has('roll') && game.owned.has('pickaxe') && !game.ballBoost);
     game.requestStance('roll');
     walkTo(179.4);
@@ -556,6 +557,7 @@ function coastRoute(game,step,advance,place,heart=false){
     assert.ok(game.simulationTime-boarding>=30);
     while(Math.abs(pos().x-17)>.05)step(Math.sign(17-pos().x));
     advance(10);
+    assert.equal(game.openGuardianChest().item,'grapple');
     assert.ok(game.owned.has('grapple'));
     game.useGrapple({x:0,y:1});
     advance(120,0,{grappleReel:1});
@@ -669,7 +671,8 @@ function forestRoute(game,step,advance,place,bearFirst=true,heart=true){
     assert.ok(dodges>=2 && e.won.has('bear'));
     assert.ok(game.simulationTime-started>=30);
     assert.equal(e.bearskin,0);
-    for(let i=0;i<180 && !e.bearskin;i++)step(Math.abs(pos().x-226)>.1 ? Math.sign(226-pos().x) : 0);
+    for(let i=0;i<180 && !game.guardianChest();i++)step(Math.sign(226-pos().x));
+    assert.equal(game.openGuardianChest().item,'bearskin');
     assert.equal(e.bearskin,1);
     assert.equal(game.respawns,0);
 }
@@ -914,6 +917,7 @@ test('walk from the forest, defeat the Spider Queen, roll back through the roots
     assert.ok(e.won.has('pharaoh'));
     walkTo(375);
     advance(10);
+    assert.equal(game.openGuardianChest().item,'drill');
     assert.ok(game.owned.has('drill'));
     walkTo(380);
     assert.equal(game.cave.solid[382+59*game.cave.width],Material.Tungsten);

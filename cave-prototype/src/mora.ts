@@ -98,6 +98,8 @@ export class Purveyor {
   hiccup=0;
   near(g:Game){
     if(!g.grounded || g.dead || g.stunned || g.rolling || g.expedition?.active)return;
+    // Keep Use available for putting things down and releasing the hook.
+    if(g.carrying || g.holdingSnowball || g.grapple.deployed || g.zipline)return;
     const p=g.player.translation();
     return stalls.find(s=>Math.hypot(s.x-p.x,s.y+.8-p.y)<1.8 && stallStanding(g,s));
   }
@@ -169,6 +171,7 @@ export class Purveyor {
     for(const [id,x,y,n] of caches){
       if(Math.abs(x-p.x)>1 || Math.abs(y+.75-p.y)>1 || this.taken.has(id))continue;
       this.taken.add(id);this.coins+=n;
+      g.rewards.onChestGold?.({x,y:y+.5},'cache');
       if(g.hearts<g.maxHearts)g.rewards.cacheHeart({x,y});
       e.notice='+'+n+' gold · '+this.coins+' in purse';e.revision++;
     }

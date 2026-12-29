@@ -4,7 +4,7 @@ import type {Game} from './game.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 
 type Point={x:number;y:number};
-export type CombatDrop=Point & {ammo?:AmmoType;full?:boolean;placed?:boolean;vy:number;age:number;bounced:boolean};
+export type CombatDrop=Point & {ammo?:AmmoType;full?:boolean;placed?:boolean;vx?:number;vy:number;age:number;bounced:boolean};
 const wildlife=new Set(['spider','bat','maggot','caveHopper','lavaFly','thornBeetle','puffer','sunfin','dartFrog','crystalSlime',
   'rimebell','capling','cinderRay']);
 const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
@@ -27,6 +27,8 @@ export class CombatRewards {
   private shape=new RAPIER.Ball(.22);
   inView?:(point:Point)=>boolean;
   onAmmo?:(point:Point,kind:AmmoType)=>void;
+  onChestGold?:(point:Point,source:'cache'|'chest')=>void;
+  onBossCoins?:(point:Point)=>void;
   onHeal?:(point:Point,slot:number,permanent?:boolean)=>void;
   random=()=>Math.random();
 
@@ -40,6 +42,13 @@ export class CombatRewards {
   }
   cacheHeart(p:Point){
     this.drops.push({x:p.x,y:p.y+.7,full:true,vy:4,age:0,bounced:false});
+  }
+  bossBurst(p:Point,coins:boolean){
+    // Four ordinary half-hearts fan out from the last spark of the finale.
+    for(const vx of [-3,-1.25,1.25,3]){
+      this.drops.push({x:p.x,y:p.y+.45,vx,vy:7-Math.abs(vx)*.75,age:0,bounced:false});
+    }
+    if(coins)this.onBossCoins?.(p);
   }
   reset(){
     this.returning.clear();
@@ -104,7 +113,7 @@ export class CombatRewards {
       if(d.placed && r>25)continue;
       const limit=d.ammo ? game.maxAmmo[d.ammo] : game.maxHearts;
       const needed=(d.ammo ? game.ammo[d.ammo] : game.hearts)<limit;
-      if(d.age>=.28 && needed && r<(d.placed ? 1.15 : 2.35) &&
+      if(d.age>=(d.vx ? .52 : .28) && needed && r<(d.placed ? 1.15 : 2.35) &&
         (r<.01 || !game.physics.castRay(new RAPIER.Ray(d,{x:dx,y:dy}),1,true,fixed))){
         if(r<.52){
           this.drops.splice(i,1);
@@ -119,9 +128,15 @@ export class CombatRewards {
           const pull=Math.min(1,dt*9/r);
           d.x+=dx*pull;
           d.y+=dy*pull;
+          d.vx=0;
           d.vy=0;
         }
         continue;
+      }
+      if(d.vx){
+        const wall=game.physics.castShape(d,0,{x:Math.sign(d.vx),y:0},this.shape,0,Math.abs(d.vx)*dt,false,fixed);
+        if(wall)d.vx=0;
+        else d.x+=d.vx*dt;
       }
       // Recheck support so a heart falls if the player mines the floor.
       d.vy=Math.max(-10,d.vy-16*dt);
@@ -131,7 +146,7 @@ export class CombatRewards {
       else{
         d.y+=dir*Math.max(0,hit.time_of_impact-.005);
         d.vy=dir<0 && !d.bounced ? 2.45 : 0;
-        if(dir<0)d.bounced=true;
+        if(dir<0){d.bounced=true;d.vx=0;}
       }
     }
   }

@@ -110,7 +110,7 @@ type CrateGate = {
   crateHome:RAPIER.Vector;
   tiles:{x:number;y:number;height:number};
 };
-import { Expedition,treasures } from './exploration.ts';
+import { Expedition,treasures,bossChests } from './exploration.ts';
 import { BossEnding,revealSeconds,type RewardReveal } from './boss-ending.ts';
 
 import type {Fire,FireSave} from './story-fires.ts';
@@ -279,7 +279,23 @@ export class Game {
     for(const id of ids)this.storyBossHearts.add(id);
     this.hearts=this.maxHearts;
   }
-  gainBossHeart(point:RAPIER.Vector){
+  guardianChest(){
+    const p=this.player.translation();
+    return this.expedition?.chestAt(p) ?? this.goldshaft?.chestAt(p);
+  }
+  openGuardianChest(){
+    if(this.dead || this.stunned || this.bossEnding || this.rewardReveal)return false;
+    if(!this.expedition && !this.goldshaft)return false;
+    // Commit the entire claim before the UI starts. Saving at any point in
+    // the presentation must resume with the item and an empty chest.
+    const before=this.maxHearts,p=this.player.translation();
+    const prize=this.expedition?.openChest(this,p) ?? this.goldshaft?.openChest(p);
+    if(!prize)return false;
+    const heart=this.maxHearts>before;
+    if(heart)this.hearts=Math.min(this.maxHearts,this.hearts+1);
+    return {...prize,heart};
+  }
+  private gainBossHeart(point:RAPIER.Vector){
     this.hearts=Math.min(this.maxHearts,this.hearts+1);
     this.rewards.onHeal?.(point,this.maxHearts-1,true);
   }
@@ -1155,6 +1171,7 @@ export class Game {
     // The Expedition king already has a longer, playable transformation scene.
     if(id && !(fight && monster.king)){
       const drop=this.goldshaft && monster.spawnPoint.warden ? this.goldshaft.chestPosition(monster) :
+        fight && fight.reward!=='key' && fight.reward!=='crown' ? bossChests.find(c=>c.id===fight.id) :
         fight?.reward ? treasures.find(t=>t.id===fight.reward) ?? {x:fight.x,y:fight.y+.8} :
         id==='king' && this.castle ? {x:KEEP.cage,y:KEEP.throne+1.3} :
         monster.carriedPickup ?? (id==='wizard' && this.castle && this.key ? {x:monster.x,y:this.key.y} : undefined);
@@ -1172,16 +1189,15 @@ export class Game {
     return true;
   }
 
-  private releaseLoot(monster:PatrolMonster){
+  private releaseLoot(monster:PatrolMonster,origin=monster.center){
     const id=monster.bossId;
     if(this.goldshaft){
-      const before=this.goldshaft.guardianHearts;
       this.goldshaft.defeated(monster);
-      if(this.goldshaft.guardianHearts>before)this.gainBossHeart(this.goldshaft.chestPosition(monster));
     }else if(id && !this.expedition && !this.storyBossHearts.has(id)){
       this.storyBossHearts.add(id);
       this.gainBossHeart(monster.center);
     }
+    if(id)this.rewards.bossBurst(origin,!!(this.expedition || this.goldshaft));
     this.rewards.defeat(this,monster);
     if(monster.carriedPickup) {
       const pickup=monster.carriedPickup;
@@ -2142,7 +2158,7 @@ export class Game {
         if(ending.hasDrop)this.rewardReveal={...ending.destination,age:0,
           duration:this.castle && boss===this.king ? 1 : revealSeconds};
         if(arena)this.expedition!.victory(this,arena);
-        this.releaseLoot(boss);
+        this.releaseLoot(boss,ending.hasDrop ? ending.destination : ending.origin);
       }
       return;
     }

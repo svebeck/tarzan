@@ -17,7 +17,7 @@
 #stage[data-goldshaft] #spin-hud {display:none}
 #stage[data-emberdeep] .tools {position:absolute;right:var(--inset);top:var(--inset);gap:6px}
 #stage[data-emberdeep] .tools :is(#mine-loadout,#chart-button,#game-menu-button) {
-  position:static;display:grid;place-items:center;pointer-events:auto;
+  position:relative;inset:auto;display:grid;place-items:center;pointer-events:auto;
   width:var(--action);height:var(--action);padding:0;background:#201127ed;
   box-shadow:0 0 0 2px #1c1020,inset 0 0 0 2px #4e2531;border:1px solid #ffc571;border-radius:4px;
 }
@@ -101,6 +101,7 @@
 #stage[data-emberdeep] #fuel meter::-webkit-meter-optimum-value {background:var(--fill,linear-gradient(#b3fff0 25%,#4ee5bb 25% 80%,#199788 80%))}
 #stage[data-emberdeep] #fuel meter::-moz-meter-bar {background:var(--fill,#4ee5bb)}
 #stage[data-emberdeep] #gear > button:not([hidden]) {
+  position:relative;
   width:auto;min-width:var(--action);min-height:var(--action);padding:3px;gap:2px;font-size:0;
 }
 #stage[data-emberdeep] #gear button canvas {width:22px}
@@ -123,12 +124,17 @@
     --slot:clamp(23px,calc((100vw - 3 * var(--action) - 53px) / 7),36px);gap:3px;
   }
 }
-#stage[data-compact] #tool-select .pad-only {display:none}
 #stage[data-emberdeep][data-compact] .mine-counters {font-size:15px;column-gap:9px}
 #stage[data-emberdeep][data-compact] #purse .mine-counters canvas {width:15px}
 #stage[data-emberdeep][data-compact] #fuel meter {height:11px}
 #stage[data-emberdeep][data-compact] #fuel #mine-reserve {height:6px}
-#stage[data-emberdeep][data-compact] #gear button kbd {display:none}
+#stage[data-emberdeep]:not([data-controller]) #gear button kbd {display:none}
+#stage[data-controller] .tools :is(#mine-loadout,#chart-button)::after {
+  position:absolute;top:auto;bottom:-4px;right:-2px;background:#271729;border:1px solid #97664f;
+  color:#ffdbaa;font:bold 10px/13px monospace;white-space:nowrap;padding:0 2px;pointer-events:none;
+}
+#stage[data-controller] #mine-loadout::after {content:'Hold Y'}
+#stage[data-controller] #chart-button::after {content:'View'}
 #stage[data-emberdeep][data-compact] #gear button canvas {width:20px}
 @media (min-width:601px) and (max-width:930px) {
   #stage[data-emberdeep]:not([data-compact]) {--inset:12px;--life:19px;--action:38px;--life-top:60px}

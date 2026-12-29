@@ -209,7 +209,7 @@ export function pickupPose(texture:T.Texture){
   });
   light.add(halo,core,...rays,...stars);
   group.add(light);
-  function show(id:Character,prize:Rows|Exclude<Equipment,AmmoType>,color:string,x:number,feet:number,gear=baseArmour){
+  function show(id:Character,prize:Rows|Exclude<Equipment,AmmoType>,color:string,x:number,feet:number,gear=baseArmour,chest?:{x:number;y:number}){
     const tool=typeof prize==='string' ? prize : undefined;
     const rows=typeof prize==='string' ? liftedTools[prize] : prize;
     const key=gear.radiation ? id+'-rad' : gear.heat ? id+'-thermo' : id;
@@ -237,6 +237,13 @@ export function pickupPose(texture:T.Texture){
         item.scale.setScalar(1.45*(.7+.3*rise));
         item.position.set(wrist.x/22,(wrist.y+3)/22,.08);
         light.position.set(item.position.x,item.position.y+rows.length*item.scale.y/44,0);
+      }
+      if(chest && t<.32){
+        const progress=T.MathUtils.smoothstep(t,0,.32);
+        const dx=(chest.x-x-item.position.x)*(1-progress);
+        const dy=(chest.y-feet-item.position.y)*(1-progress)+.45*Math.sin(Math.PI*progress);
+        item.position.x+=dx;item.position.y+=dy;
+        light.position.x+=dx;light.position.y+=dy;
       }
       // Only the crown is held past the usual lift. Keep a soft light on
       // the prize while the three cuts wake up under the player's feet.

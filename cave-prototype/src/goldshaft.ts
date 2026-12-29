@@ -138,6 +138,7 @@ export const rareVeins=[
 const firstPocket=46,pocketSpacing=42;
 const frontier=202;
 const firstLair=60,lairSpacing=84;
+const guardianCoins=3;
 // Extra patrols use the shared enemy catalogue and the local seam's ecology.
 const caveWildlife:readonly (readonly PatrolKind[])[]=[
   ['spider','spider','snake','thornBeetle','caveHopper'],
@@ -180,7 +181,7 @@ export type MineSave={
   exposure?:ExposureSave;
   faultsFrom?:number;branchesFrom?:number;reservoirsFrom?:number;cavernsFrom?:number;basins?:[number,BasinChange[]][];
   torchStock?:number;shovelLevel?:number;spinLevel?:number;
-  legacyStops?:number;unclaimed?:number[];
+  legacyStops?:number;unclaimed?:number[];pendingHearts?:number[];
   wear?:Record<MiningTool,number>;
   repairKit?:boolean;
   foldsFrom?:number;hasScanner?:boolean;hasMap?:boolean;pins?:Position[];
@@ -330,6 +331,7 @@ export class Goldshaft {
   shield=0;
   private guardiansCleared=0;
   private readonly unclaimed=new Set<number>();
+  private readonly pendingHearts=new Set<number>();
   private readonly slots:MineLoadout={};
   get loadout():Readonly<MineLoadout>{return this.slots;}
   get hasLoadout(){return this.chestsOpened>0 || artifacts.some(item=>this.owns(item));}
@@ -337,7 +339,7 @@ export class Goldshaft {
   enhanced(tool:string){
     return tool==='shovel' && this.shovelLevel>=2 || tool==='pickaxe' && this.pickLevel>=2;
   }
-  get guardianHearts(){return this.guardiansCleared;}
+  get guardianHearts(){return this.guardiansCleared-this.pendingHearts.size;}
   get chestsOpened(){return this.guardiansCleared-this.unclaimed.size;}
   owns(item:MineItem){
     if('kind' in item)return this.discoveries.has(item.kind);
@@ -540,6 +542,8 @@ export class Goldshaft {
     }
     // Older saves already received the gold directly on victory.
     for(const d of save?.unclaimed ?? [])this.unclaimed.add(d);
+    // Older unclaimed chests still owe their full gold, but the heart was already granted.
+    for(const d of save?.pendingHearts ?? [])if(this.unclaimed.has(d))this.pendingHearts.add(d);
     if(save){
       for(const item of equipment)if(item.id===save.loadout?.equipment)this.equip(item.id);
       for(const item of artifacts)if(item.id===save.loadout?.artifact)this.equip(item.id);
@@ -645,7 +649,8 @@ export class Goldshaft {
   *victories(top:number,bottom:number){
     for(const room of this.lairs(this.surface-bottom,this.surface-top)){
       if(room.d>bottom || !this.cleared.has(room.x+'/'+room.d))continue;
-      const gold=this.unclaimed.has(room.d) ? 18+6*Math.min(15,(room.d-firstLair)/lairSpacing) : 0;
+      const total=18+6*Math.min(15,(room.d-firstLair)/lairSpacing);
+      const gold=this.unclaimed.has(room.d) ? total-(this.pendingHearts.has(room.d) ? guardianCoins : 0) : 0;
       yield {x:this.chestX(room),y:room.floor,depth:room.d,side:room.side,flagX:center+.5+room.side*5,gold};
     }
   }
@@ -659,12 +664,14 @@ export class Goldshaft {
   openChest(p:Position){
     const chest=this.chestAt(p);
     if(!chest || !this.unclaimed.delete(chest.depth))return false;
-    this.award('Guardian chest',chest.gold);
+    this.pendingHearts.delete(chest.depth);
     this.lodge.credit('guardian',chest.depth);
-    this.newFind=equipment[this.chestsOpened-1];
+    const prize={item:equipment[this.chestsOpened-1],gold:chest.gold,x:chest.x,y:chest.y+1.35};
+    this.gold+=prize.gold;
+    this.deposited=true;
     chest.gold=0;
-    this.onTreasure?.({x:chest.x,y:chest.y+1.35},0,'chest');
-    return true;
+    this.onTreasure?.({x:prize.x,y:prize.y},0,'chest');
+    return prize;
   }
   landmark(p:Position){
     const d=this.depth(p.y),i=Math.round((d-firstLair)/lairSpacing);
@@ -1273,9 +1280,9 @@ export class Goldshaft {
     if(m.boss){
       this.guardiansCleared++;
       this.unclaimed.add(d);
+      this.pendingHearts.add(d);
       this.refreshTrophies();
-      this.notice=this.guardian(m).name+' · +1 core';
-      this.deposited=true;
+      this.award(this.guardian(m).name+' · +1 core',guardianCoins);
     }
   }
   // Extra patrols need a connected, dry, unlit ledge outside the miner's reach.
@@ -2162,6 +2169,7 @@ export class Goldshaft {
     const {x,y}=game.player.translation();
     return {seed:this.seed,legacyUntil:this.legacyUntil,cleared:[...this.cleared],gold:this.gold,best:this.best,tanks:this.tanks,
       feedback:this.feedback.save(),newStock:[...this.newStock],legacyStops:this.legacyStops,unclaimed:[...this.unclaimed],
+      pendingHearts:[...this.pendingHearts],
       exposure:this.exposure.save(),loadout:{...this.slots},trade:this.trade.save(),
       tremors:this.tremors.save(),eyesFrom:this.eyesFrom,echoesFrom:this.echoesFrom,
       lodge:this.lodge.save(this,game.dead),

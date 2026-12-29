@@ -32,7 +32,7 @@ function ease(t:number){
 
 export class Machinery {
   readonly devices:Device[];
-  private motion?:{device:Device;tick:number;duration:number;delay:number;from:number;rider:boolean;near:boolean;startX:number};
+  private motion?:{device:Device;tick:number;duration:number;delay:number;from:number;rider:boolean;near:boolean;start:Point};
   constructor(plans:Machine[]=[]){this.devices=plans.map(mechanism);}
   chapelImpact?:Point;
   get sluice(){
@@ -67,7 +67,11 @@ export class Machinery {
       if(onCage(m,p,p.y-g.footOffset))return {m,s:m.deck};
       for(const s of m.stations){
         if(m.id==='toolGate'){
-          if(g.facing>0 && p.x>=s.x-1.85 && p.x<s.x+.5 && Math.abs(p.y-g.footOffset-s.y)<.2)return {m,s};
+          // The half-tile bevel at the wall lifts the miner above the flat
+          // floor. At the socket the grip can also be behind the miner.
+          const rise=p.y-g.footOffset-s.y,grip=s.x-leverStroke*m.extension;
+          if(p.x>=s.x-1.85 && p.x<s.x+.5 && rise>-.2 && rise<=.5 &&
+             (g.facing>0 || p.x>=grip-.32))return {m,s};
           continue;
         }
         if(m.id==='idol' && Math.abs(p.x-s.x)<=1.65 && Math.abs(p.y-g.footOffset-s.y)<.8)return {m,s};
@@ -105,8 +109,11 @@ export class Machinery {
     const rider=onCage(m,p,p.y-g.footOffset);
     const near=Math.hypot(m.target.x-p.x,m.deck.y-p.y)<6 && !['coal','chute','chapel'].includes(m.id);
     const duration=m.used?68:near?76:148;
-    this.motion={device:m,tick:0,duration,delay:m.id==='toolGate'?leverTicks:0,from:m.progress,rider,near,startX:p.x};
-    if(m.id==='toolGate')g.player.setLinvel({x:0,y:0},true);
+    this.motion={device:m,tick:0,duration,delay:m.id==='toolGate'?leverTicks:0,from:m.progress,rider,near,start:p};
+    if(m.id==='toolGate'){
+      g.facing=1;
+      g.player.setLinvel({x:0,y:0},true);
+    }
     m.used=true;
     if(g.expedition)g.expedition.revision++;
   }
@@ -120,8 +127,10 @@ export class Machinery {
     if(a.tick<=a.delay){
       m.extension=a.from+(1-2*a.from)*ease((a.tick-approachTicks)/(leverTicks-approachTicks));
       const grip=m.stations[0].x-leverStroke*m.extension;
-      const x=a.startX+(grip-.68-a.startX)*ease(a.tick/approachTicks);
-      g.player.setTranslation({x,y:g.player.translation().y},true);
+      const step=ease(a.tick/approachTicks);
+      const x=a.start.x+(grip-.68-a.start.x)*step;
+      const y=a.start.y+(m.stations[0].y+g.footOffset-a.start.y)*step;
+      g.player.setTranslation({x,y},true);
       return;
     }
     const prev=m.deck.y,oldProgress=m.progress;

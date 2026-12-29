@@ -19,7 +19,7 @@ export const chambers=[
   {name:'Forgotten Prison',entry:[312,63],id:'heart6',x:324,y:74.8,label:'Heart container'},
   {name:'Crystal Sanctuary',entry:[556,85],id:'heart7',x:512,y:100.8,label:'Heart container'}
 ] as const;
-// Keep the trade radius clear of the Up action on ladders and arches.
+// Leave space between the stalls and nearby ladders and arches.
 type Stall={x:number;y:number;line:string;items:[StockId]|[StockId,StockId]|[StockId,StockId,StockId]};
 export const stalls:Stall[]=[
   {x:173,y:65,items:['lens','soup','frog'],line:'Still got all your fingers? Excellent.'},

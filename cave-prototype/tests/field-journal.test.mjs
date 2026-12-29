@@ -47,9 +47,10 @@ test('a guardian seal and its unclaimed prize are separate, including after relo
       assert.equal(entry.unclaimed,'Bearskin Armour');
     }
     assert.match(entry.leads[0].text,/left behind/);
-    assert.equal(entry.leads[0].focus.x,a.x);
-    if(a.reward==='tank' || a.reward==='bearskin')restored.expedition.relics.add(a.reward);
-    else restored.owned.add(a.reward);
+    assert.match(entry.leads[0].text,/guardian chest/);
+    assert.equal(entry.leads[0].focus.x,a.x+2);
+    restored.player.setTranslation(entry.leads[0].focus,true);
+    assert.equal(restored.openGuardianChest().item,a.reward);
     assert.equal(guardian(restored,s.id).leads[0].focus,undefined);
   }
   restored.expedition.vaultSeen=true;

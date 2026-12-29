@@ -8,6 +8,7 @@ import {debugMaps} from '../src/debug-maps.ts';
 import {WIDTH} from '../src/generator.ts';
 import {completeStoryMap,newStorySave,readStorySave,storyChapter,STORY_ORDER} from '../src/story.ts';
 import {arenas,bossChests} from '../src/exploration.ts';
+import {GuardianReveal} from '../src/guardian-reveal.ts';
 import {resumeWorld,snapshot} from '../src/open-world-save.ts';
 
 await RAPIER.init();
@@ -62,6 +63,7 @@ test('a Story boss gives a single permanent heart after its ending, even across 
   defeat(g);
   assert.equal(flights,1);
   assert.equal(g.hearts,4);
+  assert.equal(g.rewards.drops.filter(d=>d.vx && !d.full).length,4);
   const save=readStorySave(JSON.stringify({...newStorySave(),chapter:17,bossHearts:[...g.storyBossHearts,'webSpider','bad']}));
   assert.deepEqual(completeStoryMap(save).bossHearts,['webSpider']);
   const rematch=make();
@@ -74,24 +76,44 @@ test('hidden caches also release a healing heart for an injured explorer or mine
   const {game:g}=resumeWorld(1479);
   t.after(()=>g.dispose());
   const [,x,y]=caches[0];
+  const flights=[];
+  g.rewards.onChestGold=(p,source)=>flights.push({p,source});
   g.hearts=2;
   for(let i=0;i<2;i++)g.expedition.purse.tick(g,1/60);
   g.player.setTranslation({x,y:y+.8},true);
   for(let i=0;i<2;i++)g.expedition.purse.tick(g,1/60);
   assert.equal(g.rewards.drops.filter(d=>d.full).length,1);
+  assert.deepEqual(flights,[{p:{x,y:y+.5},source:'cache'}]);
   const mine=new Goldshaft(1479);
   const miner=new Game(mine.seed,mine.level());
   t.after(()=>miner.dispose());
   const site=mine.caches[0];
+  mine.onTreasure=(p,_gem,source)=>flights.push({p,source});
   miner.hearts=2;
   miner.player.setTranslation({x:site.x,y:site.y+.8},true);
   miner.step(0);
   assert.equal(miner.rewards.drops.filter(d=>d.full).length,1);
   for(let i=0;i<55;i++)miner.step(0);
   assert.equal(miner.hearts,3);
+  assert.equal(flights.length,2);
+  assert.deepEqual(flights[1],{p:{x:site.x,y:site.y+mine.offset+.5},source:'cache'});
 });
 
-test('Expedition victories keep the original prize and a separate single-use chest',t=>{
+test('guardian reveals present each reward once in order and skip missing rewards',()=>{
+  for(const item of ['roll',{id:'gloves'},undefined])for(const heart of [true,false]){
+    const scene=new GuardianReveal({item,heart,x:1,y:2,gold:5});
+    const seen=[];
+    for(let i=0;i<80;i++){
+      const beat=scene.advance(.043);
+      if(beat.item)seen.push(beat.item);
+      if(beat.heart)seen.push('heart');
+      if(beat.gold)seen.push('gold');
+    }
+    assert.deepEqual(seen,[item,heart && 'heart','gold'].filter(Boolean));
+  }
+});
+
+test('Expedition saves both the ability and permanent heart until the chest is opened',t=>{
   const seed=1479;
   const {game:g}=resumeWorld(seed);
   t.after(()=>g.dispose());
@@ -104,17 +126,56 @@ test('Expedition victories keep the original prize and a separate single-use che
   }
   const a=arenas.find(a=>a.id==='webSpider');
   const chest=bossChests.find(c=>c.id===a.id);
+  const flights=[];
+  const record=(p,source)=>flights.push({p,source});
+  g.rewards.onChestGold=record;
   e.victory(g,a);
-  assert.ok(g.pickups.some(p=>p.kind==='roll'));
-  assert.equal(g.maxHearts,4);
+  assert.ok(!g.pickups.some(p=>p.kind==='roll'));
+  assert.equal(g.maxHearts,3);
   const coins=e.purse.coins;
-  const claim=game=>game.expedition.update(game,{x:chest.x,y:chest.y+.8},0,1/60);
-  claim(g);claim(g);
-  assert.equal(e.purse.coins,coins+5);
-  const {game:r}=resumeWorld(seed,snapshot(g,seed,0,'hands'));
+  const approach=game=>{
+    const p={x:chest.x,y:chest.y+.8};
+    game.player.setTranslation(p,true);
+    game.expedition.update(game,p,0,1/60);
+  };
+  assert.ok(!g.openGuardianChest());
+  approach(g);
+  assert.equal(g.guardianChest(),chest);
+  assert.equal(e.purse.coins,coins);
+  assert.equal(g.maxHearts,3);
+  const closed=snapshot(g,seed,0,'hands');
+  const {game:back}=resumeWorld(seed,closed);
+  t.after(()=>back.dispose());
+  back.rewards.onChestGold=record;
+  assert.equal(back.maxHearts,3);
+  approach(back);
+  assert.ok(!back.owned.has('roll'));
+  const claim=back.openGuardianChest();
+  assert.equal(claim.item,'roll');
+  assert.ok(claim.heart && back.owned.has('roll'));
+  assert.equal(back.hearts,4);
+  assert.equal(back.maxHearts,4);
+  assert.ok(!back.openGuardianChest());
+  assert.equal(back.expedition.purse.coins,coins+5);
+  const {game:r}=resumeWorld(seed,snapshot(back,seed,0,'hands'));
   t.after(()=>r.dispose());
   assert.equal(r.maxHearts,4);
+  assert.ok(r.owned.has('roll') && !r.pickups.some(p=>p.kind==='roll'));
   assert.ok(r.expedition.looted.has(a.id));
-  claim(r);
+  r.rewards.onChestGold=record;
+  approach(r);
+  assert.ok(!r.openGuardianChest());
   assert.equal(r.expedition.purse.coins,coins+5);
+  assert.deepEqual(flights,[{p:{x:chest.x,y:chest.y+.9},source:'chest'}]);
+  const {game:old}=resumeWorld(seed,{...closed,looted:[a.id],pendingHearts:undefined});
+  t.after(()=>old.dispose());
+  assert.equal(old.pickups.filter(p=>p.kind==='roll').length,1);
+  const {game:legacy}=resumeWorld(seed,{...closed,pendingHearts:undefined,gear:['roll']});
+  t.after(()=>legacy.dispose());
+  assert.equal(legacy.maxHearts,4);
+  approach(legacy);
+  const coinsOnly=legacy.openGuardianChest();
+  assert.ok(coinsOnly && !coinsOnly.item && !coinsOnly.heart);
+  assert.equal(legacy.maxHearts,4);
+  assert.equal(legacy.expedition.purse.coins,coins+5);
 });

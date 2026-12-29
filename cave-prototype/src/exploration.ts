@@ -76,16 +76,19 @@ export const arenas=[...([
   {id:'demon',x:266,y:3,rx:17,ry:7,reward:'crown'}
 ] as const;
 export type Encounter=typeof arenas[number];
-// Leave the pedestal clear for the guardian's original tool or relic.
-export const bossChests=arenas.map(a=>({id:a.id,x:a.x+2,y:a.y}));
+// The vault key and finale crown have their own scenes. The Centipede's
+// container is the chest's permanent heart, not a second item.
+export const bossChests=arenas.map(({id,x,y,reward})=>({id,x:x+2,y,
+  item:reward==='key' || reward==='crown' || reward==='heart13' ? undefined : reward}));
 export {mapWater,mapLava,mapAir,mapMarsh,mapMud} from './survey.ts';
 
-// Only the local arena simulates a boss. Its prize stays at its pedestal,
-// independently of knockback, terrain edits or leaving the region.
+// Only the local arena simulates a boss. Its chest stays in the arena.
 export class Expedition {
   readonly bosses=new Map<PatrolMonster,Encounter>();
   readonly won=new Set<Encounter['id']>();
   readonly looted=new Set<Encounter['id']>();
+  // Pre-chest saves already awarded these hearts on victory.
+  readonly pendingHearts=new Set<Encounter['id']>();
   readonly socketed=new Set<SealId>();
   bearskin=0;
   vaultSeen=false;
@@ -134,14 +137,18 @@ export class Expedition {
   }
   newReward?:typeof treasures[number];
   get findsCount(){return finds.filter(t=>this.relics.has(t.id)).length;}
-  // The Centipede's physical heart is already counted with the hidden containers.
-  get maxHearts() {return 3+this.won.size-Number(this.won.has('centipede'))+heartContainers.reduce((count,t)=>count+Number(this.relics.has(t.id)),0);}
+  get maxHearts() {
+    // The optional Centipede heart is counted in the relic collection.
+    let guardians=0;
+    for(const id of this.won)if(id!=='centipede' && !this.pendingHearts.has(id))guardians++;
+    return 3+guardians+heartContainers.reduce((count,t)=>count+Number(this.relics.has(t.id)),0);
+  }
   get checkpoint() {
     const fire=camps[this.camp];
     return fire && {x:fire.x,y:fire.y+.9};
   }
   progress(){
-    return {bearskin:this.bearskin,bearskinPending:this.won.has('bear') && !this.relics.has('bearskin'),relics:[...this.relics],won:[...this.won],looted:[...this.looted],purse:this.purse.save(),
+    return {bearskin:this.bearskin,bearskinPending:this.won.has('bear') && !this.relics.has('bearskin'),relics:[...this.relics],won:[...this.won],looted:[...this.looted],pendingHearts:[...this.pendingHearts],purse:this.purse.save(),
       cityDrained:this.city.opened,draining:this.city.busy,tombSockets:[...this.tomb.fitted],installed:[...this.installed],socketed:[...this.socketed]};
   }
   onDeath(game:Game){
@@ -158,6 +165,8 @@ export class Expedition {
     this.camp=this.resting=camp;
   }
   available(id:Relic) {
+    if(id==='heart13' && this.pendingHearts.has('centipede'))return false;
+    if((id==='bearskin' && !this.looted.has('bear')) || (id==='tank' && !this.looted.has('serpent')))return false;
     const guardian=arenas.find(a=>a.reward===id);
     return !this.relics.has(id) && (!guardian || this.won.has(guardian.id));
   }
@@ -170,11 +179,13 @@ export class Expedition {
       if(restoring)door.restoreOpen();
       else door.unlocked=true;
     }
-    if(!restoring && arena.id!=='centipede')game.gainBossHeart({x:arena.x,y:arena.y+1.4});
+    if(!restoring){
+      this.pendingHearts.add(arena.id);
+      this.purse.coins+=sealGold;
+    }
     const seal=seals.find(s=>s.id===arena.id);
     if(seal && !restoring){
       this.prize={id:seal.id,time:0};
-      this.purse.coins+=sealGold;
       this.notice=seal.name+' seal · '+this.sealCount+'/'+seals.length+' for the Royal Vault · +'+sealGold+' gold';
     }
     if(arena.id==='king'){
@@ -184,9 +195,6 @@ export class Expedition {
       }else this.abyss.transform(game.king!);
     }
     if(arena.id==='demon')this.abyss.clear();
-    const kind=arena.reward;
-    if(kind && isUpgrade(kind))
-      game.pickups.push({kind,x:arena.x,y:arena.y+.8});
     this.revision++;
   }
   leave(game:Game) {
@@ -296,18 +304,39 @@ export class Expedition {
     const next=seals.find(s=>this.won.has(s.id) && !this.socketed.has(s.id));
     if(next)this.fitting={id:next.id,start:{x:p.x,y:p.y+.25},time:0};
   }
-  update(game:Game,p:Point,tick:number,dt:number) {
-    this.purse.tick(game,dt);
-    if(this.looted.size<this.won.size && !game.dead){
-      for(const chest of bossChests){
-        if(!this.won.has(chest.id) || this.looted.has(chest.id))continue;
-        if(Math.hypot(p.x-chest.x,p.y-chest.y-.8)>1.25)continue;
-        this.looted.add(chest.id);
-        this.purse.coins+=5;
-        this.notice='Guardian chest · +5 gold';
-        this.revision++;
+  chestAt(p:Point){
+    if(this.looted.size===this.won.size)return;
+    return bossChests.find(c=>this.won.has(c.id) && !this.looted.has(c.id) &&
+      Math.abs(p.x-c.x)<=2.2 && Math.abs(p.y-c.y-.8)<=1.15);
+  }
+  openChest(game:Game,p:Point){
+    const chest=this.chestAt(p);
+    if(!chest)return false;
+    this.looted.add(chest.id);
+    let item=chest.item;
+    if(item && isUpgrade(item)){
+      if(game.owned.has(item))item=undefined;
+      else game.owned.add(item);
+    }else if(item){
+      if(this.relics.has(item))item=undefined;
+      else{
+        this.relics.add(item);
+        if(item==='bearskin')this.bearskin=1;
+        if(item==='tank')game.oxygen=game.maxOxygen;
       }
     }
+    const heart=this.pendingHearts.delete(chest.id);
+    if(heart && chest.id==='centipede')this.relics.add('heart13');
+    // Non-seal bosses pay the victory coins out of their chest.
+    const gold=heart && !seals.some(s=>s.id===chest.id) ? 5-sealGold : 5;
+    this.purse.coins+=gold;
+    const point={x:chest.x,y:chest.y+.9};
+    game.rewards.onChestGold?.(point,'chest');
+    this.revision++;
+    return {item,gold,...point};
+  }
+  update(game:Game,p:Point,tick:number,dt:number) {
+    this.purse.tick(game,dt);
     this.updateSeals(game,p,dt);
     this.openedShortcut=undefined;
     if(this.cove.step(game,p,dt)){
@@ -485,7 +514,7 @@ export class Expedition {
       if(p.x>=389)return p.y>=175 ? 'Step west to the jungle ladder.' : 'Ride the chain lift up to the jungle ladder.';
       if(p.y<66 && p.x>=361){
         if(!this.won.has('pharaoh'))return 'Defeat the Sun Scarab beneath the winged sun.';
-        return game.owned.has('drill') ? 'Drill east to the chain lift.' : 'Take the drill beneath the sun disk.';
+        return game.owned.has('drill') ? 'Drill east to the chain lift.' : 'Open the guardian chest for the drill.';
       }
       if(!this.won.has('pharaoh') && p.y>=66 && p.x<389){
         if(p.y<80)return 'The ladder above the fire leads into the tomb.';
@@ -604,7 +633,7 @@ export class Expedition {
     }
     if(p.x>=538 && p.y>=111){
       if(this.won.has('yeti') && p.x>=593){
-        if(!game.owned.has('jet'))return 'Take the jet pack on the summit.';
+        if(!game.owned.has('jet'))return 'Open the summit chest for the jet pack.';
         if(this.relics.has('heart3') && !this.discovered.has('sky') && p.y>=136)return 'The arch is on the west ice ledge.';
         if(!this.relics.has('heart3'))return p.x>617 ? 'Fly west to the high ice ledge.' : 'Refuel on the ice. The heart is farther west.';
       }
@@ -636,7 +665,7 @@ export class Expedition {
         return 'Climb to the glider in the crown.';
       }
       if(!this.won.has('serpent') && p.x<457)return 'The Orchid Viper guards an air tank.';
-      if(!this.relics.has('tank') && p.x<457)return 'Collect the air tank in the middle of the shrine.';
+      if(!this.relics.has('tank') && p.x<457)return 'Open the shrine chest for the air tank.';
       if(p.x>=479 && !this.relics.has('glider'))return p.y<94 && !game.weighted ? 'Swim up to the ladder.' : 'The ladder leads to the glider.';
       if(p.x>=457 && p.y<94){
         if(p.x>=479)return 'Climb out of the spring.';
@@ -651,7 +680,7 @@ export class Expedition {
     if(p.x<72 && p.y>80){
       if(game.zipline)return 'Ride back to the pier.';
       if(p.x<30 && p.y>=94 && this.won.has('captain')){
-        if(!game.owned.has('grapple'))return 'Take the hook below the mainmast.';
+        if(!game.owned.has('grapple'))return 'Open the captain’s chest for the hook.';
         if(p.x>=19 && p.y>=101)return 'Hold Up to catch the line ashore.';
         if(game.grapple.attached)return 'Reel up and jump right to the spar.';
         return Math.abs(p.x-17)<1.7 ? 'Fire the hook straight up at the lantern.' : 'Stand beneath the lantern at midship.';
@@ -686,12 +715,13 @@ export class Expedition {
       if(!game.owned.has('spin'))return 'Jump across the branches to Spin Jump.';
       if(p.x<210)return this.shortcuts.find(s=>s.id==='den')?.door.unlocked ? 'The lair is through the cliff.' : 'Climb the east tree for the lair or go west to the coast.';
       if(!this.won.has('bear'))return 'Rest at the fire before facing the bear.';
+      if(!this.relics.has('bearskin') && !this.looted.has('bear'))return 'Open the lair chest for Bearskin Armour.';
       return 'Hold Up to ride to the desert.';
     }
     if(p.x>=153 && p.x<169 && p.y>=98 && p.y<=109 && game.owned.has('pickaxe') && !this.won.has('bear'))
       return 'Climb into the trees to find the bear.';
     if(this.won.has('webSpider') && p.x>=145 && p.x<188 && p.y>38 && p.y<49){
-      if(!game.owned.has('roll'))return 'Ball Roll is in the middle of the nest.';
+      if(!game.owned.has('roll'))return 'Open the chest in the nest for Ball Roll.';
       if(!this.relics.has('amber'))return 'Climb the ladder on the east wall.';
     }
     if(p.y>55 && p.y<59 && p.x>181 && p.x<187 && !this.relics.has('amber')){

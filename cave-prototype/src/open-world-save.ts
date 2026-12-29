@@ -8,7 +8,7 @@ import {Material} from './generator.ts';
 import {Game} from './game.ts';
 import {openWorld,worldWidth,worldHeight,worldVersion,type WorldVersion} from './open-world.ts';
 import {arenas,type Relic,type Point,type Encounter,camps} from './exploration.ts';
-import {type Upgrade,type Tool,upgrades} from './upgrades.ts';
+import {type Upgrade,type Tool,upgrades,isUpgrade} from './upgrades.ts';
 
 export type WorldSave={
   cottageIntro?:boolean;
@@ -19,6 +19,7 @@ export type WorldSave={
   machines?:string[];
   clearedElites?:string[];
   looted?:Encounter['id'][];
+  pendingHearts?:Encounter['id'][];
   ammo?:import('./upgrades.ts').Ammo;
   gear:Upgrade[];relics:Relic[];won:Encounter['id'][];opened:boolean;wizardFled:boolean;answered?:number[];
   discovered?:string[];installed?:string[];
@@ -139,7 +140,14 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     e.pins.push(...save.pins);
     for(const a of arenas)if(save.won.includes(a.id)){
       e.victory(game,a,true);
-      if(save.looted?.includes(a.id))e.looted.add(a.id);
+      if(save.looted?.includes(a.id)){
+        e.looted.add(a.id);
+        // A pre-migration chest could be opened before taking the loose tool.
+        const kind=a.reward;
+        if(kind && isUpgrade(kind) && !game.owned.has(kind))
+          game.pickups.push({kind,x:a.x,y:a.y+.8});
+      }
+      else if(save.pendingHearts?.includes(a.id))e.pendingHearts.add(a.id);
     }
     // Older victories equipped the armour automatically, even if its charge was spent.
     if(e.won.has('bear') && !save.bearskinPending){

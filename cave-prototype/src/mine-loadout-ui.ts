@@ -54,9 +54,8 @@ const icons:Record<MineItem['id'],readonly string[]>={
   ]
 };
 
-export function findIcon(item:MineItem){
-  return pixels(icons[item.id]);
-}
+export function findPixels(item:MineItem){return icons[item.id];}
+export function findIcon(item:MineItem){return pixels(findPixels(item));}
 
 export function loadoutButton(){
   const button=document.createElement('button');

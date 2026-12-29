@@ -2,6 +2,8 @@ import * as T from 'three';
 import { upgrades, type Upgrade } from './upgrades.ts';
 
 type Animate = (t:number) => void;
+type GoldSource='cache'|'chest'|'boss';
+type FlightOptions={sprite?:HTMLCanvasElement;glow?:string;flightMs?:number};
 type Effect = { root:T.Group; duration:number; started:number; facing:number; update:Animate };
 type AddMesh = (geometry:T.BufferGeometry, opacity?:number) => T.Mesh;
 type AddSparks = (count:number, pose:(spark:T.Object3D,index:number,t:number)=>void) => void;
@@ -234,6 +236,7 @@ function gravityBootsEffect() {
 export class PickupEffects {
   readonly group=new T.Group();
   private readonly flights=new Set<Animation>();
+  private readonly gold:{x:number;y:number;source:GoldSource}[]=[];
   private readonly effects={bow:shovelEffect('bow'),bombs:shovelEffect('bombs'),roll:rollEffect('roll'),ballBoost:rollEffect('ballBoost'),spin:spinEffect(),jet:jetEffect(),pickaxe:pickaxeEffect(),shovel:shovelEffect(),
     drill:drillEffect(),grapple:grappleEffect(),gravityBoots:gravityBootsEffect()};
   private readonly all=Object.values(this.effects);
@@ -249,49 +252,78 @@ export class PickupEffects {
     effect.root.visible=true;
   }
 
-  flyToSlot(kind:Upgrade|'key'|'relic'|'life'|'container'|'ore',slot:HTMLElement,x:number,y:number,sprite?:HTMLCanvasElement,glow?:string) {
+  // The first Expedition chest can also be what makes the purse visible.
+  // Wait for that frame's HUD layout and camera before projecting the reward.
+  queueGold(p:{x:number;y:number},source:GoldSource){
+    this.gold.push({x:p.x,y:p.y,source});
+  }
+
+  launchGold(camera:T.Camera,canvas:HTMLCanvasElement,slot:HTMLElement,offset:number){
+    if(!this.gold.length)return;
+    const view=canvas.getBoundingClientRect();
+    for(const drop of this.gold){
+      const p=new T.Vector3(drop.x,drop.y+offset,.6).project(camera);
+      this.flyToSlot(drop.source,slot,
+        view.left+(1+p.x)*view.width/2,view.top+(1-p.y)*view.height/2);
+    }
+    this.gold.length=0;
+  }
+
+  flyToSlot(kind:Upgrade|'key'|'relic'|'life'|'container'|'ore'|GoldSource,slot:HTMLElement,x:number,y:number,{sprite,glow,flightMs}:FlightOptions={}) {
     const icon=slot.querySelector<HTMLCanvasElement>('canvas.better-tool') ?? slot.querySelector('canvas');
     if(!icon) return;
     const bounds=icon.getBoundingClientRect();
     if(!bounds.width) return;
-    const duration=kind==='container' ? 1240 : kind==='ore' ? 510 : kind==='life' ? 450 : 820;
-    // The slot stays filled. A separate sprite can pass over the hints and
-    // toolbar without inheriting button clipping or disabled styles.
-    const copy=icon.cloneNode() as HTMLCanvasElement;
-    if(sprite){copy.width=sprite.width;copy.height=sprite.height;}
-    copy.getContext('2d')!.drawImage(sprite ?? icon,0,0);
-    copy.className=kind==='ore' ? 'pickup-flight ore-flight' : 'pickup-flight';
-    copy.setAttribute('aria-hidden','true');
-    Object.assign(copy.style,{left:bounds.left+'px',top:bounds.top+'px',
-      width:bounds.width+'px',height:bounds.height+'px',
-      color:kind==='ore' ? glow : kind==='life' || kind==='container' ? '#ff354d' : kind==='key' || kind==='relic' ? '#ffd34d' : upgrades[kind].color});
-    document.body.append(copy);
+    const coins=kind==='chest' || kind==='cache' || kind==='boss';
+    const duration=flightMs ?? (kind==='boss' ? 960 : coins ? 670 : kind==='container' ? 1240 : kind==='ore' ? 510 : kind==='life' ? 450 : 820);
+    const count=kind==='chest' ? 5 : coins ? 3 : 1;
+    const stagger=kind==='boss' ? 35 : 65;
+    const color=coins ? '#ffb52e' : kind==='ore' ? glow : kind==='life' || kind==='container' ? '#ff354d' :
+      kind==='key' || kind==='relic' ? '#ffd34d' : upgrades[kind].color;
     const dx=x-bounds.left-bounds.width/2,dy=y-bounds.top-bounds.height/2;
-    // Ease the arc along with the travel so it settles at the top row
-    // without swinging past it on short screens.
     const lift=Math.min(104,Math.max(0,y-40)*.28);
-    const size=kind==='ore' ? 1.65 : kind==='life' ? 1 : T.MathUtils.clamp(48/bounds.width,1.25,3);
-    const frames=Array.from({length:31},(_,i)=>{
-      const t=i/30,travel=T.MathUtils.smoothstep(t,kind==='container' ? .34 : .08,1),arc=Math.sin(travel*Math.PI);
-      const scale=T.MathUtils.lerp(size,1,travel)*(.52+.48*T.MathUtils.smoothstep(t,0,.14));
-      const turn=kind==='ore' ? 0 : Math.sign(dx)*arc*16;
-      return {
-        transform:`translate(${dx*(1-travel)}px,${dy*(1-travel)-lift*arc}px) rotate(${turn}deg) scale(${scale})`
-      };
-    });
-    const flight=copy.animate(frames,duration);
-    this.flights.add(flight);
-    flight.onfinish=flight.oncancel=()=>{
-      copy.remove();
-      this.flights.delete(flight);
-    };
+    const size=coins ? 1.35 : kind==='ore' ? 1.65 : kind==='life' ? 1 : T.MathUtils.clamp(48/bounds.width,1.25,3);
+    const image=sprite ?? icon;
+    for(let i=0;i<count;i++){
+      // The slot stays filled while the sprites fly above the stage.
+      const copy=document.createElement('canvas');
+      copy.width=image.width;copy.height=image.height;
+      copy.getContext('2d')!.drawImage(image,0,0);
+      copy.className=coins || kind==='ore' ? 'pickup-flight ore-flight' : 'pickup-flight';
+      if(kind==='container')copy.style.zIndex='9';
+      copy.setAttribute('aria-hidden','true');
+      Object.assign(copy.style,{left:bounds.left+'px',top:bounds.top+'px',
+        width:bounds.width+'px',height:bounds.height+'px',color});
+      document.body.append(copy);
+      const spread=(i-(count-1)/2)*bounds.width*(kind==='boss'?3.5:1.35);
+      const frames=Array.from({length:31},(_,j)=>{
+        const t=j/30,travel=T.MathUtils.smoothstep(t,kind==='boss' ? .42 : kind==='container' ? .34 : coins ? .22 : .08,1);
+        const arc=Math.sin(travel*Math.PI);
+        const scale=T.MathUtils.lerp(size,1,travel)*(.52+.48*T.MathUtils.smoothstep(t,0,.14));
+        const turn=kind==='ore' || coins ? 0 : Math.sign(dx)*arc*16;
+        const fan=coins ? T.MathUtils.smoothstep(t,0,kind==='boss' ? .42 : .26)*(1-travel) : 0;
+        const tx=dx*(1-travel)+spread*fan;
+        const rise=kind==='boss' ? Math.sin(Math.PI*Math.min(1,t/.42))*Math.min(lift,42) :
+          kind==='container' ? Math.min(lift,58)*T.MathUtils.smoothstep(t,0,.24)*(1-travel) : 0;
+        const ty=dy*(1-travel)-lift*arc-fan*Math.min(lift,64-Math.abs(spread)*.35)-rise;
+        return {transform:`translate(${tx}px,${ty}px) rotate(${turn}deg) scale(${scale})`,opacity:coins && j===0 ? 0 : 1};
+      });
+      this.track(copy.animate(frames,{duration,delay:i*stagger,fill:'backwards'}),copy);
+    }
     const pulse=slot.animate([
       {filter:'brightness(1)'},
       {filter:'brightness(1.9)',offset:.25},
       {filter:'brightness(1)'}
-    ],{delay:duration,duration:240});
-    this.flights.add(pulse);
-    pulse.onfinish=pulse.oncancel=()=>{this.flights.delete(pulse);};
+    ],{delay:(count-1)*stagger+duration,duration:240});
+    this.track(pulse);
+  }
+
+  private track(flight:Animation,copy?:HTMLCanvasElement){
+    this.flights.add(flight);
+    flight.onfinish=flight.oncancel=()=>{
+      copy?.remove();
+      this.flights.delete(flight);
+    };
   }
 
   update(time:number,x:number,y:number) {
@@ -306,6 +338,7 @@ export class PickupEffects {
   }
 
   clear() {
+    this.gold.length=0;
     for(const animation of this.flights) animation.cancel();
     this.flights.clear();
     for(const effect of this.all) effect.root.visible=false;

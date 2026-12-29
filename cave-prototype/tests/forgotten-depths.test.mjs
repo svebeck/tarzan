@@ -197,6 +197,19 @@ test('enhanced tools change mining, combat and heat',()=>visit(319,63,['pickaxe'
   assert.ok(heat>0 && Math.abs(g.drillHeat-.65*heat)<.00001);
 }));
 
+test('Mora leaves the action button free to release a hook or throw a snowball',()=>visit(144,147,['grapple'],({e,g,p})=>{
+  const stall=e.purse.near(g);
+  assert.ok(stall);
+  g.grapple.toggle(p(),{x:1,y:0});
+  assert.equal(e.purse.near(g),undefined);
+  g.grapple.release();
+  assert.equal(e.purse.near(g),stall);
+  g.holdingSnowball=true;
+  assert.equal(e.purse.near(g),undefined);
+  g.holdingSnowball=false;
+  assert.equal(e.purse.near(g),stall);
+}));
+
 test('Mora trades once, charges gold and persists the purse and upgrades',()=>visit(171.5,65,['jet'],({e,g,step})=>{
   const p=e.purse;
   assert.equal(p.coins,4);

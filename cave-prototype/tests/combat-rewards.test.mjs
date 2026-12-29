@@ -34,6 +34,22 @@ test('health drops use four tiers and exclude bosses and summons',()=>{
   assert.equal(lifeChance({kind:'knight',bossId:'king'}),0);
 });
 
+test('a boss burst fans out, then heals two hearts without increasing capacity',t=>{
+  const g=room(t,0),p=g.player.translation(),loot=g.rewards;
+  g.hearts=1;
+  const slots=[];
+  loot.onHeal=(_p,slot,permanent)=>{assert.ok(!permanent);slots.push(slot);};
+  loot.bossBurst(p,false);
+  for(let n=0;n<24;n++)loot.step(g,p,STEP);
+  assert.equal(loot.drops.length,4);
+  assert.ok(loot.drops[0].x<p.x-1 && loot.drops[3].x>p.x+1);
+  for(let n=0;n<100;n++)loot.step(g,p,STEP);
+  assert.deepEqual(slots,[1,1,2,2]);
+  assert.equal(g.hearts,3);
+  assert.equal(g.maxHearts,3);
+  assert.equal(loot.drops.length,0);
+});
+
 test('full health skips the roll, below half doubles it and a third critical kill guarantees a drop',t=>{
   const g=room(t,6),loot=g.rewards;
   let rolls=0;

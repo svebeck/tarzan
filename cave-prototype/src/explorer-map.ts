@@ -1,6 +1,6 @@
 import type {Game} from './game.ts';
 import {Pad} from './controller.ts';
-import {camps,arenas,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './exploration.ts';
+import {camps,arenas,bossChests,treasures,mapMarsh,mapLava,mapWater,mapAir,mapMud} from './exploration.ts';
 import {Material as M} from './generator.ts';
 import {mapGlowcap as glowcap,mapAcid,mapQuicksand,mapSpore,mapEye,mapShell,mapMaw} from './survey.ts';
 import {glowcaps} from './deep-materials.ts';
@@ -63,6 +63,7 @@ function liftBadge(connected:boolean){
 export function explorerMap(stage:HTMLElement,onClose:()=>void){
   const button=document.createElement('button');
   button.id='chart-button';button.hidden=true;button.textContent='Map';
+  button.setAttribute('aria-keyshortcuts','M');
   button.title='Exploration map';
   const dialog=document.createElement('dialog');
   dialog.id='explorer-map';
@@ -389,6 +390,10 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     for(const {entry:[x,y],name} of chambers)landmark(x,y,'Ω','#91ffcc',name);
     for(const {entry:[x,y],name} of settlements)landmark(x,y,'Ω','#91ffcc',name);
     for(const a of arenas)if(!e.won.has(a.id) && (a.id!=='demon' || e.won.has('king')))mark(a.x,a.y+1,'♛','#ff846b');
+    for(const c of bossChests)if(e.won.has(c.id) && !e.looted.has(c.id)){
+      mark(c.x,c.y+1,'◆','#ffdb52',true);
+      if(Math.hypot(cx-c.x,cy-c.y-1)<2)notes.push('Guardian chest');
+    }
     landmark(center,floor,'▤',e.tomb.opened?'#8af9be':'#ffce68',
       'Old King’s Tomb · '+(e.tomb.opened?'Open':e.tomb.fitted.size+'/3 runes fitted'));
     if(e.vaultSeen && game.keyDoor){

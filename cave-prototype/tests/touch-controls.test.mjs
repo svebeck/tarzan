@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {padDirections} from '../src/touch-controls.ts';
+import {adjacentTools} from '../src/upgrades.ts';
+
+test('tool previews wrap in belt order and skip missing equipment',()=>{
+  const belt=['hands','pickaxe','bow','bombs'];
+  assert.equal(adjacentTools(['hands'],'hands'),undefined);
+  assert.deepEqual(adjacentTools(['hands','shovel'],'shovel'),{previous:'hands',next:'hands'});
+  assert.deepEqual(adjacentTools(belt,'hands'),{previous:'bombs',next:'pickaxe'});
+  assert.deepEqual(adjacentTools(belt,'bombs'),{previous:'bow',next:'hands'});
+  assert.deepEqual(adjacentTools(belt,'pickaxe'),{previous:'hands',next:'bow'});
+});
 
 test('the D-pad has a neutral centre and allows a thumb to slide across each arm',()=>{
   assert.deepEqual(padDirections(-1,.3),['KeyA']);
