@@ -98,3 +98,80 @@ test('a missed jump in Wolfroot Den has a ladder back to each landing',t=>{
     walk(landing);
   }
 });
+
+for(const id of [40,160])test(storyChapter(id,[]).name+' allows a missed cable jump and another try from below',t=>{
+  const {g,p,until,walk,up}=run(t,id,true);
+  const line=g.ziplines.find(l=>l.jumpOff);
+  until('first ride',()=>p().x>=32,1,{vertical:1});
+  if(id===40){walk(47);up(48);}
+  const signal=()=>until('jump lantern',()=>g.zipline===line && g.litSignals.has(line),1,{vertical:1});
+  signal();
+  until('lower crossing',()=>p().x>line.right && g.grounded,1);
+  assert.ok(Math.abs(p().y-(id===40?37.9:30.9))<.2);
+  if(id===40){
+    walk(50.85,-1);up(43);
+    walk(47.55,-1);up(48);
+  }else{
+    walk(44.85,-1);up(44);walk(42,-1);
+  }
+  until('ride again',()=>g.zipline===line,1,{vertical:1});
+  assert.ok(!g.litSignals.has(line));
+  signal();
+  g.jump();
+  until('high route',()=>g.grounded,1);
+  assert.ok(p().y>line.end-2.45);
+});
+
+
+for(const carry of [false,true])test('Timber Lift reaches the high branch with '+(carry?'campaign':'local')+' gear',t=>{
+  const {g,p,until,walk,up,jump,finish}=run(t,164,carry);
+  walk(18.6);
+  assert.ok(g.crates.grab(g.crates.target(g.player,{x:1,y:0},'hands')));
+  walk(34.85);
+  until('stop',()=>Math.abs(g.player.linvel().x)<.1);
+  assert.ok(g.crates.drop(g.player,1));
+  until('basket',()=>g.grove.open);
+  walk(42);
+  until('lift',()=>p().y>44.8);
+  walk(66);assert.ok(g.owned.has('pickaxe'));walk(76);
+  if(carry){
+    walk(83);until('ground',()=>p().y<27);
+    walk(82.85,-1);up(44);walk(78,-1);
+  }
+  const jay=g.monsters.find(m=>m.kind==='jay');
+  walk(79.5);
+  until('bird returns',()=>jay.y>49 && jay.x<84 && jay.facing===1);
+  walk(81.65);jump(85.4);
+  until('high branch',()=>g.grounded);
+  assert.ok(p().y>45);
+  finish();
+});
+
+test('forest jays make a low pass and a high return without steering toward the miner',()=>{
+  for(const map of debugMaps().filter(m=>m.world==='Forest')){
+    const level=storyChapter(map.id,[]).level;
+    if(!level.patrols?.some(m=>m.kind==='jay'))continue;
+    const g=new Game(undefined,level);
+    try {
+      const jay=g.monsters.find(m=>m.kind==='jay');
+      assert.ok(jay.contactOnly && !jay.canAttack);
+      let low=Infinity,high=-Infinity;
+      for(let i=0;i<248;i++){
+        jay.step(g.physics,1/60,g.cave,{x:i%2?jay.area.left:jay.area.right,y:jay.area.y});
+        low=Math.min(low,jay.y);high=Math.max(high,jay.y);
+        assert.ok(jay.x>=jay.area.left && jay.x<=jay.area.right);
+        assert.equal(g.cave.solid[Math.floor(jay.x)+g.cave.width*Math.floor(jay.y)],0,map.name);
+      }
+      assert.ok(high-low>3.7);
+      assert.ok(Math.abs(jay.x-jay.area.x)<.1 && Math.abs(jay.y-jay.area.y)<.1,map.name);
+    } finally { g.dispose(); }
+  }
+});
+
+test('waiting in the low pass on the Hollow Oak launch deck costs health',t=>{
+  const {g,p,until,walk,up}=run(t,30,true);
+  walk(15);up(38);walk(19);up(52);
+  const health=g.hearts;
+  until('launch deck',()=>p().x>21.2,1);
+  until('swoop',()=>g.hearts<health);
+});

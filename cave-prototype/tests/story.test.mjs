@@ -40,7 +40,7 @@ function advanceUntil(game,ready,limit,axis=0,input={},beforeStep) {
     beforeStep?.();
     game.step(axis,input);
   }
-  assert.ok(ready());
+  assert.ok(ready(),JSON.stringify(game.player.translation()));
 }
 
 function useDigger(game,direction,tool) {
@@ -740,18 +740,33 @@ test('ball roll can take the low passage under the first bandit from the ladder'
 });
 
 for(const [name,reward,route] of [
-  ['Lantern Forest','spin',[[16],[32,'up'],[21],[38,'up'],[38],[44,'up'],[58],[50,'up'],[63],[54,'up'],[84,'zip'],[96.1]]],
+  ['Lantern Forest','spin',[[16],[32,'up'],[21],[38,'up'],[38],[44,'up'],[45.25],[50,'leap'],[53],[57.6,'leap'],[58],[50,'up'],[63],[54,'up'],[84,'zip'],[96.1]]],
   ['The Hollow Oak','shovel',[[15],[38,'up'],[19],[52,'up'],[43,'zip'],[41.2,'left'],[33,'descend'],[45],[26,'down'],[60],[29,'up'],[74],[55,'up'],[93,'zip'],[96.1]]],
-  ['The Crown Relay','pickaxe',[[32,'zip'],[47],[48,'up'],[68,'zip'],[71,'cut'],[50,'up'],[75],[55,'up'],[94,'zip'],[96.8]]],
+  ['The Crown Relay','pickaxe',[[32,'zip'],[47],[48,'up'],[68,'launch'],[71,'cut'],[50,'up'],[75],[55,'up'],[94,'zip'],[96.8]]],
   ['The Windbreak','pickaxe',[[43,'zip'],[59.2,'cut'],[65,'log'],[55,'up'],[88,'zip'],[91],[43,'up'],[96.5]]],
   ['The Root Vault','pickaxe',[[36,'zip'],[41],[25,'down'],[66.4,'cut'],[49,'up'],[93,'zip'],[96.5]]]
-]) for(const inherited of ['The Hollow Oak','The Windbreak','The Root Vault'].includes(name) ? [false,true] : [false]) test(name+' can be cleared from spawn '+(inherited?'with campaign gear':'without inherited gear'),()=>{
+]) for(const inherited of ['Lantern Forest','The Hollow Oak','The Windbreak','The Root Vault','The Crown Relay'].includes(name) ? [false,true] : [false]) test(name+' can be cleared from spawn '+(inherited?'with campaign gear':'without inherited gear'),()=>{
   const gear=inherited ? debugMaps().find(map=>map.name===name).gear : [];
   const chapter=chapterNamed(name,gear),game=new Game(undefined,chapter.level);
   try {
     assert.equal(game.needsKey,name!=='Lantern Forest');
     for(const [target,mode] of route) {
       let rode=false;
+      if(mode==='leap'){
+        advanceUntil(game,()=>game.grounded,80);
+        game.jump();
+        advanceUntil(game,()=>game.player.translation().x>=target,90,1);
+        advanceUntil(game,()=>game.grounded,100);
+        assert.ok(game.player.translation().y>44,'landed on the upper path');
+        continue;
+      }
+      if(mode==='launch'){
+        const line=game.ziplines.find(l=>l.jumpOff);
+        advanceUntil(game,()=>game.zipline===line && game.player.translation().x>=line.signalX,180,1,{vertical:1});
+        game.jump();
+        advanceUntil(game,()=>game.grounded,120,1);
+        assert.ok(game.player.translation().y>44,'landed by the key winch');
+      }
       if(mode==='log') {
         advanceUntil(game,()=>game.grove.progress===1,90,inherited?1:0);
         game.step(inherited?1:0);

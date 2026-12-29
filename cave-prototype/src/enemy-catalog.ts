@@ -68,6 +68,8 @@ const monsters={
     windup:0,duration:0,halfWidth:.42,halfHeight:.4,strikeY:.5,centerY:.5},
   capling:{hearts:1,speed:3.6,height:.86,contact:0,trigger:0,reach:0,attackHeight:0,
     windup:0,duration:0,halfWidth:.41,halfHeight:.38,strikeY:.43,centerY:.43},
+  jay:{hearts:1,speed:0,height:.76,contact:0,trigger:0,reach:0,attackHeight:0,
+    windup:0,duration:0,halfWidth:.49,halfHeight:.32,strikeY:.38,centerY:.38},
   cinderRay:{hearts:2,speed:0,height:.76,contact:0,trigger:0,reach:0,attackHeight:0,
     windup:0,duration:0,halfWidth:.51,halfHeight:.27,strikeY:.35,centerY:.35},
   eel:{hearts:2,speed:1.75,height:.5,contact:0,trigger:0,reach:0,attackHeight:0,
@@ -220,7 +222,7 @@ export function expeditionHealth(m:{kind:EnemyKind;bossId?:BossId;infernal?:bool
     case 'gargoyle':return deep ? 8 : 5;
     case 'bat':return m.infernal ? 5 : m.icy || deep ? 3 : 2;
     case 'maggot':return m.infernal ? 4 : deep ? 2 : 1;
-    case 'capling':case 'rimebell':case 'lavaFly':return deep ? 2 : 1;
+    case 'jay':case 'capling':case 'rimebell':case 'lavaFly':return deep ? 2 : 1;
     case 'cinderRay':return deep ? 4 : 2;
     case 'eyeSpawn':case 'graveSnail':case 'wispToad':
     case 'thornBeetle':case 'sunfin':case 'puffer':case 'crystalSlime':case 'dartFrog':return deep ? 3 : 2;

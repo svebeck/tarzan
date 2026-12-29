@@ -106,7 +106,7 @@ export class PatrolMonster {
   }
   gargoyle?:Gargoyle;
   get contactOnly(){return !!(this.crawler || this.orbit || this.gargoyle || this.hop || this.breach) ||
-    this.kind==='rimebell' || this.kind==='cinderRay' || this.kind==='capling' ||
+    this.kind==='jay' || this.kind==='rimebell' || this.kind==='cinderRay' || this.kind==='capling' ||
     this.kind==='eel' || this.kind==='puffer' || this.kind==='thornBeetle' || this.kind==='graveSnail' || this.kind==='eyeSpawn';}
   x:number;
   y:number;
@@ -891,6 +891,19 @@ export class PatrolMonster {
     if(this.demon && this.hearts)return;
     if(this.gargoyle && this.hearts){
       this.gargoyle.step(this,world,this.hurtbox,dt,player);
+      return;
+    }
+    if(this.kind==='jay' && this.hearts){
+      // A low pass in one direction, then a long, high return. The bird
+      // follows the same arc even if the player changes direction.
+      if(this.ready)this.poseTime+=dt;
+      const t=this.poseTime*1.52;
+      const span=(this.area.right-this.area.left)/2;
+      const side=this.area.x%2<1 ? 1 : -1;
+      this.x=this.area.x+side*span*Math.sin(t);
+      this.y=this.area.y+3.8*(1-((1+Math.cos(t))/2)**3);
+      this.facing=side*(Math.cos(t)<0 ? -1 : 1);
+      this.vx=this.vy=0;
       return;
     }
     if(this.kind==='cinderRay' && this.hearts){

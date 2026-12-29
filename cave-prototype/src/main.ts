@@ -102,7 +102,7 @@ import { pixels } from './pixel-sheet.ts';
 import { BEAR_ROAR_AT, TROLL_BASH_WINDUP, type PatrolMonster } from './patrol-monster.ts';
 import { icicleArt } from './icicle-art.ts';
 import { portalBlink, portalWarp } from './portal-effect.ts';
-import { thunderDue } from './canopy.ts';
+import { thunderDue, watchAxes, watchAngle } from './canopy.ts';
 import { GameAudio } from './audio.ts';
 import { gameplayTheme } from './score.ts';
 import { loadEmberArt, emberdeepScenery, emberdeepRock, emberdeepMiner, characterPicker, mapHero, journalHero, pixelJetpack, type Character } from './emberdeep.ts';
@@ -147,7 +147,7 @@ if(debug) {
   document.querySelector('#menu-title')!.textContent='Debug maps';
 }
 const environment=environments.find(name=>name===demo);
-const previewMaps=environment==='forest' ? woods : environment==='swamp' ? jungleLevels : [];
+const previewMaps=environment==='forest' ? [...woods,{id:163,slug:'watch'},{id:164,slug:'lift'},{id:166,slug:'logs'},{id:172,slug:'millrace'}] : environment==='swamp' ? jungleLevels : [];
 const trailPreview=previewMaps.find(map=>previewParams.get('map')===map.slug);
 const castlePreview=environment==='castle' && location.hash!=='#duel' && previewParams.get('map')!=='keep' ?
   upperMaps.find(map=>map.slug===previewParams.get('map')) ?? ENTRY : undefined;
@@ -3118,6 +3118,7 @@ async function start() {
           (game.grove.open ? 'Climb the ladder and take the cable to the right.' : 'Stand on the log as it rises to the ladder.') :
         chapter.forest?.slug==='camp' && game.machinery.devices[0].latched ? chapter.forest.afterKey :
         chapter.forest?.slug==='skyhook' ? chapter.objective :
+        game.zipline?.jumpOff ? 'Jump right at the glowing lantern to reach the next platform.' :
         cable ? 'Hold Up to grab the cable. Jump to leap off or press Down to drop.' :
         '');
       const practicing=lesson && game.owned.has(lesson.ability) && x>=lesson.startX;
@@ -3532,6 +3533,10 @@ async function start() {
         messageUntil=time+1.5;
       }
       if(game.expedition && wasStolen && !game.stolenPickup)updateToolHud();
+      if(game.grove?.kind==='watch')for(const axe of watchAxes){
+        if(Math.abs(priorPosition.x-axe.x)<9 && watchAngle(axe,previousTime)*watchAngle(axe,game.simulationTime)<0)
+          playWorldEffect('pickaxeSwing',{x:axe.x,y:27},.86);
+      }
       if(game.weather.kind==='thunderstorm' && thunderDue(previousTime,game.simulationTime)) {
         const strength=game.jungle ? .44 : Math.max(.45,1-Math.abs(priorPosition.x-54.5)/70);
         audio.playEffect('thunder',strength);
@@ -4300,7 +4305,7 @@ async function start() {
         sunfin:'A Sunfin caught you. Watch for bubbles before it leaps.',
         fireball:'A Cinder Maw caught you in its flames.',
         shock:'An electric eel shocked you.',
-        pendulum:'Hold Down to duck under the axes.',arrow:'An arrow caught you.',
+        pendulum:game.grove?.kind==='watch'?'Run through as the blade swings up.':'Hold Down to duck under the axes.',arrow:'An arrow caught you.',
         knight:game.expedition?.active?.king ? game.expedition.abyss.seated ? 'A vault sentry struck you down.' : 'The Echo King struck you down.' : 'A black knight struck you down.',skeleton:'A skeleton struck you down.',vampire:'A vampire drained your last heart.',
         thorns:'You fell into the thorns.',coconut:'A coconut knocked you out.',
         tide:'The tide swept you away. Jump the wave when the bell rings.',
@@ -4860,7 +4865,8 @@ async function start() {
       stroke===null && !carrying && !dead && !game.stunned && !game.grapple.deployed && !drillRunning && !(tool==='drill' && overheat>0) &&
       !swing && !queuedAim && !toolHeld && !jumping() && !(usingPad && pad.aim);
     const demoSpeed=stridePreview?.demoSpeed(standing,game.facing,dt) ?? 0;
-    const strideSpeed=demoSpeed || v.x;
+    // Animate steps relative to the moving bark, even when it carries idle feet backward.
+    const strideSpeed=demoSpeed || v.x-game.logSurfaceSpeed;
     const exposure=game.goldshaft?.exposure;
     const shell=game.goldshaft?.echoes;
     const hearingShell=shell?.lit && shell.song<(shell.sleeper?6:1.6);
@@ -4925,7 +4931,7 @@ async function start() {
     let targetHipAdjustment=0;
     let feet:{x:number;y:number;angle:number;hip:number}[]|undefined;
     if(walking) {
-      walkCycle.update(renderX,pulling ? 2 : slideDirection ? 0 : strideSpeed,dt,crouchBlend,game.groundSlope,WALK_ARM_RATE[tool]);
+      walkCycle.update(renderX-game.simulationTime*game.logSurfaceSpeed,pulling ? 2 : slideDirection ? 0 : strideSpeed,dt,crouchBlend,game.groundSlope,WALK_ARM_RATE[tool]);
       feet=[0,1].map(i=>{
         const index=facing>0 ? i : 1-i;
         const step=walkCycle.foot(index);
@@ -4936,7 +4942,7 @@ async function start() {
         const onSnow=floor?.material===Material.Snow && !game.cave.isWaterAt(x,floor.y+.17);
         const justPlanted=step.planted && !footPlanted[index];
         footPlanted[index]=step.planted;
-        if(floor && justPlanted && moving && !slideDirection && time>=nextFootstep && !game.stunned){
+        if(floor && justPlanted && moving && Math.abs(strideSpeed)>.6 && !slideDirection && time>=nextFootstep && !game.stunned){
           const wet=game.cave.isWaterAt(x,floor.y+.09);
           const volume=game.crouching ? .12 : .21+.09*Math.min(1,Math.abs(strideSpeed)/6);
           audio.playEffect(stepSound(floor.material,wet),volume,wet && game.inWater,{rate:index ? 1.06 : .96});

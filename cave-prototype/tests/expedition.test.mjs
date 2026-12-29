@@ -7,7 +7,7 @@ import {debugMaps} from '../src/debug-maps.ts';
 import {STORY_ORDER,storyChapter,completeStoryMap,newStorySave,readStorySave,SUMMIT_CHAPTER,JUNGLE_CHAPTER,LAST_CHAPTER,atStoryPortal} from '../src/story.ts';
 import {valve} from '../src/flood.ts';
 import {routes,forests,deserts,islands,swamps,castles,caves} from '../src/expedition.ts';
-import {stormPhase,thunderDue} from '../src/canopy.ts';
+import {stormPhase,thunderDue,watchAxes,watchAngle} from '../src/canopy.ts';
 import {cableY} from '../src/woodlands.ts';
 
 await RAPIER.init();
@@ -112,23 +112,81 @@ test('every added forest ride sags under load and lights its lantern',()=>{
   }
 });
 
-for(const id of [160,163,167]) {
+test('rushing the Watch Platforms straight from spawn meets both axe blades',()=>{
+  const game=play(163);
+  try{
+    let hits=0;
+    for(let i=0;i<600 && game.player.translation().x<52;i++){
+      const before=game.hearts;
+      game.step(1);
+      if(before>game.hearts){
+        assert.ok(Math.abs(game.player.translation().x-watchAxes[hits].x)<4);
+        hits++;
+      }
+    }
+    assert.equal(hits,2);
+  }finally{game.dispose();}
+});
+
+for(const id of [160,163,167,170]) for(const carry of [false,true]) {
   const chapter=storyChapter(id,[]);
-  test(chapter.name+' reaches the exit from spawn with its traversal route',()=>{
-    const game=new Game(undefined,storyChapter(id,[]).level);
+  test(chapter.name+' reaches the exit from spawn with '+(carry?'campaign':'local')+' gear',()=>{
+    const game=carry ? play(id) : new Game(undefined,storyChapter(id,[]).level);
     const position=()=>game.player.translation();
     function reach(check,limit,axis=1,input={vertical:1}) {
       for(let i=0;i<limit && !check();i++)game.step(axis,input);
       assert.ok(check(),JSON.stringify(position()));
     }
     try {
-      for(const line of game.ziplines) {
-        if(id===160 && line===game.ziplines[2]) {
-          reach(()=>game.grounded && position().x>=63.15,100);
-          game.jump();
+      function leap(lip,landing){
+        reach(()=>game.grounded && position().x>=lip,180,1,{});
+        game.jump();
+        reach(()=>position().x>=landing,75,1,{});
+        reach(()=>game.grounded,95,0,{});
+      }
+      if(id===163){
+        const side=carry?1:-1;
+        for(const axe of watchAxes){
+          reach(()=>position().x>=axe.x-5.3,260,1,{});
+          // Wait for either upswing, then cross on foot without taking a hit.
+          reach(()=>side*watchAngle(axe,game.simulationTime)>.8 &&
+            side*watchAngle(axe,game.simulationTime-1/60)<=.8,380,0,{});
+          reach(()=>position().x>axe.x+5,120,1,{});
+          assert.equal(game.hearts,game.maxHearts);
         }
+      }
+      for(const line of game.ziplines) {
         reach(()=>game.zipline===line,850);
-        reach(()=>position().x>=line.right,180);
+        if(!line.jumpOff){
+          reach(()=>position().x>=line.right,180);
+          continue;
+        }
+        reach(()=>position().x>=line.signalX,220);
+        assert.equal(game.zipline,line);
+        game.jump();
+        reach(()=>game.grounded,130,1,{});
+        assert.ok(position().y>line.end-2.45,JSON.stringify(position()));
+        if(id===160){
+          reach(()=>position().x>60,150,1,{});
+          const jay=game.monsters.find(m=>m.kind==='jay');
+          reach(()=>jay.y>39 && jay.facing===1,270,0,{});
+          leap(61.6,65.35);
+        }
+        if(id===163){
+          reach(()=>position().x>81,110,1,{});
+          const jay=game.monsters.find(m=>m.kind==='jay');
+          reach(()=>jay.y>41 && jay.x>88 && jay.facing===-1,270,0,{});
+          leap(86.7,90.4);
+        }
+        if(id===170){
+          reach(()=>game.hasKey,90,1,{});
+          reach(()=>position().y>48.87,300);
+          leap(70.35,73.75);
+          reach(()=>position().x>78,150,1,{});
+          const jay=game.monsters.find(m=>m.kind==='jay');
+          reach(()=>jay.y>52 && jay.facing===1,270,0,{});
+          leap(81.65,85.4);
+        }
       }
       if(id===167) {
         reach(()=>game.owned.has('jet'),120);
@@ -163,15 +221,53 @@ test('Mossy Crossings reaches the high bank by jumping from log to log',()=>{
       for(let i=0;i<50 && position().x<log.x+1.35;i++)game.step(1);
       assert.ok(game.grounded && position().x>=log.x+1.35);
     }
-    landAt(75.25);
+    landAt(88.25);
     for(let i=0;i<200 && !atStoryPortal(chapter,position());i++) {
-      if(game.grounded && position().x<77 && game.player.linvel().x<.3)game.jump();
       game.step(1);
     }
     assert.ok(atStoryPortal(chapter,position()));
     assert.equal(game.trailLocked,false);
     assert.equal(game.respawns,0);
   } finally { game.dispose(); }
+});
+
+for(const equipped of [false,true])test('Mossy Crossings stays runnable across all seven logs with '+(equipped?'campaign':'local')+' gear',t=>{
+  const chapter=storyChapter(166,equipped?maps.find(m=>m.id===166).gear:[]);
+  const game=new Game(undefined,chapter.level);
+  t.after(()=>game.dispose());
+  const p=()=>game.player.translation();
+  function runTo(x){
+    for(let i=0;i<150 && p().x<x;i++)game.step(1);
+    assert.ok(game.grounded && p().x>=x,'run to '+x+' at '+JSON.stringify(p()));
+  }
+  runTo(17.2);
+  for(const log of game.grove.supports){
+    game.jump();
+    runTo(log.x+(equipped?1.15:.4));
+    assert.ok(game.logSurfaceSpeed<0 && !game.inWater);
+  }
+  game.jump();
+  runTo(chapter.portal.x);
+  assert.ok(atStoryPortal(chapter,p()) && !game.trailLocked);
+  assert.equal(game.respawns,0);
+});
+
+test('standing still on the first log slides the player into the water with a ladder back',t=>{
+  const game=new Game(undefined,storyChapter(166,[]).level);
+  t.after(()=>game.dispose());
+  const p=()=>game.player.translation();
+  for(let i=0;i<120 && p().x<17.2;i++)game.step(1);
+  game.jump();
+  for(let i=0;i<120 && !game.logSurfaceSpeed;i++)game.step(1);
+  const [log]=game.grove.supports,landing=p(),angle=log.angle;
+  assert.ok(game.logSurfaceSpeed<0 && Math.abs(landing.x-log.x)<1);
+  for(let i=0;i<95 && !game.inWater;i++)game.step(0);
+  assert.ok(log.angle>angle && p().x<landing.x-1 && game.inWater);
+  for(let i=0;i<200 && !game.climbing;i++)game.step(-1,{vertical:1,swim:true});
+  assert.ok(game.climbing);
+  for(let i=0;i<120 && p().y<26.85;i++)game.step(0,{vertical:1});
+  for(let i=0;i<24;i++)game.step(-1);
+  assert.ok(game.grounded && p().x<18 && !game.inWater && !game.respawns);
 });
 
 test('missing the upper launch on Pine Needle Ridge can land on the lower run and continue to the portal',t=>{

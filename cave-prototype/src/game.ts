@@ -21,7 +21,7 @@ import { basinRig, lanternRig, type CaveTrial } from './cave-trials.ts';
 import type {IslandTrial} from './island-trial.ts';
 import {TempleScales} from './temple-scales.ts';
 import type {RiverTrial} from './river-trial.ts';
-import type {Grove} from './canopy.ts';
+import {mossHeight,mossSpeed,type Grove} from './canopy.ts';
 import {oilState,windCenter,within,type DesertPlan} from './desert-maps.ts';
 import type { BossId } from './enemy-catalog.ts';
 import { CombatRewards } from './combat-rewards.ts';
@@ -470,6 +470,7 @@ export class Game {
   private rollFlight = false;
   private terrain = new Map<number,{version:number; collider?:RAPIER.Collider}>();
   private normal={x:0,y:1};
+  get logSurfaceSpeed() { return this.grove?.kind==='logs' && this.riding ? -mossSpeed : 0; }
   get groundSlope() { return -this.normal.x/this.normal.y; }
   private revision = -1;
   private frame = 0;
@@ -552,7 +553,7 @@ export class Game {
     this.river=level?.river;
     for(const s of this.river?.pads ?? []) this.platforms.push({bankAccess:s.kind==='lily' || s.kind==='raft' || s.kind==='bloom' || s.kind==='spring' || s.kind==='pan',monster:s,height:0,halfWidth:s.width/2});
     this.grove=level?.grove;
-    for(const s of this.grove?.supports ?? []) this.platforms.push({bankAccess:this.grove?.kind==='sluice',monster:s,height:0,halfWidth:s.width/2});
+    for(const s of this.grove?.supports ?? []) this.platforms.push({bankAccess:this.grove?.kind==='sluice' || this.grove?.kind==='lift',monster:s,height:0,halfWidth:s.width/2});
     const jungle=level?.jungle ?? level?.mangrove;
     this.jungle=jungle ? new Jungle(jungle) : null;
     this.cars=(level?.tracks ?? []).map(t=>new Car(t));
@@ -912,8 +913,14 @@ export class Game {
   }
 
   footGround(x:number,baseY:number) {
-    if(this.riding && Math.abs(x-this.riding.monster.x)<this.riding.halfWidth+.25)
-      return {y:this.riding.monster.y+this.riding.height,angle:0,material:Material.Air};
+    if(this.riding && Math.abs(x-this.riding.monster.x)<this.riding.halfWidth+.25){
+      const {monster,halfWidth,height}=this.riding;
+      if(this.grove?.kind==='logs'){
+        const dx=Math.max(-halfWidth,Math.min(halfWidth,x-monster.x));
+        return {y:monster.y+mossHeight(dx),angle:-Math.asin(dx/halfWidth),material:Material.Wood};
+      }
+      return {y:monster.y+height,angle:0,material:Material.Air};
+    }
     const ray=new RAPIER.Ray({x,y:baseY+.5},{x:0,y:-1});
     const hit=this.physics.castRayAndGetNormal(ray,1.05,true,RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,undefined,this.player);
@@ -1788,7 +1795,7 @@ export class Game {
       if(monster.touches(shape,p)){
         monster.gargoyle?.retreat();
         const cause=monster.kind==='rimebell' || monster.kind==='capling' || monster.kind==='cinderRay' ? monster.kind :
-          monster.breach ? 'sunfin' : monster.gargoyle || monster.kind==='dartFrog' ? 'bite' : monster.kind==='eel' ? 'shock' : monster.kind==='lavaFly' ? 'lavaFly' : 'spikes';
+          monster.breach ? 'sunfin' : monster.gargoyle || monster.kind==='jay' || monster.kind==='dartFrog' ? 'bite' : monster.kind==='eel' ? 'shock' : monster.kind==='lavaFly' ? 'lavaFly' : 'spikes';
         this.knockBack(cause,Math.sign(p.x-monster.x) || monster.facing);
       }
       return;
@@ -2003,7 +2010,10 @@ export class Game {
       };
       const transfer=this.transferTarget;
       this.zipline=transfer && withinReach(transfer,3.6) ? transfer : this.ziplines.find(line=>withinReach(line,1.65));
-      if(this.zipline)this.transferTarget=undefined;
+      if(this.zipline){
+        this.transferTarget=undefined;
+        if(this.zipline.jumpOff && p.x<(this.zipline.signalX ?? 0))this.litSignals.delete(this.zipline);
+      }
     }
     if(!this.zipline) return;
     const line=this.zipline;
@@ -2041,7 +2051,8 @@ export class Game {
       this.ladder=undefined;
       return;
     }
-    if(!this.ladder && vertical && !this.jumpBuffer) {
+    // Holding Up on a cable must not snag a recovery ladder underneath it.
+    if(!this.ladder && !this.zipline && vertical && !this.jumpBuffer) {
       const chain=this.goldshaft?.hoistAt(p);
       if(chain && chain!==this.releasedLadder?.rung && Math.abs(p.x-chain.x)<.85 &&
         foot>=chain.bottom-.35 && foot<=chain.top+.24 && (vertical>0 || foot>chain.bottom+.08)){
@@ -2339,7 +2350,7 @@ export class Game {
       const drive=blocked ? -Math.max(0,1-t/4) : Math.max(0,1-Math.abs(t)/3.5);
       target+=x*drive*(this.brew==='mad' && t>=0 ? -1.6 : 1)*(swing.tool==='pickaxe' ? 3.6 : 2.8)*(this.crouching ? .45 : 1);
     }
-    if(this.grove?.kind==='logs' && this.riding) target-=1.25;
+    if(!jumping)target+=this.logSurfaceSpeed;
     const drift=this.river?.id===142 ? this.river.ferryMomentum(this,this.riding?.monster,jumping,STEP) : 0;
     if(!axis && !jumping)target+=drift;
     const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
@@ -2572,9 +2583,9 @@ export class Game {
       const quarry=this.alpine?.id===123;
       const transit=this.cars.length>0 && !jumping && !this.ladder && !this.jetting;
       const crossing=this.machinery.devices.length>0 && !jumping && !this.ladder && !this.jetting;
-      // A sloping bank can still support the feet as they cross onto a lily or raft.
-      const sluice=this.grove?.kind==='sluice';
-      const boarding=(this.river || sluice) && !jumping && !this.jetting && !this.ladder;
+      // The bank can still support the feet as they cross onto a lily, raft or lift.
+      const atBank=this.grove?.kind==='sluice' || this.grove?.kind==='lift';
+      const boarding=(this.river || atBank) && !jumping && !this.jetting && !this.ladder;
       if((!this.grounded || onDock || quarry || transit || crossing || boarding) && v.y<=(quarry ? .5 : 0) && !(quarry && jumping) && !swingVelocity && !(onDock && this.ladder)) {
         for(const platform of this.platforms) {
           const {monster,height,halfWidth}=platform;
@@ -2583,14 +2594,19 @@ export class Game {
           // A foot can still touch the bevel as it crosses onto a rung.
           const supported=(crossing && platform.machine) || (transit && platform.rung) || (boarding && platform.bankAccess);
           if(car ? !transit : this.grounded && !onDock && !quarry && !supported)continue;
-          const top=monster.y+height;
           const x=p.x+(ride===platform && this.grove?.kind!=='rope' ? monster.x-rideX! : 0);
+          const log=this.grove?.kind==='logs';
+          if(Math.abs(x-monster.x)>halfWidth*(log ? .86 : 1))continue;
+          const top=monster.y+height+(log?mossHeight(x-monster.x):0);
           // Use the previous deck height for an existing rider. A fast
           // falling platform can move much farther than the contact margin.
           const sled=monster===this.storySled;
-          const contact=ride===platform && (this.island || quarry || sled || car || platform.bankAccess) ? rideY!+height : top;
-          const margin=quarry || sled || car || sluice ? .24 : this.grove?.kind==='rope' ? .55 : onDock ? .35 : .09;
-          if(Math.abs(x-monster.x)>halfWidth || start.y-this.footOffset<contact-margin || p.y-this.footOffset>contact+(car ? .26 : quarry ? .17 : .03)) continue;
+          const contact=log ? monster.y+mossHeight(start.x-monster.x) :
+            ride===platform && (this.island || quarry || sled || car || platform.bankAccess) ? rideY!+height : top;
+          const margin=quarry || sled || car || atBank ? .24 : this.grove?.kind==='rope' ? .55 : onDock ? .35 : .09;
+          // Follow the curved crown downhill once aboard. New landings still come from above.
+          if(!(log && ride===platform) &&
+            (start.y-this.footOffset<contact-margin || p.y-this.footOffset>(log ? top : contact)+(car ? .26 : quarry ? .17 : .03)))continue;
           this.riding=platform;
           this.grounded=true;
           this.normal={x:0,y:1};

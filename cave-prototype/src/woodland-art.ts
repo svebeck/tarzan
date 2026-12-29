@@ -423,7 +423,7 @@ export function cableArt(root:T.Group,texture:T.Texture,line:Zipline,airStart=fa
   const aura=glow(texture,0xffbb27,4,4,x,y+1,.32,.82);
   root.add(aura);
   let launch:T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>|undefined;
-  if(line.transfer) {
+  if(line.transfer || line.jumpOff) {
     const {rect:arrow,mesh:cue}=panel(root,x+1.35,y+.5,-.08,1.4,1.4,22);
     launch=cue;
     for(const [w,color] of [[5,ink],[3,shine]] as const) for(let j=0;j<15;j++){
@@ -524,13 +524,14 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
       }
     }
   }
-  for(const {x,y} of arrows) {
+  for(const {x,y,direction} of arrows) {
     const {rect:r,mesh}=panel(root,x,y,-.15,1.4,1.8,22);
     anchors.push({group:mesh,cell:Math.floor(x)+(y-1)*WIDTH});
     r(12,0,6,34,'#301727');r(13,0,3,33,'#965225');
     r(1,7,28,26,'#211120');r(2,8,26,24,'#78351e');r(2,30,26,2,'#d67c34');
-    r(12,16,6,12,'#ffdf67');
-    for(let i=0;i<9;i++) r(6+i,19-i,18-i*2,2,'#ffdf67');
+    const up=direction==='up';
+    r(12,up?12:16,6,12,'#ffdf67');
+    for(let i=0;i<9;i++) r(6+i,up?19+i:19-i,18-i*2,2,'#ffdf67');
   }
   if(!level.key) return;
   const {x,y}=level.key;

@@ -71,14 +71,14 @@ export const storyHearts:Readonly<Partial<Record<number,readonly [number,number]
   41: [58,54], // The Windbreak
   42: [61,24], // The Root Vault
   43: [90,19], // Skyhook Run
-  160: [61,23], // Birch Bells
+  160: [61,30], // Birch Bells
   161: [57,35], // The Fox Trail
   162: [89,32], // Pine Needle Ridge
   163: [58,41], // The Watch Platforms
   164: [58,47], // The Timber Lift
   165: [51,55], // Old Crow Bridge
   172: [54,35], // Millrace Leap
-  166: [74,30], // Mossy Crossings
+  166: [87,30], // Mossy Crossings
   173: [57,16], // Cloudburst Creek
   167: [54,29], // The Night Watch
   168: [58,15], // Lightning Oak

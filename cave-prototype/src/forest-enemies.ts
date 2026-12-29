@@ -237,3 +237,61 @@ export function forestEnemy(kind:'bandit'|'wolf',infernal=false) {
     finish.enemy(enemy);
   }};
 }
+
+// A crested forest jay. Pin the striped flight feathers to one shoulder
+// through the upstroke, glide, downstroke and tucked dive.
+export function forestJay(){
+  const {group,piece,materials}=pixelRig({...inks,B:'#254594',A:'#327de0',T:'#65d9ff',W:'#cefbff'});
+  const finish=deathFinish(group);
+  piece([
+    '.............kkk',
+    '..............kTkkk',
+    '...............kWTTAkk',
+    '.............kkATTAABWk',
+    '............kTAABBBBBBWk',
+    '.........kkkAABkkkwwkykk',
+    '.......kkTAABkkhwwhkkkookk',
+    '.....kkAABBkkkllwwwkkyyyoook',
+    '...kkAABBtttkkklwwwkkookkkk',
+    '.kkTABBttttBBkkkllkkk',
+    'kWwBBkkkBBBiiiikkkkk',
+    '.kkk..kAAiWWwwwhllk',
+    '.....kiWwwwwhhhllk',
+    '...kkBBkkhlllmkkk',
+    '..kTBkk..kkkkk',
+    '.kkkk.....kokok',
+    '..........k.k.k'
+  ],-15,10,.02);
+  const frames=[
+    piece([
+      'kkk..kk','kTWkkkTk','.kTWTkWTk','.kATWTWTkkk','..kABTkWTATk',
+      '..kBBkTkWTABk','...kWWkBBTAAk','...kBBWkkBAATk','....kBBWWkBTTk',
+      '....kAABBkBAAAk','.....kTTAATTTTk','......kkAAABAAk','........kkBBBk','..........kkk'
+    ],-13,17,.03),
+    piece([
+      '.kkkkkkkkkk','..kTWTkkWTTkkkk','...kTBBkkBBTTAAkk','kkkkBBWWkkBBTTAAAk',
+      '.kkTTABBWWkkBATTTAk','...kkTTTABBkBAAAABk','.....kkkTTAAABBBkk','........kkkkkkkk'
+    ],-17,8,.03),
+    piece([
+      '..........kkkkk','.......kkkTTTAk','.....kkTTAAABBBk','....kWTAAABBBBBk',
+      '...kTAAABBkkWWkk','..kTABBkkWWkBBk','.kABBkkWWkBBBBk','kWkkWWkBBBAAkk',
+      'kkTTkBBBAAkkk','.kkkTTTAkk','..kWTTkk','..kkkk'
+    ],-14,4,.03),
+    piece([
+      '...........kkk','.......kkkkWTTAkk','...kkkkTTAABBBBAk','kkkTBkkWWkkBAAABk',
+      '.kWWkBBBBBkkkBBk','..kkkTTAAABkkkk','.....kkkkkk'
+    ],-15,5,.03)
+  ];
+  return {group,update(m:PatrolMonster|null,_time:number){
+    group.visible=!!m?.visible;
+    if(!m?.visible)return;
+    group.position.set(m.x,m.center.y,1.1);
+    group.scale.x=m.facing;
+    group.rotation.z=m.facing*Math.PI*fallPose(m.collapse);
+    const t=m.poseTime*1.52;
+    const frame=Math.sin(t)<0 && Math.cos(t)>.42 ? 3 : [0,1,2,1][Math.floor(m.poseTime*15)%4];
+    frames.forEach((wing,i)=>wing.visible=i===frame);
+    for(const material of materials)material.color.setScalar(1+m.hitFlash*5);
+    finish.enemy(m);
+  }};
+}

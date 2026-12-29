@@ -39,8 +39,8 @@ export function watercourseHint(game:Game,x:number,y:number) {
 export function millraceLevel(gear:readonly Upgrade[]):StoryChapter {
   const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
   const surface=new Uint8Array(WIDTH).fill(25);
-  const forest:ForestPlan={id:millrace.id,slug:'canopy',surface,trees:[],arrows:[{x:14.5,y:25}],
-    lights:[[12,25],[16,49],[22,48],[47,35],[54,35],[84,27]],
+  const forest:ForestPlan={id:millrace.id,slug:'canopy',surface,trees:[],arrows:[{x:12.95,y:25,direction:'up'}],
+    lights:[[10.5,25],[16,49],[22,48],[47,35],[54,35],[84,27]],
     decks:[{left:42,right:56,y:35,bridge:false},{left:78,right:87,y:27,bridge:false}],
     afterKey:'Ride the cable to the far bank.'};
   solid.fill(M.Bedrock,0,21*WIDTH);

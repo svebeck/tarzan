@@ -30,17 +30,23 @@ export function bridgePosition(game:Game,seconds:number,index:number):EscapeActo
     return {x:along,y:ladder.top,motion:along<48.25?'climb':'walk'};
   }
   t-=deck;
-  const ride=(cable.right-cable.left)/7.6;
+  const launch=cable.signalX!;
+  const ride=(launch-cable.left)/7.6;
   if(t<ride) {
     const along=cable.left+t*7.6;
-    const lift=range(t/.24)*range((ride-t)/.24);
+    const lift=range(t/.24);
     const from=ladder.top+(44-ladder.top)*t/ride;
     return {x:along,y:from+(cableY(cable,along)-2.5-from)*lift,motion:'cable'};
   }
   t-=ride;
-  const end=73.15-index*.82;
-  return {x:Math.min(cable.right+t*4.3,end),y:44,motion:cable.right+t*4.3<end?'walk':'idle',
-    finished:cable.right+t*4.3>=end};
+  // Show the player where to leave the line and land beside the winch.
+  const touchdown=66.5,flight=.82;
+  if(t<flight){
+    const u=t/flight;
+    return {x:launch+(touchdown-launch)*u,y:44+(cableY(cable,launch)-2.5-44)*(1-u)+9*u*(1-u),motion:'jump'};
+  }
+  const end=73.15-index*.82,along=touchdown+(t-flight)*4.3;
+  return {x:Math.min(along,end),y:44,motion:along<end?'walk':'idle',finished:along>=end};
 }
 
 export function boatPosition(game:Game,ashore:number,index:number):EscapeActor {

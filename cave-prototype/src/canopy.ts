@@ -39,9 +39,10 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
   function ladder(edge:number,bottom:number,top:number,side:'left'|'right'='left') {
     ladders.push({x:edge+(side==='left'?-.68:.68),bottom,top});forest.lights.push([edge,top]);
   }
-  function line(left:number,top:number,right:number,low:number) {
-    ziplines.push({left,right,start:top+3.45,end:low+3.45,signalX:right-1.6});
-    forest.lights.push([left,top+1],[right,low+1]);
+  function line(left:number,top:number,right:number,low:number,jumpOff=false) {
+    ziplines.push({left,right,start:top+3.45,end:low+3.45,jumpOff,signalX:right-(jumpOff ? 2.4 : 1.6)});
+    forest.lights.push([left,top+1]);
+    if(!jumpOff)forest.lights.push([right,low+1]);
   }
   function gear(kind:Upgrade,x:number,y:number){
     if(!startingGear.includes(kind)) level.pickups.push({kind,x,y:y+.85});
@@ -54,15 +55,17 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
     case 160:
       hill([[17,26],[22,23],[25,23],[28,26],[32,26],[36,25],[42,29],[46,29],[53,26],
         [56,26],[60,23],[65,22],[71,26]]);
-      objective='Hold Up to grab a zip line. Climb between rides and cross the lake to the far bank.';
+      objective='Hold Up to ride. Jump right at the second lantern, then leap across to the lake cable.';
       lake(73,95,20,25);
       ladder(16,26,34);deck(16,21,34);line(18,34,32,30);
-      deck(30,38,30);ladder(37,30,44);deck(37,44,44);line(42,44,57,35);
-      deck(55,61,35);deck(61,68,35,true);guard('spider',62,66,35);
-      ladder(68,35,42);deck(68,73,42);line(70,42,89,31);
+      deck(30,38,30);ladder(37,30,44);deck(37,44,44);line(42,44,51,34,true);
+      deck(54,62,35);deck(65,71,35);
+      guard('jay',59,67,35.65);
+      deck(44,68,30,true);ladder(44,30,44,'right');
+      ladder(69,35,42);deck(69,74,42);line(71,42,89,31);
       deck(87,97,31);portal.y=31.88;
       // A missed lake crossing leads back to the launch side.
-      ladder(30,26,30);ladder(55,26,35);ladder(73,20,26,'right');
+      ladder(30,26,30);ladder(73,20,26,'right');
       break;
     case 161:
       objective='Dig down through the bare soil at the foot of the ridge.';
@@ -106,24 +109,28 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       portal.y=32.88;
       break;
     case 163:
-      objective='Hide behind the moving screens. Climb the watchtower and zip across to the exit.';
+      objective='Run under each axe as it swings up. Jump at the cable lantern for the high route.';
       level.grove=new Grove('watch');
       hill([[59,26],[65,22],[71,22],[79,28],[85,26],[90,24],[96,26]]);
       fill(15,57,24,26);fill(15,56,33,HEIGHT);
       profile(solid,32,33,[1,2,3,3,2,1,1],M.Air);
       deck(23,30,32);deck(43,50,32);
-      guard('bandit',24,29,32);guard('bandit',44,49,32);
-      ladder(57,26,41);deck(57,66,41);line(64,41,83,34);deck(81,97,34);
-      portal.y=34.88;
+      ladder(57,26,41);deck(57,66,41);line(64,41,77,35,true);
+      deck(80,87,36);deck(90,97,37);portal.y=37.88;
+      // A missed leap leads to a defended approach underneath the nest.
+      deck(68,76,30);deck(76,92,30,true);ladder(68,22,30);
+      guard('bandit',80,86,30);ladder(90,30,37);
+      guard('jay',83,90,37.7);
       break;
     case 164:
-      objective='Carry the crate to the brass basket. Drop it in and ride the lift beside it.';
-      level.grove=new Grove('lift');
+      objective='Set the crate on the brass plate, then step onto the lift.';
+      level.grove=new Grove('lift');gear('pickaxe',65,44);
       level.crates=[{x:19.5,y:26.45}];
-      fill(13,49,22,26);fill(39,46,25,26,M.Air);bank(46,66,44);deck(66,77,44,true);deck(78,95,44);
+      fill(13,49,22,26);fill(40,46,25,26,M.Air);bank(46,66,44);deck(66,77,44,true);deck(77,82,44);deck(85,95,45);
       hill([[49,44],[53,46],[58,47],[64,44]]);
-      guard('bandit',68,75,44);portal.y=44.88;
-      ladder(78,26,44);
+      guard('bandit',68,75,44);portal.y=45.88;
+      guard('jay',81,89,45.55);
+      ladder(82,26,44,'right');
       break;
     case 165:
       objective='Cut the striped support at the far end. Climb down the fallen bridge into the cliff.';
@@ -139,22 +146,24 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       profile(solid,64,32,[1,1,2,3,3,2,1],M.Air);
       profile(solid,74,32,[-1,-2,-2,-1],M.Bedrock);
       fill(48,50,25,32);fill(46,48,44,46,M.Wood);
+      guard('jay',31,41,44.55);
       ladder(30,25,44,'right');guard('wolf',62,73,25);
       portal.x=80;portal.y=25.88;
       break;
     case 166:
-      objective='Jump across the rolling moss logs to reach the high bank.';
-      level.grove=new Grove('logs');gear('spin',12,26);lake(18,73,20,26);ladder(18,20,26,'right');
-      bank(73,76,30);bank(76,97,31);portal.y=31.88;
+      objective='Keep running right against the rolling logs. Jump just past the top of each one.';
+      level.grove=new Grove('logs');gear('spin',12,26);lake(18,86,20,26);ladder(18,20,26,'right');
+      bank(86,97,30);portal.y=30.88;
       break;
     case 167:
       hill([[17,26],[25,30],[28,30],[34,25],[42,23],[48,27],[54,29],[60,26],
         [67,21],[74,22],[81,28],[87,29],[96,26]]);
-      objective='Ride into the lantern house. Use the jet pack to fly to the high branch.';
-      ladder(15,26,43);deck(15,25,43);line(23,43,49,34);
+      objective='Jump from the cable into the lantern house. Fly from there to the high branch.';
+      ladder(15,26,43);deck(15,25,43);line(23,43,44,33,true);
       deck(47,62,34);
       gear('jet',54,34);forest.lights.push([54,34],[73,45]);
       deck(70,82,45);deck(82,96,45,true);portal.y=45.88;
+      guard('jay',64,73,45.55);
       break;
     case 168:
       objective='Climb inside the split oak. Move onto a side branch when the ladder sparks.';
@@ -172,6 +181,7 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
         deck(edge,edge+5,y);
         forest.lights.push([edge+2,y]);
       }
+      guard('jay',79,88,51.55);
       ladders.push({x:54.5,bottom:15,top:51});deck(56,61,51,true);ladder(61,45,51);portal.y=51.88;
       break;
     case 169:
@@ -185,13 +195,17 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       hill([[17,26],[21,23],[27,24],[31,27],[35,28],[39,26],[45,26],[51,22],[57,21],
         [63,25],[69,26],[78,33],[81,33],[89,27],[96,26]]);
       objective='Jump from the zip line near the lantern to clear the sentry. Take the key and climb the narrow ladder.';
-      ladder(15,26,50);deck(15,23,50);line(21,50,56,37);
-      deck(54,60,37);guard('bandit',55,59,37);
-      deck(61,65,37);ladder(65,37,48);deck(65,71,48);
-      deck(41,67,32,true);ladder(61,32,37);ladder(41,26,32);
-      deck(71,86,48,true);deck(86,97,48);
-      guard('spider',74,81,48);portal.y=48.88;
-      level.key={x:63,y:37.85};forest.afterKey='Climb the ladder and cross the high bridge.';
+      ladder(15,26,50);deck(15,23,50);line(21,50,56,37,true);
+      deck(53,59,37);guard('bandit',54,58,37);
+      deck(59,66,38);ladder(66,38,48);deck(66,71,48);
+      deck(41,67,32,true);ladder(41,26,32);
+      ladder(53,32,37);
+      deck(73,82,48);deck(85,97,48);
+      // Catch both falls above the ridge, then climb back to the first jump.
+      deck(70,87,41,true);ladder(71,41,48,'right');
+      guard('jay',80,87,48.65);
+      portal.y=48.88;
+      level.key={x:63,y:38.85};forest.afterKey='Climb to the treetops and jump the two gaps.';
       break;
     case 171:
       objective='Jump the bear’s charge. Hit the scars on his back before he turns.';
@@ -208,9 +222,34 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
 }
 
 type Challenge='oak'|'cage'|'branch'|'sluice'|'lift'|'bridge'|'logs'|'watch'|'storm'|'rope';
-export const beams=[26,46];
-export function beamX(x:number,t:number){return x+8*Math.sin(t*1.35+x);}
-export function screenX(x:number,t:number){return x+4*Math.sin(t*.91+x*.36);}
+// The blades hang from the underside of the two watch platforms. The
+// second swing is a little quicker, with a safe place to wait in between.
+export const watchAxes=[
+  {x:26,period:6,phase:.35},
+  {x:46,period:5.5,phase:2.1}
+] as const;
+export const watchPivot=31.12,watchReach=4.94;
+type WatchAxe=typeof watchAxes[number];
+export function watchAngle(axe:WatchAxe,t:number){
+  // A fast sweep near the floor and a long hang at each end of the arc.
+  const s=Math.sin(2*Math.PI*t/axe.period+axe.phase);
+  return 1.39*s*(1.45-.45*s*s);
+}
+
+function bladeHit(axe:WatchAxe,t:number,x:number,feet:number,head:number){
+  if(Math.abs(x-axe.x)>watchReach+.32 || feet>watchPivot)return false;
+  const angle=watchAngle(axe,t);
+  // Three overlapping discs trace the curved edge. The handle is harmless.
+  for(const arc of [-.16,0,.16]){
+    const radius=arc===0 ? .54 : .45;
+    const reach=watchReach-radius;
+    const dx=Math.max(0,Math.abs(x-axe.x-reach*Math.sin(angle+arc))-.24);
+    const y=watchPivot-reach*Math.cos(angle+arc);
+    const dy=Math.max(0,feet-y,y-head);
+    if(dx*dx+dy*dy<radius*radius)return true;
+  }
+  return false;
+}
 // Leave time to climb two ladder sections and step off before the next bolt.
 // Negative during the approach, positive for the 300 ms live strike.
 export function stormPhase(t:number){return t%4.5-4.2;}
@@ -238,6 +277,13 @@ export const windbreakLog={
 
 export const vaultRungs={x:66.31,top:49,bottom:29};
 export const vaultFloor=24;
+// The upper surface rolls back toward the starting bank. Match the speed
+// of the bark at the crown to the drift applied to a standing rider.
+export const mossRadius=1.94,mossSpeed=2.55;
+const mossTop=(i:number)=>27.28+i*.34;
+export function mossHeight(dx:number){
+  return Math.sqrt(Math.max(0,mossRadius*mossRadius-dx*dx))-mossRadius;
+}
 export class Grove {
   readonly sluiceLadder?:Ladder;
   landedLog?:RAPIER.Collider;
@@ -256,7 +302,7 @@ export class Grove {
       floor(65.5,24.04,3.8);
       this.sluiceLadder={...vaultRungs};
     }
-    if(kind==='logs') for(let i=0;i<7;i++) floor(22+8*i,26.5+i*.44,3.8);
+    if(kind==='logs') for(let i=0;i<7;i++) floor(25.75+9.1*i,mossTop(i),2*mossRadius);
     if(kind==='rope') floor(29,39,2);
   }
 
@@ -346,14 +392,12 @@ export class Grove {
         break;
       case 'logs':
         this.supports.forEach((s,i)=>{
-          const loaded=ride===s;
-          s.angle+=(loaded?-.095:.015);
-          s.y=26.5+i*.44+.23*Math.sin(t*2+i);
+          s.angle=i*1.6+t*mossSpeed/mossRadius;
+          s.y=mossTop(i)+.13*Math.sin(t*2+i);
         });
         break;
       case 'watch':
-        if(foot<29 && beams.some(u=>Math.abs(x-beamX(u,t))<1.6 && Math.abs(x-screenX(u,t))>1.5))
-          return 'blade';
+        if(watchAxes.some(axe=>bladeHit(axe,t,x,foot,y+g.footOffset)))return 'pendulum';
         break;
       case 'storm':
         if(stormPhase(t)>0 && Math.abs(x-54.5)<1.5 && foot<51) return 'magic';

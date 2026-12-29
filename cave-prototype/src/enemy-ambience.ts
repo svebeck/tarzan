@@ -14,7 +14,7 @@ const calls={
   gargoyle:['growl','flutter'],
   imp:['chatter','claws'],monkey:['chatter'],bat:['squeak','flutter'],snake:['hiss','rustle'],cactus:['rustle'],
   crab:['claws','scuttle'],maggot:['squelch'],lavaFly:['buzz'],eel:['current'],
-  thornBeetle:['rustle','scuttle'],puffer:['bubbles'],sunfin:['bubbles'],
+  jay:['flutter','swish'],thornBeetle:['rustle','scuttle'],puffer:['bubbles'],sunfin:['bubbles'],
   rimebell:['chime','bubbles'],capling:['rustle','scuttle'],cinderRay:['swish','flutter'],
   eyeSpawn:['breath','squelch'],graveSnail:['rattle','drag'],wispToad:['chime','rustle'],
   crystalSlime:['squelch'],dartFrog:['chatter','rustle'],cinderMaw:['rumble'],

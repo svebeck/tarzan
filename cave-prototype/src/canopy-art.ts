@@ -1,7 +1,8 @@
 import * as T from 'three';
+import {chainRun,quarryWheel} from './cave-trial-art.ts';
 import {panel} from './woodland-art.ts';
 import {ART_PIXELS} from './render-scale.ts';
-import {vaultFloor,vaultRungs,windbreakLog,beamX,beams,ropeHeight,screenX,stormPhase,type Grove} from './canopy.ts';
+import {vaultFloor,vaultRungs,windbreakLog,watchAxes,watchAngle,watchPivot,watchReach,ropeHeight,stormPhase,type Grove} from './canopy.ts';
 
 
 const ink='#24132a',bark='#783324',cedar='#c3652e',gold='#ffa833',bright='#fff3a6',moss='#90c53e';
@@ -35,6 +36,170 @@ function fallingOak(root:T.Group) {
   return mesh;
 }
 
+// A brass axle sunk into the deck and a steel crescent on a banded haft.
+// Draw in local pixels down from the pivot, following the collision arc.
+function watchAxe(root:T.Group,x:number){
+  const s=ART_PIXELS,h=Math.round(watchReach*s),z=.74;
+  const {mesh,rect}=panel(root,x,watchPivot,z,60/s,h/s,s);
+  mesh.geometry.translate(0,-h/(2*s),0);
+  mesh.position.y=watchPivot+z/7;
+  const draw=(u:number,d:number,w:number,b:number,color:string)=>rect(30+u,h-d-b,w,b,color);
+  draw(-5,0,10,h-15,ink);
+  draw(-3,0,6,h-15,bark);
+  draw(-3,0,2,h-15,cedar);
+  draw(1,0,2,h-15,'#471c29');
+  for(const d of [10,33,56,74]){
+    draw(-6,d,12,6,ink);draw(-5,d+1,10,3,'#894026');draw(-5,d+1,7,2,gold);draw(-4,d+1,2,2,bright);
+  }
+  for(let d=h-28;d<h;d++)for(let u=-29;u<29;u++){
+    const a=Math.abs(u+.5),depth=h-Math.hypot(u+.5,d+.5);
+    const shoulder=25-a*.59,side=28-a-depth*.65;
+    if(depth<0 || depth>shoulder || side<0)continue;
+    const glint=(u+d)%21<4;
+    const color=depth<1.6 || side<1.5 || depth>shoulder-1.6 ? ink :
+      depth<3.6 ? '#fffce1' : depth<7 ? (glint?'#ffffff':'#abecff') :
+      depth<9 ? '#548ac0' : depth<11 ? '#22213b' :
+      depth>shoulder-3.5 ? '#91b5dc' : glint?'#51547e':'#333657';
+    draw(u,d,1,1,color);
+  }
+  // Forged socket with a red stone and two gold rivets.
+  for(let i=-9;i<=9;i++){
+    const w=10-Math.abs(i);
+    draw(-w,h-20+i,w*2,1,w<=2?ink:'#522137');
+    if(w>2)draw(2-w,h-20+i,2*w-4,1,i<0?bright:gold);
+    if(w>5)draw(5-w,h-20+i,2*w-10,1,i<0?'#ff6430':'#b62129');
+  }
+  for(const u of [-12,10])draw(u,h-14,2,2,gold);
+  const {rect:r}=panel(root,x,watchPivot-12/s,1,32/s,26/s,s);
+  r(0,12,32,14,ink);r(2,14,28,10,bark);r(2,22,28,2,gold);
+  for(const u of [3,26])r(u,16,3,3,bright);
+  for(let i=-11;i<=11;i++){
+    const w=Math.min(11,16-Math.abs(i));
+    r(16-w,12+i,2*w,1,ink);
+    if(Math.abs(i)<10)r(18-w,12+i,2*w-4,1,i>6?bright:i>0?gold:cedar);
+  }
+  r(10,6,12,12,ink);r(12,8,8,8,'#565074');r(12,14,8,2,'#acddff');
+  return mesh;
+}
+
+// The chains wind onto drums bolted to a trestle. Both posts start in
+// the foundation below the platform, so they stay put throughout the ride.
+function timberLift(root:T.Group,state:Grove){
+  const [lift]=state.supports;
+  const s=ART_PIXELS,axle=48,base=25,h=(axle-base)*s;
+  const frame=panel(root,lift.x,base,-.32,8,24,s).rect;
+  for(const side of [-1,1]){
+    const u=4*s+side*70;
+    frame(u-8,0,16,h,ink);frame(u-6,0,12,h,bark);
+    frame(u-6,0,2,h,cedar);frame(u+3,0,3,h,'#4e1f29');
+    for(let v=0;v<h-10;v+=13){
+      frame(u-2,v,1,7,'#542029');frame(u+1,v+4,1,9,'#a94424');
+    }
+    for(let i=0;i<38;i++){
+      const x=u-side*i,y=h-43+i;
+      frame(x-5,y,11,1,ink);frame(x-3,y,7,1,bark);frame(x-3,y,2,1,cedar);
+    }
+    for(const v of [3,20,28,119,218,317,416,h-49,h-15]){
+      frame(u-10,v,20,8,ink);frame(u-8,v+2,16,5,'#673543');
+      frame(u-8,v+5,16,2,'#b76037');
+      for(const pin of [-6,3])frame(u+pin,v+3,3,2,gold);
+    }
+  }
+  frame(2,h-9,172,22,ink);
+  for(const v of [-7,2]){
+    frame(4,h+v,168,8,bark);frame(4,h+v+6,168,2,cedar);
+    for(let i=10;i<150;i+=26)frame(i,h+v+3,17,1,'#4d1f24');
+  }
+  for(const u of [18,88,158]){
+    frame(u-6,h-9,12,22,ink);frame(u-4,h-7,8,18,'#694054');
+    for(const v of [-5,6])frame(u-2,h+v,4,3,gold);
+  }
+  const deck=panel(root,lift.x,0,.7,lift.width,1.3,s);
+  const w=Math.round(lift.width*s),r=deck.rect;
+  r(0,0,w,22,ink);
+  for(const v of [2,8,14]){
+    r(2,v,w-4,5,bark);r(2,v+3,w-4,2,cedar);
+    for(let i=4;i<w-15;i+=17)r(i,v+1,11,1,'#4f2027');
+  }
+  for(let i=1;i<w;i+=18){
+    r(i,16,17,5,cedar);r(i,20,17,2,bright);r(i+2,17,2,2,ink);
+  }
+  const drums=[-1,1].map(side=>{
+    const u=w/2+side*(w/2-10),x=lift.x+side*(w/2-10)/s;
+    r(u-6,0,12,27,ink);r(u-4,2,8,23,'#644156');r(u-4,2,2,23,'#a66753');
+    for(const v of [4,13,22]){
+      r(u-2,v,4,3,ink);r(u-2,v+1,3,2,gold);
+    }
+    const radius=12/s,drum=quarryWheel(root,x-side*radius,axle);
+    const chain=chainRun(root,false,.43);
+    return ()=>{
+      chain(x,lift.y,axle-lift.y);
+      drum.rotation.z=side*lift.y/radius;
+    };
+  });
+  const plate=panel(root,36,25.72,.69,3.4,.5,s);
+  plate.rect(0,0,75,11,ink);plate.rect(2,2,71,7,bark);
+  plate.rect(2,6,71,3,gold);plate.rect(3,8,69,1,bright);
+  for(let i=6;i<74;i+=12)plate.rect(i,2,4,3,cedar);
+  return ()=>{
+    plate.mesh.position.y=(state.open?25.77:25.97)+plate.mesh.position.z/7;
+    plate.mesh.material.color.setHex(state.open?0x73ffaa:0xffffff);
+    deck.mesh.position.y=lift.y-.35+deck.mesh.position.z/7;
+    for(const update of drums)update();
+  };
+}
+
+// End grain faces the player. The bark, moss and splits turn together,
+// while the light, lower shadow and submerged supports stay in place.
+function mossLog(root:T.Group,log:Grove['supports'][number]){
+  const s=ART_PIXELS,n=Math.round(log.width*s),radius=log.width/2;
+  const seed=Math.floor(log.x);
+  const post=panel(root,log.x,20,-.36,2,log.y-radius-20,s).rect;
+  for(const u of [4,27]){
+    post(u,0,13,170,ink);post(u+2,0,9,170,bark);post(u+3,0,2,170,cedar);
+    for(let v=8;v<170;v+=32){
+      post(u-2,v,17,7,ink);post(u,v+1,13,5,'#754044');
+      post(u+2,v+3,4,2,gold);
+    }
+  }
+  const wood=panel(root,log.x,0,.54,log.width,log.width,s);
+  const shade=panel(root,log.x,0,.55,log.width,log.width,s);
+  const grain=['#7b3225','#ad4d28','#d67934','#f3a64b','#e99640','#da7733','#be5628'];
+  const phase=seed*.7;
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const u=i+.5-n/2,v=j+.5-n/2,r=Math.hypot(u,v);
+    if(r>n/2)continue;
+    const a=Math.atan2(v,u),noise=Math.sin(i*31+j*23+seed);
+    const rim=n/2-r;
+    const depth=rim+Math.sin(7*a+phase)+.6*Math.sin(15*a);
+    const rings=Math.hypot(u-3*Math.cos(phase),v-2*Math.sin(phase));
+    const ring=rings+1.1*Math.sin(a*3+phase)+.7*Math.sin(a*6+r*.2)+noise*.32;
+    const groove=Math.sin(19*a+phase+.1*r);
+    const moss=Math.sin(4*a+phase)+.45*Math.sin(13*a)+noise*.18;
+    let color=grain[Math.floor(Math.max(0,ring))%7];
+    if(rings<3)color='#803524';
+    if(depth<9)color=depth>7?'#ffbf63':depth>5.6?'#54212a':
+      groove<-.75?'#3b1b26':groove>.4?'#a04423':'#743025';
+    if(moss>.35 && depth<4+moss*4)color=depth>3+moss*4?'#303329':
+      depth<3?'#aece43':noise>.4?'#759728':'#476426';
+    // Each split tapers inward and stops before the heartwood.
+    const split=Math.abs(Math.sin(a*2.5+phase+Math.floor(r/4)*.045));
+    if(r>19+8*Math.sin(a*3) && split<.024+.11*r/n && depth>3)color='#612329';
+    if(rim<1.6)color=ink;
+    wood.rect(i,j,1,1,color);
+    if(rim>=1.6 && rim<3 && v-u>25)shade.rect(i,j,1,1,'#ffe085');
+    else if(v-u<-34 && rim>1)shade.rect(i,j,1,1,v-u<-46?'#260e2377':'#46122b44');
+  }
+  shade.mesh.material.transparent=true;
+  shade.mesh.material.alphaTest=0;
+  shade.mesh.material.depthWrite=false;
+  return ()=>{
+    wood.mesh.position.y=log.y-radius+wood.mesh.position.z/7;
+    shade.mesh.position.y=log.y-radius+shade.mesh.position.z/7;
+    wood.mesh.rotation.z=log.angle;
+  };
+}
+
 export function canopyArt(root:T.Group,state:Grove) {
   const updates:((t:number)=>void)[]=[];
   const sprite=(x:number,y:number,w:number,h:number,z=.62)=>panel(root,x,y,z,w,h,16);
@@ -46,13 +211,12 @@ export function canopyArt(root:T.Group,state:Grove) {
     }
     updates.push(()=>mesh.visible=!state.open && !state.progress);
   }
-  function timber(x:number,y:number,width:number,green=false) {
+  function timber(x:number,y:number,width:number) {
     const {mesh,rect:r}=sprite(x,y,width,1,.56),w=Math.round(16*width);
     r(0,2,w,12,ink);r(2,0,w-4,16,ink);r(2,3,w-4,10,bark);
     for(let i=2;i<w-3;i+=4) {
       r(i,4+(i*3%7),3,2,cedar);
-      r(i,11,4,3,green?'#47722c':cedar);r(i,13,4,2,green?moss:gold);
-      if(green && i%3===0) r(i,9,2,5,'#638931');
+      r(i,11,4,3,cedar);r(i,13,4,2,gold);
     }
     for(const i of [5,w-10]) {
       r(i,1,6,14,ink);r(i+1,2,4,12,cedar);r(i+1,9,4,3,bright);
@@ -138,25 +302,9 @@ export function canopyArt(root:T.Group,state:Grove) {
       bridge.mesh.rotation.z=state.progress*Math.PI/2;
     });
   } else if(state.kind==='watch') {
-    for(const x of beams){
-      const cone=sprite(x,26,4,6,-.42),screen=sprite(x,26,3,3.8,.22);
-      for(let j=0;j<96;j++) {
-        const half=Math.floor(27-j*.26);
-        cone.rect(32-half,j,2*half,1,bright);
-      }
-      cone.mesh.material.transparent=true;cone.mesh.material.opacity=.45;cone.mesh.material.alphaTest=0;
-      cone.mesh.material.depthWrite=false;
-      cone.mesh.geometry.translate(0,-3,0);cone.mesh.position.y=32;
-      for(let i=0;i<48;i+=12) {
-        screen.rect(i,0,12,60,ink);screen.rect(i+1,1,10,57,bark);screen.rect(i+2,3,2,54,cedar);
-      }
-      for(const v of [7,45]) screen.rect(1,v,46,5,gold);
-      updates.push(t=>{
-        const offset=beamX(x,t)-x;
-        cone.mesh.rotation.z=Math.atan2(offset,6);
-        cone.mesh.scale.y=Math.hypot(offset,6)/6;
-        screen.mesh.position.x=screenX(x,t);
-      });
+    for(const axe of watchAxes){
+      const blade=watchAxe(root,axe.x);
+      updates.push(t=>{blade.rotation.z=watchAngle(axe,t);});
     }
   } else if(state.kind==='storm'){
     const bolt=sprite(54.5,15,3,36,.75);
@@ -189,27 +337,10 @@ export function canopyArt(root:T.Group,state:Grove) {
       gauge.mesh.position.set(s.x,s.y+2.2,1.4);
       bead.mesh.position.set(s.x+state.balance*.9,s.y+2.2,1.41);
     });
-  } else {
-    if(state.kind==='lift') {
-      const basket=timber(36,25.3,3.4);
-      for(const x of [40,44]) rope(x,26,22);
-      updates.push(()=>basket.material.color.setHex(state.open?0x73ffaa:0xffffff));
-    }
-    for(const s of state.supports) {
-      const log=timber(s.x,s.y-1,s.width,state.kind==='logs');
-      const wheel=sprite(s.x,s.y-1.05,1,1,.66);
-      for(let j=-7;j<=7;j++) {
-        const d=Math.floor(Math.sqrt(49-j*j));
-        wheel.rect(8-d,8+j,d*2+1,1,ink);
-        if(d>2) wheel.rect(10-d,8+j,d*2-3,1,cedar);
-      }
-      wheel.rect(7,3,2,11,bright);wheel.rect(3,7,11,2,bright);
-      updates.push(()=>{
-        log.position.y=s.y-.55;
-        wheel.mesh.position.y=s.y-.54;
-        wheel.mesh.rotation.z=s.angle;
-      });
-    }
+  } else if(state.kind==='lift'){
+    updates.push(timberLift(root,state));
+  } else if(state.kind==='logs'){
+    for(const log of state.supports)updates.push(mossLog(root,log));
   }
   return (time:number)=>{for(const update of updates) update(time);};
 }

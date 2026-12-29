@@ -4,7 +4,7 @@ import {alignActorSprites} from './pixel-sheet.ts';
 import type { PatrolMonster } from './patrol-monster.ts';
 import type { EnemyProjectiles } from './enemy-projectiles.ts';
 import type { EnemyKind, WorldBoss } from './enemy-catalog.ts';
-import { pixelRig, forestEnemy } from './forest-enemies.ts';
+import { pixelRig, forestEnemy, forestJay } from './forest-enemies.ts';
 import { patrolSpiderModel } from './spider-art.ts';
 import { leaperModel } from './leaper-art.ts';
 import { gargoyleModel } from './gargoyle-art.ts';
@@ -93,6 +93,7 @@ export function enemyModel(skin:Skin):MonsterView{
     case 'cinderMaw':return cinderMaw();
     case 'gnome':return iceGnome();
     case 'ram':return snowRam();
+    case 'jay':return forestJay();
     case 'bandit':case 'wolf':return forestEnemy(skin);
     case 'knight':case 'swordsman':case 'axeman':case 'archer':case 'vampire':return castleEnemy(skin);
     case 'cactus':case 'mummy':case 'scorpion':return desertEnemy(skin);

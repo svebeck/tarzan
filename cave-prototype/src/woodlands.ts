@@ -7,19 +7,19 @@ import type { AuthoredLevel } from './game.ts';
 import type { Pickup, Upgrade } from './upgrades.ts';
 
 export const lanternForest={id:26,slug:'lantern',name:'Lantern Forest',
-  objective:'Climb with Up. Follow the bridges to the zip line across the ravine.'} as const;
+  objective:'Climb with Up. Jump the broken treetop path, then ride across the ravine.'} as const;
 export const woods=[
   {id:30,slug:'oak',name:'The Hollow Oak',objective:'Ride across the first ravine. Climb down by the oak and dig for the key.'},
   {id:31,slug:'den',name:'Wolfroot Den',objective:'Follow the wolves into the den. Grapple up to the key between the roots.'},
   {id:32,slug:'camp',name:'Bandit Lookout',objective:'Climb the watchtower and pull the lever beneath the red pennants.'},
-  {id:40,slug:'relay',name:'The Crown Relay',objective:'Ride the three cables. Cut the striped post on the second landing to lower the key.'},
+  {id:40,slug:'relay',name:'The Crown Relay',objective:'Jump right at the second cable’s lantern. Cut the striped post to lower the key.'},
   {id:41,slug:'windbreak',name:'The Windbreak',objective:'Cross the guarded bridge. Cut the striped oak at its base to drop a ramp.'},
   {id:42,slug:'vault',name:'The Root Vault',objective:'Ride down into the gorge. Free the key. Cut the wooden sluice to float the log up to the ladder.'},
   {id:43,slug:'skyhook',name:'Skyhook Run',objective:'Hold Right and Up. Jump just after each lantern lights to catch the next cable.'}
 ] as const;
 export type Woodland=typeof woods[number] | typeof lanternForest;
 export type Ladder={x:number;bottom:number;top:number;landing?:boolean;spring?:boolean};
-export type Zipline={bend?:number;loadX?:number;left:number;right:number;start:number;end:number;signalX?:number;transfer?:boolean};
+export type Zipline={bend?:number;loadX?:number;left:number;right:number;start:number;end:number;signalX?:number;transfer?:boolean;jumpOff?:boolean};
 export const ziplineHang=1.26;
 // Pulleys straddle tile boundaries. Either half of the post can rest on
 // a ledge, including a one-tile deck above a much deeper shaft.
@@ -48,7 +48,7 @@ export type ForestPlan={
   shafts?:{left:number;right:number}[];
   trees:{x:number;y:number;width:number;top:number}[];
   decks:{left:number;right:number;y:number;bridge:boolean}[];
-  arrows:{x:number;y:number}[];
+  arrows:{x:number;y:number;direction?:'up'|'down'}[];
   lights:[number,number][];
   afterKey:string;
 };
@@ -98,10 +98,10 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     fill(left,right,y-1,y,M.Wood);
     forest.decks.push({left,right,y,bridge});
   }
-  function zip(left:number,start:number,right:number,end:number,route?:'signal'|'transfer') {
+  function zip(left:number,start:number,right:number,end:number,route?:'signal'|'transfer'|'jump') {
     const transfer=route==='transfer';
     ziplines.push({left,right,start:start+3.45,end:end+3.45,transfer,
-      signalX:route ? right-(transfer ? 4 : 1.5) : undefined});
+      jumpOff:route==='jump',signalX:route==='jump' ? right-2.4 : route ? right-(transfer ? 4 : 1.5) : undefined});
   }
   function gear(kind:Upgrade,x:number,y:number) {
     if(!startingGear.includes(kind)) pickups.push({kind,x,y:y+.82});
@@ -120,7 +120,10 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     deck(26,35,38,true);deck(35,41,38);
     patrol('thornBeetle',27,34,38);
     ladder(39,38,44);deck(39,46,44);
-    deck(46,55,44,true);deck(55,61,44);
+    // Practice on the broken upper walk. The intact lower span leads back to the ladder.
+    deck(41,59,38,true);
+    deck(49,54,45);deck(57,61,44);
+    patrol('jay',49,56,45.55);
     ladder(59,44,50);deck(59,65,50);
     ladder(64,50,54);deck(64,69,54);
     zip(67,54,84,46,'signal');
@@ -128,7 +131,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     gear('spin',36.5,38);
     patrol('spider',41,45,44);
     patrols.push({kind:'troll',caveTroll:true,x:37.5,y:26,left:35.6,right:40.4});
-    forest.lights=[[16,26],[18,32],[24,38],[36,38],[45,44],[56,44],[61,50],[65,54],[86,46],[94,46]];
+    forest.lights=[[16,26],[18,32],[24,38],[36,38],[45,44],[51,45],[57,44],[61,50],[65,54],[86,46],[94,46]];
     portal={x:96.5,y:46.88};
   } else if(map.slug==='oak') {
     bank(0,22,26);bank(35,50,32);bank(50,81,38);bank(91,WIDTH,29);
@@ -137,6 +140,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     zip(24,52,43,46,'signal');deck(41,49,46);ladder(41,32,46);
     oak(35,3,32,41);
     gear('shovel',41,32);
+    patrol('jay',18,25,52.65);
     // Keep the key chamber below the hill, with a solid roof.
     fill(41,61,25,30,M.Air);
     fill(58,75,29,35,M.Air);
@@ -202,6 +206,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     ladder(56,42,48);deck(56,69,48);
     patrol('bandit',60,64,36);
     patrol('bandit',58,63,42);
+    patrol('jay',56,62,48.55);
     patrol('wolf',56,64,30);
     zip(68,48,85,26);
     // The portcullis and vault are one continuous shell, including below
@@ -224,7 +229,9 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     zip(14,51,32,43);deck(30,37,43);
     deck(37,44,43,true);deck(44,50,43);patrol('bandit',39,43,43);
     ladder(48,43,48);deck(48,54,48);
-    zip(52,48,68,44);deck(66,74,44);
+    // The short cable ends below the winch. Retrace the catwalk after a miss.
+    zip(52,48,62,43,'jump');deck(65,74,44);
+    deck(50,69,37,true);ladders.push({x:50.68,bottom:37,top:43});
     ladder(72,44,50);deck(72,78,50);
     ladder(76,50,55);deck(76,82,55);
     grove=new Grove('cage');
@@ -249,6 +256,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     key={x:66.7,y:55.9};
     zip(67,55,88,36,'signal');deck(86,93,36);
     ladder(92,36,43);deck(92,99,43);
+    patrol('jay',85,92,36.55);
     forest.lights=[[7,49],[45,45],[55,45],[68,55],[90,36],[94,43]];
     forest.afterKey='Ride the steep drop, then climb the last ladder to the portal.';
     portal={x:96.5,y:43.88};
