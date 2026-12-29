@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {availableStops, canVisitRegion, chapterAction, hasZoneMap, mountainStops, regions, regionIndex, selectedChapter, worldTransition} from '../src/atlas.ts';
 import {debugMaps} from '../src/debug-maps.ts';
@@ -80,6 +81,23 @@ test('each regional trail has one distinct reachable marker per level in Story o
     const save={...newStorySave(),chapter:third,mapTimes:{[first]:300,[second]:450}};
     assert.deepEqual(availableStops(save,i),[0,1,2]);
     assert.deepEqual(trailStates(i,save).slice(0,3),['gold','active','mist']);
+  }
+});
+
+test('every multi-level world has dedicated map art and distinct targets on a small landscape screen',()=>{
+  const panoramas=new Set();
+  for(const [i,r] of regions.entries()){
+    if(!hasZoneMap(r.first))continue;
+    const {art,trail:{stops}}=zoneMap(i);
+    assert.ok(existsSync(new URL(art)),r.name);
+    assert.match(art,/-map\.webp$/);
+    assert.ok(!panoramas.has(art),r.name);
+    panoramas.add(art);
+    // A 568 × 320 screen uses a scrollable 660 × 280 map. Leave room
+    // around each centre to select a marker without hitting its neighbour.
+    for(const [j,a] of stops.entries())for(const b of stops.slice(j+1)){
+      assert.ok(Math.hypot((a.x-b.x)*6.6,(a.y-b.y)*2.8)>=26,r.name+' stop '+j);
+    }
   }
 });
 

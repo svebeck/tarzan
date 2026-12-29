@@ -77,55 +77,67 @@ export const mountainTrail=trail(mountainStops,[
 ]);
 
 // Rows start with a level marker. Extra points carry the path around the
-// scenery on its way to the next marker. Coordinates are panorama percentages.
+// scenery on its way to the next marker. Trace in the 836 × 470 atlas canvas
+// coordinates so the same points line up on portrait and landscape screens.
 function route(rows:[number,number,...Bend[]][]) {
-  return trail(rows.map(([x,y])=>({x,y})),rows.slice(0,-1).map(([,,...bends])=>bends));
+  const stops=rows.map(([x,y])=>({x:x*100/836,y:y*100/470}));
+  const curves=rows.slice(0,-1).map(([,,...bends])=>bends.map(([x,y]):Bend=>[x*100/836,y*100/470]));
+  return trail(stops,curves);
 }
 
 const zones:Record<number,{art:string;trail:typeof mountainTrail}>={
-  1:{art:new URL('./assets/emberdeep/fortress.png',import.meta.url).href,trail:route([
-    // West gallery, molten chasm, aqueduct and the sealed arch.
-    [6,41,[9,38]],[14,45],[22,51,[25,52]],[26,63,[22,69]],[16,71],
-    [8,76,[7,82],[16,82]],[24,78],[33,73,[37,68]],[44,64],[53,64],
-    [62,64],[71,64,[76,66]],[82,73],[92,70,[97,63]],[91,52],
-    [82,46],[73,45,[69,43]],[67,33],[59,36,[56,41]],[51,43]
+  1:{art:new URL('./assets/emberdeep/caves-map.webp',import.meta.url).href,trail:route([
+    // Descend to the sluice, cross the viaduct and ascend to the webbed lock.
+    [216,110],[141,106],[75,111,[125,143]],
+    [84,157,[67,164]],[146,171,[198,184],[155,202]],
+    [86,209,[85,231],[22,245]],[93,259],[183,245],[276,224,[317,225],[295,253]],
+    [331,257],[402,246],[489,233],[566,221],[645,205,[669,203]],
+    [715,180,[681,167]],[596,155],[541,163],[448,168,[419,164],[488,151]],
+    [502,140,[507,135],[466,126]],[470,105]
   ])},
   [FIRST_MOUNTAIN_CHAPTER]:{art:new URL('./assets/emberdeep/mountain-map.webp',import.meta.url).href,trail:mountainTrail},
-  25:{art:new URL('./assets/emberdeep/swamp.png',import.meta.url).href,trail:route([
-    // Cross the lily beds, round the waterfall and climb the temple steps.
-    [7,53,[9,62]],[15,64],[24,57,[30,57]],[32,65,[30,69]],[21,73],
-    [12,80,[13,84],[22,83]],[32,81],[43,75,[47,72]],[54,79],[67,76],
-    [80,78,[87,80]],[92,71,[96,63]],[89,55],[80,60],[70,62],
-    [59,62],[49,61,[50,56]],[53,48],[58,36],[64,25,[67,22]],[75,25],[70,40]
+  25:{art:new URL('./assets/emberdeep/jungle-map.webp',import.meta.url).href,trail:route([
+    // Stilt village, mangrove arch, lotus stepping stones and the serpent gate.
+    [78,150,[130,152]],[145,176,[64,193],[148,227]],[66,251,[91,279]],
+    [130,303],[219,320],[297,330],[368,366,[383,390],[447,399],[487,380]],
+    [499,365],[566,343],[644,351],[720,344,[747,320],[805,317]],
+    [778,282,[671,265]],[695,258,[729,250],[702,222]],[633,220],[719,216,[736,192]],
+    [787,188,[756,176],[819,160]],[785,128],[707,111],[639,126],[571,125],
+    [507,123],[444,105]
   ])},
-  26:{art:new URL('./assets/emberdeep/forest.png',import.meta.url).href,trail:route([
-    // Climb the hollow oak and take the two rope bridges over the creek.
-    [7,72],[16,66,[19,59]],[13,53,[9,47],[10,34]],[17,28],[26,32],
-    [35,34],[44,32],[53,28],[62,29],[71,30],[81,34],[92,29,[96,38]],
-    [90,48],[81,55,[75,59]],[66,51],[57,46,[50,44]],[46,53],
-    [36,56,[29,54]],[25,65],[34,70],[45,73],[55,69]
+  26:{art:new URL('./assets/emberdeep/forest-map.webp',import.meta.url).href,trail:route([
+    // The oak stairs lead into the canopy, then two rope bridges lead to the mill and den.
+    [350,311,[278,321],[328,349]],[272,355],[167,357],[83,366,[47,364],[73,315],[160,290]],
+    [203,260,[207,252],[138,239]],[112,205,[170,188]],[212,151,[225,149],[155,143]],
+    [172,96],[240,111],[301,92,[359,114]],[385,114],[451,121],[517,126,[590,133]],
+    [613,94],[687,114],[756,97,[778,134],[730,135]],
+    [705,174,[647,174]],[578,198,[559,217],[599,244]],
+    [628,285,[548,282]],[570,315,[542,310]],[509,287],[421,281]
   ])},
-  27:{art:new URL('./assets/emberdeep/desert.png',import.meta.url).href,trail:route([
-    // From the caravan into the dunes, across the oasis and up to the tomb.
-    [88,54],[81,62],[72,65],[65,59],[56,64],[47,58],
-    [38,62],[29,60,[23,60]],[18,69,[20,73]],[29,76],[40,73],[51,77],
-    [62,74],[73,79],[85,75,[96,70]],[96,56,[96,43]],[87,40],
-    [77,48],[68,44,[64,46]],[57,49],[49,43],[40,49],[30,45],
-    [22,52],[11,56,[6,55],[8,46]],[16,38]
+  27:{art:new URL('./assets/emberdeep/desert-map.webp',import.meta.url).href,trail:route([
+    // From the caravan past the fallen head, across the oasis bridge and up the Sphinx.
+    [106,399],[192,382],[268,378],[332,364,[314,336]],
+    [264,326,[183,292],[276,264]],[182,239],[267,230],[331,231],[375,285],[417,354],[475,337],[531,337],
+    [586,346],[644,354,[713,330]],[656,309],[697,264,[573,243]],
+    [632,217,[588,201],[685,178]],[608,157,[707,134]],[690,126,[652,109],[732,83]],
+    [666,89,[617,92]],[565,120],[500,107],[433,101,[402,106]],
+    [373,125],[315,144],[260,122]
   ])},
-  28:{art:new URL('./assets/emberdeep/island.png',import.meta.url).href,trail:route([
-    // Follow the ridge to the falls, then sail back through the arch to the fleet.
-    [25,57],[32,47],[38,34],[47,28],[56,32,[60,29]],[64,22],
-    [73,20,[77,23]],[80,34],[89,40,[96,46]],[92,58],[82,56],
-    [72,58],[61,58,[57,52]],[51,46],[42,51,[37,56]],[42,65],
-    [52,74,[44,79]],[33,75],[21,66],[10,57]
+  28:{art:new URL('./assets/emberdeep/island-map.webp',import.meta.url).href,trail:route([
+    // Follow the ridge to the lighthouse, cross the broken quays and board the Black Gale.
+    [349,86],[416,88],[481,82,[521,82]],[539,106],[595,109,[615,109],[628,87]],[673,80,[634,94],[622,113],[638,127]],
+    [670,133,[687,137],[631,151]],[702,164],[770,162,[707,184]],[769,208,[706,222]],
+    [696,247],[630,245],[571,253],[515,257],[452,258,[405,278]],
+    [391,283],[323,302,[308,299],[309,273],[270,266]],
+    [253,248,[265,229]],[331,213],[256,184]
   ])},
-  [ENTRY.id]:{art:new URL('./assets/emberdeep/castle.png',import.meta.url).href,trail:route([
-    // Winding galleries on either side of the great hall, then the throne stairs.
-    [6,70],[15,74],[24,69,[27,65]],[19,58],[10,52,[6,49]],
-    [9,37],[17,31],[26,38,[29,42]],[31,52],[39,61],[48,65],
-    [57,70],[67,73],[77,70],[86,66],[94,58,[97,50]],
-    [91,41],[83,35,[78,36]],[76,46],[78,58],[67,54]
+  [ENTRY.id]:{art:new URL('./assets/emberdeep/castle-map.webp',import.meta.url).href,trail:route([
+    // Drawbridge, forge, fountain court, library, chapel, bell tower and throne.
+    [140,359,[176,383]],[230,374],[322,351,[376,354],[428,341],[429,306]],
+    [397,277],[322,267],[244,264,[166,265],[231,242],[138,224]],
+    [175,197],[238,195,[282,196]],[312,212],[378,215],[458,221],[534,226],[601,223],
+    [665,218],[730,205,[784,199],[741,179]],[738,158,[767,141]],[772,110,[776,82]],
+    [693,83],[619,83,[595,124]],[552,124],[486,124]
   ])}
 };
 
