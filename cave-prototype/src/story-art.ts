@@ -18,7 +18,7 @@ import { dressFamily } from './emberdeep.ts';
 import { raiderPart, raidTroll } from './raider-sprites.ts';
 import { KEEP, type WizardDuel } from './wizard-duel.ts';
 import { royalCourt } from './royal-court.ts';
-import { THRONE } from './upper-castle.ts';
+import { ENTRY, THRONE, gateSeal, stairWindow } from './upper-castle.ts';
 import { deathFinish, topple } from './death-art.ts';
 
 const WIFE_X=COTTAGE_X+3.45;
@@ -484,7 +484,7 @@ export function storyArt(texture:T.Texture) {
     }
   }
 
-  return {root,garden,morning,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1,hookAscent=false,arrival=0,simulationTime=0,crateOnPlate=false) {
+  return {root,garden,morning,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1,hookAscent=false,arrival=0,simulationTime=0,crateOnPlate=false,apparition=-1) {
     speech.text='';
     root.visible=!!chapter;
     if(court) court.group.visible=false;
@@ -504,7 +504,8 @@ export function storyArt(texture:T.Texture) {
       }
       return;
     }
-    lostGear.update(index===27 || index===28 ? simulationTime : chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
+    if(index===ENTRY.id)lostGear.update(simulationTime,gateSeal);
+    else lostGear.update(index===27 || index===28 ? simulationTime : chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
     const lesson=chapter.movementLesson;
     lessonCue.visible=!!lesson && intro===null && !hookAscent;
     if(lesson) {
@@ -544,9 +545,21 @@ export function storyArt(texture:T.Texture) {
         showDuel(duel,time,playerFlare,arrival);
         return;
       }
-      wizardWarp.reset();
       for(const warp of trollWarps) warp.reset();
       if(index===THRONE.id) showCourt(intro);
+      if(index===235 && apparition>=0 && apparition<1.05){
+        const {x,y}=stairWindow;
+        actors.visible=wizard.visible=staffGlow.visible=true;
+        toolBag.visible=false;
+        wizard.position.set(x,y+.12*Math.sin(apparition*5),-.24);
+        wizard.scale.set(.86,.86,1);
+        wizardUpper.rotation.z=-.09;
+        wizardHead.rotation.z=-.13;
+        wizardCape.rotation.z=-.12;
+        staff.rotation.z=.36*T.MathUtils.smoothstep(apparition,.18,.56);
+        staffGlow.material.opacity=.6;
+        wizardWarp.update(T.MathUtils.smoothstep(apparition,.5,1.05),x,y+1,.82);
+      }else wizardWarp.reset();
       portal.group.visible=!!chapter.portal && intro===null;
       if(chapter.portal && portal.group.visible) {
         portal.update(time,ready || chapter.level.trial?.kind==='lantern',playerFlare);

@@ -103,7 +103,7 @@ export function castleLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       for(let x=60;x<80;x++)air(x,x+1,39-Math.round((x-59)*.6),47-Math.round((x-59)*.6));
       hall(80,97);lock(87.5,55,39);exit(92.5);
       hint(0,'Ride the coal cage to the guarded balcony.');
-      hint(30,'Step just inside the cage and face the lever. Use it again to recall the lift.');
+      hint(30,'Use the pull chain inside the cage. The levers on the landings call it back.');
       break;
     case 224:
       hall(4,35,27,10);hall(35,61);
@@ -180,8 +180,8 @@ export function castleLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       rect(18,26,30,HEIGHT);rect(42,54,30,HEIGHT);
       guard('vampire',34);guard('swordsman',66);
       lock(87.5,71);exit(92.5);
-      hint(0,'Crouch beneath the swinging axes. Stand up between the arches.');
-      hint(54,'Take the choir key beyond the sentry and listen at the pipes.');
+      hint(0,'Crouch beneath the swinging axes. Stand up by the organ pipes.');
+      hint(54,'Pass the sentry to take the choir key. Follow the pipes to the lock.');
       break;
     case 232:
       hall(4,22);hall(22,52,33,8);hall(52,74);

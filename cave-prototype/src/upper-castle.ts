@@ -11,6 +11,8 @@ export const upperMaps=[
   {id:38,slug:'throne',name:'The Old Throne Room',reward:'spin',gate:86.5,key:76,keyY:34.84}
 ] as const;
 export const [ENTRY,ARMOURY,THRONE]=upperMaps;
+export const gateSeal={x:9,y:32};
+export const stairWindow={x:35,y:45};
 export const LIFT={left:9,right:20,y:27};
 export function courtLiftY(time:number|null) {
   const t=time===null ? 1 : Math.max(0,Math.min(1,(time-3.55)/2));
@@ -18,6 +20,30 @@ export function courtLiftY(time:number|null) {
 }
 export const COURT_SECONDS=10.6;
 export const spinGaps=[[34,40],[48,55],[62,69]] as const;
+// Frame the approach while movement stays live. Existing machinery reveals take
+// over when operated. Leave the normal follow camera alone on wide screens.
+export function castleLook(id:number,x:number,y:number,halfWidth:number,halfHeight:number,
+  hasSpin:boolean,button?:{x:number;y:number}){
+  let dx=1,dy:number|undefined;
+  const lead=(offset:number,extent:number,normal:number,pad:number)=>{
+    const limit=Math.max(0,extent-(extent<4 ? 1.05 : 1.6));
+    const delta=offset-normal;
+    const shift=Math.sign(delta)*Math.max(0,Math.abs(delta)+pad-extent);
+    return Math.max(-limit,Math.min(limit,normal+shift));
+  };
+  if(button && y>=button.y && y<button.y+2.6 && x>button.x-10 && x<button.x){
+    dx=lead(button.x-x,halfWidth,1,1.35);
+  }else if(id===THRONE.id && !hasSpin && y>30 && x>=22 && x<28){
+    dx=lead(22-x,halfWidth,1,1.5);
+  }else if(id===ARMOURY.id && x>53 && x<59 && y>29){
+    dx=lead(62-x,halfWidth,1,1.35);
+    dy=lead(28-y,halfHeight,1,3.55);
+  }else if(id===235 && y>39 && x>32){
+    dx=lead(stairWindow.x-x,halfWidth,1,2.7);
+    dy=lead(stairWindow.y+1-y,halfHeight,1,1.8);
+  }
+  return {dx,dy};
+}
 type Wing=typeof upperMaps[number];
 export type UpperPlan={
   map:Wing|{id:number;gate:number;key:number;keyY:number}|{id:number;gate?:never;key?:never;keyY?:never};
@@ -176,7 +202,7 @@ export function upperCastle(map:Wing,gear:readonly Upgrade[]):StoryChapter {
     fill(80,81,34,44,M.Bedrock);
     guard('vampire',75,34,2.4);
     for(let x=88;x<96;x++) fill(x,x+1,27-Math.min(4,x-87),27);
-    upper.lights=[[21,27],[28,34],[43,34],[57,34],[73,34],[28,27],[37,27],[46,27],[55,27],[64,27],[73,27],[83,27],[94,23]];
+    upper.lights=[[22,36],[21,27],[28,34],[43,34],[57,34],[73,34],[28,27],[37,27],[46,27],[55,27],[64,27],[73,27],[83,27],[94,23]];
     upper.hints=[
       [0,'The lift is gone. Climb the ladder on the right to reach the key.'],
       [27,'The stair key is overhead. Return left and climb the ladder.']

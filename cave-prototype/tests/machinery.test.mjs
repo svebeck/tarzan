@@ -65,6 +65,19 @@ test('Coal Lift calls, returns faster and carries the miner to a guarded key',t=
   assert.ok(g.castle.doors[0].unlocked);
 });
 
+test('Coal Lift pull chain works in both directions from the centre of the cage',t=>{
+  const {g,p,walk,preview}=drive(t,223,[]);
+  walk(36.5);
+  for(const height of [39,27]){
+    const hit=g.machinery.nearby(g);
+    assert.equal(hit.s,hit.m.deck);
+    assert.ok(g.machinery.use(g));
+    assert.ok(g.machinery.preview.rider);
+    preview();
+    assert.ok(Math.abs(p().y-height-.8)<.1);
+  }
+});
+
 test('Bell Tower hook crosses the shaft only after a clear hit, then the bridge carries the crossing',t=>{
   const {g,p,walk,until,preview,finish,fight}=drive(t,227,[]);
   walk(32);

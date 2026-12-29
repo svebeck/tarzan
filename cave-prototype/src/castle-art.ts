@@ -103,10 +103,18 @@ export function castleArt(upper?:UpperPlan) {
     piece(spikesRow.map(row=>row.padEnd(7,'.').repeat(count)),s.x*22,s.y*22+12,1.18,count*3.5);
   }
   const panels=layout.hatches.map(x=>[-1,1].map(side=>{
-    const plank=piece(['kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk','kgggggggggggggggggggggggggggggggk',
-      'kyykggdcccccccccckggkdcccccccgyyk','koofgfdccdccccccckffkdcccccccgoak',
-      'kfffgfdddddddddddkgfkddddddddfgfk','kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
-      '......koyyk.............koyyk','.......kok...............kok','........k.................k'],
+    const plank=piece([
+      'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+      'klllllkyyyyyyyyykyyyyyyyyyklllllk',
+      'kgggggkpppcppccckppcppppcckmgggmk',
+      'kgyyygkccccccccckccccccccckgoyogk',
+      'kgywogkccdcccdcckcdcccdccckgywygk',
+      'kggoogkdddddddddkdddddddddkgooogk',
+      'kbbbbbkssssssssskssssssssskbbbbbk',
+      'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+      '.kgmgk.....................koyyk.',
+      '..kkk.......................kok..',
+      '.............................k...'],
       (side===1 ? x : x+hatchWidth)*22,base,1.05);
     plank.scale.x=side;
     return {plank,side};
@@ -118,7 +126,8 @@ export function castleArt(upper?:UpperPlan) {
     head.scale.setScalar(1.18);
     const mount=piece(['...kkkkkkk','..kyyyyyyyk','.kgffgggffgk','kgffkoyokffgk','kffkoyhyokffk',
       'kgffkoyokffgk','.kgffgggffgk','..kgggggggk','...kkkkkkk'],0,base+66,1.24,6,4);
-    return {rod,head,mount};
+    const flash=upper?.map.id===231 ? piece(['..y..','.ywy.','ywwwy','.ywy.','..y..'],0,base+66,1.25,2,2) : undefined;
+    return {rod,head,mount,flash};
   });
   return {group,update(hall:CastleHall,time:number) {
     doors.forEach(({view,token,glint},i)=>{
@@ -143,8 +152,12 @@ export function castleArt(upper?:UpperPlan) {
       for(const {plank,side} of pair)
         plank.rotation.z=-side*(panel.open*1.52+(panel.timer>0 && !panel.open ? .06*Math.sin(panel.timer*84) : 0));
     });
-    axes.forEach(({rod,head,mount},i)=>{
+    axes.forEach(({rod,head,mount,flash},i)=>{
       const {x,angle}=hall.axes[i];
+      if(flash){
+        flash.position.x=x;
+        flash.visible=Math.abs(angle)<.32;
+      }
       rod.position.x=mount.position.x=x;
       rod.rotation.z=head.rotation.z=angle;
       head.position.set(x+axeLength*Math.sin(angle),rod.position.y-axeLength*Math.cos(angle),1.23);

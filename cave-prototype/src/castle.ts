@@ -2,7 +2,7 @@ import type {Cave} from './cave.ts';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { KEEP } from './wizard-duel.ts';
-import { ARMOURY, THRONE, type UpperPlan } from './upper-castle.ts';
+import { ARMOURY, THRONE, stairWindow, type UpperPlan } from './upper-castle.ts';
 import { KeyDoor } from './key-door.ts';
 
 const floor=KEEP.floor;
@@ -18,7 +18,7 @@ export const axeLength=1.12,bladeRadius=.55;
 export const axeMounts=[62,65.5];
 type Point=RAPIER.Vector;
 type Hazard='spikes'|'maiden'|'pendulum';
-type Event={type:'key'|'open'|'drop'|'snap'|'swing'|'shatter';x:number;y:number};
+type Event={type:'key'|'open'|'drop'|'snap'|'swing'|'shatter'|'apparition'|'release';x:number;y:number};
 
 // Keep the gate jambs continuous down to bedrock, even with a drill or jet pack.
 export function buildKeep(solid:Uint8Array) {
@@ -65,6 +65,7 @@ export class CastleHall {
   readonly axes;
   readonly upper?:UpperPlan;
   private clock=0;
+  apparition=-1;
   private readonly floors:RAPIER.Collider[];
 
   constructor(world:RAPIER.World,upper?:UpperPlan) {
@@ -133,6 +134,14 @@ export class CastleHall {
       this.shattered=false;
     }
     this.clock+=dt;
+    if(this.upper?.map.id===235){
+      // The wizard watches from the landing, then vanishes before we can reach him.
+      if(this.apparition<0 && p.y>41.8 && p.x>37){
+        this.apparition=0;
+        this.events.push({type:'apparition',...stairWindow});
+      }
+      if(this.apparition>=0)this.apparition=Math.min(1.05,this.apparition+dt);
+    }
     const feet=p.y-half,head=p.y+half;
     let impact:{cause:Hazard;away:number}|undefined;
     const hit=(cause:Hazard,x:number)=>impact??={cause,away:Math.sign(p.x-x)||-1};
@@ -157,9 +166,12 @@ export class CastleHall {
     this.panels.forEach((panel,i)=>{
       // The executioner's two leaves share a release. The far ladder
       // must be open even when the miner fell through the first leaf.
-      if(this.upper?.map.id===234 && i===2 && this.panels[1].open && panel.timer<0)panel.timer=0;
+      const linked=this.upper?.map.id===234 && i===2 && this.panels[1].open>0;
+      if(linked && panel.timer<0)panel.timer=0;
       if(panel.timer<0 && p.x>=panel.x && p.x<panel.x+hatchWidth && Math.abs(feet-floor)<.06) panel.timer=0;
       if(panel.timer<0 || panel.open>=1) return;
+      if(!panel.timer && this.upper?.map.id===234 && !linked)
+        this.events.push({type:'release',x:panel.x+hatchWidth/2,y:floor});
       panel.timer+=dt;
       if(panel.timer<.18) return;
       if(!panel.open) {

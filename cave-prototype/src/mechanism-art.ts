@@ -39,6 +39,37 @@ export function mechanismArt(scene:T.Scene,g:Game){
     r(2,5,18,12,oak);r(5,2,12,18,rim);r(6,5,10,12,iron);
     r(8,8,6,6,gold);r(8,12,6,2,glint);
   }
+  if(g.castle?.upper?.map.id===229){
+    // Backlight the draw against hot furnace slits, even when the bow is
+    // difficult to distinguish on a small screen. No collision in this layer.
+    for(const archer of g.monsters.filter(m=>m.kind==='archer')){
+      const x=archer.x;
+      const {r}=plate(x,27,84,86,-.6);
+      r(0,0,84,86,ink);r(3,0,78,83,'#66323b');r(6,0,72,80,'#281327');
+      for(const u of [10,65]){
+        r(u,3,9,71,iron);r(u+1,3,2,70,rim);
+        for(const v of [13,60])r(u-2,v,13,5,oak);
+      }
+      r(20,6,44,55,'#ce4533');r(22,9,40,47,'#ff8237');r(26,13,32,33,'#ffcf68');
+      for(const u of [30,51])r(u,0,3,62,'#902f2d');
+      for(const side of [-1,1]){
+        const {r:b,mesh}=plate(x,27,23,64,-.51);
+        b(0,0,23,64,ink);b(2,1,19,61,'#522134');
+        for(let i=3;i<61;i+=8){
+          b(2,i,19,3,'#2d1730');b(2,i+3,19,1,'#954438');
+        }
+        for(const v of [6,49]){
+          b(0,v,23,7,ink);b(1,v+2,21,4,iron);b(4,v+3,2,2,gold);b(17,v+3,2,2,gold);
+        }
+        updates.push(()=>{
+          const t=archer.hearts ? archer.attackTime ?? -1 : -1;
+          const release=archer.rules.windup;
+          const open=T.MathUtils.smoothstep(t,0,release*.78)*(1-T.MathUtils.smoothstep(t,release+.07,release+.36));
+          mesh.position.x=x+side*(11.5+Math.round(17*open))/22;
+        });
+      }
+    }
+  }
   for(const beam of g.castle?.upper?.beams??[]){
     for(const x of [beam.x-1.4,beam.x+1.4]){
       let top=beam.y+1;
@@ -158,6 +189,14 @@ export function mechanismArt(scene:T.Scene,g:Game){
         r(6,12,24,20,rim);r(9,10,18,24,gold);r(10,11,16,20,oak);
         p(8,15,20,14,gold);p(11,12,14,20,gold);p(11,28,13,4,glint);
         p(13,20,10,4,oak);p(16,17,4,10,oak);
+        if(id==='bell'||id==='bookcase'){
+          // A hollow brass ring matches the grappling eyes in the Watchtower.
+          p(6,15,24,14,ink);p(10,11,16,22,ink);
+          p(8,16,20,12,rim);p(11,13,14,18,rim);
+          p(9,17,18,11,gold);p(12,14,12,16,gold);
+          p(12,19,12,7,ink);p(15,17,6,11,ink);
+          p(12,28,11,2,glint);p(9,22,2,5,glint);
+        }
       }else if(control==='lever'){
         handle.mesh.geometry.translate(0,8/22,0);
         handle.mesh.position.y-=8/22;
@@ -182,6 +221,19 @@ export function mechanismArt(scene:T.Scene,g:Game){
       if(id==='coal'){
         for(const i of [1,n-9]){r(i,12,8,62,ink);r(i+2,13,4,58,iron);r(i+2,15,1,55,light);}
         r(0,66,n,8,ink);r(3,68,n-6,4,rim);
+        // The chain travels with the cage. Landing levers stay put for recall.
+        for(const a of [2,n-10]){
+          for(const b of [13,58,66]){
+            r(a,b,8,7,ink);r(a+1,b+1,6,5,rim);r(a+3,b+2,2,2,glint);
+          }
+        }
+        const u=n/2;
+        for(let v=44;v<69;v+=5){
+          r(u-3,v,6,7,ink);r(u-2,v+1,4,5,light);r(u-1,v+2,2,3,ink);
+        }
+        r(u-9,36,18,11,ink);r(u-6,33,12,17,ink);
+        r(u-7,37,14,9,gold);r(u-5,35,10,13,gold);r(u-4,38,8,6,ink);
+        r(u-5,45,9,2,glint);r(u-6,40,2,4,glint);
       }
       const top=id==='coal'?47:id==='bell'||id==='gallery'?39:99;
       const ropes=[x-w/2+.6,x+w/2-.6].map(u=>{
@@ -254,8 +306,10 @@ export function mechanismArt(scene:T.Scene,g:Game){
       });
     }else if(id==='bookcase'){
       const s=stations[0],c=x+w/2;
-      chain((c+s.x)/2,s.y+1,c-s.x,true,-.28);
-      chain(c,y+travel,s.y+1-y-travel);pulley(c,s.y+1,1.12);
+      // Cross the face of the stone jamb to reach the sprocket.
+      const edge=s.x+10/22;
+      chain((c+edge)/2,s.y+.86,c-edge,true,1.05);
+      chain(c,y+travel,s.y+1-y-travel,false,1.05);pulley(c,s.y+1,1.12);
       const n=w*22,h=travel*22;
       const shelf=plate(c,y,n,h,1.08),r=shelf.r;
       r(0,0,n,h,ink);r(2,1,n-4,h-2,oak);r(5,3,n-10,h-6,'#281328');
@@ -268,7 +322,15 @@ export function mechanismArt(scene:T.Scene,g:Game){
           r(a,v+3,4,t,books[(row+i)%4]);r(a,v+2+t,3,1,light);r(a,v+5,3,1,gold);
         }
       }
-      for(const v of [3,49,101]){r(0,v,8,6,iron);r(2,v+2,3,3,gold);}
+      // The pivot remains in the jamb as the shelf turns away.
+      const pin=plate(x,y,7,h,1.12).r;
+      pin(1,0,5,h,ink);pin(2,0,2,h,rim);
+      for(const v of [3,49,101]){
+        r(0,v,15,6,ink);r(1,v+1,12,4,iron);r(10,v+2,2,2,gold);
+        pin(0,v-1,7,8,ink);pin(1,v,5,6,gold);pin(2,v+1,2,4,glint);
+      }
+      const wear=plate(c,y-.24,n,6,1.12).r;
+      for(const [a,b,len] of [[3,3,14],[19,3,5],[27,3,15],[11,1,7],[24,1,12]])wear(a,b,len,1,'#b67b61');
       updates.push(()=>{
         const fraction=Math.round(Math.cos(d.progress*Math.PI/2)*n)/n;
         shelf.mesh.scale.x=fraction;shelf.mesh.position.x=x+w*fraction/2;

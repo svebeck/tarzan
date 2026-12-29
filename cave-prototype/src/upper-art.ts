@@ -1,7 +1,7 @@
 import type * as T from 'three';
 import { panel } from './woodland-art.ts';
 import { pixelRig } from './forest-enemies.ts';
-import { ENTRY, ARMOURY, THRONE, LIFT, spinGaps, type UpperPlan } from './upper-castle.ts';
+import { ENTRY, ARMOURY, THRONE, LIFT, gateSeal, stairWindow, spinGaps, type UpperPlan } from './upper-castle.ts';
 
 export function upperArt(group:T.Group,plan:UpperPlan) {
   const rig=pixelRig();
@@ -41,6 +41,83 @@ export function upperArt(group:T.Group,plan:UpperPlan) {
       }
     }
   }
+  if(plan.map.id===231 || plan.map.id===234){
+    // Put a recessed grille behind the silver edges so fire in the far
+    // hall cannot swallow the silhouette during the low sweep.
+    for(const x of plan.axes??[]){
+      const {rect:r}=panel(group,x,27,-.63,3.5,3.2,22);
+      r(0,0,77,70,'#231121');
+      for(let u=0;u<77;u+=11){
+        r(u,0,8,66,'#341d31');r(u+6,0,2,66,'#412237');
+      }
+      for(const v of [3,56]){
+        r(0,v,77,6,'#160e20');r(0,v+2,77,3,'#562d37');
+        for(let u=4;u<77;u+=11)r(u,v+2,2,2,'#98604b');
+      }
+    }
+  }
+  if(plan.map.id===231){
+    // Recessed organ bays flank the low blade passages. Each bank marks
+    // a high ceiling where the player can safely stand between swings.
+    for(const x of [15,29,39,57,71]){
+      const {rect:r}=panel(group,x,27,-.78,5,8,22);
+      for(let u=0;u<110;u++){
+        const d=Math.abs(54.5-u),h=174-Math.round(d*d/74);
+        r(u,0,1,h,'#201321');r(u,0,1,h-3,'#733845');r(u,0,1,h-6,'#27172d');
+      }
+      for(let i=0;i<9;i++){
+        const u=6+11*i,h=151-Math.abs(4-i)*12;
+        r(u,14,10,h-14,'#170e21');
+        r(u+1,19,8,h-21,'#61313b');r(u+2,19,5,h-22,'#ac5934');
+        r(u+3,19,2,h-22,'#dc9249');r(u+3,h-14,1,10,'#ffcc6d');
+        for(const y of [h-7,35,43]){
+          r(u,y,10,4,'#512b35');r(u+1,y+1,8,2,'#ad5938');r(u+2,y+2,4,1,'#ffb554');
+        }
+        r(u+2,39,6,4,'#281629');r(u+3,40,4,3,'#110e1a');
+      }
+      for(const u of [0,103]){
+        r(u,0,7,137,'#311527');r(u+2,0,3,136,'#783342');r(u+3,0,1,131,'#a94e37');
+      }
+      r(0,0,110,24,'#341d30');
+      for(let u=5;u<106;u+=15){
+        r(u,10,10,8,'#180f21');r(u+1,11,8,6,'#582939');r(u+2,15,6,2,'#7d3c37');
+      }
+      for(const y of [3,20,94]){
+        r(0,y,110,6,'#241423');r(1,y+2,108,3,'#753539');r(2,y+4,106,1,'#ca7041');
+        for(let u=4;u<110;u+=11)r(u,y+2,2,2,'#ffb452');
+      }
+    }
+  }
+  if(plan.map.id===235){
+    // Moonlit arrow windows show the change of elevation on the return flight.
+    for(const [x,y] of [[31,36],[stairWindow.x,stairWindow.y],[24,45],[14,51]]){
+      const {rect:base}=panel(group,x,y-1.1,-.82,4,.9,22);
+      base(0,0,88,20,'#251321');
+      for(let i=0;i<4;i++){
+        base(i*22+1,0,20,16,'#552a39');base(i*22+1,13,20,3,'#753b42');
+      }
+      base(0,15,88,5,'#301728');base(1,16,86,1,'#ae5841');
+      const {rect:r}=panel(group,x,y-.3,-.81,4,5,22);
+      for(let u=0;u<88;u++){
+        const d=Math.abs(u-43.5),h=109-Math.floor(d*d/47);
+        r(u,0,1,h,'#201323');r(u,0,1,h-3,'#9b554b');r(u,0,1,h-6,'#482337');
+        if(d>36)continue;
+        r(u,0,1,h-11,'#23203e');
+        r(u,0,1,h-15,'#44306a');r(u,0,1,54,'#654583');r(u,0,1,33,'#965181');
+        const moon=Math.sqrt(15**2-(u-38)**2);
+        if(moon>0)r(u,67-Math.floor(moon),1,1+2*Math.floor(moon),'#ffd999');
+        const ridge=14+Math.round(6*Math.sin(u/7+x)+3*Math.sin(u/4));
+        r(u,0,1,ridge,'#372449');
+      }
+      for(const u of [17,67]){
+        r(u,6,4,72,'#25192d');r(u+1,7,1,67,'#663247');
+      }
+      for(const v of [0,54]){
+        r(6,v,76,5,'#201327');r(7,v+3,74,1,'#87434e');
+      }
+      r(0,0,88,7,'#281429');r(0,5,88,2,'#cc7650');r(1,2,86,3,'#763b42');
+    }
+  }
   if(plan.map.id===233){
     // Static stacks are darker than the brass-edged secret shelf.
     for(const x of [11,19,23,33,36,43,47,51]){
@@ -65,7 +142,7 @@ export function upperArt(group:T.Group,plan:UpperPlan) {
   }
   if(plan.map.id===229 || plan.map.id===235){
     const standards=plan.map.id===229 ? [[12,27],[21,27],[30,27],[46,27],[55,27]] :
-      [[10,27],[27,35],[35,35],[28,44],[12,50]];
+      [[10,27],[27,35],[35,35],[28,44],[10,50]];
     for(const [x,y] of standards){
       const {rect:r}=panel(group,x,y+1,-.68,2,6,22);
       for(let i=0;i<36;i++){
@@ -99,7 +176,7 @@ export function upperArt(group:T.Group,plan:UpperPlan) {
       }
     }
     piece(['k...........k','ky....y....yk','kyy..yoy..yyk','koyyyyoyyyyok',
-      '.kooyyRyyook','.kyyyyyyyyyk','..koooooook','..kkkkkkkkk'],9*22,116,-.4,6,5).scale.setScalar(3);
+      '.kooyyRyyook','.kyyyyyyyyyk','..koooooook','..kkkkkkkkk'],gateSeal.x*22,gateSeal.y*22,-.4,6,5).scale.setScalar(3);
   }
   if(plan.map.id===ARMOURY.id || plan.map.id===228) {
     for(const x of plan.map.id===228 ? [12,23,37,46,53] : [14.25,42.5,73.5]) {

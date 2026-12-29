@@ -20,6 +20,9 @@ function mechanism(m:Machine){
   return {...m,progress:0,extension:0,used:false,latched:false,deck:{...m.target,hearts:m.id==='coal'?1:0}};
 }
 type Device=ReturnType<typeof mechanism>;
+function onCage(m:Device,p:Point,feet:number){
+  return m.id==='coal' && Math.abs(p.x-m.deck.x)<m.width/2-.25 && Math.abs(feet-m.deck.y)<.25;
+}
 export const leverStroke=16/22;
 const approachTicks=12,leverTicks=36;
 function ease(t:number){
@@ -61,6 +64,7 @@ export class Machinery {
     const p=g.player.translation();
     for(const m of this.devices){
       if(m.control==='plate'||m.control==='kick'||!this.available(g,m))continue;
+      if(onCage(m,p,p.y-g.footOffset))return {m,s:m.deck};
       for(const s of m.stations){
         if(m.id==='toolGate'){
           if(g.facing>0 && p.x>=s.x-1.85 && p.x<s.x+.5 && Math.abs(p.y-g.footOffset-s.y)<.2)return {m,s};
@@ -98,8 +102,7 @@ export class Machinery {
   start(g:Game,m:Device){
     if(this.busy||!this.available(g,m))return;
     const p=g.player.translation();
-    const rider=m.id==='coal' && Math.abs(p.x-m.deck.x)<m.width/2-.25 &&
-      Math.abs(p.y-g.footOffset-m.deck.y)<.25;
+    const rider=onCage(m,p,p.y-g.footOffset);
     const near=Math.hypot(m.target.x-p.x,m.deck.y-p.y)<6 && !['coal','chute','chapel'].includes(m.id);
     const duration=m.used?68:near?76:148;
     this.motion={device:m,tick:0,duration,delay:m.id==='toolGate'?leverTicks:0,from:m.progress,rider,near,startX:p.x};

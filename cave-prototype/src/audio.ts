@@ -446,6 +446,11 @@ export class GameAudio {
   vaultKnocks(){
     for(const delay of vaultBeats)this.vaultKnock(delay);
   }
+  choirPipe(distance:number){
+    // A short, hollow breath on the downbeat of each passing blade.
+    const gain=.046*Math.max(0,1-distance/6);
+    if(gain>.004)this.chime([[0,117,.29,gain],[0,235,.16,gain*.54],[.008,467,.09,gain*.23]],false);
+  }
   shipBell(){
     this.chime([[0,316,.95,.12],[0,637,.63,.064],[0,851,.43,.042],[.012,1570,.21,.023]],false);
   }

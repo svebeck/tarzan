@@ -121,7 +121,7 @@ import { MUZZLE_X, MUZZLE_Y } from './cannon.ts';
 import { jungleLevels } from './jungle-levels.ts';
 import {mechanismArt} from './mechanism-art.ts';
 import { KEEP } from './wizard-duel.ts';
-import { COURT_SECONDS, ENTRY, THRONE, upperMaps } from './upper-castle.ts';
+import { COURT_SECONDS, ENTRY, THRONE, castleLook, gateSeal, upperMaps } from './upper-castle.ts';
 import { Controller, Pad, readControllers } from './controller.ts';
 import { controllerMenu } from './controller-menu.ts';
 import { graphicsSettings } from './graphics-settings.ts';
@@ -1445,6 +1445,7 @@ async function start() {
     const use=usingPad?'RT':touch?'Tap Use':aimMode==='mouse'?'Left-click':'E';
     if(game.expedition?.city.nearby(game))return use+' · Open the drain';
     if(!hit)return;
+    if(hit.m.id==='coal')return use+(hit.s===hit.m.deck?' · Pull chain':' · Call lift');
     if(hit.m.id==='toolGate')return hit.m.latched ? 'Door open · '+use+' to push back in' : use+' · Pull lever out';
     return use+' · '+(hit.m.control==='lever'?'Throw lever':hit.m.control==='button'?'Push button':'Pull piston');
   }
@@ -1805,7 +1806,7 @@ async function start() {
     openMenu();
     showAtlas(id,true,finished ? elapsedMs : undefined);
   }
-  function enterStory(save:StorySave) {
+  function enterStory(save:StorySave,arriving=false) {
     clearIntroCaption();
     if(trailPreview) save={...newStorySave(),chapter:trailPreview.id,introSeen:true};
     storySave=save;
@@ -1822,11 +1823,13 @@ async function start() {
     if(save.camp)storyGame.resumeCamp(save.camp);
     if(save.bossHearts)storyGame.restoreBossHearts(save.bossHearts);
     storyGame.weather=new Weather(storyMap,save);
-    dialogue.enter(save.chapter,save.elapsedMs===0 && (introTime!==null || !hasStoryIntro(save.chapter)));
+    const sealGear=arriving && save.chapter===ENTRY.id && previous?.owned.size;
+    dialogue.enter(save.chapter,!sealGear && save.elapsedMs===0 && (introTime!==null || !hasStoryIntro(save.chapter)));
     demoCleared=false;
     if(standalone) storyGame.facing=1;
     if(save.equippedTool) equippedTools.set(storyGame,save.equippedTool);
     activateGame(storyGame,storyMap);
+    if(sealGear)storyVisuals.lostGear.start(storyGame.player.translation(),previous.owned);
     const loss=setbacks.get(save.chapter);
     if(loss?.message && !save.elapsedMs && previous && loss.items.some(item=>previous.owned.has(item))) {
       status.textContent=loss.message;messageUntil=time+3.8;
@@ -2306,7 +2309,7 @@ async function start() {
         if(!next) {portalTravel=null;return;}
         const fromRegion=worldTransition(storySave.chapter,next.chapter);
         const split=`${storyChapterName(storySave.chapter)} finished in ${formatMapTime(storySave.elapsedMs)}`;
-        enterStory(next);
+        enterStory(next,true);
         portalTravel={phase:'arrive',elapsed:0};
         playWorldEffect('portalBlink');
         if(next.chapter!==LAST_CHAPTER) {
@@ -3829,12 +3832,26 @@ async function start() {
         playWorldEffect('landSoft',{x,y},.68);
       }
       if(alive)for(const shot of game.projectiles.shots)playWorldEffect(shot.fire ? 'burnIgnite' : 'hookFire',shot,.86);
+      if(game.castle?.upper?.map.id===ENTRY.id && storyVisuals.lostGear.active){
+        if(previousTime<1.46 && game.simulationTime>=1.46)dialogue.say('castle');
+        if(previousTime<.18 && game.simulationTime>=.18) audio.playEffect('wizardTap',.66);
+        if(previousTime<1.1 && game.simulationTime>=1.1){
+          glints(gateSeal.x,gateSeal.y);
+          audio.playEffect('portalBlink',.48);
+        }
+      }
       if(game.castle && alive) for(const cue of game.castle.events) {
         if(cue.type==='key') keyPickup=cue;
         else if(cue.type==='shatter'){
           playWorldEffect('landHard',cue);
           flashImpact(cue.x,cue.y,1);
           for(let dy=-1;dy<=1;dy++)burst(cue.x,cue.y+dy,'earth');
+        }
+        else if(cue.type==='apparition')playWorldEffect('wizardLaugh',cue,.54);
+        else if(cue.type==='release')playWorldEffect('plateClick',cue,.76);
+        else if(cue.type==='swing' && game.castle.upper?.map.id===231){
+          audio.choirPipe(Math.abs(cue.x-game.player.translation().x));
+          playWorldEffect('pickaxeSwing',cue,.52);
         }
         else playWorldEffect(({open:'hookHit',drop:'landHard',snap:'hookHit',
           swing:'pickaxeSwing'} as const)[cue.type],cue,.86);
@@ -4744,7 +4761,11 @@ async function start() {
       T.MathUtils.smoothstep(renderX,71,79)*Math.min(4,Math.max(0,halfWidth-3)) : 0;
     const cableLook=game.zipline ? Math.min(halfWidth*.28,2.8) : 0;
     const ridingSlide=game.wetSlide>0 && game.cave.chutes.length>0;
-    const follow=Math.max(Math.min(halfWidth-1,game.cave.width/2),Math.min(Math.max(game.cave.width-halfWidth+1,game.cave.width/2),cameraTarget+summitLook+cableLook+(game.course || ridingSlide ? Math.max(-1,Math.min(1,v.x/13))*Math.min(halfWidth*.42,6)-1 : 0)));
+    const hall=game.castle?.upper;
+    const catchPlate=hall && game.machinery.devices.find(d=>!d.latched && (d.id==='bell' || d.id==='bookcase'));
+    const look=hall && introTime===null && graphics.settings.pans ?
+      castleLook(hall.map.id,renderX,renderY,halfWidth,halfHeight,game.owned.has('spin'),catchPlate?.stations[0]) : undefined;
+    const follow=Math.max(Math.min(halfWidth-1,game.cave.width/2),Math.min(Math.max(game.cave.width-halfWidth+1,game.cave.width/2),cameraTarget+(look?.dx ?? 1)-1+summitLook+cableLook+(game.course || ridingSlide ? Math.max(-1,Math.min(1,v.x/13))*Math.min(halfWidth*.42,6)-1 : 0)));
     const ease=1-Math.exp(-dt*5);
     const drop=game.mountainDropAt(renderX);
     const cameraFloor=Math.max(halfHeight+.75,drop ? drop.bottom+(drop.kind==='cloud' ? 6.4 : 4.5) : -Infinity);
@@ -4757,11 +4778,11 @@ async function start() {
     const borer=game.activeBoss?.centipede;
     const threat=borer?.head ?? (game.activeBoss?.ghost || game.activeBoss?.guardian ? game.activeBoss : undefined);
     const beam=game.castle?.upper?.beams?.find(b=>b.y>renderY && Math.abs(b.x-renderX)<5);
-    const cameraLeadY=beam ? T.MathUtils.clamp(beam.y-renderY-halfHeight+2.5,1.5,halfHeight*.42) :
+    const cameraLeadY=beam ? T.MathUtils.clamp(beam.y-renderY-halfHeight+2.4,1.5,halfHeight*.54) :
       borer ? 1.5 : touch && !usingPad && screenHeight<520 ? .8 : 1.5;
     const followY=dropping ? renderY+1.5-4.9*T.MathUtils.smoothstep(raft.x,58,68) :
       packExit ? Math.min(packExit.y+1.5,renderY+halfHeight-2) :
-      game.zipline || ridingSlide ? renderY+Math.min(0,v.y)*.21 : renderY+cameraLeadY;
+      game.zipline || ridingSlide ? renderY+Math.min(0,v.y)*.21 : renderY+(look?.dy ?? cameraLeadY);
     // On a phone the jaws otherwise start the rush outside the frame.
     // Follow the midpoint until it would crowd the miner against an edge.
     const lead=threat ? T.MathUtils.clamp((threat.x-renderX)*.5,-halfWidth*.68,halfWidth*.68) : 0;
@@ -5538,7 +5559,7 @@ async function start() {
     arrivalBlink.update(arrival,renderX,renderY+.06);
     const storyIndex=game===cottagePreview?.game ? 0 : storySave?.chapter ?? 0;
     storyVisuals.update(chapter,storyIndex,chapter ? introTime : null,portalGlimpseTime,
-      portalReady(),time,Math.sin(departure*Math.PI),game.crateGateLift,game.duel,family?.elapsed,hookAscent(p.y),entrance?.act==='wizard' ? entrance.pose : 0,game.simulationTime,game.crateOnPlate);
+      portalReady(),time,Math.sin(departure*Math.PI),game.crateGateLift,game.duel,family?.elapsed,hookAscent(p.y),entrance?.act==='wizard' ? entrance.pose : 0,game.simulationTime,game.crateOnPlate,game.castle?.apparition);
     storyVisuals.family(family,p);
     cottage.root.visible=!!game.expedition && Math.abs(camera.position.x-145)<halfWidth+11 && Math.abs(camera.position.y-CAMERA_LIFT-floorY)<halfHeight+8;
     if(cottage.root.visible){

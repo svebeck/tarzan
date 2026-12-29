@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
+import {castleLook,ARMOURY,THRONE} from '../src/upper-castle.ts';
 import {Game} from '../src/game.ts';
 import {sluicePatches} from '../src/fluid-surface.ts';
 import {debugMaps} from '../src/debug-maps.ts';
@@ -8,6 +9,20 @@ import {storyChapter,atStoryPortal} from '../src/story.ts';
 import {SWING_TICKS} from '../src/tool-swing.ts';
 await RAPIER.init();
 const maps=debugMaps().filter(m=>m.id>=220 && m.id<=235);
+
+test('Castle framing keeps the miner and the next target on a narrow phone',()=>{
+  const w=4.5,h=6;
+  for(const [id,x,y,target] of [[227,31,27.8,37],[233,23,32.8,28],[THRONE.id,26.3,33,22],[ARMOURY.id,57,34.8,62]]){
+    const button=storyChapter(id).level.machines?.[0].stations[0];
+    const {dx,dy}=castleLook(id,x,y,w,h,false,button);
+    assert.ok(Math.abs(dx)<=w-1.6 && Math.abs(target-x-dx)<w-1);
+    if(id===ARMOURY.id)assert.ok(y+dy-h<27 && y+dy+h>y+1);
+    if(button)assert.equal(castleLook(id,x,y,17,10,false,button).dx,1);
+  }
+  assert.equal(castleLook(THRONE.id,26.3,33,w,h,true).dx,1);
+  const tall=castleLook(227,32,27.8,3.5,7.6,false,{x:37,y:27});
+  assert.ok(5-tall.dx<3 && tall.dx<2.5,'full catch and miner fit a tall phone');
+});
 
 test('Foundry Gate pours through open slats from the cistern to the cooling channel',t=>{
   const g=new Game(undefined,storyChapter(225).level);
@@ -51,7 +66,8 @@ function cross(t,map,alternate=false){
   const c=storyChapter(map.id,map.gear),g=new Game(undefined,c.level);
   t.after(()=>g.dispose());
   const p=()=>g.player.translation(),right={x:1,y:0};
-  let ticks=0,ready=0,impacts=0;
+  let ticks=0,ready=0,impacts=0,glimpses=0;
+  const releases=[];
   function step(axis=0,vertical=0,dig=null,reel=0){
     const {x,y}=p();
     if(ticks>=ready && !g.machinery.busy && !g.carrying){
@@ -68,6 +84,10 @@ function cross(t,map,alternate=false){
     ticks++;
     g.step(axis,{vertical,grappleReel:reel});
     if(g.machinery.chapelImpact)impacts++;
+    for(const cue of g.castle.events){
+      if(cue.type==='apparition')glimpses++;
+      if(cue.type==='release')releases.push(cue.x);
+    }
     assert.notEqual(g.lastDamage,'fall','Hard landing at '+JSON.stringify(p()));
     assert.ok(!g.dead && !g.respawns,'Died at '+JSON.stringify([p(),g.lastDamage]));
   }
@@ -148,10 +168,13 @@ function cross(t,map,alternate=false){
       if(alternate){
         walk(43);until(()=>p().y<23);leap(46,53.3);climb(53.3,27);
         assert.notEqual(g.lastDamage,'spikes');
+        assert.deepEqual(releases,[19.5,43.5]);
       }else{leap(40,47);leap(49,56);}
       break;
     case 235:
-      climb(38.7,44);walk(10);break;
+      climb(38.7,44);walk(10);
+      assert.equal(glimpses,1);
+      assert.equal(g.castle.apparition,1.05);break;
     default:assert.fail('Unscripted castle route');
   }
   until(()=>atStoryPortal(c,p()),map.id===235?-1:1);

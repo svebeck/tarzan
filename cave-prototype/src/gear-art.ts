@@ -262,6 +262,7 @@ export function lostGearEffect() {
 
   return {
     group,
+    get active(){return pieces.length>0;},
     start(point:{x:number;y:number},owned:Iterable<Upgrade>) {
       for(const model of models.values()) model.visible=false;
       pieces.length=0;
@@ -282,9 +283,24 @@ export function lostGearEffect() {
           spin:(i%2 ? -1 : 1)*(3.1+(i%3)*1.5),depth:(i%4)*.17});
       }
     },
-    update(age:number|null) {
+    update(age:number|null,seal?:{x:number;y:number}) {
       group.visible=age!==null && age>=0 && age<1.46 && pieces.length>0;
       if(age===null || !group.visible) return;
+      if(seal){
+        // Fan out the actual contents of the pack before the crown draws them in.
+        pieces.forEach(({model},i)=>{
+          const lane=(i+.5)/pieces.length;
+          const t=T.MathUtils.smoothstep(age,lane*.32,.94+lane*.48);
+          const arc=4*t*(1-t);
+          model.position.set(origin.x+(seal.x-origin.x)*t+arc*(lane-.5)*6,
+            origin.y+(seal.y-origin.y)*t+arc*.45,1.58+i*.02);
+          model.rotation.set(0,0,0);
+          model.scale.setScalar(.85*(1-T.MathUtils.smoothstep(t,.7,1)));
+          model.visible=t>0 && t<1;
+          snapActor(model);
+        });
+        return;
+      }
       const fallBehind=T.MathUtils.smoothstep(age,.67,1.35);
       const size=(.82+.19*T.MathUtils.smoothstep(age,0,.24))*(1-.88*T.MathUtils.smoothstep(age,.88,1.46));
       for(const {model,vx,vy,spin,depth} of pieces) {
