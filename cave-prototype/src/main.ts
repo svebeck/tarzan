@@ -147,7 +147,7 @@ if(debug) {
   document.querySelector('#menu-title')!.textContent='Debug maps';
 }
 const environment=environments.find(name=>name===demo);
-const previewMaps=environment==='forest' ? [...woods,{id:163,slug:'watch'},{id:164,slug:'lift'},{id:166,slug:'logs'},{id:169,slug:'rope'},{id:172,slug:'millrace'}] : environment==='swamp' ? jungleLevels : [];
+const previewMaps=environment==='forest' ? [...woods,{id:160,slug:'birch'},{id:163,slug:'watch'},{id:164,slug:'lift'},{id:166,slug:'logs'},{id:167,slug:'night'},{id:169,slug:'rope'},{id:170,slug:'sentry'},{id:171,slug:'clearing'},{id:172,slug:'millrace'}] : environment==='swamp' ? jungleLevels : [];
 const trailPreview=previewMaps.find(map=>previewParams.get('map')===map.slug);
 const castlePreview=environment==='castle' && location.hash!=='#duel' && previewParams.get('map')!=='keep' ?
   upperMaps.find(map=>map.slug===previewParams.get('map')) ?? ENTRY : undefined;
@@ -4249,6 +4249,7 @@ async function start() {
         if(game.trial?.kind!=='vault') showRollNotice(true);
       }
       else if(kind==='gravityBoots' && game.expedition)showStatus(()=>'Gravity boots · '+(usingPad?'Press L3':'Press B or tap the boots')+' to switch between walking and swimming.');
+      else if(kind==='jet' && chapter?.forest) showStatus('Jet pack acquired. Hold F or Fly to climb. Land and release Fly to refuel.');
       else if(kind==='ballBoost' && !game.owned.has('roll')) showStatus('Ball boost acquired. Find the spider queen for Ball Roll.');
       else if(!equipment) showStatus(()=>upgrades[kind].name+' acquired. '+pickupHint(kind,hintInput()));
       else if(!pendingEquip) showEquipped(equipment);

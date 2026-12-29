@@ -90,12 +90,14 @@ export function familyArt(parent:T.Group,person:(tunic:number,hair:number,size:n
       }};
     }
     if(kind==='puppet') {
-      for(const x of [55.65,59.15]){
+      // The lookout stands on the refuelling branch in The Night Watch.
+      const center=67;
+      for(const x of [center-1.75,center+1.75]){
         const {rect:r}=tile(root,x,34,-.16,7,60);
         r(0,0,7,60,c.k);r(1,1,5,58,c.b);r(1,6,2,52,c.B);
         r(0,4,7,3,c.B);r(0,53,7,3,c.g);
       }
-      const {rect:r}=tile(root,57.4,34.87,-.18,80,40);
+      const {rect:r}=tile(root,center,34.87,-.18,80,40);
       r(0,0,80,40,c.k);r(3,3,74,34,c.b);
       for(let j=0;j<7;j++){
         r(5,4+j*4,70,3,j%3===0?c.B:c.b);

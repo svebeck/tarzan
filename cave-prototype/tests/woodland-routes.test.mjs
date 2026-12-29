@@ -124,7 +124,8 @@ for(const id of [40,160])test(storyChapter(id,[]).name+' allows a missed cable j
 
 
 for(const carry of [false,true])test('Timber Lift reaches the high branch with '+(carry?'campaign':'local')+' gear',t=>{
-  const {g,p,until,walk,up,jump,finish}=run(t,164,carry);
+  const {g,p,until,walk,up,finish}=run(t,164,carry);
+  assert.ok(!g.owned.has('jet'));
   walk(18.6);
   assert.ok(g.crates.grab(g.crates.target(g.player,{x:1,y:0},'hands')));
   walk(34.85);
@@ -134,16 +135,17 @@ for(const carry of [false,true])test('Timber Lift reaches the high branch with '
   walk(42);
   until('lift',()=>p().y>44.8);
   walk(66);assert.ok(g.owned.has('pickaxe'));walk(76);
+  assert.ok(g.owned.has('jet'));
+  const health=g.hearts;
   if(carry){
-    walk(83);until('ground',()=>p().y<27);
-    walk(82.85,-1);up(44);walk(78,-1);
+    walk(80);until('catch walk',()=>g.grounded && p().y<41);
+    assert.equal(g.hearts,health);
+    walk(77.8,-1);up(44);walk(75,-1);walk(76);
   }
-  const jay=g.monsters.find(m=>m.kind==='jay');
-  walk(79.5);
-  until('bird returns',()=>jay.y>49 && jay.x<84 && jay.facing===1);
-  walk(81.65);jump(85.4);
+  until('cross the ravine',()=>p().x>86.6,1,{jet:true});
   until('high branch',()=>g.grounded);
-  assert.ok(p().y>45);
+  assert.ok(p().y>55);
+  assert.equal(g.hearts,health);
   finish();
 });
 
@@ -169,16 +171,16 @@ test('forest jays make a low pass and a high return without steering toward the 
 });
 
 test('waiting in the low pass on the Hollow Oak launch deck costs health',t=>{
-  const {g,p,until,walk,up}=run(t,30,true);
-  walk(15);up(38);walk(19);up(52);
+  const {g,p,until,walk}=run(t,30,true);
+  walk(19);
   const health=g.hearts;
   until('launch deck',()=>p().x>21.2,1);
   until('swoop',()=>g.hearts<health);
 });
 
 for(const carry of [false,true])test('Ropewalk Ridge accepts '+(carry?'a jump over the last stretch':'a crossing with one short pause'),t=>{
-  const {g,p,until,walk,up,jump,finish}=run(t,169,carry);
-  walk(16.4);up(39);
+  const {g,p,until,walk,jump,finish}=run(t,169,carry);
+  assert.ok(p().y>39);
   walk(49);
   assert.ok(g.grounded && p().y>37 && g.grove.balance>.4);
   for(let i=0;i<24;i++)g.step(0);
@@ -196,8 +198,8 @@ for(const carry of [false,true])test('Ropewalk Ridge accepts '+(carry?'a jump ov
 });
 
 test('Ropewalk Ridge allows a slip, a catch and another jump to the exit',t=>{
-  const {g,p,until,walk,up,jump,finish}=run(t,169,true);
-  walk(16.4);up(39);
+  const {g,p,until,walk,jump,finish}=run(t,169,true);
+  assert.ok(p().y>39);
   until('lose balance',()=>g.grove.slipping,1);
   assert.ok(p().x>50);
   until('catch rope',()=>!g.grove.slipping && g.grounded,0,{vertical:1});
@@ -208,9 +210,30 @@ test('Ropewalk Ridge allows a slip, a catch and another jump to the exit',t=>{
 
 test('Ropewalk Ridge lets a fall lead to the exit via the recovery ladder',t=>{
   const {g,p,until,walk,up,finish}=run(t,169,true);
-  walk(16.4);up(39);
+  assert.ok(p().y>39);
   until('lose balance',()=>g.grove.slipping,1);
   until('lower path',()=>g.grounded && p().y<30,1);
   walk(81.25);up(39);
   finish();
+});
+
+for(const route of ['valley','zipline','cable jump','jetpack'])test('Grizzly Clearing saves the '+route+' approach before Bristleback wakes',t=>{
+  const {g,p,until}=run(t,171,true);
+  if(route!=='valley'){
+    until('ride to the last lantern',()=>g.zipline && p().x>=g.zipline.signalX,1,{vertical:1});
+    if(route==='cable jump')g.jump();
+    if(route==='jetpack')until('leave the cable',()=>!g.zipline,1);
+  }
+  until('reach camp before combat',()=>!!g.camp || !!g.activeBoss,1,{vertical:route==='zipline'?1:0,jet:route==='jetpack'});
+  if(route==='zipline')assert.ok(g.grounded);
+  if(route==='jetpack' || route==='cable jump')assert.ok(p().y>g.fires[0].y+3);
+  assert.equal(g.campSave?.id,'clearing',JSON.stringify(p()));
+  assert.equal(g.activeBoss,null);
+  assert.equal(g.hearts,g.maxHearts);
+  until('start fight',()=>!!g.activeBoss,1);
+  assert.equal(g.activeBoss.boss,'bear');
+  for(let i=0;i<2400 && !g.respawns;i++)g.step(p().x<g.worldBoss.x?1:-1);
+  assert.equal(g.respawns,1);
+  assert.ok(Math.abs(p().x-g.camp.x)<.1 && Math.abs(p().y-g.camp.y-.8)<.1);
+  assert.equal(g.activeBoss,null);
 });

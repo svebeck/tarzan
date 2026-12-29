@@ -48,7 +48,7 @@ export type ForestPlan={
   shafts?:{left:number;right:number}[];
   trees:{x:number;y:number;width:number;top:number}[];
   decks:{left:number;right:number;y:number;bridge:boolean}[];
-  arrows:{x:number;y:number;direction?:'up'|'down'}[];
+  arrows:{x:number;y:number;direction?:'up'|'down'|'upRight'}[];
   lights:[number,number][];
   afterKey:string;
 };
@@ -110,7 +110,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     patrols.push(patrolBetween(kind,left,right,y));
   }
   // The pickaxe is the fallback for both bark and soil on every route.
-  if(map.slug==='lantern' || map.slug==='oak' || map.slug==='den' || map.slug==='camp') gear('pickaxe',14.5,26);
+  if(map.slug==='lantern' || map.slug==='den' || map.slug==='camp') gear('pickaxe',14.5,26);
   if(map.slug==='lantern') {
     bank(0,27,26);bank(27,34,23);bank(34,43,26);bank(82,WIDTH,26);
     ridge([[43,26],[49,23],[52,23],[59,29],[64,29],[69,26]],(x,y)=>bank(x,x+1,y));
@@ -134,9 +134,9 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     forest.lights=[[16,26],[18,32],[24,38],[36,38],[45,44],[51,45],[57,44],[61,50],[65,54],[86,46],[94,46]];
     portal={x:96.5,y:46.88};
   } else if(map.slug==='oak') {
-    bank(0,22,26);bank(35,50,32);bank(50,81,38);bank(91,WIDTH,29);
-    ladder(16,26,38);deck(16,22,38);
-    ladder(20,38,52);deck(20,26,52);
+    bank(35,50,32);bank(50,81,38);bank(91,WIDTH,29);
+    spawn={x:11.5,y:52.81};
+    deck(6,26,52);gear('pickaxe',14.5,52);
     zip(24,52,43,46,'signal');deck(41,49,46);ladder(41,32,46);
     oak(35,3,32,41);
     gear('shovel',41,32);
@@ -151,7 +151,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     shaft(45,32,30);
     patrol('spider',49,56,25);
     patrol('wolf',63,68,29);
-    forest.lights=[[12,26],[17,38],[42,25],[57,25],[69,29]];
+    forest.lights=[[12,52],[42,25],[57,25],[69,29]];
     key={x:71.5,y:29.88};
     openShaft(72,75,29);
     grove=new Grove('oak');fill(72,75,35,37,M.Bedrock);
@@ -213,6 +213,7 @@ export function woodlandLevel(map:Woodland,startingGear:readonly Upgrade[]):Stor
     // the gate. The lever is the only way in, even with a drill.
     fill(88,WIDTH,24,26,M.Bedrock);
     fill(88,WIDTH,30,33,M.Bedrock);
+    fill(93,98,30,31,M.Air); // Leave five tiles of headroom under the portal arch.
     fill(99,WIDTH,26,30,M.Bedrock);
     fill(88,90,26,30,M.Bedrock);
     machines=[{id:'bars',control:'lever',stations:[{x:62.5,y:48}],

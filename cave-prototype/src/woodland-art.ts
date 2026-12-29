@@ -529,6 +529,11 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
     anchors.push({group:mesh,cell:Math.floor(x)+(y-1)*WIDTH});
     r(12,0,6,34,'#301727');r(13,0,3,33,'#965225');
     r(1,7,28,26,'#211120');r(2,8,26,24,'#78351e');r(2,30,26,2,'#d67c34');
+    if(direction==='upRight'){
+      r(10,24,13,4,'#ffdf67');r(19,15,4,13,'#ffdf67');
+      for(let j=0;j<12;j++)r(7+j,12+j,5,5,'#ffdf67');
+      continue;
+    }
     const up=direction==='up';
     r(12,up?12:16,6,12,'#ffdf67');
     for(let i=0;i<9;i++) r(6+i,up?19+i:19-i,18-i*2,2,'#ffdf67');

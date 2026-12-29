@@ -50,6 +50,16 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
   function guard(kind:PatrolKind,left:number,right:number,y:number) {
     patrols.push(patrolBetween(kind,left,right,y));
   }
+  function treetop(left:number,right:number,y:number) {
+    level.spawn={x:left+3.5,y:y+.81};
+    deck(left,right,y);
+    forest.lights.push([left+1,y]);
+  }
+  // With no bank below, missing the branches uses the normal pit respawn.
+  function ravine() {
+    surface.fill(0);
+    solid.fill(M.Air);
+  }
   bank(0,WIDTH,26);
   switch(id) {
     case 160:
@@ -57,7 +67,7 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
         [56,26],[60,23],[65,22],[71,26]]);
       objective='Hold Up to ride. Jump right at the second lantern, then leap across to the lake cable.';
       lake(73,95,20,25);
-      ladder(16,26,34);deck(16,21,34);line(18,34,32,30);
+      treetop(6,21,34);line(18,34,32,30);
       deck(30,38,30);ladder(37,30,44);deck(37,44,44);line(42,44,51,34,true);
       deck(54,62,35);deck(65,71,35);
       guard('jay',59,67,35.65);
@@ -123,14 +133,17 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       guard('jay',83,90,37.7);
       break;
     case 164:
-      objective='Set the crate on the brass plate, then step onto the lift.';
+      objective='Set the crate on the brass plate. Ride up, then hold F or Fly and move right.';
       level.grove=new Grove('lift');gear('pickaxe',65,44);
       level.crates=[{x:19.5,y:26.45}];
-      fill(13,49,22,26);fill(40,46,25,26,M.Air);bank(46,66,44);deck(66,77,44,true);deck(77,82,44);deck(85,95,45);
+      fill(13,49,22,26);fill(40,46,25,26,M.Air);bank(46,66,44);deck(66,72,44,true);deck(72,77,44);deck(86,97,55);
       hill([[49,44],[53,46],[58,47],[64,44]]);
-      guard('bandit',68,75,44);portal.y=45.88;
-      guard('jay',81,89,45.55);
-      ladder(82,26,44,'right');
+      guard('bandit',66,71,44);portal.y=55.88;
+      gear('jet',73.5,44);
+      // A missed first flight lands on a catwalk with a way back to the pack.
+      deck(77,95,40,true);ladder(77,40,44,'right');
+      forest.arrows.push({x:76,y:44,direction:'upRight'});
+      forest.lights.push([88,55]);
       break;
     case 165:
       objective='Cut the striped support at the far end. Climb down the fallen bridge into the cliff.';
@@ -156,14 +169,14 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       bank(86,97,30);portal.y=30.88;
       break;
     case 167:
-      hill([[17,26],[25,30],[28,30],[34,25],[42,23],[48,27],[54,29],[60,26],
-        [67,21],[74,22],[81,28],[87,29],[96,26]]);
-      objective='Jump from the cable into the lantern house. Fly from there to the high branch.';
-      ladder(15,26,43);deck(15,25,43);line(23,43,44,33,true);
-      deck(47,62,34);
-      gear('jet',54,34);forest.lights.push([54,34],[73,45]);
-      deck(70,82,45);deck(82,96,45,true);portal.y=45.88;
-      guard('jay',64,73,45.55);
+      objective='Jump at the cable lantern. Fly to the next light and release Fly on the branch to refuel.';
+      ravine();
+      treetop(6,19,32);line(17,32,35,18,true);
+      deck(38,49,19);gear('jet',45,19);
+      deck(63,71,34);deck(84,97,49);portal.y=49.88;
+      forest.arrows.push({x:48,y:19,direction:'upRight'},{x:70,y:34,direction:'upRight'});
+      forest.lights.push([39,19],[64,34],[85,49]);
+      guard('jay',75,83,49.55);
       break;
     case 168:
       objective='Climb inside the split oak. Move onto a side branch when the ladder sparks.';
@@ -188,31 +201,30 @@ export function canopyLevel(id:number,name:string,startingGear:readonly Upgrade[
       objective='Pause or jump to regain balance. Hold Up to catch the rope if you slip.';
       level.grove=new Grove('rope');
       hill([[19,26],[26,29],[33,27],[42,19],[47,17],[53,17],[61,22],[66,22],[75,28],[80,26]]);
-      ladder(17,26,39);deck(17,29,39);deck(69,81,39);
+      treetop(6,29,39);deck(69,81,39);
       ladders.push({x:81.5,bottom:26,top:39,landing:true});
       forest.lights.push([82,39]);deck(82,96,39,true);portal.y=39.88;
       break;
     case 170:
-      hill([[17,26],[21,23],[27,24],[31,27],[35,28],[39,26],[45,26],[51,22],[57,21],
-        [63,25],[69,26],[78,33],[81,33],[89,27],[96,26]]);
-      objective='Jump from the zip line near the lantern to clear the sentry. Take the key and climb the narrow ladder.';
-      ladder(15,26,50);deck(15,23,50);line(21,50,56,37,true);
-      deck(53,59,37);guard('bandit',54,58,37);
-      deck(59,66,38);ladder(66,38,48);deck(66,71,48);
-      deck(41,67,32,true);ladder(41,26,32);
-      ladder(53,32,37);
-      deck(73,82,48);deck(85,97,48);
-      // Catch both falls above the ridge, then climb back to the first jump.
-      deck(70,87,41,true);ladder(71,41,48,'right');
-      guard('jay',80,87,48.65);
-      portal.y=48.88;
-      level.key={x:63,y:38.85};forest.afterKey='Climb to the treetops and jump the two gaps.';
+      objective='Jump at the lantern to clear the sentry and collect the key.';
+      ravine();
+      treetop(6,18,50);line(16,50,46,33,true);
+      deck(43,49,33);guard('bandit',44,48,33);
+      deck(49,58,34);gear('jet',12,50);
+      level.key={x:55,y:34.85};
+      forest.afterKey='Fly up to the high branch. Jump past the jay to the gate.';
+      forest.arrows.push({x:57,y:34,direction:'upRight'});
+      forest.lights.push([50,34],[72,49],[86,49]);
+      deck(71,81,49);deck(84,97,49);
+      guard('jay',79,86,49.65);
+      portal.y=49.88;
       break;
     case 171:
       objective='Jump the bear’s charge. Hit the scars on his back before he turns.';
       gear('pickaxe',12,26);gear('spin',14,26);
-      hill([[18,26],[23,23],[29,21],[32,22],[37,26]]);
-      ladder(16,26,38);deck(16,23,38);line(20,38,36,30);deck(34,40,30);
+      // Put riders back on the valley path before the campfire.
+      hill([[18,26],[23,23],[29,21],[34,26]]);
+      ladder(16,26,38);deck(16,23,38);line(20,38,35,26);
       fill(40,97,20,26);fill(61,63,26,29,M.Wood);
       patrols.push(bossPatrol('bear',{x:77,y:26,left:46,right:90}));
       break;

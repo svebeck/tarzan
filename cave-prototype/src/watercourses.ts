@@ -14,7 +14,7 @@ export const switchback={id:157,name:'Twinjaw Falls'};
 export type Chute={
   source:{x:number;y:number};
   drain:{x:number;y:number};
-  wheel:{x:number;y:number;direction:1|-1};
+  wheel:{x:number;y:number;direction:1|-1;optional?:boolean};
 };
 
 export function watercourseHint(game:Game,x:number,y:number) {
@@ -28,12 +28,12 @@ export function watercourseHint(game:Game,x:number,y:number) {
     return x<76 ? 'Jump at the arrow. Hold Up to catch a vine, then jump to the next.' :
       'Jump over the thorns to the door.';
   }
+  if(game.hasKey) return x<78 ? 'Hold Up to grab the cable and ride to the far bank.' : 'Take the key to the door ahead.';
   const {source}=chutes[0];
   if(solid[source.x+source.y*WIDTH]) return 'Climb the ladder. Break the wooden dam with the pickaxe.';
   if(y<33 && !game.zipline && game.trailLocked && x>15) return 'Follow the tunnel left to the ladder for another run.';
   if(game.nextWheel) return 'Slide through the mill wheel. Jump at the arrow for the key.';
-  if(!game.hasKey) return 'Jump from the slide to reach the brass key.';
-  return x<78 ? 'Hold Up to grab the cable and ride to the far bank.' : 'Take the key to the door ahead.';
+  return 'Jump from the slide to reach the brass key.';
 }
 
 export function millraceLevel(gear:readonly Upgrade[]):StoryChapter {
@@ -62,7 +62,7 @@ export function millraceLevel(gear:readonly Upgrade[]):StoryChapter {
     water[x+y*WIDTH]=y===24 ? .7 : 1;
   }
   const chutes:Chute[]=[{source:{x:24,y:48},drain:{x:38,y:34},
-    wheel:{x:34,y:38.5,direction:1}}];
+    wheel:{x:34,y:38.5,direction:1,optional:true}}];
   return {name:millrace.name,outdoors:true,environment:'forest',forest,portal:{x:92.5,y:25.88},
     objective:'Climb the ladder. Break the wooden dam with the pickaxe.',
     level:{layout:{solid,water,lava:new Float32Array(solid.length),chutes},spawn:{x:9.5,y:25.81},leftBoundary:5,

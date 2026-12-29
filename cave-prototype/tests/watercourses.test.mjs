@@ -110,6 +110,21 @@ test('holding back brakes both Twinjaw slides without stepping uphill',t=>{
   }
 });
 
+test('Millrace Leap also accepts flying to the key without riding the wheel',t=>{
+  const {game,until,finish}=play(t,millrace.id,true);
+  assert.ok(game.owned.has('jet'));
+  until(p=>p.x>37.5,1);
+  game.jump();
+  until(p=>p.x>40,1);
+  for(let i=0;i<145 && game.player.translation().y<35;i++)game.step(0,{jet:true});
+  assert.ok(game.player.translation().y>=35);
+  for(let i=0;i<33;i++)game.step(1,{jet:true});
+  until(()=>game.hasKey,1);
+  assert.equal(game.wheelsLit,0);
+  until(p=>p.x>83,1,1);
+  finish();
+});
+
 test('Missing the millrace launch leaves a safe route back to the ladder',t=>{
   const route=play(t,millrace.id,false);
   const {game,until,wait}=route;

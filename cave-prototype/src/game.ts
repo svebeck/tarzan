@@ -220,7 +220,11 @@ export class Game {
     if(!this.fires.length || this.combatStarted || this.onFire || this.yeti?.thrown || this.yeti?.grabbing)return;
     const p=this.player.translation();
     for(const f of this.fires){
-      if(this.camp===f || Math.abs(p.x-f.x)>1.65 || Math.abs(p.y-this.footOffset-f.y)>1.65)continue;
+      if(this.camp===f || Math.abs(p.x-f.x)>1.65)continue;
+      // The clearing has a single approach. A cable jump or jet flight over
+      // its fire must save before the player crosses into Bristleback's fight.
+      const aboveClearing=f.id==='clearing' && p.y>=f.y;
+      if(!aboveClearing && Math.abs(p.y-this.footOffset-f.y)>1.65)continue;
       if(f.id==='keep' && this.camp?.id==='throne' || f.id==='aqueduct' && !this.hasKey || f.id==='throne' && !this.keyDoor?.unlocked ||
         f.id==='keep' && this.castle?.doors.some(d=>!d.unlocked))continue;
       if(this.duel?.engaged && this.duel.boss.hearts)return;
@@ -325,7 +329,7 @@ export class Game {
     // Traversal cues and checkpoints are optional on these Story routes.
     // The Tarn key operates the current, not the exit.
     if((this.jungle || this.alpine) && !this.expedition) return !!this.keyDoor && !this.keyDoor.unlocked;
-    return !!this.trial?.locked || (this.keyDoor ? !this.keyDoor.unlocked : this.needsKey) || !!this.nextWheel || !!this.worldBoss?.hearts ||
+    return !!this.trial?.locked || (this.keyDoor ? !this.keyDoor.unlocked : this.needsKey) || (!!this.nextWheel && !this.nextWheel.optional) || !!this.worldBoss?.hearts ||
       !!this.course?.[this.landings] || !!this.flood?.locked || !!this.island?.locked || !!this.grove?.locked;
   }
   readonly key: RAPIER.Vector|undefined;

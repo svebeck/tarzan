@@ -80,10 +80,10 @@ export const storyHearts:Readonly<Partial<Record<number,readonly [number,number]
   172: [54,35], // Millrace Leap
   166: [87,30], // Mossy Crossings
   173: [57,16], // Cloudburst Creek
-  167: [54,29], // The Night Watch
+  167: [67,34], // The Night Watch
   168: [58,15], // Lightning Oak
   169: [62,22], // Ropewalk Ridge
-  170: [58,32], // The Sentry Pines
+  170: [74,49], // The Sentry Pines
   171: [29,21], // Grizzly Clearing
   27: [40,26], // Sunken Desert
   180: [30,20], // The Lost Caravan

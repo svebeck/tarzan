@@ -90,6 +90,33 @@ test('the Jungle theft waits for arrival, survives a reload and only plays for a
   assert.deepEqual(completeStoryMap(seen).gear,arrival.gear);
 });
 
+test('the Forest jet pack returns on Timber Lift and carries through the canopy',()=>{
+  const entry=maps.find(m=>m.id===164).gear;
+  assert.ok(!entry.includes('jet'));
+  assert.ok(storyChapter(164,entry).level.pickups.some(p=>p.kind==='jet'));
+  const save=completeStoryMap({...newStorySave(),chapter:164,gear:[...entry,'jet']});
+  assert.ok(readStorySave(JSON.stringify(save)).gear.includes('jet'));
+  for(const id of [167,170]){
+    const gear=maps.find(m=>m.id===id).gear;
+    assert.ok(gear.includes('jet'));
+    assert.ok(!storyChapter(id,gear).level.pickups.some(p=>p.kind==='jet'));
+    assert.ok(storyChapter(id,[]).level.pickups.some(p=>p.kind==='jet'));
+  }
+});
+
+for(const id of [167,170])test(storyChapter(id).name+' restarts on the launch branch after a missed cable',t=>{
+  const game=play(id);
+  t.after(()=>game.dispose());
+  assert.equal(game.ladders.length,0);
+  for(let i=0;i<320 && !game.respawns;i++)game.step(1);
+  assert.equal(game.respawns,1);
+  const spawn=storyChapter(id).level.spawn;
+  assert.ok(Math.abs(game.player.translation().y-spawn.y)<.2);
+  assert.ok(game.owned.has('jet') && game.fuel===game.maxFuel);
+  for(let i=0;i<120 && !game.zipline;i++)game.step(1,{vertical:1});
+  assert.ok(game.zipline);
+});
+
 test('every added forest ride sags under load and lights its lantern',()=>{
   for(const id of forests) {
     const game=play(id);
@@ -144,6 +171,14 @@ for(const id of [160,163,167,170]) for(const carry of [false,true]) {
         reach(()=>position().x>=landing,75,1,{});
         reach(()=>game.grounded,95,0,{});
       }
+      function fly(from,to,height){
+        reach(()=>position().x>=from,180,1,{});
+        assert.ok(game.owned.has('jet'));
+        reach(()=>game.fuel===game.maxFuel,150,0,{});
+        reach(()=>position().x>=to,180,1,{jet:true});
+        reach(()=>game.grounded,125,0,{});
+        assert.ok(Math.abs(position().y-height-.8)<.2,JSON.stringify(position()));
+      }
       if(id===163){
         const side=carry?1:-1;
         for(const axe of watchAxes){
@@ -180,20 +215,16 @@ for(const id of [160,163,167,170]) for(const carry of [false,true]) {
         }
         if(id===170){
           reach(()=>game.hasKey,90,1,{});
-          reach(()=>position().y>48.87,300);
-          leap(70.35,73.75);
-          reach(()=>position().x>78,150,1,{});
+          fly(carry?56:57,72,49);
+          reach(()=>position().x>76,150,1,{});
           const jay=game.monsters.find(m=>m.kind==='jay');
           reach(()=>jay.y>52 && jay.facing===1,270,0,{});
-          leap(81.65,85.4);
+          leap(80.65,84.4);
         }
       }
       if(id===167) {
-        reach(()=>game.owned.has('jet'),120);
-        reach(()=>position().x>59,150,1,{});
-        game.jump();game.step(0);
-        reach(()=>position().y>46.5,145,0,{jet:true});
-        reach(()=>position().x>70.5,145,1,{jet:true});
+        fly(carry?47.8:48.6,64,34);
+        fly(carry?70:69,85,49);
       }
       reach(()=>atStoryPortal(chapter,position()),280,1,{});
       assert.equal(game.trailLocked,false);

@@ -741,7 +741,7 @@ test('ball roll can take the low passage under the first bandit from the ladder'
 
 for(const [name,reward,route] of [
   ['Lantern Forest','spin',[[16],[32,'up'],[21],[38,'up'],[38],[44,'up'],[45.25],[50,'leap'],[53],[57.6,'leap'],[58],[50,'up'],[63],[54,'up'],[84,'zip'],[96.1]]],
-  ['The Hollow Oak','shovel',[[15],[38,'up'],[19],[52,'up'],[43,'zip'],[41.2,'left'],[33,'descend'],[45],[26,'down'],[60],[29,'up'],[74],[55,'up'],[93,'zip'],[96.1]]],
+  ['The Hollow Oak','shovel',[[43,'zip'],[41.2,'left'],[33,'descend'],[45],[26,'down'],[60],[29,'up'],[74],[55,'up'],[93,'zip'],[96.1]]],
   ['The Crown Relay','pickaxe',[[32,'zip'],[47],[48,'up'],[68,'launch'],[71,'cut'],[50,'up'],[75],[55,'up'],[94,'zip'],[96.8]]],
   ['The Windbreak','pickaxe',[[43,'zip'],[59.2,'cut'],[65,'log'],[55,'up'],[88,'zip'],[91],[43,'up'],[96.5]]],
   ['The Root Vault','pickaxe',[[36,'zip'],[41],[25,'down'],[66.4,'cut'],[49,'up'],[93,'zip'],[96.5]]]
