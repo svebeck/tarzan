@@ -211,6 +211,22 @@ export function mechanismArt(scene:T.Scene,g:Game){
           rope.position.y=38.5-len/2;
         });
       }
+    }else if(id==='oilDrain'){
+      const station=stations[0],rail=y+3.45;
+      chain(station.x,station.y+1,rail-station.y-1);
+      chain((station.x+x)/2,rail,x-station.x,true);
+      pulley(station.x,rail);pulley(x,rail);
+      const cable=chain(x,y,rail-y);
+      const grate=plate(x,y,34,14);
+      grate.r(0,0,34,14,ink);
+      for(let u=2;u<33;u+=6)grate.r(u,0,3,14,iron);
+      grate.r(0,10,34,3,gold);
+      const rest=grate.mesh.position.y,base=cable.position.y;
+      updates.push(()=>{
+        grate.mesh.position.y=rest+d.progress;
+        cable.position.y=base+d.progress/2;
+        cable.scale.y=1-d.progress/(rail-y);
+      });
     }else if(liftsBars(d)){
       const a=stations[0],u=x+w/2,top=y+travel;
       const rail=id==='idol' ? Math.max(top,a.y+3.9) : id==='bars' && a.y>top ? a.y+2.5 : top;
@@ -244,6 +260,13 @@ export function mechanismArt(scene:T.Scene,g:Game){
       const n=w*22,{mesh,r}=plate(x+w/2,y,n,20,.96);
       r(0,0,n,17,ink);r(1,2,n-2,13,iron);r(1,13,n-2,3,rim);
       for(let i=5;i<n;i+=11){r(i,3,6,10,oak);r(i+1,8,4,4,gold);}
+      if(id==='chute'){
+        // Repeat the sliding joint at both ladder openings.
+        for(const x of [4,n-39])for(let u=0;u<24;u+=10)for(let y=0;y<13;y++){
+          const offset=Math.floor((6-Math.abs(6-y))*.8);
+          r(x+u+offset,y+2,9,1,ink);r(x+u+offset+1,y+2,4,1,glint);
+        }
+      }
       const start=mesh.position.x;
       updates.push(()=>{
         mesh.position.x=start+d.progress*w/2;

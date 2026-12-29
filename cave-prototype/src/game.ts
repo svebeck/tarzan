@@ -103,6 +103,7 @@ type DamageCause = 'blast' | 'vaultKey' | 'radiation' | 'sickness' | 'sand' | 'o
   | 'rimebell' | 'capling' | 'cinderRay';
 type Snowball={position:RAPIER.Vector; previous:RAPIER.Vector; velocity:RAPIER.Vector; remaining:number; hostile?:boolean};
 type CrateGate = {
+  catchOffering?:boolean;
   plate:RAPIER.Vector;
   crateHome:RAPIER.Vector;
   tiles:{x:number;y:number;height:number};
@@ -553,6 +554,7 @@ export class Game {
       this.platforms.push({monster:this.storySled,height:0,halfWidth:this.storySled.width/2});
     }
     this.desert=level?.desert;
+    for(const oil of this.desert?.oil ?? [])if(oil.drain!==undefined)oil.drain=0;
     this.course=level?.course ?? this.desert?.jumps;
     this.flood=level?.flood;
     this.alpine=level?.alpine;
@@ -783,7 +785,26 @@ export class Game {
     for(const crate of this.crates.active.values()) {
       if(crate===this.crates.carried || crate.burnRemaining>0) continue;
       const p=crate.body.translation(),v=crate.body.linvel();
-      if(Math.abs(p.x-gate.plate.x)>.85 || Math.abs(p.y-gate.plate.y-CRATE_HALF)>.18 || Math.hypot(v.x,v.y)>.7) continue;
+      const dx=Math.abs(p.x-gate.plate.x),height=p.y-gate.plate.y-CRATE_HALF;
+      const settled=dx<=.85 && Math.abs(height)<=.18 && Math.hypot(v.x,v.y)<=.7;
+      if(gate.catchOffering){
+        // Catch the vertical drop as soon as the support is dug away, before
+        // a running miner can knock the box sideways into the next sand tile.
+        const cell=Math.floor(gate.plate.x)+gate.plate.y*this.cave.width;
+        const dropping=dx<.14 && height>0 && height<=1.1 && v.y<=0 &&
+          Math.abs(v.x)<.7 && !this.cave.solid[cell];
+        if(crate.body.isDynamic()){
+          if(!settled && !dropping) continue;
+          crate.body.setBodyType(RAPIER.RigidBodyType.Fixed,true);
+          crate.body.setRotation(0,true);
+          crate.collider.setEnabled(false);
+          crate.collider.setCollisionGroups(0);
+        }
+        const remaining=Math.max(0,height-STEP*4);
+        if(Math.abs(height)>.001 || dx>.001)
+          crate.body.setTranslation({x:gate.plate.x,y:gate.plate.y+CRATE_HALF+remaining},true);
+        if(remaining>.001) continue;
+      }else if(!settled) continue;
       this.crateOnPlate=true;
       break;
     }
@@ -2333,7 +2354,7 @@ export class Game {
     const followingGround=this.grounded && walking && !fast && !this.grapple.attached;
     const footY=start.y-this.footOffset;
     const quicksand=this.quicksand(start.x,footY);
-    const slick=this.desert?.oil.some(b=>within(b,start.x,footY,0,.24));
+    const slick=this.desert?.oil.some(b=>b.drain!==1 && within(b,start.x,footY,0,.24));
     const onIce=wasGrounded && (this.groundMaterial===Material.Ice || this.groundMaterial===Material.OilShale || !!slick);
     const onGravel=wasGrounded && this.groundMaterial===Material.Gravel;
     const inSnow=wasGrounded && this.groundMaterial===Material.Snow;

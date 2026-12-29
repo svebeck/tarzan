@@ -94,7 +94,7 @@ export const storyHearts:Readonly<Partial<Record<number,readonly [number,number]
   184: [17,21], // The Hidden Well
   241: [50,17], // Scorpion Pass
   185: [58,22], // Under the Sphinx
-  186: [58,27], // Palmwater
+  186: [58,29], // Palmwater
   187: [62,26], // Fallen Columns
   242: [63,22], // The Wind Steps
   189: [58,14], // Dune Passage
@@ -122,10 +122,10 @@ export const storyHearts:Readonly<Partial<Record<number,readonly [number,number]
   207: [26,26], // The Wrecking Bar
   208: [28,26], // The Gun Decks
   209: [37,25], // Dead Man’s Sandbar
-  210: [73,32], // The Flotilla
+  210: [79,32], // The Flotilla
   211: [52,30], // Saltwind Strait
   212: [47,33], // The Broken Wharf
-  213: [46,37], // Sawtooth Sound
+  213: [55,36], // Sawtooth Sound
   214: [44,27], // Broadside Bay
   215: [37,38], // The Raiders’ Anchorage
   216: [58,39], // Crossfire Strait

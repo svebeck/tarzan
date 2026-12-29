@@ -526,7 +526,7 @@ export function trailMarkers(root:T.Group,texture:T.Texture,level:AuthoredLevel,
   }
   if(!level.key) return;
   const {x,y}=level.key;
-  const submerged=level.jungle && level.layout.water[Math.floor(x)+Math.floor(y)*(level.layout.width ?? WIDTH)]>0;
+  const submerged=level.layout.water[Math.floor(x)+Math.floor(y)*(level.layout.width ?? WIDTH)]>0;
   const {rect:r,mesh}=panel(root,x,y-.5,submerged ? LIQUID_FRONT+.09 : .49,1.55,1,22);
   for(const [u,v,w,h] of [[2,6,4,10],[5,4,9,4],[5,14,9,4],[12,7,4,8],[14,9,17,4],[23,5,3,5],[28,4,3,6]]) {
     r(u-1,v-1,w+2,h+2,'#582021');r(u,v,w,h,'#ffab20');r(u,v+h-2,w,2,'#fff9a4');

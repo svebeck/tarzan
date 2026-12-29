@@ -1807,6 +1807,17 @@ async function start() {
     const loss=setbacks.get(save.chapter);
     if(loss?.message && !save.elapsedMs && previous && loss.items.some(item=>previous.owned.has(item))) {
       status.textContent=loss.message;messageUntil=time+3.8;
+      if(save.chapter===27 || save.chapter===28){
+        const p=storyGame.player.translation();
+        storyVisuals.lostGear.start(p,loss.items.filter(item=>previous.owned.has(item)));
+        if(save.chapter===28){
+          splash(p.x-1,p.y-.5,1,true,12,-9);
+          burst(p.x+.5,p.y,'steam');
+        }else{
+          burst(p.x,p.y,'steam');glints(p.x,p.y);
+          playWorldEffect('drillOverheat',p,.62);
+        }
+      }
     }
     saveStory();
     previous?.dispose();
@@ -3430,7 +3441,15 @@ async function start() {
       }
       if(reveal.current){
         const shot=reveal.step();
-        if(shot.kind==='crate'){
+        if(shot.kind==='result')game.island?.moveRigging(STEP);
+        if(shot.kind==='wharf'){
+          if(game.island?.advanceFuse(game,STEP)){
+            audio.playEffect('grenade',.8);
+            flashImpact(shot.x,shot.y,2);
+            for(let i=0;i<5;i++)burst(shot.x,shot.y+i-2,'wood');
+            audio.puzzle('solved');
+          }
+        }else if(shot.kind==='crate'){
           const before=game.crateGateLift;
           if(shot.tick===shot.travel && before<1)audio.playEffect('gateCreak');
           if(shot.tick>=shot.travel)game.raiseCrateGate();
@@ -3494,6 +3513,7 @@ async function start() {
       const releasing=game.flood?.released,quenched=game.flood?.stopped;
       const cooled=game.cave.cooled;
       const islandOpen=game.island?.open,islandStage=game.island?.stage,plunge=game.island?.plunge;
+      const shieldBefore=game.island?.shieldBroken,kegBefore=game.island?.barrel;
       const plateWasPressed=game.cratePlatePressed;
       const ridingCable=game.zipline;
       const cart=game.goldshaft?.carts.riding;
@@ -3549,6 +3569,16 @@ async function start() {
       }
       if(game.island) {
         const {id,stage,open,blast,volleyX}=game.island;
+        if(id===200)for(const log of game.driftwood){
+          if(log.load>.18 && log.load<=.18+STEP){
+            playWorldEffect('gateCreak',log,.37);
+            ripples.add(log.x-1,25,1,time);ripples.add(log.x+1,25,1,time);
+          }
+        }
+        if(id===203 && !shieldBefore && game.island.shieldBroken){
+          burst(27.5,31,'wood');playWorldEffect('woodThud',{x:27.5,y:31},.9);
+        }
+        if(id===212 && kegBefore && !game.island.barrel)splash(51,25,1,true,4,-13);
         if(volleyX && Math.abs(priorPosition.x-volleyX)<14) {
           playWorldEffect('landHard',{x:volleyX,y:28},.75);
           flashImpact(volleyX,28,.8);
@@ -3577,13 +3607,23 @@ async function start() {
           }
         } else if(!islandOpen && open && blast) {
           playWorldEffect('grenade',blast);
-          confirmResult('blast',blast);
+          if(id===212)audio.puzzle('solved');
+          else confirmResult('blast',blast);
           flashImpact(blast.x,blast.y,2);
-          for(let i=0;i<5;i++)burst(blast.x,blast.y+i-2,'earth');
+          for(let i=0;i<5;i++)burst(blast.x,blast.y+i-2,id===212?'wood':'earth');
+        } else if(id===212 && stage===2 && islandStage===1){
+          flashImpact(61,28,2);
+          playWorldEffect('grenade',{x:61,y:28});
+          for(let i=0;i<5;i++)burst(61,27+i,'wood');
+          if(blast)showResult('wharf',blast,'wharf');
         } else if(stage!==islandStage || (!islandOpen && open)){
           if(id===209 && stage!==islandStage)playWorldEffect('hookPlink');
+          else if(id===211 || id===207 || id===201 && !open)playWorldEffect('chain',priorPosition,.8);
+          else if(id===213 || id===204)playWorldEffect('waterExit',priorPosition,.7);
           else playWorldEffect('plateClick');
-          if(id!==218)audio.puzzle(open?'solved':'progress',game.inWater);
+          if(id===207)confirmResult('wreck',{x:40,y:25});
+          else if(id===201 && !open)confirmResult('net',{x:36,y:32});
+          else if(id!==218)audio.puzzle(open?'solved':'progress',game.inWater);
         }
       }
       if(river && !game.dead){
@@ -5422,7 +5462,7 @@ async function start() {
     arrivalBlink.update(arrival,renderX,renderY+.06);
     const storyIndex=game===cottagePreview?.game ? 0 : storySave?.chapter ?? 0;
     storyVisuals.update(chapter,storyIndex,chapter ? introTime : null,portalGlimpseTime,
-      portalReady(),time,Math.sin(departure*Math.PI),game.crateGateLift,game.duel,family?.elapsed,hookAscent(p.y),entrance?.act==='wizard' ? entrance.pose : 0);
+      portalReady(),time,Math.sin(departure*Math.PI),game.crateGateLift,game.duel,family?.elapsed,hookAscent(p.y),entrance?.act==='wizard' ? entrance.pose : 0,game.simulationTime,game.crateOnPlate);
     storyVisuals.family(family,p);
     cottage.root.visible=!!game.expedition && Math.abs(camera.position.x-145)<halfWidth+11 && Math.abs(camera.position.y-CAMERA_LIFT-floorY)<halfHeight+8;
     if(cottage.root.visible){

@@ -1,7 +1,7 @@
 // A cutaway owns the camera for a fixed number of physics ticks. The caller
 // advances only the visible mechanism, never enemies, oxygen or the player.
 type Point={x:number;y:number};
-export type RevealKind='crate'|'drain'|'result';
+export type RevealKind='crate'|'drain'|'result'|'wharf';
 type Shot=Point & {kind:RevealKind;tick:number;travel:number;hold:number};
 
 // A bouncing crate or a wave rocking a floating gate is still one activation.

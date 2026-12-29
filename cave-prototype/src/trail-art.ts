@@ -301,7 +301,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
     if(jungle.slug==='temple') plant('torch',[[61.7,30],[69.5,30],[73.8,40]]);
   }
   const dunes=chapter.level.desert;
-  const animateDesert=dunes && desertArt(root,dunes,chapter.level.ladders);
+  const animateDesert=dunes && desertArt(root,dunes,chapter.level.ladders,anchors);
   const landmark=jungle && jungleLandmarks(root,jungle.id);
   const island=chapter.level.island;
   if(island && ![200,208,215,217,218].includes(island.id))

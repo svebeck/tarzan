@@ -185,6 +185,7 @@ export function storyArt(texture:T.Texture) {
   root.add(gate);gate.add(plate,gateDoor);
   part(plate,0x443c2e,0,.03,0,1.95,.11,.73);
   part(plate,0xb99353,0,.105,.06,1.66,.08,.56);
+  const catches=[-1,1].map(side=>part(plate,0xe9a343,side*.48,.18,.19,.16,.34,.28));
   const plateLight=glow(texture,0xf5c071,2.4,.61,0,.11,.31,.52);plate.add(plateLight);
   const gateBars=[-.32,0,.32].map(x=>part(gateDoor,0x564f55,x,0,0,.19,1,.42));
   const gateStraps=Array.from({length:3},()=>part(gateDoor,0x987551,0,0,.20,.89,.16,.12));
@@ -483,7 +484,7 @@ export function storyArt(texture:T.Texture) {
     }
   }
 
-  return {root,garden,morning,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1,hookAscent=false,arrival=0) {
+  return {root,garden,morning,lostGear,speech,family,portal:portal.group,update(chapter:StoryChapter|null,index:number,intro:number|null,portalGlimpse:number|null,ready:boolean,time:number,playerFlare:number,gateLift:number,duel:WizardDuel|null,familyTime=-1,hookAscent=false,arrival=0,simulationTime=0,crateOnPlate=false) {
     speech.text='';
     root.visible=!!chapter;
     if(court) court.group.visible=false;
@@ -503,7 +504,7 @@ export function storyArt(texture:T.Texture) {
       }
       return;
     }
-    lostGear.update(chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
+    lostGear.update(index===27 || index===28 ? simulationTime : chapter.mountain===0 && intro!==null ? intro-MOUNTAIN_GEAR_LOSS : null);
     const lesson=chapter.movementLesson;
     lessonCue.visible=!!lesson && intro===null && !hookAscent;
     if(lesson) {
@@ -517,6 +518,10 @@ export function storyArt(texture:T.Texture) {
       const {x,y,height}=mechanism.tiles;
       const lift=T.MathUtils.smoothstep(gateLift,0,1);
       plate.position.set(mechanism.plate.x,mechanism.plate.y-.048*lift,1.16);
+      for(const clamp of catches){
+        clamp.visible=!!mechanism.catchOffering && crateOnPlate;
+        clamp.position.y=.12+lift*.2;
+      }
       plateLight.material.color.setHex(gateLift>0 ? 0x8feb87 : 0xf5c071);
       const remaining=height*(1-lift);
       gateDoor.visible=remaining>.14;

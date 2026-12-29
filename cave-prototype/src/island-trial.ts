@@ -1,11 +1,11 @@
 import type {Game} from './game.ts';
 import {WIDTH} from './generator.ts';
 
-type Craft='net'|'raft'|'skiff'|'rib'|'lift'|'ferry'|'sloop'|'mast'|'sail'|'dinghy'|'plank'|'spar';
+type Craft='net'|'raft'|'skiff'|'rib'|'lift'|'ferry'|'sloop'|'mast'|'sail'|'dinghy'|'plank'|'spar'|'switch';
 type Platform={kind:Craft;x:number;y:number;base:number;width:number;hearts:number;timer:number};
 // Only required mechanisms gate the exit. A ride, lure or shield can help
 // with a crossing without being the only way to complete it.
-const requiredMechanisms=new Set([203,204,207,211,212,213,216]);
+const requiredMechanisms=new Set([203,204,216]);
 export const powderDock={left:35,right:64};
 export const falls={dock:16.5,top:39,lip:63,pool:25};
 const escapeMooring=73.45;
@@ -28,6 +28,13 @@ export class IslandTrial {
   timer=0;
   bootsOff=false;
   barrel=0;
+  shieldBroken=false;
+  diverted=false;
+  get wharfFuse(){return this.id===212 && this.stage===2 ? Math.min(1,this.timer/.85) : 0;}
+  get gateRows(){return Math.floor(this.gateLift*8);}
+  get gateLift(){return this.id===211 && this.open ? Math.min(1,this.timer/.68) : 0;}
+  get discarded(){return this.id===212 && !this.diverted && this.barrel>42;}
+  get kegY(){return this.discarded ? 33.6-Math.max(0,this.barrel-48)**2 : barrelHeight(this.barrel);}
   volleyX?:number;
   private readonly raisedAt:(number|undefined)[]=[];
   readonly broadsideBalls:(number|undefined)[]=[];
@@ -158,7 +165,8 @@ export class IslandTrial {
         case 203:return 'The dock is draining! Go through the low passage under the sluice.';
         case 204:return 'Swim up through the broken plug. The blowhole will lift you over the lip.';
         case 207:return 'Ballast released! Climb the wooden ribs as the wreck rises.';
-        case 211:return 'Boots stowed. Swim up the sheltered shaft and climb out.';
+        case 211:return 'Follow the current under the grate and climb out on the right.';
+        case 213:return 'Ride the bubbles. Steer right at the top or grab the ladder.';
         case 215:return 'The key below deck unlocks the cabin above the skylight.';
         case 218:return 'Take the jet pack on the right. Fly around the stern to the upper portal.';
         default:return requiredMechanisms.has(this.id) ? 'The portal is open!' : 'Head for the portal.';
@@ -170,7 +178,8 @@ export class IslandTrial {
     if(this.id===205 && this.stage)return 'Swim under the reef. Hold Down to dive and Up to surface.';
     if(this.id===209 && this.stage)return 'Board the ferry to the right of the bell. Wait for it to return if you miss.';
     if(this.id===210 && this.stage)return 'Hold Up at the mast, then jump onto the red sail as it passes.';
-    if(this.id===212 && this.stage)return 'The barrel is rolling down the ramp. Head for the last pier.';
+    if(this.id===212 && this.stage)return 'The next barrel will roll down the ramp. Wait for the blast.';
+    if(this.id===212 && this.discarded)return 'Jump to the brass switch. Another keg is on its way.';
     if(this.id===214 && this.stage)return 'Stay left of the barricade. Cross after the bright gunports fire.';
     return '';
   }
@@ -181,7 +190,14 @@ export class IslandTrial {
   current({x,y}:{x:number;y:number},inWater:boolean,vertical:number,dt:number,vx:number,vy:number) {
     // Surface gusts, periodic undertow and the pressure jet use the same
     // collision controller as swimming. Never teleport across a reef.
-    if(this.id===211 && x>17 && x<51 && y>24.9)vx=Math.max(-7,vx-44*dt);
+    if(this.id===211){
+      if(x>17 && x<51 && y>24.9)vx=this.open?Math.min(7,vx+44*dt):Math.max(-7,vx-44*dt);
+      if(inWater && x>51 && x<63 && y<26){
+        if(!this.open)vx-=dt*12;
+        else if(this.gateLift>.55)vx=Math.min(8,vx+dt*34);
+      }
+    }
+    if(this.id===213 && this.open && x>=57 && x<61.99 && y<37.8)vy=Math.max(vy,11);
     if(this.id===213 && !this.open && inWater && Math.sin(this.time*1.35)>.66)vx-=dt*46;
     if(this.id===204 && this.open && x>39 && x<43 && y>24 && y<41)vy=Math.max(vy,10);
     if((this.id===204 || this.id===205) && inWater && vertical<0)vy=-4;
@@ -190,11 +206,28 @@ export class IslandTrial {
   get blast() {
     switch(this.id) {
       case 203:return {x:36,y:30};
-      case 212:return {x:61,y:28};
+      case 212:return {x:72.5,y:29};
       case 216:return {x:90,y:35};
     }
   }
   get missedSwitch() {return this.id===216 && !this.open && this.barrel>=(this.stage ? 90 : 51) && this.stage<2;}
+
+  advanceFuse(g:Game,dt:number){
+    if(this.id!==212 || this.stage!==2 || this.open)return;
+    this.timer+=dt;
+    if(this.wharfFuse===1){
+      this.open=true;
+      g.cave.openGate(72,27,8);
+      return true;
+    }
+  }
+
+  // Advance only the visible hardware while a reveal holds the player still.
+  moveRigging(dt:number){
+    if(this.id===201 && this.stage)this.pads[0].y=glide(this.pads[0].y,27,dt*4);
+    if(this.id===207 && this.open)for(const [i,rib] of this.pads.entries())
+      rib.y=glide(rib.y,27+i*1.95,dt*(1+i*.58));
+  }
 
   update(g:Game,ride:unknown,vertical:number,dt:number):'cannon'|undefined {
     const {x,y}=g.player.translation();
@@ -205,7 +238,7 @@ export class IslandTrial {
       case 201: {
         const crab=g.monsters[0];
         if(!crab.hearts || (crab.attackTime ?? 0)>=crab.rules.windup && Math.abs(crab.x-24)<2.1)this.stage=1;
-        if(this.stage)first.y=glide(first.y,27,dt*4);
+        this.moveRigging(dt);
         if(ride===first && this.stage)this.open=true;
         break;
       }
@@ -215,6 +248,11 @@ export class IslandTrial {
         break;
       case 203: {
         const impact=g.monsters[0].cannon?.impact;
+        if(!this.shieldBroken && (!c.solid[27+30*WIDTH] || !c.solid[27+31*WIDTH] ||
+            impact && Math.abs(impact.x-28)<.4 && impact.y>30)){
+          this.shieldBroken=true;
+          c.openGate(27,30,2);
+        }
         if(!this.open && (!c.solid[23+30*WIDTH] || impact && Math.abs(impact.x-23.5)<1.2 && impact.y>29)) {
           this.open=true;
           c.openGate(23,30,1);
@@ -252,7 +290,7 @@ export class IslandTrial {
         break;
       case 207:
         if(!c.solid[28+26*WIDTH] || !c.solid[29+26*WIDTH])this.open=true;
-        if(this.open)for(const [i,rib] of p.entries())rib.y=glide(rib.y,27+i*1.95,dt*(1+i*.58));
+        this.moveRigging(dt);
         break;
       case 208:
         for(const [i,lift] of p.entries()) {
@@ -297,27 +335,47 @@ export class IslandTrial {
         break;
       }
       case 211:
-        if(g.owned.has('gravityBoots') && vertical>0 && near(59,19,2.2))this.bootsOff=this.open=true;
+        if(!this.open && g.owned.has('gravityBoots') && vertical>0 && near(59,19,2.2))
+          this.bootsOff=this.open=true;
+        if(this.open && this.gateLift<1){
+          const before=this.gateRows;
+          this.timer+=dt;
+          const rows=this.gateRows-before;
+          if(rows)c.openGate(62,18+before,rows);
+        }
         break;
       case 212:
         for(const plank of p) {
+          if(plank.kind!=='plank')continue;
           if(ride===plank || plank.timer)plank.timer+=dt;
           if(plank.timer>.71)plank.y=glide(plank.y,24,dt*4.4);
           if(plank.timer>4){plank.timer=0;plank.y=plank.base;}
         }
         if(this.open)break;
+        if(this.stage===2){
+          this.advanceFuse(g,dt);
+          break;
+        }
+        // A missed keg rolls off the end of the upper track. The switch
+        // stays latched for the next one, even if pressed after the fork.
+        if(p.some(pad=>pad.kind==='switch' && ride===pad))this.stage=1;
         if(x>17 && !this.barrel)this.barrel=14;
         if(!this.barrel)break;
-        if(near(44,34,2.2) && this.barrel<42)this.stage=1;
+        if(this.barrel<=42)this.diverted=!!this.stage;
         this.barrel+=dt*4.8;
-        if(!this.stage && this.barrel>48)this.barrel=0;
+        if(!this.diverted && this.barrel>51){this.barrel=0;break;}
         if(this.barrel>=61) {
-          this.open=true;
+          this.stage=2;
           for(let u=59;u<65;u++)c.openGate(u,24,9);
-        } else if(near(this.barrel,barrelHeight(this.barrel),.92))return 'cannon';
+          // The mounted gun goes down with its platform before the camera follows the fuse.
+          for(const gun of g.monsters)if(gun.kind==='gunner' && gun.x>=59 && gun.x<65){
+            gun.cannon?.clear();
+            gun.setSummoned(false);
+          }
+        } else if(near(this.barrel,this.kegY,.92))return 'cannon';
         break;
       case 213:
-        if(vertical>0 && x>57 && x<62 && y<23)this.bootsOff=this.open=true;
+        if(x>=57.6 && x<61 && y<21)this.bootsOff=this.open=true;
         break;
       case 214: {
         let struck=false;

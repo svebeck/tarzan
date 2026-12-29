@@ -74,7 +74,7 @@ export class Crates {
   }
 
   grab(crate:Crate) {
-    if(this.carried || crate.burnRemaining>0 || !this.active.has(crate.collider.handle)) return false;
+    if(this.carried || !crate.body.isDynamic() || crate.burnRemaining>0 || !this.active.has(crate.collider.handle)) return false;
     this.carried=crate;
     crate.collider.setEnabled(false);
     crate.body.setEnabled(false);
@@ -82,7 +82,7 @@ export class Crates {
   }
 
   strike(crate:Crate,player:RAPIER.RigidBody) {
-    if(crate.burnRemaining>0 || !this.active.has(crate.collider.handle)) return false;
+    if(!crate.body.isDynamic() || crate.burnRemaining>0 || !this.active.has(crate.collider.handle)) return false;
     const p=player.translation(),box=crate.body.translation();
     const dx=box.x-p.x,dy=box.y-p.y+AIM_BELOW_CENTER,distance=Math.hypot(dx,dy);
     if(distance<=.001 || this.target(player,{x:dx/distance,y:dy/distance},'pickaxe')!==crate)

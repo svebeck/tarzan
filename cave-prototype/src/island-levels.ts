@@ -92,10 +92,10 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       break;
     }
     case 203:
-      objective='Stand left of the powder keg to bait a shot. Or break its wooden fuse with the pickaxe.';
+      objective='Let the first shot break the shield. Stay left of the keg for another shot, or pick through the fuse.';
       beach(4,16,30);start(30);supply('pickaxe',11,30);
       reef([[16,22],[22,15],[27,14],[35,19]]);
-      deck(16,35,30,2);deck(23,24,31);guard('gunner',32,30);
+      deck(16,35,30,2);deck(23,24,31);deck(27,28,32,2);guard('gunner',32,30);
       block(powderDock.left,39,12,39);block(39,59,12,25);block(59,powderDock.right,12,34);
       for(let y=25;y<33;y++)water.fill(1,39+y*WIDTH,59+y*WIDTH);
       deck(44,55,35);deck(64,67,25);deck(67,68,26,2);deck(68,77,27,3);exit(74,27);
@@ -162,36 +162,54 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       reef([[54,12],[59,18],[62,18],[66,15],[70,16],[75,12]]);
       break;
     case 210:
-      objective='Ride the blue boat. Jump from its mast to the passing red sail. A dinghy circles below.';
+      objective='Ride the blue boat. Jump from its mast to the passing red sail. Swimmers can climb the low jetty and jump up the steps.';
       deck(4,15,27,2);start(27);
       reef([[17,12],[26,18],[31,18],[38,14],[46,15],[51,20],[54,20],[63,13],[70,12]]);
       ladder(18,26,31);ladder(15.7,12,27);island.pad('sloop',18,26,9);island.pad('mast',18,31,2.4);
       island.pad('sail',70,33,8);island.pad('dinghy',30,25.4,5);
-      deck(72,87,32,2);ladder(71.3,12,32);exit(82,32);
+      deck(72,75,26);deck(75,78,29);deck(78,87,32,2);
+      ladder(71.3,12,26);exit(84,32);
       break;
     case 211:
       objective='Take the gravity boots. Walk under the headwind to the brass release wheel. Press Up there.';
       beach(4,17);supply('gravityBoots');ladder(17.7,18,26);block(17,69,12,18);
-      for(const [x,h] of [[22,20],[30,19],[38,20],[47,20]])block(x,x+4,18,h);
-      block(51,56,21,30);block(65,69,18,31);ladder(64.3,18,31);
+      for(const [x,h] of [[22,20],[30,19],[38,20],[47,20]]){
+        block(x,x+4,18,h);
+        if(h>19)block(x-1,x,18,h-1);
+      }
+      block(51,56,21,30);
+      // The winch draws the lower eight rows up into a stone gatehouse.
+      block(62,63,18,31);block(65,69,18,31);ladder(64.3,18,31);
+      block(51,52,21,23,M.Air);block(55,56,21,22,M.Air);
+      block(56,58,27,29);block(57,61,28,29);block(61,62,26,30);
       deck(69,78,31);exit(75,31);
       break;
     case 212:
-      objective='Step on the yellow diverter before the barrel rolls past. Break the gunner’s braces.';
+      objective='Jump onto the brass switch above the fork. Divert a keg down the ramp to smash the gate.';
       beach(4,15,33);start(33);deck(15,27,33);ladder(27.7,12,33);ladder(39.3,12,33);
       reef([[15,21],[21,19],[26,12],[31,12],[35,15],[38,12],[41,12],[50,20],[55,18],[60,20],[66,12]]);
       for(let i=0;i<5;i++)island.pad('plank',27.5+i*3,33,3.3);
-      deck(40,49,33);deck(59,65,33);block(60,62,24,32,M.Wood);
+      deck(40,49,33);ladder(49.7,12,33);
+      island.pad('switch',44.5,36,3.8);
+      deck(59,65,33);block(60,62,24,32,M.Wood);
+      block(72,73,27,35);
       guard('gunner',62,33);deck(68,79,27,2);ladder(67.3,12,27);exit(76,27);
       break;
     case 213:
-      objective='Walk the teeth in gravity boots. In the last chimney press Up to shed the weight and swim.';
+      objective='Jump over the reef in gravity boots. Step into the bubbling vent and ride it to the high pier.';
       beach(4,14);supply('gravityBoots');block(14,69,12,17);
       for(const x of [18,31,44]) {
-        block(x,x+4,20,37);block(x+4,x+10,29,37);
-        block(x+6,x+9,17,19);block(x+7,x+8,19,20);
+        // Offset overhangs leave headroom over the three running jumps.
+        const crown=x===31?41:x===18?36:38;
+        ridge([[x-1,24],[x,20],[x+2,20],[x+4,25],[x+8,30],[x+11,34]],
+          (u,h)=>block(u,u+1,h,crown));
+        ridge([[x-1,crown-4],[x+3,crown+1],[x+7,crown-1],[x+11,crown-4]],
+          (u,h)=>block(u,u+1,h,crown+1,M.Air));
+        reef([[x+4,17],[x+6,19],[x+7,20],[x+8,19],[x+10,17]]);
       }
       block(53,57,20,37);block(62,67,17,37);deck(67,76,37);
+      block(53,54,20,22,M.Air);block(56,57,20,23,M.Air);
+      block(53,55,34,37,M.Air);block(55,56,36,37,M.Air);
       ladder(61.3,23,37);exit(73,37);
       break;
     case 214:
@@ -234,7 +252,7 @@ export function islandLevel(id:number,name:string,gear:readonly Upgrade[]):Story
       beach(4,16);supply('grapple');ladder(16.7,12,26);
       reef([[20,12],[28,19],[33,18],[38,12],[41,12],[47,17],[52,17],[59,12],[69,12],[77,19],[86,16]]);
       for(let i=0;i<7;i++)island.pad('spar',19+i*7,27+i*.42,4.2);
-      ladder(18,12,26);ladder(39,12,27);ladder(60,12,28);
+      ladder(39,12,27);ladder(60,12,28);
       island.pad('dinghy',20,25.25,6);
       deck(68,83,38,2);deck(65,68,41,2);ladder(67.3,12,34);exit(79,38);
       break;

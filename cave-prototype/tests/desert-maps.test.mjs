@@ -288,8 +288,37 @@ test('the oasis heals and has a swimmable passage under the arch',t=>{
   place(g,40,20.8);
   for(let i=0;i<170;i++) g.step(i>70?1:0);
   assert.equal(g.hearts,MAX_HEARTS);
-  assert.ok(g.hasKey && g.trailLocked);
+  assert.ok(!g.hasKey && g.trailLocked,'the upper swim no longer collects the key');
+});
+
+for(const east of [false,true])test('Hidden Oasis · retrace the submerged shrine via the '+(east?'east':'west')+' shaft',t=>{
+  const id=244,c=storyChapter(id,maps.find(m=>m.id===id).gear);
+  const g=new Game(undefined,c.level),p=()=>g.player.translation();
+  t.after(()=>g.dispose());
+  function until(check,axis=1,vertical=0){
+    for(let i=0;i<450&&!check();i++){
+      if(p().x>62 && i%18===0)g.strikeMonster({x:1,y:0},'pickaxe',true);
+      g.step(axis,{vertical,swim:vertical>0});
+    }
+    assert.ok(check(),String(check)+' '+JSON.stringify(p()));
+  }
+  until(()=>p().x>=15.5);g.jump();until(()=>p().x>=24);
+  g.jump();until(()=>p().x>=48);
+  until(()=>p().y<17,0,-1);
+  assert.ok(!g.hasKey && g.inWater);
+  until(()=>g.hasKey,-1);
   assert.equal(g.keysCarried,1);
+  until(()=>p().x>=(east?56.9:49.9));
+  until(()=>p().y>(east?26.75:20.8),0,1);
+  if(!east){
+    until(()=>p().x>=57);
+    until(()=>p().y>26.75,0,1);
+  }
+  g.jump();until(()=>p().x>=73.45);
+  g.jump();until(()=>p().x>=88);
+  until(()=>p().y>26.75,0,1);g.jump();
+  until(()=>atStoryPortal(c,p()));
+  assert.ok(!g.dead && !g.respawns && g.keyDoor.unlocked && !g.trailLocked);
 });
 
 test('a ladder descends into the first tomb without fall damage',t=>{
@@ -300,7 +329,7 @@ test('a ladder descends into the first tomb without fall damage',t=>{
   assert.ok(g.trailLocked && g.key.x>60);
 });
 
-test('Tomb of the Twins leads through the sand and across the oil to a real key door',t=>{
+for(const drain of [false,true])test('Tomb of the Twins · '+(drain?'drain the east trench':'time the oil jets')+' and unlock the exit',t=>{
   const chapter=storyChapter(245,['pickaxe']),game=new Game(undefined,chapter.level);
   t.after(()=>game.dispose());
   const p=()=>game.player.translation();
@@ -319,11 +348,25 @@ test('Tomb of the Twins leads through the sand and across the oil to a real key 
   reach(()=>p().x>=22,170);
   reach(()=>p().y<15,220,0,{vertical:-1});
   assert.ok(game.trailLocked && !game.keyDoor.unlocked);
+  if(drain){
+    reach(()=>p().x>=37.5,240);
+    assert.ok(game.machinery.use(game));
+    const time=game.simulationTime;
+    reach(()=>game.machinery.preview?.pan>.95,65,0);
+    assert.equal(game.machinery.preview.x,52.5);
+    reach(()=>game.desert.oil[0].drain>.35,80,0);
+    assert.ok(game.desert.oil[0].drain<1);
+    reach(()=>!game.machinery.busy,120,0);
+    assert.equal(game.simulationTime,time);
+    assert.equal(oilState(game.desert.oil[0],3),'dry');
+  }
   reach(()=>p().x>=39.7,240);
   reach(()=>p().x>45,300,1,{vertical:-1},true);
   reach(()=>p().x>=46.8,100);
   const [oil]=game.desert.oil;
-  reach(()=>(game.simulationTime+oil.phase)%5.5<.3,350,0);
+  // Cross during the burn phase if the player has emptied the trench.
+  const phase=()=>(game.simulationTime+oil.phase)%5.5;
+  reach(()=>drain ? phase()>3.8 && phase()<3.9 : phase()<.3,350,0);
   reach(()=>game.hasKey,440);
   assert.ok(game.trailLocked && !game.keyDoor.unlocked);
   reach(()=>atStoryPortal(chapter,p()),280);
@@ -443,6 +486,53 @@ test('lowering the offering by one tile opens the gate without breaking the box'
   for(let i=3;i>=0;i--) g.cave.breakTile(sand-i);
   for(let f=0;f<90;f++) g.step(0);
   assert.ok(g.crateOnPlate && g.crateGateOpen);
+});
+
+test('The Last Offering · a smashed crate returns and the catch works while running',t=>{
+  const g=play(t,196),p=()=>g.player.translation();
+  g.sarcophagi.random=()=>1;
+  for(let i=0;i<240 && p().x<28.25;i++)g.step(1);
+  const [box]=g.crates.active.values();
+  assert.ok(g.crates.strike(box,g.player));
+  for(let i=0;i<45;i++)g.step(-1);
+  const [replacement]=g.crates.active.values();
+  assert.ok(replacement && replacement!==box);
+  for(let i=0;i<200 && !g.crateOnPlate;i++){
+    const target=g.digTarget(1,0,'shovel',true);
+    if(target && !g.digCooldown)g.dig(target.x,target.y,'shovel',{x:1,y:0},true);
+    g.step(1);
+  }
+  assert.ok(g.crateOnPlate);
+  assert.ok(!g.crates.strike(replacement,g.player));
+  for(let i=0;i<40;i++)g.step(1);
+  assert.equal(g.crateGateLift,1);
+});
+
+for(const ambush of [false,true])test('The Last Offering · cross the secured crate '+(ambush?'during an ambush':'in a quiet gallery'),t=>{
+  const chapter=storyChapter(196,maps.find(m=>m.id===196).gear);
+  const g=new Game(undefined,chapter.level),p=()=>g.player.translation();
+  t.after(()=>g.dispose());
+  g.sarcophagi.random=()=>ambush?0:1;
+  for(let x=26;x<=29;x++){
+    for(let i=0;i<300 && p().x<x-.7;i++)g.step(1);
+    for(let i=0;i<60 && g.cave.solid[26*WIDTH+x];i++){
+      const target=g.digTarget(1,0,'shovel',true);
+      if(target && !g.digCooldown)g.dig(target.x,target.y,'shovel',{x:1,y:0},true);
+      g.step(0);
+    }
+    for(let i=0;i<25;i++)g.step(0);
+  }
+  for(let i=0;i<90;i++)g.step(0);
+  assert.ok(g.crateOnPlate && g.crateGateLift===1);
+  const [box]=g.crates.active.values();
+  assert.ok(!g.crates.grab(box));
+  for(let i=0;i<600&&!atStoryPortal(chapter,p());i++){
+    if(i%18===0)g.strikeMonster({x:1,y:0},'pickaxe',true);
+    if(g.grounded && p().x>29 && p().x<32)g.jump();
+    g.step(1);
+    assert.ok(g.crateOnPlate && g.crateGateLift===1,'offering moved after the altar latched');
+  }
+  assert.ok(atStoryPortal(chapter,p()) && !g.respawns && !g.dead,JSON.stringify(p()));
 });
 
 test('the pharaoh counters the third drill hit and resets the count on respawn',t=>{

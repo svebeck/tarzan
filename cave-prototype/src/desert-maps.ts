@@ -7,11 +7,13 @@ import type {Ladder} from './woodlands.ts';
 
 type Basin={left:number;right:number;y:number};
 export type DustDevil={x:number;y:number;height:number;sway:number};
-export type Oil=Basin & {phase:number};
+export type Oil=Basin & {phase:number;drain?:number};
 export type Seal={x:number;y:number};
 export type Leap={direction:1|-1;lip:number;top:number;left:number;right:number;y:number;restart:number;restartY?:number;takeoff:number};
 export type DesertPlan={
+  id:number;
   jumps?:Leap[];
+  spans?:[number,number,number][];
   backRidge?:[number,number][];
   seal?:Seal;
   markers?:[number,number,'down'][];
@@ -41,7 +43,7 @@ export const duneChapters=[
   {id:193,name:'The Three Hoppers',objective:'Recover the drill in the middle hopper. Bore east through the obsidian for the key.'},
   {id:194,name:'The Sunken Court',objective:'Swim through the flooded court. Surface in the air pocket before the last dive.'},
   {id:195,name:'The Dry Canal',objective:'Double-tap Down to roll. Jump uphill at the arrows. Ride the wind and race back over the oil.'},
-  {id:196,name:'The Last Offering',objective:'Lower the offering onto the buried plate. Dig the sand out from under the crate.'},
+  {id:196,name:'The Last Offering',objective:'Dig the sand from beneath the crate. If it slips away, break it for another offering.'},
   {id:197,name:'Valley of Kings',objective:'Drop through the royal terraces. Catch the wind at the valley floor to reach the crown.'},
   {id:198,name:'Tomb of the Sun',objective:'Defeat the pharaoh. Dodge his counterattack when he guards against the drill.'}
 ] as const;
@@ -51,8 +53,8 @@ export const desertMaps=[
   {id:241,after:184,name:'Scorpion Pass',objective:'Watch the raised stingers. Dig under the guard tower for the key.'},
   {id:242,after:187,name:'The Wind Steps',objective:'Ride the whirlwinds up. Steer out near the top to reach the next ledge.'},
   {id:243,after:190,name:'The Black Wells',objective:'Watch for sparks. Snatch the key between flare-ups and drop into the spring if you catch fire.'},
-  {id:244,after:192,name:'The Hidden Oasis',objective:'Bathe in the oasis to restore hearts. Dive under the arch to find the key.'},
-  {id:245,after:195,name:'Tomb of the Twins',objective:'Descend the west ladder. Dig through the sand and find the key to the east tomb door.'},
+  {id:244,after:192,name:'The Hidden Oasis',objective:'Dive beneath the arch. Follow the lower passage left to the key.'},
+  {id:245,after:195,name:'Tomb of the Twins',objective:'Throw the west lever to drain the oil, or time the flames. The key lies east.'},
   {id:246,after:197,name:'Temple of the Four Winds',objective:'Climb the temple on four winds. Turn left at the second gust, then cross the high gallery.'}
 ] as const;
 export type DesertMap=typeof desertMaps[number]|typeof duneChapters[number];
@@ -61,6 +63,7 @@ export function windCenter(w:DustDevil,seconds:number) {
   return w.x+w.sway*Math.sin(seconds*1.35+w.x);
 }
 export function oilState(oil:Oil,seconds:number) {
+  if(oil.drain===1)return 'dry';
   const phase=(seconds+oil.phase)%5.5;
   return phase<2.8?'cool':phase<3.8?'sparks':'fire';
 }
@@ -70,7 +73,7 @@ export function within(b:Basin,x:number,foot:number,depth:number,above=0) {
 
 export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryChapter {
   const solid=new Uint8Array(WIDTH*HEIGHT),water=new Float32Array(solid.length);
-  const desert:DesertPlan={sand:[],oil:[],winds:[],springs:[],ruins:[]};
+  const desert:DesertPlan={id:map.id,sand:[],oil:[],winds:[],springs:[],ruins:[]};
   const patrols:Patrol[]=[],ladders:Ladder[]=[];
   const level:AuthoredLevel={layout:{solid,water,lava:water.slice()},spawn:{x:8.5,y:26.81},
     leftBoundary:5,startingGear,pickups:[],crates:[],desert,patrols,ladders};
@@ -133,9 +136,15 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
     if(!startingGear.includes('roll')) level.pickups.push({kind:'roll',x:10,y:level.spawn.y});
     const jumps:Leap[]=[];
     desert.jumps=jumps;
+    const spans:[number,number,number][]=[];
+    desert.spans=spans;
+    function span(left:number,right:number,y:number){
+      rect(left,right,y-3,y);
+      spans.push([left,right,y]);
+    }
     function lane(direction:1|-1,platforms:[number,number,number][]) {
       for(const [i,[left,right,y]] of platforms.entries()) {
-        rect(left,right,y-3,y);
+        span(left,right,y);
         if(!i) continue;
         const [l,r,top]=platforms[i-1];
         const lip=direction>0?r:l;
@@ -146,9 +155,9 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
     }
     if(descent) {
       lane(1,[[4,23,49],[47,58,48],[82,92,47]]);
-      rect(92,97,29,32);
+      span(92,97,32);
       lane(-1,[[75,91,32],[40,52,32],[10,20,31]]);
-      rect(4,10,11,14);
+      span(4,10,14);
       lane(1,[[11,25,14],[47,61,14],[82,97,13]]);
       pool(92,97,32,34);pool(4,10,14,16);
       rect(91,92,29,34);rect(10,11,11,16);
@@ -168,7 +177,7 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
   switch(map.id) {
     case 180:
       // A single, shallow archaeology lesson. The last wagon spans the dig.
-      ruin(12,46,26,6);
+      ruin(31,46,26,6);
       rect(22,39,18,26);
       rect(24,37,20,24,M.Air);
       rect(26,29,20,26,M.Air);
@@ -299,10 +308,16 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       break;
     case 186:
       spring(19,79,5);
-      for(const [x,w,h] of [[25,4,27],[35,3,28],[44,6,26],[56,4,27],[67,5,28]]) {
+      // A sloping shelf at each bank gives swimmers a foothold. Keep both
+      // ladder shafts free all the way to the bottom.
+      for(const [x,h] of [[21,2],[22,1],[74,1],[75,2],[76,3]])
+        rect(x,x+1,21,21+h);
+      dunes([[11,26],[14,28],[17,26],[80,26],[85,26],[87,28],[90,26]]);
+      for(const [x,w,h] of [[25,4,27],[35,3,29],[44,6,27],[55,5,29],[67,5,27]]) {
         rect(x,x+w,21,h,M.Wood);
       }
-      for(const x of [30,39,51,61,73]) patrols.push({kind:'piranha',x:x+2,y:24,left:x,right:x+4});
+      for(const x of [30,39,50,61,72]) patrols.push({kind:'piranha',x:x+2,y:24,left:x,right:x+4});
+      for(const x of [34.3,54.3])climb(x,21,29);
       guard('cactus',83,84);
       break;
     case 187:
@@ -430,7 +445,7 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(26,33,26,27,M.Sand);
       rect(27,32,29,34);
       rect(43,44,26,34);
-      level.crateGate={plate:{x:29.5,y:26},crateHome,tiles:{x:43,y:26,height:8}};
+      level.crateGate={catchOffering:true,plate:{x:29.5,y:26},crateHome,tiles:{x:43,y:26,height:8}};
       ruin(15,59,26,8,true);
       desert.backRidge=[[10,25],[12,28],[13,32],[15,36],[20,38],[26,36],[50,36],[55,38],[59,36],[61,30],[64,25]];
       profile(solid,15,34,[9,8,5,4,2,1],M.Air);
@@ -445,6 +460,11 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
     case 197:
       rect(5,24,26,46);level.spawn.y=46.81;
       rect(24,34,26,42);rect(34,44,26,38);rect(44,53,26,34);rect(53,56,26,30);
+      for(const [lip,y] of [[24,46],[34,42],[44,38],[53,34],[56,30]]){
+        profile(solid,lip-3,y,[-1,-1,-2],M.Air);
+        profile(solid,lip-3,y-1,[-1,-1],M.Sand);
+        rect(lip-1,lip,y-3,y-2,M.Sand);
+      }
       guard('mummy',26,32,42);guard('scorpion',45,52,34);
       oil(57,63,2);
       wind(69,26,22,1.35);
@@ -457,6 +477,7 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       // Keep the original painted throne hall and wave triggers.
       rect(15,97,36,HEIGHT);rect(15,97,0,26);rect(27,32,26,29);
       rect(39,43,31,36);
+      profile(solid,15,36,[9,6,3,2,1],M.Air);
       // Keep the combat floor clear. Deep stepped bays frame the throne.
       for(const x of [18,46,74]) {
         rect(x,x+16,36,38,M.Air);rect(x+3,x+13,38,40,M.Air);
@@ -468,24 +489,30 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       for(let i=0;i<8;i++) patrols.push({kind:'mummy',summon:true,x:54+i*4,y:26,left:43,right:92});
       break;
     case 240:
-      sand(16,21);sand(25,31);sand(35,40);
+      sand(16,21);sand(24,32);sand(35,40);
+      // A low stepping stone gives a player who sinks a shorter first climb.
+      rect(21,24,25,26,M.Air);
+      rect(21,24,22,25);
       guard('scorpion',42,49);
       ruin(45,76,26,8);
-      for(const x of [51,61,71]) {
-        sand(x,x+6);
-        rect(x+7,x+10,26,27);
-      }
+      sand(51,58);sand(61,66);sand(71,79);
+      rect(58,61,26,28);rect(67,71,26,27);rect(79,81,26,27);
       key(69.5,27);
       guard('scorpion',81,88);
       break;
     case 241:
-      ruin(16,36,26,9);
+      ruin(26,36,26,9);
+      dunes([[9,26],[12,28],[14,28],[16,26]]);
+      profile(solid,25,26,[1,1],M.Bedrock);
+      profile(solid,32,26,[1],M.Bedrock);
       guard('scorpion',17,24);
       rect(27,32,26,28);
       guard('scorpion',28,31,28);
       rect(37,66,15,26);
       rect(38,44,17,26,M.Air);
       rect(38,44,23,26,M.Clay);
+      profile(solid,38,26,[-1,-1],M.Sand);
+      profile(solid,42,26,[-1,-1],M.Sand);
       rect(44,63,17,22,M.Air);
       rect(52,55,17,22,M.Sand);
       rect(62,65,17,26,M.Air);climb(63.5,17,26);
@@ -494,6 +521,8 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       guard('scorpion',55.8,61,17);
       key(61.5,17);
       rect(46,57,26,HEIGHT);
+      profile(solid,46,28,[10,6,4,1],M.Air);
+      profile(solid,53,28,[2,3,6,9],M.Air);
       dunes([[44,26],[46,28]]);
       dunes([[57,29],[59,27],[61,26]]);
       ruin(46,57,26,14);
@@ -533,9 +562,14 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       guard('scorpion',24,31);
       spring(35,62,6);
       rect(44,52,24,29);
-      for(let y=24;y<26;y++) water.fill(0,y*WIDTH+44,y*WIDTH+52);
-      key(48,20);
-      ruin(42,54,20,7,true);
+      // The upper swim lane looks down into a separate west-facing shrine.
+      // Both shafts have a climb out for players wearing Gravity Boots.
+      rect(39,60,14,20);
+      pool(41,58,16,19);
+      pool(47,51,19,20);pool(54,58,19,20);
+      climb(50.2,16,23);climb(57.2,16,26);
+      key(43,16);
+      ruin(41,58,16,8,true);
       guard('mummy',65,71);
       oil(74,81,1);
       spring(84,89,2);
@@ -553,6 +587,9 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       rect(41,44,18,21);
       guard('mummy',27,39,14);
       oil(49,56,1.8,14);
+      desert.oil[0].drain=0;
+      level.machines=[{id:'oilDrain',control:'lever',stations:[{x:38.5,y:14}],
+        target:{x:52.5,y:14},width:7,travel:0}];
       guard('scorpion',59,67,14);
       key(70,14);
       // The exit is in the east chamber behind an ordinary key door.
@@ -575,6 +612,10 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       portal.x=85;portal.y=53.88;
       break;
   }
-  for(const pickup of level.pickups) if(pickup.x<=13) pickup.y=level.spawn.y;
+  // Starter gear follows the local crest, even on a sloped approach.
+  for(const pickup of level.pickups) if(pickup.x<=13){
+    pickup.y=level.spawn.y;
+    while(pickup.y<HEIGHT-1 && solid[Math.floor(pickup.x)+Math.floor(pickup.y)*WIDTH])pickup.y++;
+  }
   return {name:map.name,objective:map.objective,portal,level,environment:'desert',outdoors:true};
 }

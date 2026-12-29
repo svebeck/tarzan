@@ -3,7 +3,7 @@ import {Material as M} from './generator.ts';
 
 type Point={x:number;y:number};
 export type Machine={
-  id:'idol'|'coal'|'bell'|'balance'|'chute'|'toolGate'|'timber'|'bars'|'cryptLoft'|'iceSpire'|'hoistStore';
+  id:'oilDrain'|'idol'|'coal'|'bell'|'balance'|'chute'|'toolGate'|'timber'|'bars'|'cryptLoft'|'iceSpire'|'hoistStore';
   control:'lever'|'button'|'plate'|'piston'|'pull'|'kick';
   stations:Point[]; // feet of the operator
   target:Point; // deck centre or foot of gate
@@ -125,6 +125,7 @@ export class Machinery {
       const bottom=Math.floor(m.travel*oldProgress),lift=Math.floor(m.travel*m.progress)-bottom;
       if(lift>0)for(let i=0;i<m.width;i++)g.cave.openGate(m.target.x+i,m.target.y+bottom,lift);
     }
+    if(m.id==='oilDrain' && g.desert)g.desert.oil[0].drain=m.progress;
     if(m.id==='chute' && t>=.29){
       const n=Math.floor(m.progress*m.width);
       for(let i=0;i<n;i++)if(g.cave.solid[m.target.x+i+m.target.y*g.cave.width]===M.Bedrock)
@@ -146,6 +147,7 @@ export class Machinery {
     m.used=true;
     m.progress=1;
     const {x,y}=m.target;
+    if(m.id==='oilDrain' && g.desert)g.desert.oil[0].drain=1;
     if(m.id==='toolGate'){
       m.extension=1;
       g.cave.openGate(x,y,m.travel);

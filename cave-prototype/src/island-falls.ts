@@ -121,3 +121,42 @@ export function channelFalls(root:T.Group,trial:IslandTrial) {
     spray.instanceMatrix.needsUpdate=true;
   };
 }
+
+// A continuous core, narrow streams and atomised spray at the crest.
+// Both shafts use the same flow, with the player in front of the plume.
+export function pressureJet(root:T.Group,trial:IslandTrial,x:number,base:number,height:number){
+  const time={value:0};
+  const sheet=new T.Mesh(new T.PlaneGeometry(5,height+1),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{time,height:{value:height}},
+    vertexShader:`
+      varying vec2 coord;
+      void main(){
+        coord=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }
+    `,
+    fragmentShader:`
+      uniform float time,height;
+      varying vec2 coord;
+      float hash(float n){return fract(sin(n*43.73)*4375.21);}
+      void main(){
+        vec2 p=floor((coord-vec2(.5,0.))*vec2(5.,height+1.)*22.)/22.;
+        float t=floor(time*22.)/22., f=p.y/height;
+        float lane=floor((p.x+.09*sin(p.y*2.-t*12.))*11.);
+        float speed=7.+hash(lane)*4.;
+        float pulse=hash(floor((p.y-speed*t)*1.3)+lane*71.);
+        float edge=abs(p.x)-(.95+.45*f*f+.11*sin(p.y*4.-t*11.));
+        float mist=hash(lane*13.+floor((p.y-speed*t)*8.));
+        float crest=f+.09*hash(lane)+.04*sin(lane+5.*t);
+        if(crest>1.07 || edge>.65 || (edge>.08 && mist<.94) || (crest>.94 && pulse<.62))discard;
+        vec3 col=pulse<.48?vec3(.012,.33,.62):vec3(.03,.72,.84);
+        if(edge>.0 || pulse>.86 || crest>.93)col=vec3(.63,1.,1.);
+        gl_FragColor=vec4(col,(edge>0. || crest>.93) ? .91 : .4+.27*pulse);
+        #include <colorspace_fragment>
+      }
+    `
+  }));
+  sheet.position.set(x,base+(height+1)/2+.77*CAMERA_LIFT/CAMERA_DISTANCE,.77);
+  root.add(sheet);
+  return ()=>{sheet.visible=trial.open;time.value=trial.time;};
+}

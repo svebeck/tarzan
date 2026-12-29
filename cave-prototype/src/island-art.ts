@@ -2,8 +2,9 @@ import * as T from 'three';
 import {beam,timberPost,lashing,binding} from './timber-art.ts';
 import {canvasSail,cannonBattery,deckBarricade} from './ship-art.ts';
 import {panel} from './woodland-art.ts';
-import {channelFalls} from './island-falls.ts';
-import {falls,type IslandTrial,barrelHeight,ports,raceHeight,winches,volley} from './island-trial.ts';
+import {islandRigging} from './island-rigging.ts';
+import {channelFalls,pressureJet} from './island-falls.ts';
+import {falls,type IslandTrial,ports,raceHeight,winches,volley} from './island-trial.ts';
 
 type Brush=ReturnType<typeof panel>['rect'];
 const ink='#20122c',oak='#73332a',plank='#b3542f',gold='#ffac32',light='#fff39b',
@@ -44,7 +45,7 @@ function keg(r:Brush) {
 }
 
 export function islandArt(root:T.Group,s:IslandTrial) {
-  const ticks:(()=>void)[]=[];
+  const ticks:(()=>void)[]=[islandRigging(root,s)];
   const draw=(x:number,y:number,w:number,h:number,z=.86)=>panel(root,x,y,z,w,h,16);
   const marker=(x:number,y:number,on:()=>boolean)=>{
     const {mesh,rect:r}=draw(x,y,2,2);
@@ -54,10 +55,11 @@ export function islandArt(root:T.Group,s:IslandTrial) {
     ticks.push(()=>{star.mesh.visible=on();mesh.rotation.z=on()?Math.PI/8:0;});
   };
   const chain=(x:number,y:number,h:number)=>{
-    const {rect:r}=draw(x,y,.6,h,.72);
+    const {rect:r,mesh}=draw(x,y,.6,h,.72);
     for(let j=0;j<h*16;j+=8) {
       r(1,j,7,10,ink);r(2,j+1,5,8,steel);r(3,j+2,3,6,ink);r(2,j+5,1,4,foam);
     }
+    return mesh;
   };
   const stripe=(x:number,y:number,w=1)=>{
     const {rect:r,mesh}=draw(x,y,w,1);
@@ -96,10 +98,9 @@ export function islandArt(root:T.Group,s:IslandTrial) {
     }
     spar(r,0,24,w);
     if(kind==='spar') {
+      for(const x of [3,w-12])lashing(r,x,23,10);
       for(let j=0;j<6;j++)r(j*10,20-j%3,6,2,foam);
-      const spot=draw(p.x,p.y-.5,.8,.8,.9);
-      disc(spot.rect,6,6,6,ink);disc(spot.rect,6,6,4,green);spot.rect(4,7,3,2,light);
-      ticks.push(()=>{spot.mesh.visible=s.ridden.has(p);spot.mesh.position.y=p.y-.1;});
+
     }
     ticks.push(()=>{
       mesh.position.x=p.x;mesh.position.y=p.y-1+mesh.position.z/7;
@@ -163,21 +164,42 @@ export function islandArt(root:T.Group,s:IslandTrial) {
       }
     }
   }
+  function bubbles(x:number,y:number,width:number,h:number,active:()=>boolean){
+    const cloud=draw(x,y,width,h,.83);
+    const ctx=(cloud.mesh.material.map!.image as HTMLCanvasElement).getContext('2d')!;
+    let last=-1;
+    ticks.push(()=>{
+      const now=Math.floor(s.time*18);
+      if(now===last)return;
+      last=now;
+      const surge=active();
+      ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+      for(let i=0;i<(surge?54:24);i++){
+        const f=((i*17.84+i*i*.103)%1+s.time*(surge?1.12:.53))%1;
+        const u=(.14+.72*(i*17%53)/53)*width*16+Math.sin(i+f*7)*4;
+        const v=Math.floor((1-(1-f)**2)*16*h);
+        const a=i%4?1:2;
+        cloud.rect(u-a+1,v,2*a-1,1,'#2cbad1');
+        cloud.rect(u-a,v+1,1,2*a-1,foam);
+        cloud.rect(u+a,v+1,1,2*a-1,'#4faabb');
+        cloud.rect(u-a+1,v+2*a,2*a-1,1,'#ddffff');
+      }
+      cloud.mesh.material.map!.needsUpdate=true;
+    });
+  }
   switch(s.id) {
     case 201: {
       const {rect:r,mesh}=draw(24,26,1,10,-.18);
       rope(r,6,0,160);
       for(let j=0;j<8;j++)r(4,j*5,8,4,j%2?light:red);
       const frame=draw(30,35,16,2,-.26);spar(frame.rect,0,14,256);
-      const ropes=draw(36,27,9,9,-.21);
-      for(const i of [3,136])rope(ropes.rect,i,0,144);
       const davit=draw(24,26,4,10,-.51);
       for(let i=0;i<48;i++){
         davit.rect(i,101+i,6,9,ink);davit.rect(i,103+i,6,5,oak);davit.rect(i,107+i,6,1,gold);
       }
       timberPost(davit.rect,7,0,160,11);
       binding(davit.rect,0,4,15);binding(davit.rect,0,101,15);lashing(davit.rect,0,144,15);
-      ticks.push(()=>{mesh.visible=!s.stage;ropes.mesh.visible=!!s.stage;});
+      ticks.push(()=>{mesh.visible=!s.stage;});
       break;
     }
     case 202:
@@ -201,6 +223,10 @@ export function islandArt(root:T.Group,s:IslandTrial) {
     case 203:case 212:case 216: {
       const {rect:r,mesh}=draw(23.5,29.8,1.5,1.5,.94);keg(r);
       if(s.id===203) {
+        const cover=draw(27.5,30,1.3,2,.79);
+        timberPost(cover.rect,10,0,32,19);
+        for(const y of [2,21])binding(cover.rect,0,y,21);
+        ticks.push(()=>{cover.mesh.visible=!s.shieldBroken;});
         // Short iron outlets set into the rock below the walking surface.
         for(const x of [42,49,56]) {
           const {rect:g}=draw(x,23.75,2,1.125,.7);
@@ -218,11 +244,7 @@ export function islandArt(root:T.Group,s:IslandTrial) {
         const fuse=draw(30,30,12,1);
         for(let i=0;i<190;i+=5)fuse.rect(i,1,4,2,i%2?gold:red);
         ticks.push(()=>{fuse.mesh.visible=!s.open;});
-      } else if(s.id===212) {
-        marker(44,33,()=>!!s.stage);
-        const ramp=draw(52,26.4,20,7,-.45);
-        for(let i=0;i<309;i++)ramp.rect(i,93-i*.34,1,7,i%16<3?ink:oak);
-      } else {
+      } else if(s.id===216) {
         for(const [i,x] of [45,82].entries())marker(x,i?34:39,()=>s.stage>i);
         for(const [a,b] of [[25,44],[60,81]]) {
           const rail=draw((a+b)/2,raceHeight(b)-1,b-a,7,-.4);
@@ -230,18 +252,17 @@ export function islandArt(root:T.Group,s:IslandTrial) {
         }
       }
       ticks.push(()=>{
-        mesh.visible=!s.open && (s.id===203 || !!s.barrel);
+        mesh.visible=!s.open && (s.id===203 || !!s.barrel) && !(s.id===212 && s.stage===2);
         if(s.id!==203) {
-          mesh.position.set(s.barrel,s.id===212?barrelHeight(s.barrel):raceHeight(s.barrel),.94);
+          mesh.position.set(s.barrel,s.id===212?s.kegY:raceHeight(s.barrel),.94);
           mesh.rotation.z=-s.barrel*1.35;
         }
       });
       break;
     }
     case 204: {
-      const jet=draw(41,25,4,16,.91);
-      for(let i=0;i<86;i++)jet.rect(4+i*37%55,i*89%246,1+i%3,2+i%8,i%3?foam:'#ffffff');
-      ticks.push(()=>{jet.mesh.visible=s.open;jet.mesh.position.y=32+(s.time*6)%1;});
+      bubbles(41,23,4,3,()=>s.open);
+      ticks.push(pressureJet(root,s,41,25,16));
       break;
     }
     case 205: {
@@ -257,7 +278,7 @@ export function islandArt(root:T.Group,s:IslandTrial) {
       }
       break;
     case 207:
-      stripe(29,26,2);chain(58,25,13);
+      stripe(29,26,2);
       for(const rib of s.pads) {
         const {rect:r,mesh}=draw(rib.x,rib.y-5,4,5,.64);
         for(let i=0;i<8;i++) {
@@ -287,14 +308,43 @@ export function islandArt(root:T.Group,s:IslandTrial) {
       }
       break;
     }
-    case 211:case 213:
+    case 211: {
       marker(59,18,()=>s.open);
-      if(s.id===211) {
-        const wind=draw(34,25,40,7,-.28);
-        for(let i=0;i<50;i++)wind.rect(i*91%612,i*39%110,5+i%21,1,foam);
-        ticks.push(()=>{wind.mesh.position.x=36-s.time*15%4;});
+      const wind=draw(34,25,40,7,-.28);
+      for(let i=0;i<50;i++)wind.rect(i*91%612,i*39%110,5+i%21,1,foam);
+      const links=chain(59,19.4,7);
+      const housing=draw(60.75,26,4.8,1.6,.8).rect;
+      beam(housing,6,9,65,8);
+      for(const u of [10,66])wheel(housing,u,13);
+      const grate=draw(62.5,18,1.3,8,.78);
+      grate.rect(1,0,19,128,ink);
+      for(let i=2;i<19;i+=6){
+        grate.rect(i,0,4,128,steel);grate.rect(i,0,1,128,foam);
       }
+      for(let y=0;y<128;y+=24)binding(grate.rect,0,y,21);
+      const drift=draw(57,18.3,14,2,.8);
+      for(let i=0;i<32;i++){
+        const u=i*37%211,v=i*19%30;
+        drift.rect(u,v,4+i%9,1,'#51bad5');drift.rect(u,v,2,1,foam);
+      }
+      ticks.push(()=>{
+        const flow=s.open?1:-1;
+        wind.mesh.position.x=34+flow*(s.time*15%4);
+        drift.mesh.position.x=57+flow*(s.time*6%2);
+        // The chain runs continuously. The ratchet catches at each cleared row.
+        links.position.y=23+((s.gateLift*128)%8)/16;
+        grate.mesh.position.y=22.11+s.gateRows;
+      });
       break;
+    }
+    case 213: {
+      const vent=draw(59.5,16.6,4,.65,.76).rect;
+      vent(0,0,64,9,ink);
+      for(let u=2;u<64;u+=6){vent(u,1,4,8,steel);vent(u,7,4,2,foam);}
+      bubbles(59.5,17,4,8,()=>s.open);
+      ticks.push(pressureJet(root,s,59.5,24.8,13));
+      break;
+    }
     case 214:
       cannonBattery(root,ports);
       for(const [i,x] of ports.entries()) {

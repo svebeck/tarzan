@@ -124,7 +124,9 @@ function play(t,id,alternate=false) {
       assert.equal(s.stage,1);
       break;
     case 203:
-      walk(22);until(()=>s.open,0);walk(28);jump();walk(58);
+      walk(22);until(()=>s.shieldBroken,0);
+      assert.ok(!s.open && s.locked,'the first impact only shatters the shield');
+      until(()=>s.open,0);walk(28);jump();walk(58);
       assert.equal(g.cave.waterSurfaceAt(46,25),-1);
       break;
     case 204:
@@ -158,21 +160,47 @@ function play(t,id,alternate=false) {
       wait(230);walk(54);until(()=>s.open,0);jump();
       break;
     case 210:
-      if(alternate){until(reached,1,1);break;}
+      if(alternate){
+        walk(71,1);climb(26);walk(73);jump();walk(76);until(()=>g.grounded,0);jump();
+        break;
+      }
       walk(17.65);climb(31);until(()=>s.pads[0].x>=38,0,1);
-      jump();until(()=>s.open);until(()=>s.pads[2].x>66,0);jump();
+      jump();until(()=>s.open);until(()=>s.pads[2].x>68,0);walk(s.pads[2].x+3);jump();
       break;
     case 211:
       for(const u of [21,29,37,46]) {walk(u);jump();}
-      walk(58);until(()=>s.open,0,1);climb(31,1);
+      walk(58);
+      assert.ok(g.cave.solid[62+18*g.cave.width]);
+      assert.ok(s.current({x:58,y:19},true,0,1/60,0,0).vx<0);
+      until(()=>s.open,0,1);
+      until(()=>s.gateLift>.35,0,1);
+      assert.ok(!g.cave.solid[62+18*g.cave.width] && g.cave.solid[62+25*g.cave.width]);
+      climb(31,1);
+      assert.equal(s.gateLift,1);
+      assert.ok(s.current({x:58,y:19},true,0,1/60,0,0).vx>0);
       assert.ok(g.owned.has('gravityBoots') && s.bootsOff);
       break;
     case 212:
-      walk(44);wait(500);walk(48);jump();walk(66.9);climb(27,1);
+      walk(40);
+      if(alternate){
+        walk(44);until(()=>s.discarded,0);
+        assert.equal(s.stage,0);
+        jump();until(()=>s.stage,0);
+        assert.ok(!s.open && !s.diverted);
+      }else{
+        jump();walk(44);until(()=>s.stage,0);
+      }
+      until(()=>s.wharfFuse>0,0);
+      assert.ok(!g.monsters.find(m=>m.kind==='gunner').visible);
+      assert.ok(!g.cave.solid[61+31*g.cave.width] && g.cave.solid[72+27*g.cave.width]);
+      until(()=>s.open,0);
+      assert.ok(!g.cave.solid[72+27*g.cave.width]);
+      walk(48);jump();walk(66.9);climb(27,1);
       break;
     case 213:
       for(const u of [22,35,48]) {walk(u);jump();}
-      walk(59);climb(37,1);
+      walk(59);until(()=>y>37.5,0);
+      assert.ok(s.bootsOff && s.open && !g.ladder);
       break;
     case 214:
       if(alternate){while(x<64)step(1,0,g.grounded);break;}
@@ -225,7 +253,7 @@ function play(t,id,alternate=false) {
     default:assert.fail('Missing island route for '+id);
   }
   while(!reached())step(Math.abs(x-chapter.portal.x)<.22?0:Math.sign(chapter.portal.x-x));
-  if(alternate && id!==215 && id!==217)assert.equal(s.open,false);
+  if(alternate && id!==212 && id!==215 && id!==217)assert.equal(s.open,false);
   if(id===215)assert.ok(g.keyDoor.unlocked && !g.monsters[0].hearts);
 }
 for(const {id,name} of maps)test('Reach the portal with story gear · '+name,t=>play(t,id));
@@ -233,6 +261,7 @@ for(const {id,name} of maps)test('Reach the portal with story gear · '+name,t=>
 for(const [id,route] of [
   [201,'jump past the cargo net'],[202,'swim past the raft'],[205,'dive without bait'],
   [208,'jump early onto the first ladder'],[209,'swim past the ferry'],[210,'swim past the sails'],
+  [212,'miss the first keg and divert the next one'],
   [214,'dodge volleys without cover'],[215,'return from the locked door for the pirate key'],
   [217,'hook the lantern from the last ladder without riding a spar']
 ])test('Alternate Island route · '+route,t=>play(t,id,true));

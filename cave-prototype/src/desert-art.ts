@@ -5,6 +5,7 @@ import {burialChamber} from './sun-tomb.ts';
 import {depth} from './world-depth.ts';
 import {WIDTH,ridge} from './generator.ts';
 import {ART_PIXELS} from './render-scale.ts';
+import {desertLandmarks} from './desert-landmarks.ts';
 import {panel} from './woodland-art.ts';
 import {bays,crossingLadders,niches,RELEASE,sunGalleries,type Opening} from './sarcophagi.ts';
 import type {Ladder} from './woodlands.ts';
@@ -471,7 +472,8 @@ function sandstone(root:T.Group,outline:DesertPlan['backRidge']) {
   }
 }
 
-export function desertArt(root:T.Group,plan:DesertPlan,ladders:readonly Ladder[]=[]) {
+export function desertArt(root:T.Group,plan:DesertPlan,ladders:readonly Ladder[]=[],anchors:{group:T.Object3D;cell:number}[]=[]) {
+  desertLandmarks(root,plan,anchors);
   if(plan.jumps) takeoffMarkers(root,plan.jumps);
   for(const [x,y] of plan.markers ?? []) {
     const {rect:r}=panel(root,x,y+.5,-.4,1.6,2,16);
@@ -487,13 +489,26 @@ export function desertArt(root:T.Group,plan:DesertPlan,ladders:readonly Ladder[]
   for(const oil of plan.oil) {
     const {left,right,y}=oil,x=(left+right)/2,width=right-left,w=width*16;
     const sheet=strip(root,x,y-.22,1.61,width,2,.97);
+    // Recessed burner grates remain visible after the oil runs out.
+    const grate=panel(root,x,y-.32,.72,width,.35,ART_PIXELS).rect;
+    grate(0,0,width*ART_PIXELS,7,'#2c1726');
+    for(let i=0;i<width*ART_PIXELS;i+=11){
+      grate(i,1,6,5,'#814137');grate(i,5,6,1,'#da8444');
+      grate(i+2,1,3,2,'#432238');
+    }
     const r=sheet.rect;
     animations.push({x,radius:width/2,paint(t) {
       sheet.clear();
-      r(0,0,w,7,'#140e24');r(1,6,w-2,1,'#7954ab');
-      for(let i=0;i<w;i+=14) {
+      const drain=oil.drain ?? 0,edge=Math.round(drain*w/2);
+      if(edge*2>=w)return;
+      r(edge,0,w-2*edge,7,'#140e24');r(edge,6,w-2*edge,1,'#7954ab');
+      for(let i=edge;i<w-edge-6;i+=14) {
         const u=i+Math.sin(i+t*2)*3;
         r(u,3,8,1,'#4e3381');r(u+3,4,5,1,'#41c3b4');r(u+6,5,3,1,'#ed85af');
+      }
+      if(drain>0){
+        r(w/2-5,0,10,3,'#201125');
+        return;
       }
       const state=oilState(oil,t);
       if(state==='fire') {
@@ -504,6 +519,20 @@ export function desertArt(root:T.Group,plan:DesertPlan,ladders:readonly Ladder[]
         for(let i=0;i<w;i+=7) r(i+Math.sin(t*7+i)*2,7+((t*20+i)%14),2,3,'#ffdb5e');
       }
     }});
+  }
+  if(plan.id===191){
+    // Sand leaks out of the shovel cut until its supporting grain is gone.
+    for(let x=27;x<31;x++){
+      const leak=strip(root,x+.5,29,.76,1,2,.92);
+      anchors.push({group:leak.mesh,cell:x+31*WIDTH});
+      animations.push({x,radius:1,paint(t){
+        leak.clear();
+        for(let i=0;i<5;i++){
+          const f=(t*1.35+x*.41+i*.23)%1;
+          leak.rect(4+i*2+Math.sin(8*t+i)*2,31-31*f*f,1+i%2,1+i%2,i%2?'#ffde8a':'#d48236');
+        }
+      }});
+    }
   }
   for(const wind of plan.winds) {
     const h=wind.height*16;
@@ -522,16 +551,23 @@ export function desertArt(root:T.Group,plan:DesertPlan,ladders:readonly Ladder[]
           r(cx+u,v+a*4-4*Math.sqrt(1-a*a),2,i%5===0?3:1,
             Math.sin(phase)>.6?'#fff4bd':i%2?'#edac4a':'#ae5d30');
         }
+        // Bright grains accelerate up the centre and scatter near the lip.
+        const f=(t*7/wind.height+i/34)%1;
+        const u=48+Math.sin(i*37+t*4)*(6+26*f*f*f);
+        const row=h*f*f;
+        r(u,row,2,2,'#fff2a1');
+        r(u,row-3,1,3,'#da7c35');
         const dust=t*6+i*7;
         r(cx+Math.sin(dust)*(size+8),v,2+i%3,2,i%3?'#e98b39':'#78392c');
       }
     }});
   }
-  let frame=-1;
+  let frame=-1,previousDrain=0;
   return (time:number,cx:number,hw:number)=>{
-    const tick=Math.floor(time*18);
-    if(frame===tick) return;
-    frame=tick;
+    // The machinery camera runs while gameplay time is paused.
+    const tick=Math.floor(time*18),drain=plan.oil[0]?.drain ?? 0;
+    if(frame===tick && previousDrain===drain) return;
+    frame=tick;previousDrain=drain;
     for(const a of animations) if(Math.abs(cx-a.x)<hw+a.radius+1) a.paint(time);
   };
 }
