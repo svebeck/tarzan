@@ -4,7 +4,7 @@ import type {Game} from './game.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 
 type Point={x:number;y:number};
-export type CombatDrop=Point & {ammo?:AmmoType;torch?:boolean;full?:boolean;placed?:boolean;vx?:number;vy:number;age:number;bounced:boolean};
+export type CombatDrop=Point & {ammo?:AmmoType;torch?:boolean;full?:boolean;vx?:number;vy:number;age:number;bounced:boolean};
 const wildlife=new Set(['spider','bat','maggot','caveHopper','lavaFly','thornBeetle','puffer','sunfin','dartFrog','crystalSlime',
   'rimebell','capling','cinderRay']);
 const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
@@ -33,14 +33,6 @@ export class CombatRewards {
   onHeal?:(point:Point,slot:number,permanent?:boolean)=>void;
   random=()=>Math.random();
 
-  private readonly sites:Point[]=[];
-  placeHeart(p:Point){
-    this.sites.push(p);
-    this.spawnHeart(p);
-  }
-  private spawnHeart(p:Point){
-    this.drops.push({...p,full:true,placed:true,vy:0,age:0,bounced:true});
-  }
   cacheHeart(p:Point){
     this.drops.push({x:p.x,y:p.y+.7,full:true,vy:4,age:0,bounced:false});
   }
@@ -54,7 +46,6 @@ export class CombatRewards {
   reset(){
     this.returning.clear();
     this.drops.length=this.criticalMisses=0;
-    for(const site of this.sites)this.spawnHeart(site);
   }
 
   private nearby(m:PatrolMonster,p:Point){
@@ -110,15 +101,14 @@ export class CombatRewards {
       const d=this.drops[i];
       d.age+=dt;
       const dx=p.x-d.x,dy=p.y-d.y,r=Math.hypot(dx,dy);
-      if(!d.placed && (d.age>12 || r>25 || d.ammo && !game.owned.has(d.ammo))){
+      if(d.age>12 || r>25 || d.ammo && !game.owned.has(d.ammo)){
         this.drops.splice(i,1);
         continue;
       }
-      if(d.placed && r>25)continue;
       const e=game.expedition;
       const needed=d.torch ? e && e.torchStock<e.torchCapacity :
         d.ammo ? game.ammo[d.ammo]<game.maxAmmo[d.ammo] : game.hearts<game.maxHearts;
-      if(d.age>=(d.vx ? .52 : .28) && needed && r<(d.placed ? 1.15 : 2.35) &&
+      if(d.age>=(d.vx ? .52 : .28) && needed && r<2.35 &&
         (r<.01 || !game.physics.castRay(new RAPIER.Ray(d,{x:dx,y:dy}),1,true,fixed))){
         if(r<.52){
           this.drops.splice(i,1);

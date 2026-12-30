@@ -322,8 +322,6 @@ export function desertMap(map:DesertMap,startingGear:readonly Upgrade[]):StoryCh
       break;
     case 187:
       rect(5,22,26,41);
-      // Reward a westward tunnel under the starting cliff, at any digging height.
-      level.buriedHeart={x:10,bottom:22,top:26};
       level.spawn.y=41.81;
       for(const [x,w,y] of [[26,4,38],[36,4,34],[46,5,30],[57,4,33],[67,3,29]]) rect(x,x+w,26,y);
       sand(30,36);sand(51,56);sand(70,78);

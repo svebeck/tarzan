@@ -116,8 +116,6 @@ import { BossEnding,revealSeconds,type RewardReveal } from './boss-ending.ts';
 import type {Fire,FireSave} from './story-fires.ts';
 import {Machinery,type Machine} from './mechanisms.ts';
 export type AuthoredLevel = EnemyPlan & {
-  healing?:RAPIER.Vector;
-  buriedHeart?:{x:number;bottom:number;top:number};
   rollPassages?:{x:number;y:number;width:number}[];
   machines?:Machine[];
   fires?:Fire[];
@@ -563,7 +561,6 @@ export class Game {
 
   constructor(seed?:number,level?:AuthoredLevel) {
     this.fires=level?.fires ?? [];
-    if(level?.healing)this.rewards.placeHeart(level.healing);
     this.machinery=new Machinery(level?.machines);
     for(const m of this.machinery.devices)if(['coal','bell','gallery','timber'].includes(m.id))
       this.platforms.push({machine:true,monster:m.deck,height:0,halfWidth:m.width/2+.6});
@@ -606,12 +603,7 @@ export class Game {
     if(this.goldshaft)this.hearts=this.maxHearts;
     this.torches=new WallTorches(level?.torches,seed);
     if(this.surface || this.goldshaft)this.powder=new Powder(this.cave,this.goldshaft,level?.powder);
-    let buried=level?.buriedHeart;
     this.cave.onTileBroken=(x,y,m)=>{
-      if(buried && x===buried.x && y>=buried.bottom && y<buried.top){
-        buried=undefined;
-        this.rewards.placeHeart({x:x+.5,y:y+.5});
-      }
       if(m===Material.OilShale && this.cave.freeFlow)this.oil.release(x+y*this.cave.width);
       this.powder?.broken(x,y);
       this.goldshaft?.excavate(x,y);

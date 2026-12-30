@@ -5,7 +5,6 @@ import {Game} from '../src/game.ts';
 import {Goldshaft} from '../src/goldshaft.ts';
 import {caches} from '../src/forgotten-depths.ts';
 import {debugMaps} from '../src/debug-maps.ts';
-import {WIDTH} from '../src/generator.ts';
 import {completeStoryMap,newStorySave,readStorySave,storyChapter,STORY_ORDER} from '../src/story.ts';
 import {arenas,bossChests} from '../src/exploration.ts';
 import {GuardianReveal} from '../src/guardian-reveal.ts';
@@ -13,34 +12,18 @@ import {resumeWorld,snapshot} from '../src/open-world-save.ts';
 
 await RAPIER.init();
 
-test('every playable Story map has a supported heart clear of hazards and pickups',()=>{
+test('Story maps and retries have no pre-placed healing pickups',()=>{
   const maps=debugMaps();
   for(const id of STORY_ORDER.slice(1,-1)){
-    const map=maps.find(m=>m.id===id);
-    for(const gear of [[],map.gear]){
-      const {level,name}=storyChapter(id,gear);
-      const {healing:h,layout:{solid,lava}}=level;
-      assert.ok(h,name);
-      const i=Math.floor(h.x)+WIDTH*Math.floor(h.y);
-      assert.ok(solid[i-WIDTH] && !solid[i] && !solid[i+WIDTH] && !lava[i],name);
-      for(const p of level.pickups)assert.ok(Math.hypot(p.x-h.x,p.y-h.y)>1,name);
-    }
+    const {level,name}=storyChapter(id,maps.find(m=>m.id===id).gear);
+    const g=new Game(undefined,level);
+    try {
+      assert.equal(g.rewards.drops.length,0,name);
+      g.hearts=1;
+      g.resetPatrols();
+      assert.equal(g.rewards.drops.length,0,name);
+    } finally {g.dispose();}
   }
-});
-
-test('a map heart waits at full health and heals one heart once',t=>{
-  const {level}=storyChapter(1);
-  const g=new Game(undefined,level);
-  t.after(()=>g.dispose());
-  for(let i=0;i<800;i++)g.step(0);
-  assert.equal(g.rewards.drops.length,1);
-  g.player.setTranslation(level.healing,true);
-  for(let i=0;i<20;i++)g.step(0);
-  assert.equal(g.rewards.drops.length,1);
-  g.hearts=1.5;
-  for(let i=0;i<20;i++)g.step(0);
-  assert.equal(g.hearts,2.5);
-  assert.equal(g.rewards.drops.length,0);
 });
 
 test('a Story boss gives a single permanent heart after its ending, even across a rematch and reload',t=>{

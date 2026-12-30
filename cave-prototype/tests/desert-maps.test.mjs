@@ -76,9 +76,8 @@ test('both rails of every desert ladder clear permanent bedrock',()=>{
   }
 });
 
-test('Fallen Columns hides one extra healing heart deep under the starting cliff',t=>{
+test('Fallen Columns still allows tunnelling under the cliff without spawning a heart',t=>{
   const g=play(t,187);
-  const hidden=()=>g.rewards.drops.filter(d=>d.placed && d.x<22);
   place(g,23.5,26.81);
   for(let f=0;f<80;f++){
     const tile=g.digTarget(0,-1,'shovel',true);
@@ -91,19 +90,11 @@ test('Fallen Columns hides one extra healing heart deep under the starting cliff
       if(tile && g.dig(tile.x,tile.y,'shovel',{x:-1,y},true))break;
     }
     g.step(-1);
-    if(g.player.translation().x>14)assert.equal(hidden().length,0);
   }
   assert.ok(g.player.translation().x<10,JSON.stringify([g.player.translation(),g.cave.mined,[...g.owned]]));
-  assert.equal(hidden().length,1);
-  assert.equal(g.rewards.drops.length,2);
-  g.hearts=1;
-  for(let i=0;i<55;i++)g.step(g.player.translation().x<10.5 ? 1 : 0);
-  assert.equal(g.hearts,2);
-  assert.equal(hidden().length,0);
-  assert.equal(g.rewards.drops.length,1);
+  assert.equal(g.rewards.drops.length,0);
   g.resetPatrols();
-  assert.equal(hidden().length,1);
-  assert.equal(g.rewards.drops.length,2);
+  assert.equal(g.rewards.drops.length,0);
 });
 
 test('The Grain Vault has room to dig and cross with just the local shovel and Spin Jump',t=>{

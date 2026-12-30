@@ -2,7 +2,6 @@ import {basinRig,caveLevel,CaveTrial} from './cave-trials.ts';
 import {sealedSpringSuccessor} from './desert-maps.ts';
 import {storyFires,readFire,type FireSave} from './story-fires.ts';
 import {buildKeyExit} from './key-exits.ts';
-import {storyHearts} from './story-hearts.ts';
 import {bossNames,type BossId} from './enemy-catalog.ts';
 import {expedition,routes,caves,snows,forests,swamps,deserts,islands,castles,entryGear} from './expedition.ts';
 import { HEIGHT, Material, WIDTH, profile } from './generator.ts';
@@ -795,8 +794,6 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
   const chapter=buildStoryChapter(index,startingGear.filter(isStoryUpgrade),introPending);
   chapter.level.fires=storyFires[index];
-  const heart=storyHearts[index];
-  if(heart)chapter.level.healing={x:heart[0]+.5,y:heart[1]+.65};
   const {level,portal}=chapter;
   if(level.key && portal && !level.keyDoor && level.flood?.kind!=='lava' && level.alpine?.id!==127)
     buildKeyExit(chapter,index);

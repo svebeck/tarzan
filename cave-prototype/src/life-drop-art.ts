@@ -54,7 +54,7 @@ export function lifeDropArt(texture:T.Texture){
       const phase=d.age%1.1;
       glint.visible=phase<.26;
       glint.position.set(Math.floor(d.age/1.1)%2 ? -.28:.28,.14+phase*.6,.03);
-      root.scale.setScalar((d.full ? 1.45 : 1)*(d.placed ? 1 : Math.min(1,(12-d.age)*2)));
+      root.scale.setScalar((d.full ? 1.45 : 1)*Math.min(1,(12-d.age)*2));
     }
   }};
 }
