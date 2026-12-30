@@ -124,6 +124,27 @@ test('defeated Expedition elites stay cleared at camp, after death and on Contin
   }
 });
 
+test('Expedition torch drops are collectible at full health and stop at pack capacity',t=>{
+  const {game:g}=resumeWorld(1479);
+  t.after(()=>g.dispose());
+  const e=g.expedition,loot=g.rewards;
+  const [a,b,c]=g.monsters.filter(m=>m.kind==='troll' && !m.bossId);
+  e.torchStock=5;
+  loot.random=()=>.2;
+  kill(g,a);
+  assert.equal(loot.drops.length,0);
+  loot.random=()=>.19;
+  kill(g,b);
+  assert.equal(loot.drops[0]?.torch,true);
+  assert.equal(e.torchStock,5);
+  const origin={...b.center};
+  for(let i=0;i<80;i++)loot.step(g,origin,STEP);
+  assert.equal(e.torchStock,6);
+  assert.equal(g.hearts,g.maxHearts);
+  kill(g,c);
+  assert.equal(loot.drops.length,0);
+});
+
 test('Expedition wildlife waits three minutes and stays dead near its home or on camera',t=>{
   const {game:g}=resumeWorld(1479);
   t.after(()=>g.dispose());

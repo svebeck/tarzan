@@ -173,7 +173,10 @@ export class Purveyor {
       this.taken.add(id);this.coins+=n;
       g.rewards.onChestGold?.({x,y:y+.5},'cache');
       if(g.hearts<g.maxHearts)g.rewards.cacheHeart({x,y});
-      e.notice='+'+n+' gold · '+this.coins+' in purse';e.revision++;
+      const added=e.addTorches(2);
+      if(added)g.rewards.onTorch?.({x,y:y+.5});
+      e.notice='+'+n+' gold · '+(added ? '+'+added+(added===1?' torch':' torches') : this.coins+' in purse');
+      e.revision++;
     }
     for(const {id,x,y,kind} of supplies){
       if(Math.abs(x-p.x)>.8 || Math.abs(y+.6-p.y)>.9 || this.taken.has(id) || !g.owned.has(kind))continue;

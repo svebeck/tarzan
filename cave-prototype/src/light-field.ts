@@ -2,6 +2,9 @@ import {snapPixel} from './render-scale.ts';
 import type {Cave} from './cave.ts';
 type Terrain=Pick<Cave,'solid'|'width'|'height'>;
 
+// Keep the ambient halo and the shadowed headlamp in sync during descent.
+export const lampRadiusScale=1.15;
+
 // The beam catches the first face. Keep a softer fill in the same mass
 // of rock so nearby seams stay readable, stopping at the next air pocket.
 export function visibility(cave:Terrain,x:number,y:number,dx:number,dy:number,distance:number){
@@ -108,7 +111,7 @@ export class LightField {
     if(this.lampX===x && this.lampY===y)return redraw;
     this.lampX=x;this.lampY=y;
     for(let i=0;i<this.data.length;i+=4)this.data[i]=0;
-    this.paint(x,y,7,0);
+    this.paint(x,y,7*lampRadiusScale,0);
     return true;
   }
   private paint(x:number,y:number,radius:number,channel:number){

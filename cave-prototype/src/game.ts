@@ -1552,6 +1552,7 @@ export class Game {
     if(this.expedition){
       // Leaving the map bounds can bypass the damage animation.
       if(!this.deathCause)this.expedition.onDeath(this);
+      if(this.expedition.addTorches(this.expedition.torchCapacity))this.expedition.revision++;
       if(this.expedition.relics.has('bearskin') && this.expedition.checkpoint)this.expedition.bearskin=1;
       this.expedition.leave(this);
       if(this.stolenPickup)this.owned.add(this.stolenPickup.kind);

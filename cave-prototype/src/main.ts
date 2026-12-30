@@ -1657,6 +1657,16 @@ async function start() {
       pickupEffects.flyToSlot(kind,pickupSlots[kind],(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2);
       playWorldEffect('plateClick',p,.8);
     };
+    game.rewards.onTorch=p=>{
+      const origin=new T.Vector3(p.x,p.y,1.42).project(camera);
+      if(!torchButton.hidden){
+        pickupEffects.flyToSlot('relic',torchButton,(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2,{flightMs:500});
+      }else if(game.expedition){
+        showStatus('Torches · '+game.expedition.torchStock+'/'+game.expedition.torchCapacity);
+        messageUntil=time+1.15;
+      }
+      playWorldEffect('plateClick',p,.65);
+    };
     game.rewards.onBossCoins=p=>{
       pickupEffects.queueGold({x:p.x,y:p.y-(game.goldshaft?.offset ?? 0)},'boss');
       audio.playEffect('coinSpill',.7,game.inWater,{rate:1.13});
@@ -4638,8 +4648,8 @@ async function start() {
     boots.toggleAttribute('data-off',game.bootsOff);
     if(!boots.hidden)boots.title=game.expedition ? 'Gravity boots · '+(usingPad?'L3':'B')+' to toggle' : 'Gravity boots';
     torchButton.hidden=!inTorchRange(game) || game.dead;
-    torchCount.hidden=!game.goldshaft;
-    if(game.goldshaft && torchCount.textContent!==String(game.goldshaft.torchStock))torchCount.textContent=String(game.goldshaft.torchStock);
+    const stock=game.expedition ? game.expedition.torchStock+'/'+game.expedition.torchCapacity : String(game.goldshaft?.torchStock ?? '');
+    if(torchCount.textContent!==stock)torchCount.textContent=stock;
     const torchLabel=usingPad?'Hold R3':touch?'':'T';
     if(torchKey.textContent!==torchLabel)torchKey.textContent=torchLabel;
     kitButton.hidden=!game.goldshaft?.repairKit || game.dead;

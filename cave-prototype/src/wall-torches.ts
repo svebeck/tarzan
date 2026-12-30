@@ -72,11 +72,13 @@ export class WallTorches {
     const row=Math.floor(p.y+.35),column=Math.floor(p.x);
     const nearby=this.placed.findIndex(t=>Math.hypot(t.x-p.x,t.y+offset-p.y-.35)<1.65);
     if(nearby>=0){
+      if(game.expedition && !game.expedition.addTorches(1))return 'Torch pack full';
       this.placed.splice(nearby,1);
       if(game.goldshaft)game.goldshaft.torchStock++;
       return 'Torch removed';
     }
     if(game.goldshaft && !game.goldshaft.torchStock)return 'Out of torches · Buy more at the lodge';
+    if(game.expedition && !game.expedition.torchStock)return 'Out of torches · Rest at a campfire';
     if(game.inWater || game.inLava)return 'Find a dry wall';
     const {cave}=game;
     for(const x of [column+game.facing,column]){
@@ -84,7 +86,8 @@ export class WallTorches {
       if(cave.solid[i] || cave.water[i]>.1 || cave.lava[i]>.1)continue;
       if(this.fixtures(game).some(t=>t.x===x+.5 && t.y===row+.5))continue;
       this.placed.push({x:x+.5,y:row+.5-offset});
-      if(game.goldshaft)game.goldshaft.torchStock--;
+      const pack=game.goldshaft ?? game.expedition;
+      if(pack)pack.torchStock--;
       return 'Torch placed';
     }
     return 'Find a dry wall';

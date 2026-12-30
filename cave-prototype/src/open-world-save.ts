@@ -26,6 +26,7 @@ export type WorldSave={
   powder?:import('./powder.ts').PowderSave;
   oilSpills?:import('./oil-fire.ts').OilSave;
   torches?:import('./wall-torches.ts').Torch[];
+  torchStock?:number;
   oilFires?:[number,number][];
   tombSockets?:RuneId[];
   socketed?:SealId[];vaultSeen?:boolean;
@@ -112,6 +113,8 @@ export function resumeWorld(seed:number,save?:WorldSave) {
     }
     game.bootsOff=!!save.bootsOff;
     e.resumeCamp(save.camp);
+    if(save.torchStock!==undefined && Number.isInteger(save.torchStock))
+      e.torchStock=Math.max(0,Math.min(e.torchCapacity,save.torchStock));
     for(const i of save.answered ?? [])if(Number.isInteger(i) && stairs[i])e.answered.add(i);
     e.heardLocksmith=save.wizardFled; // Legacy field for the upper court encounter.
     for(const i of save.visited)e.visited.add(i);

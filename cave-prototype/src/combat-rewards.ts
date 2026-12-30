@@ -4,7 +4,7 @@ import type {Game} from './game.ts';
 import type {PatrolMonster} from './patrol-monster.ts';
 
 type Point={x:number;y:number};
-export type CombatDrop=Point & {ammo?:AmmoType;full?:boolean;placed?:boolean;vx?:number;vy:number;age:number;bounced:boolean};
+export type CombatDrop=Point & {ammo?:AmmoType;torch?:boolean;full?:boolean;placed?:boolean;vx?:number;vy:number;age:number;bounced:boolean};
 const wildlife=new Set(['spider','bat','maggot','caveHopper','lavaFly','thornBeetle','puffer','sunfin','dartFrog','crystalSlime',
   'rimebell','capling','cinderRay']);
 const fixed=RAPIER.QueryFilterFlags.ONLY_FIXED;
@@ -27,6 +27,7 @@ export class CombatRewards {
   private shape=new RAPIER.Ball(.22);
   inView?:(point:Point)=>boolean;
   onAmmo?:(point:Point,kind:AmmoType)=>void;
+  onTorch?:(point:Point)=>void;
   onChestGold?:(point:Point,source:'cache'|'chest')=>void;
   onBossCoins?:(point:Point)=>void;
   onHeal?:(point:Point,slot:number,permanent?:boolean)=>void;
@@ -74,6 +75,9 @@ export class CombatRewards {
     if(game.expedition){
       if(m.eliteId)game.expedition.revision++;
       else if(wildlife.has(m.kind))this.returning.set(m,game.simulationTime+180);
+      if(game.expedition.torchStock<game.expedition.torchCapacity && this.random()<.2){
+        this.drops.push({...m.center,torch:true,vx:1.75,vy:4.2,age:0,bounced:false});
+      }
     }
     // Roll separately from healing, only for owned weapons with room in the pack.
     const capacity=game.maxAmmo;
@@ -111,14 +115,19 @@ export class CombatRewards {
         continue;
       }
       if(d.placed && r>25)continue;
-      const limit=d.ammo ? game.maxAmmo[d.ammo] : game.maxHearts;
-      const needed=(d.ammo ? game.ammo[d.ammo] : game.hearts)<limit;
+      const e=game.expedition;
+      const needed=d.torch ? e && e.torchStock<e.torchCapacity :
+        d.ammo ? game.ammo[d.ammo]<game.maxAmmo[d.ammo] : game.hearts<game.maxHearts;
       if(d.age>=(d.vx ? .52 : .28) && needed && r<(d.placed ? 1.15 : 2.35) &&
         (r<.01 || !game.physics.castRay(new RAPIER.Ray(d,{x:dx,y:dy}),1,true,fixed))){
         if(r<.52){
           this.drops.splice(i,1);
-          if(d.ammo){
-            game.ammo[d.ammo]=Math.min(limit,game.ammo[d.ammo]+ammoBundle[d.ammo]);
+          if(d.torch && e){
+            e.addTorches(1);
+            e.revision++;
+            this.onTorch?.(d);
+          }else if(d.ammo){
+            game.ammo[d.ammo]=Math.min(game.maxAmmo[d.ammo],game.ammo[d.ammo]+ammoBundle[d.ammo]);
             this.onAmmo?.(d,d.ammo);
           }else{
             game.hearts=Math.min(game.maxHearts,game.hearts+(d.full ? 1 : .5));

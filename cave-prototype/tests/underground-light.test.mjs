@@ -2,12 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier2d-compat';
 import {LightField,visibility} from '../src/light-field.ts';
+import {caveLightProfile} from '../src/cave-light.ts';
 import {Game} from '../src/game.ts';
 import {Goldshaft,bandHeight} from '../src/goldshaft.ts';
 import {resumeWorld,snapshot} from '../src/open-world-save.ts';
+import {camps} from '../src/exploration.ts';
+import {caches} from '../src/forgotten-depths.ts';
 import {Material as M} from '../src/generator.ts';
 
 await RAPIER.init();
+
+test('the wider cave halo transitions to an eight-tile headlamp without extending torchlight',()=>{
+  for(const [depth,radius] of [[3,16.1],[27,11.27],[51,6.44]]){
+    assert.ok(Math.abs(caveLightProfile(depth).radius-radius)<1e-6);
+  }
+  const field=new LightField();
+  field.begin({width:32,height:32,solid:new Uint8Array(1024),revision:0},16,16,12,7);
+  field.fire(16,16);
+  field.update(16,16);
+  const sample=(distance,channel)=>field.data[4*(field.width*field.height/2+field.width/2+distance*field.scale)+channel];
+  assert.ok(sample(7.5,0)>0);
+  assert.equal(sample(8.125,0),0);
+  assert.equal(sample(6.5,1),0);
+  assert.ok(sample(6,1)>0);
+});
 
 test('the first rock face catches the beam, blocks both lights and opens up after mining',()=>{
   const cave={width:32,height:32,solid:new Uint8Array(32*32),revision:0};
@@ -94,6 +112,7 @@ test('Expedition saves wall torches and rejects surface or underwater placement'
   game.player.setTranslation({x:174,y:48.8},true);
   game.inWater=true;
   assert.equal(game.torches.toggle(game),'Find a dry wall');
+  assert.equal(game.expedition.torchStock,6);
   game.inWater=false;
   assert.equal(game.torches.toggle(game),'Torch placed');
   const save=snapshot(game,seed,0,'hands');
@@ -101,6 +120,53 @@ test('Expedition saves wall torches and rejects surface or underwater placement'
   t.after(()=>next.dispose());
   assert.deepEqual(next.torches.placed,game.torches.placed);
   assert.equal(next.torches.placed.length,1);
+  assert.equal(next.expedition.torchStock,5);
+  next.player.setTranslation({x:174,y:48.8},true);
+  assert.equal(next.torches.toggle(next),'Torch removed');
+  assert.equal(next.expedition.torchStock,6);
+});
+
+test('Expedition preserves empty packs on load, refills at camp, and supplies legacy saves',t=>{
+  const {game}=resumeWorld(1479);
+  t.after(()=>game.dispose());
+  const e=game.expedition;
+  game.player.setTranslation({x:174,y:48.8},true);
+  e.torchStock=1;
+  assert.equal(game.torches.toggle(game),'Torch placed');
+  game.player.setTranslation({x:180,y:48.8},true);
+  assert.match(game.torches.toggle(game),/campfire/);
+  assert.equal(game.torches.placed.length,1);
+  e.resumeCamp(0);
+  const save=snapshot(game,1479,0,'hands');
+  const next=resumeWorld(1479,structuredClone(save)).game;
+  t.after(()=>next.dispose());
+  next.step(0);
+  assert.equal(next.expedition.torchStock,0);
+  const fire=camps[1];
+  next.player.setTranslation({x:fire.x,y:fire.y+.8},true);
+  next.step(0);
+  assert.equal(next.expedition.torchStock,6);
+  delete save.torchStock;
+  const legacy=resumeWorld(1479,save).game;
+  t.after(()=>legacy.dispose());
+  assert.equal(legacy.expedition.torchStock,6);
+  assert.deepEqual(legacy.torches.placed,game.torches.placed);
+});
+
+test('Expedition caches give up to two torches once, alongside the gold',t=>{
+  const {game}=resumeWorld(1479);
+  t.after(()=>game.dispose());
+  const e=game.expedition;
+  e.torchStock=3;
+  let gold=e.purse.coins;
+  for(const [index,[,x,y,n]] of caches.slice(0,2).entries()){
+    game.player.setTranslation({x,y:y+.8},true);
+    e.purse.tick(game,1/60);
+    e.purse.tick(game,1/60);
+    gold+=n;
+    assert.equal(e.purse.coins,gold);
+    assert.equal(e.torchStock,index===0 ? 5 : 6);
+  }
 });
 
 test('lava and glowing growths light nearby rock independently and leave no light behind',()=>{

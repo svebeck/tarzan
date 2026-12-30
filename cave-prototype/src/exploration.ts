@@ -101,6 +101,13 @@ export class Expedition {
   readonly tomb:Tomb;
   readonly abyss:Abyss;
   readonly purse=new Purveyor();
+  readonly torchCapacity=6;
+  torchStock=this.torchCapacity;
+  addTorches(count:number){
+    const added=Math.min(count,this.torchCapacity-this.torchStock);
+    this.torchStock+=added;
+    return added;
+  }
   readonly relics=new Set<Relic>();
   readonly shortcuts;
   readonly cove:Cove;
@@ -148,7 +155,7 @@ export class Expedition {
     return fire && {x:fire.x,y:fire.y+.9};
   }
   progress(){
-    return {bearskin:this.bearskin,bearskinPending:this.won.has('bear') && !this.relics.has('bearskin'),relics:[...this.relics],won:[...this.won],looted:[...this.looted],pendingHearts:[...this.pendingHearts],purse:this.purse.save(),
+    return {torchStock:this.torchStock,bearskin:this.bearskin,bearskinPending:this.won.has('bear') && !this.relics.has('bearskin'),relics:[...this.relics],won:[...this.won],looted:[...this.looted],pendingHearts:[...this.pendingHearts],purse:this.purse.save(),
       cityDrained:this.city.opened,draining:this.city.busy,tombSockets:[...this.tomb.fitted],installed:[...this.installed],socketed:[...this.socketed]};
   }
   onDeath(game:Game){
@@ -427,7 +434,8 @@ export class Expedition {
         this.camp=fire;this.visited.add(fire);
         game.hearts=this.maxHearts;
         game.resetPatrols(p);
-        this.notice='Rested · Camp saved';
+        const refilled=this.addTorches(this.torchCapacity);
+        this.notice=refilled ? 'Camp saved · Torches refilled' : 'Rested · Camp saved';
         this.revision++;
       }
     }

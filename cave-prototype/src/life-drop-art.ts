@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {arrowBundle,bombPixels} from './ranged-art.ts';
+import {torchIcon} from './torch-art.ts';
 import { glow } from './art.ts';
 import { pixels,spritePart } from './pixel-sheet.ts';
 import { snapActor } from './render-scale.ts';
@@ -28,22 +29,24 @@ export function lifeDropArt(texture:T.Texture){
     const icon=spritePart([heart,13,11,6,5]);
     const arrows=spritePart([arrowBundle,13,12,6,6]);
     const bomb=spritePart([bombPixels,14,17,7,10]);
+    const torch=spritePart([torchIcon,12,19,6,9]);
     const glint=spritePart([star,5,5,2,2]);
-    root.add(aura,icon,arrows,bomb,glint);
+    root.add(aura,icon,arrows,bomb,torch,glint);
     group.add(root);
-    return {root,aura,glint,icon,arrows,bomb};
+    return {root,aura,glint,icon,arrows,bomb,torch};
   }
   const pool:ReturnType<typeof create>[]=[];
   return {group,icon:pixels(heart),update(drops:CombatDrop[]){
     while(pool.length<drops.length)pool.push(create());
     for(let i=0;i<pool.length;i++){
-      const d=drops[i],{root,aura,glint,icon,arrows,bomb}=pool[i];
+      const d=drops[i],{root,aura,glint,icon,arrows,bomb,torch}=pool[i];
       root.visible=!!d;
       if(!d)continue;
-      icon.visible=!d.ammo;
+      icon.visible=!d.ammo && !d.torch;
+      torch.visible=!!d.torch;
       arrows.visible=d.ammo==='bow';
       bomb.visible=d.ammo==='bombs';
-      aura.material.color.set(d.ammo ? 0xffbb39 : 0xff2647);
+      aura.material.color.set(d.torch ? 0xff8527 : d.ammo ? 0xffbb39 : 0xff2647);
       const pulse=Math.sin(d.age*6);
       root.position.set(d.x,d.y+(d.bounced ? (d.full ? .48 : .13)+.07*pulse : 0),1.42);
       snapActor(root);

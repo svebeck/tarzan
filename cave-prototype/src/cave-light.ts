@@ -1,11 +1,11 @@
 import * as T from 'three';
-import {LightField} from './light-field.ts';
+import {LightField,lampRadiusScale} from './light-field.ts';
 import {CAMERA_LIFT} from './render-scale.ts';
 
 export function caveLightProfile(depth:number) {
   const deep=T.MathUtils.smoothstep(depth,3,51);
   return {
-    radius:T.MathUtils.lerp(14,5.6,deep),
+    radius:T.MathUtils.lerp(14,5.6,deep)*lampRadiusScale,
     darkness:T.MathUtils.lerp(.34,.75,deep),
   };
 }
