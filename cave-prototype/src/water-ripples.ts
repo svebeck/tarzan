@@ -4,6 +4,9 @@ import { Lagoon, lagoonShader } from './lagoon.ts';
 
 const COUNT=4;
 const DURATION=.72;
+// Three fixed bands in the half-tile next to a bank. Use the same
+// thresholds on the water and its foreground tint as the camera moves.
+const bankShade=`(floor(clamp(water.w,0.,1.)*3.+.5)/3.)`;
 // Use the column surface, so a high reservoir does not acquire a second
 // stripe of ocean reflection across its submerged face at sea level.
 const horizonWater=`projected && vWaterPoint.y + water.x < nearEdge(vWaterPoint.x)+.75`;
@@ -83,7 +86,11 @@ export class WaterRipples {
             diffuseColor.rgb = glint>.62 ? vec3(.78,1.,1.) : glint>-.7 ? vec3(.01,.81,.94) : vec3(.005,.4,.52);
           vec3 silt = vColor.rgb*(.58+.42*depth+.18*light);
           diffuseColor.rgb = mix(diffuseColor.rgb,silt,water.y);
-          diffuseColor.rgb*=1.-.32*smoothstep(.04,.94,water.w);
+          float bank=${bankShade};
+          // Retain some of the lost blue on the pool itself where the
+          // foreground tint clears the rock. Otherwise it adds a dark rim.
+          diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb,.11*bank);
+          diffuseColor.rgb*=1.-.128*bank;
         }
         // Shade the existing top faces so ripples follow slopes and stop at rock.
         if (vWaterPoint.z < ${LIQUID_FRONT-.0005}) {
@@ -127,9 +134,8 @@ export class WaterRipples {
       `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         // The tint sits in front of the terrain as well as the swimmer.
-        // Fade it into the bank instead of drawing a straight stripe
-        // across the rock protruding into the water.
-        diffuseColor.a*=1.-smoothstep(.26,1.,water.w);
+        // Keep the outer band clear where rock protrudes into the water.
+        diffuseColor.a*=1.-${bankShade};
         if (${horizonWater}) {
           // The thin lip overlaps the face. Tint sprites only once.
           if (vWaterPoint.z > ${LIQUID_FRONT+.0005}) discard;
