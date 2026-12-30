@@ -1,6 +1,6 @@
 import {basinSheet} from './cave-trials.ts';
 import type {Game} from './game.ts';
-import {fluidPatches,sluicePatches,streamRadius,type Drop,type FluidPatch} from './fluid-surface.ts';
+import {fluidPatches,sluicePatches,streamDensity,streamRadius,type Drop,type FluidPatch} from './fluid-surface.ts';
 import {falls as iceFalls} from './alpine-pass.ts';
 import {falls as caveFalls} from './deep-world.ts';
 import {falls as channel} from './island-trial.ts';
@@ -71,7 +71,7 @@ function contact(sources:readonly Drop[],streams:readonly FluidPatch[],x:number,
       const u=a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y);
       left=Math.min(left,u);right=Math.max(right,u);
     }
-    const half=fall ? streamRadius(Math.max(fall,Math.min(.9,fall*12)*(1-2*(drop.top-y)))) : drop.half;
+    const half=fall ? streamRadius(streamDensity(fall,drop,drop.top-y)) : drop.half;
     const a=Math.max(left,drop.x-half),b=Math.min(right,drop.x+half);
     const u=Math.max(a,Math.min(x,b));
     if(a<=b && Math.abs(x-u)<=.29)return {x:u,drop};

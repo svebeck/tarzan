@@ -8,11 +8,11 @@ export const PICKAXE_REACH = 1;
 export const HAND_REACH = 1.8;
 export const VISIBLE_FLUID = .008;
 function spillBank(mass:Float32Array|Uint8Array,solid:Uint8Array,w:number,i:number){
-  // Three lanes on each side cover a wide breach without scanning an
-  // entire lake per cell. Weak films thinning down a slope are runoff.
+  // Follow the centre of wide breached floors as well as their edges.
+  // Bound the walk so a deep lake doesn't scan an entire row per cell.
   const x=i%w;
   for(const d of [-1,1]){
-    for(let col=x+d;col>=0 && col<w && Math.abs(col-x)<=3;col+=d){
+    for(let col=x+d;col>=0 && col<w && Math.abs(col-x)<=8;col+=d){
       const j=i+col-x;
       if(mass[j+w]<VISIBLE_FLUID)break;
       if(solid[j])return true;

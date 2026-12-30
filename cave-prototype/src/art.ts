@@ -3,7 +3,7 @@ import type { toolSwing } from './tool-swing.ts';
 import { Material } from './cave.ts';
 import { SNOW_DEPTH } from './generator.ts';
 import type { Chunk, Vertex } from './contour.ts';
-import type { FluidPatch } from './fluid-surface.ts';
+import { streamDensity,type FluidPatch } from './fluid-surface.ts';
 import type { IdlePose } from './idle-animation.ts';
 import { ART_PIXELS } from './render-scale.ts';
 
@@ -164,7 +164,7 @@ type WaterStyle=boolean | ((patch:FluidPatch)=>boolean);
 export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOnly=false, cold:WaterStyle=false,green:WaterStyle=false,acid=false) {
   const f = new Facets();
   const z=LIQUID_FRONT;
-  const waterData:number[]=[],lavaDrop:number[]=[];
+  const waterData:number[]=[],lavaDrop:number[]=[],streamEnd:number[]=[];
   for(const patch of patches) {
     const {face,surface,lip,mud=0,waterline,fall}=patch;
     // Only the pool should tint submerged actors.
@@ -189,15 +189,25 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
       }
       const level=waterline ? waterline.y+(f.positions[i]-waterline.x)*waterline.slope : 0;
       const depth=level-f.positions[i+1];
+      // Signed distance to the foot in art pixels. Keep zero for pools,
+      // positive for impacts and negative for a front still in flight.
+      if(!frontOnly){
+        const drop=patch.drop;
+        const height=drop ? Math.max(0,f.positions[i+1]-drop.bottom) : 0;
+        streamEnd.push(drop ? (drop.landed ? 1 : -1)*Math.min(127,1+Math.round(height*22)) : 0);
+      }
       // Depth is nonnegative in pools. Use the other half of the same
       // channel for stream density without growing the water mesh.
-      // Water spreads across the lip before narrowing into strands.
-      const density=fall && Math.max(fall,Math.min(.9,fall*12)*(1-2*Math.max(0,depth)));
-      waterData.push(density ? -density : depth>1e-8 ? depth : 0,mud,Number(icy),fall ? Math.max(0,depth) : 0);
+      // On falling faces the ice flag doubles as the signed stream axis.
+      if(fall && patch.drop){
+        const axis=patch.drop.x;
+        waterData.push(-streamDensity(fall,patch.drop,depth),mud,icy ? -axis : axis,Math.max(0,depth));
+      }else waterData.push(depth>1e-8 ? depth : 0,mud,Number(icy),0);
     }
   }
   const geometry=f.geometry();
   if(waterData.length) geometry.setAttribute('waterData',new T.Float32BufferAttribute(waterData,4));
+  if(streamEnd.length) geometry.setAttribute('streamEnd',new T.Int8BufferAttribute(streamEnd,1));
   if(lavaDrop.length)geometry.setAttribute('lavaDrop',new T.Float32BufferAttribute(lavaDrop,1));
   return geometry;
 }

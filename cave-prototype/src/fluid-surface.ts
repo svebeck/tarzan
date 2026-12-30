@@ -3,10 +3,10 @@ import { type Cave, fallingSpan, VISIBLE_FLUID } from './cave.ts';
 
 // A band is a continuous vertical run in one simulation column. Keep air gaps
 // (e.g. behind a waterfall or under an overhang) separate from the water above.
-type Band = { x:number; bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number; mud:number; waterline?:number };
+type Band = { x:number; bottom:number; top:number; topRow:number; floor:boolean; open:boolean; calm:number; mud:number; waterline?:number; spill?:Drop };
 export type Section = { x:number; bottom:number; top:number; cap:number; waterline:number };
 // Both halves and every clipped face of a stream share a single source and landing.
-export type Drop = {x:number;top:number;bottom:number;half:number;power:number;landed:boolean;mud?:number;hot?:boolean;arc?:boolean};
+export type Drop = {x:number;top:number;bottom:number;half:number;power:number;landed:boolean;mud?:number;hot?:boolean;arc?:boolean;ledge?:boolean};
 export type Ribbon = { left:Section; right:Section; fall?:number; mud?:number; drop?:Drop };
 const MIN_HAZARDOUS_LAVA_DEPTH=.12;
 const FOOT_CONTACT_TOLERANCE=.035;
@@ -21,7 +21,23 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
   const columns:Band[][]=Array.from({length:last-first+3},()=>[]);
   const bands=(x:number)=>columns[x-start];
   const wet=(i:number)=>mass[i]>=VISIBLE_FLUID && !solid[i];
+  // A shallow spill can spray into the next column. A second strong
+  // lane or an opposing wall means this is a wider outlet or a shaft.
+  function ledge(i:number,d:number){
+    const below=i-width;
+    if(!solid[below-d] || !wet(i-d) || !wet(i) || !wet(below) || mass[i]>=.5 || mass[i+width]>=.1)return false;
+    // Keep a connected curtain intact, even across a wide opening.
+    // Once its middle dries out, each side has its own independent lip.
+    for(let n=1;n<=8;n++){
+      const col=i%width+n*d;
+      if(col<0 || col>=width)break;
+      if(solid[below+n*d])return false;
+      if(!wet(i+n*d) || !wet(below+n*d))break;
+    }
+    return mass[below+d]<.08 || mass[i+d]<mass[i]*.6 && mass[below+d]<=mass[below];
+  }
   const result:Ribbon[]=[];
+  const airborne=new Set<number>();
   for(let x=Math.max(1,start);x<=Math.min(width-2,last+1);x++){
     for(let y=1;y<height-1;y++){
       if(!wet(x+y*width)) continue;
@@ -47,8 +63,8 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         }
       }
       const fed=lip<=y;
-      if(fed)pool(x,lip,y,true);
-      if(x<first || x>last)continue;
+      if(fed && !lava && !solid[x+(bottom-1)*width])airborne.add(x+bottom*width);
+      if(!fed && (x<first || x>last))continue;
       let volume=0,dissolved=0;
       for(let row=poolEnd;row<lip;row++){
         const i=x+row*width;
@@ -58,18 +74,31 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
       const flow=volume/(lip-poolEnd);
       const mud=Math.min(1,dissolved/volume);
       const top=fed ? lip+Math.min(.15,mass[x+lip*width]) : y+mass[x+y*width];
-      const center=x+.5;
       const half=lava ? .10+.32*Math.sqrt(flow) : streamRadius(flow);
+      // A thin sheet draining over a single shelf turns just beyond the
+      // stone. Leave shafts, wide breaches and detached water centred.
+      const rim=x+lip*width;
+      const thin=!lava && fed && y<=lip+1 && mass[rim]<.5 && mass[rim+width]<.1;
+      const side=thin ? Number(ledge(rim,1))-Number(ledge(rim,-1)) : 0;
+      // Don't turn the fringe of the same spill into a second waterfall.
+      if(thin && !side && (x>1 && ledge(rim-1,1) || x<width-2 && ledge(rim+1,-1)))continue;
+      // Leave two art pixels for the stream's sideways curl.
+      const offset=side*Math.max(0,.5-half-2/22);
+      const center=x+.5-offset;
       const drop:Drop={x:center,top,bottom:low,half,power:Math.sqrt(flow),landed,mud,hot:lava};
+      if(offset)drop.ledge=true;
+      if(fed)pool(x,lip,y,true,lava ? undefined : drop);
+      if(x<first || x>last)continue;
       const edge=(u:number)=>section(u,low,top,false);
-      const mid=edge(center);
+      // Terrain clipping splits at cell centres, even for an off-centre jet.
+      const mid=edge(x+.5);
       const size=lava ? half : .5;
       const fall=lava ? undefined : flow;
-      result.push({left:edge(center-size),right:mid,fall,mud,drop},{left:mid,right:edge(center+size),fall,mud,drop});
+      result.push({left:edge(x+.5-size),right:mid,fall,mud,drop},{left:mid,right:edge(x+.5+size),fall,mud,drop});
     }
   }
 
-  function pool(x:number,bottom:number,y:number,outlet=false){
+  function pool(x:number,bottom:number,y:number,outlet=false,spill?:Drop){
     let depth=0,mud=0;
     for(let row=bottom;row<=y;row++){
       depth+=mass[x+row*width];
@@ -77,6 +106,8 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
     }
     const topCell=x+y*width;
     const floor=!!solid[x+(bottom-1)*width];
+    // Trace spray outside the falling core has no support for a flat surface.
+    if(!lava && !floor && !outlet && depth<.08)return;
     const open=!solid[topCell+width] || bottom+depth<y+1-.0001;
     const wave=lava && open ? Math.sin(time*2.3+(x+.5)*1.9)*Math.min(.035,depth*.20) : 0;
     // A settled pool also wets the full front-to-back depth of the cave.
@@ -91,9 +122,28 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
       }
     }
     const calm=Math.max(0,1-imbalance/.02);
-    // Overlap the curtain at the lip, preserving the tank above it.
-    bands(x).push({x,bottom:outlet ? bottom-.14 : bottom,top:outlet ? y+mass[topCell] : bottom+depth+wave,topRow:y,floor,
-      open:open && !outlet,calm,mud:mud/depth});
+    // Trace spray above a shallow outlet shouldn't raise the lip by a whole tile.
+    const top=outlet && (lava || depth>=1) ? y+mass[topCell] : bottom+depth+wave;
+    bands(x).push({x,bottom:outlet ? bottom-.14 : bottom,top,topRow:y,floor,
+      open:open && !outlet,calm,mud:mud/depth,spill});
+  }
+
+  // A falling front spreads laterally under its banks in Story. Those
+  // unsupported fringes travel with the jet, not as floating pools.
+  if(airborne.size)for(const column of columns){
+    for(let k=column.length-1;k>=0;k--){
+      const b=column[k];
+      if(b.floor || b.spill)continue;
+      const start=b.x+b.bottom*width;
+      for(const d of [-1,1]){
+        let i=start+d;
+        while(wet(i) && !solid[i-width] && Math.abs(i-start)<=6){
+          if(airborne.has(i))break;
+          i+=d;
+        }
+        if(airborne.has(i)){column.splice(k,1);break;}
+      }
+    }
   }
 
   // A flooded tunnel ends at rock, not at a second light source. Trace only
@@ -143,8 +193,10 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
     return aSplit ? a : b;
   }
   for(let x=first;x<=last;x++) for(const band of bands(x)) {
-    const center=x+.5;
+    const center=band.spill?.x ?? x+.5;
     for(const direction of [-1,1]){
+      // The falling face already fills the outer half of the bend.
+      if(band.spill && (x+.5-center)*direction>0)continue;
       const neighbors=bands(x+direction).filter(other=>connected(band,other));
       function emit(a:Section,b:Section) {
         const ribbon:Ribbon=direction===1 ? {left:a,right:b} : {left:b,right:a};
@@ -156,8 +208,18 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         // Extend to the bank sample; fluidPatches clips at the rock face.
         // At an open edge the film narrows to a point and the top face vanishes.
         let bank=false;
-        for(let y=band.bottom;y<=band.topRow;y++) {
+        for(let y=Math.ceil(band.bottom);y<=band.topRow;y++) {
           if(solid[x+direction+y*width]) { bank=true; break; }
+        }
+        // Roll an exposed reservoir edge down into its own stream. A
+        // midpoint tip leaves a pointed overhang above a draining gap.
+        if(!bank && band.spill){
+          const reach=direction*band.spill.half;
+          const lip=band.spill.top;
+          const bend=section(center+reach*.65,band.bottom,lip+(band.top-lip)*.65,false);
+          emit(face,bend);
+          emit(bend,section(center+reach,band.bottom,lip,false));
+          continue;
         }
         const endX=center+direction*(bank ? 1 : .5);
         const tip=band.floor ? band.bottom : (band.bottom+band.top)*.5;
@@ -198,7 +260,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
           (solidRoof(x,band,otherTop) || solidRoof(x+direction,other,top));
         const midTop=dividerTop ?? (againstRoof ? Math.max(top,otherTop) : (top+otherTop)*.5);
         const midLevel=(side.waterline+(other.waterline ?? other.top))*.5;
-        const mid=section(center+direction*.5,midBottom,midTop,
+        const mid=section(x+.5+direction*.5,midBottom,midTop,
           open && otherOpen || againstRoof && (open || otherOpen),(band.calm+other.calm)*.5,midLevel);
         emit(side,mid);
         bottom=top;
@@ -212,6 +274,11 @@ type Point = { x:number; y:number };
 type SurfacePoint = Point & { cap:number };
 export type FluidSurface = [SurfacePoint,SurfacePoint];
 export function streamRadius(flow:number){return Math.min(.5,(1+13*Math.sqrt(flow))/22);}
+export function streamDensity(flow:number,drop:Drop,depth:number){
+  // Only a broad outlet fans out across the tile. A ledge has a narrow neck.
+  const flare=drop.ledge ? 1.4 : 12;
+  return Math.max(flow,Math.min(.9,flow*flare)*(1-2*Math.max(0,depth)));
+}
 export type FluidPatch = { face:Point[]; drop?:Drop; fall?:number; surface?:FluidSurface; lip?:Point[]; mud?:number; waterline?:Point & { slope:number } };
 
 // Find the first exposed surface crossed by a moving point. Using the clipped

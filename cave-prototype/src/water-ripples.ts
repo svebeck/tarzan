@@ -22,12 +22,13 @@ export class WaterRipples {
       shader.uniforms.waterTime=this.clock;
       shader.uniforms.projected=this.projected;
       Object.assign(shader.uniforms,this.lagoon);
-      shader.vertexShader='attribute vec4 waterData; varying vec4 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
+      shader.vertexShader='attribute vec4 waterData; attribute float streamEnd; varying float endPixels; varying vec4 water; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n vWaterPoint = position; water = waterData;'
+        '#include <begin_vertex>\n vWaterPoint = position; water = waterData; endPixels = streamEnd;'
       );
       shader.fragmentShader=`
         varying vec3 vWaterPoint;
+        varying float endPixels;
         varying vec4 water;
         uniform vec4 waterImpacts[${COUNT}];
         uniform float waterTime;
@@ -47,16 +48,22 @@ export class WaterRipples {
           float drop=floor(water.w*22.)/22.;
           float y=44.*(1.-sqrt(1.+drop))+t*86.*(1.-.6*water.y);
           float width=1.+13.*sqrt(-water.x);
-          float axis=pixel.x+.5-(col+.5)*22.;
+          float axis=pixel.x+.5-abs(water.z)*22.;
           float curl=smoothstep(0.,.65,drop)*(1.3*sin(y*.064+col*3.)+.7*sin(y*.15+col));
           float edge=width-abs(axis+curl);
           float lane=floor((pixel.x+curl)*.5);
           float phase=lane*13.7+sin(lane*57.)*8.;
           float streak=sin(y*.18+t*5.+phase)+.6*sin(y*.39+phase*2.);
+          // Break up the leading edge of a fresh pour. Once it reaches
+          // the pool the same moving strands end in small flecks of foam.
+          float foot=floor(abs(endPixels)-1.+.001);
+          float wave=sin(pixel.x*.49+t*6.)+.55*sin(phase+t*8.);
+          if(endPixels<0. && foot<3.+2.*wave+.22*abs(axis))discard;
           if(edge<0. && (edge< -1.5 || streak<1.))discard;
           vec3 stream=mix(vec3(.008,.18,.28),vec3(.02,.55,.77),.5+.32*streak);
-          if(water.z>.5)stream.b+=.14;
-          if(streak>1.28 || (edge<1. && streak>.2) || (drop<.1 && streak>.0))stream=vec3(.59,.97,1.);
+          if(water.z<0.)stream.b+=.14;
+          if(streak>1.28 || (edge<1. && streak>.2) || (drop<.1 && streak>.0)
+              || (endPixels>0. && foot<1.5+wave+streak))stream=vec3(.59,.97,1.);
           diffuseColor.rgb=mix(stream,vColor.rgb*(1.1+.4*streak),water.y);
         } else if (${horizonWater}) {
           diffuseColor.rgb=lagoonWater(projectSea(vWaterPoint));

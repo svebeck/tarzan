@@ -24,15 +24,15 @@ test('Flooded Idols keeps a flooded vault under the dry ridge between waterfalls
   assert.equal(water[60+17*WIDTH],1);
 });
 
-function drain(hot=false){
+function drain(hot=false,bank=-1){
   const width=12,height=12;
   const cave=new Cave(0,{width,height,solid:new Uint8Array(144),water:new Float32Array(144),lava:new Float32Array(144)});
   const mass=hot?cave.lava:cave.water;
   const game={cave,machinery:{}};
   const cell=y=>5+y*width;
   cave.solid[cell(0)]=1;
-  cave.solid[cell(8)-1]=1;
-  mass[cell(9)-1]=.9;
+  cave.solid[cell(8)+bank]=1;
+  mass[cell(9)+bank]=.9;
   const fill=(bottom,density,acid=0)=>{
     for(let i=bottom;i<=9;i++){
       mass[cell(i)]=density;
@@ -41,6 +41,89 @@ function drain(hot=false){
   };
   const render=()=>fluidPatches(mass,cave.solid,width,height,0,hot,undefined,cave.swamp);
   return {game,mass,cell,fill,render};
+}
+
+test('thin spills turn at either ledge and keep the spray and shader on the same axis',()=>{
+  for(const bank of [-1,1]){
+    const {game,mass,cell,fill,render}=drain(false,bank);
+    mass[cell(1)]=1;
+    fill(2,.03);
+    mass[cell(9)-bank]=.015;
+    mass[cell(10)]=.02;
+    const patches=render();
+    const [drop]=fallingStreams(patches);
+    const edge=5.5+bank*.5;
+    const overhang=x=>(edge-x)*bank;
+    assert.ok(drop.landed && overhang(drop.x)>drop.half && overhang(drop.x)<.3);
+    const lip=patches.filter(p=>!p.drop).flatMap(p=>p.face).filter(v=>v.y>8.8);
+    assert.ok(lip.some(v=>Math.abs(v.x-drop.x)<1e-6));
+    assert.ok(lip.every(v=>overhang(v.x)<.3 && v.y<10));
+    assert.deepEqual(fallAt(game,drop.x,7),drop);
+    assert.equal(fallAt(game,edge-bank*.86,7),undefined);
+    for(const cold of [false,true]){
+      const mesh=liquidGeometry(patches.filter(p=>p.drop),false,false,cold);
+      const data=mesh.getAttribute('waterData');
+      assert.ok(data.count>0);
+      for(let i=0;i<data.count;i++){
+        assert.ok(data.getX(i)<0 && data.getX(i)>-.05);
+        assert.ok(Math.abs(data.getZ(i)-(cold ? -drop.x : drop.x))<1e-6);
+      }
+      mesh.dispose();
+    }
+  }
+});
+
+test('the first rush over a ledge distinguishes lateral spray from a second full stream',()=>{
+  const {mass,cell,fill,render}=drain();
+  fill(4,.18);
+  for(let row=4;row<=9;row++)mass[cell(row)+1]=row===9 ? .04 : .17;
+  const drops=fallingStreams(render());
+  assert.equal(drops.length,1);
+  assert.ok(drops[0].x<5.5);
+  for(let row=4;row<=9;row++)mass[cell(row)+1]=.18;
+  assert.deepEqual(fallingStreams(render()).map(d=>d.x),[5.5,6.5]);
+});
+
+for(const freeFlow of [false,true])for(const widths of [[1],[1,1,1],[1,2,3,5,8]]){
+  test(`${freeFlow?'Free flow':'Story'} drains ${widths.join('+')} tile openings without floating pools or missing lanes`,()=>{
+    const width=widths.reduce((sum,n)=>sum+n+1,9),height=20,size=width*height;
+    const cave=new Cave(0,{width,height,water:new Float32Array(size),solid:new Uint8Array(size),lava:new Float32Array(size)});
+    cave.freeFlow=freeFlow;
+    const {solid,water}=cave;
+    solid.fill(1);
+    for(let y=2;y<height-1;y++)for(let x=1;x<width-1;x++){
+      const i=x+y*width;
+      if(y!==9)solid[i]=0;
+      if(y>=10 && y<13)water[i]=1;
+    }
+    const lanes=[];
+    let start=5;
+    for(const count of widths){
+      for(let x=start;x<start+count;x++){
+        lanes.push(x);
+        cave.openGate(x,9,1);
+      }
+      start+=count+1;
+    }
+    const render=()=>fluidPatches(water,solid,width,height,0);
+    for(let tick=1;tick<=160;tick++){
+      cave.flow();
+      if(![4,10,18,40,160].includes(tick))continue;
+      const patches=render(),drops=fallingStreams(patches);
+      if(tick===4){
+        assert.deepEqual(drops.map(d=>Math.floor(d.x)),lanes);
+        assert.ok(patches.every(p=>p.drop || p.face.every(v=>v.y>9)), 'no floating pools under the outlets');
+      }
+      if(tick===10)assert.ok(drops.some(d=>d.landed));
+      if(tick===160)assert.equal(drops.length,0);
+      for(const drop of drops){
+        const col=Math.floor(drop.x);
+        assert.ok(lanes.includes(col),'rock dividers block the flow');
+        assert.ok(water[col+Math.floor(drop.top-.001)*width]>0,'water at the source');
+        assert.ok(drop.top>drop.bottom);
+      }
+    }
+  });
 }
 
 test('drain front, contact, landing, sound and dry frame follow the same flow',()=>{
