@@ -83,6 +83,7 @@ export class WaterRipples {
             diffuseColor.rgb = glint>.62 ? vec3(.78,1.,1.) : glint>-.7 ? vec3(.01,.81,.94) : vec3(.005,.4,.52);
           vec3 silt = vColor.rgb*(.58+.42*depth+.18*light);
           diffuseColor.rgb = mix(diffuseColor.rgb,silt,water.y);
+          diffuseColor.rgb*=1.-.32*smoothstep(.04,.94,water.w);
         }
         // Shade the existing top faces so ripples follow slopes and stop at rock.
         if (vWaterPoint.z < ${LIQUID_FRONT-.0005}) {
@@ -125,6 +126,10 @@ export class WaterRipples {
         ${lagoonShader}
       `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
+        // The tint sits in front of the terrain as well as the swimmer.
+        // Fade it into the bank instead of drawing a straight stripe
+        // across the rock protruding into the water.
+        diffuseColor.a*=1.-smoothstep(.26,1.,water.w);
         if (${horizonWater}) {
           // The thin lip overlaps the face. Tint sprites only once.
           if (vWaterPoint.z > ${LIQUID_FRONT+.0005}) discard;

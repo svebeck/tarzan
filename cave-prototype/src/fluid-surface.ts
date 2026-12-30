@@ -180,7 +180,7 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
   }
   function solidRoof(x:number,band:Band,top:number) {
     const roof=band.topRow+1;
-    if(top<=roof || mass[x+band.topRow*width]<1-VISIBLE_FLUID) return false;
+    if(top<=roof) return false;
     for(let y=roof;y<top;y++) if(!solid[x+y*width]) return false;
     return true;
   }
@@ -254,14 +254,17 @@ export function fluidRibbons(mass:Float32Array | Uint8Array, solid:Uint8Array,
         const dividerTop=meetAtDivider(top,otherTop,
           submergedDivider(x+direction,other,neighbors[k+1]),
           submergedDivider(x,band,opposite[index+1]));
-        // A pool can meet a solid bank above a short, flooded passage. Carry
-        // the higher surface to the bank and let the contour clip its edge.
+        // A newly dug passage can be only partly full. Its ceiling separates
+        // the two surfaces even then. Join the water below the rock, without
+        // pulling the pool down or stretching a bright lip up the tunnel.
         const againstRoof=last && index===opposite.length-1 &&
           (solidRoof(x,band,otherTop) || solidRoof(x+direction,other,top));
-        const midTop=dividerTop ?? (againstRoof ? Math.max(top,otherTop) : (top+otherTop)*.5);
-        const midLevel=(side.waterline+(other.waterline ?? other.top))*.5;
+        const bankTop=top>otherTop ? top : band.topRow+1;
+        const midTop=dividerTop ?? (againstRoof ? bankTop : (top+otherTop)*.5);
+        const otherLevel=other.waterline ?? other.top;
+        const midLevel=againstRoof ? Math.max(side.waterline,otherLevel) : (side.waterline+otherLevel)*.5;
         const mid=section(x+.5+direction*.5,midBottom,midTop,
-          open && otherOpen || againstRoof && (open || otherOpen),(band.calm+other.calm)*.5,midLevel);
+          againstRoof ? open && top>otherTop : open && otherOpen,(band.calm+other.calm)*.5,midLevel);
         emit(side,mid);
         bottom=top;
       }
@@ -279,7 +282,11 @@ export function streamDensity(flow:number,drop:Drop,depth:number){
   const flare=drop.ledge ? 1.4 : 12;
   return Math.max(flow,Math.min(.9,flow*flare)*(1-2*Math.max(0,depth)));
 }
-export type FluidPatch = { face:Point[]; drop?:Drop; fall?:number; surface?:FluidSurface; lip?:Point[]; mud?:number; waterline?:Point & { slope:number } };
+export type FluidPatch = {
+  face:Point[]; drop?:Drop; fall?:number; surface?:FluidSurface; lip?:Point[]; mud?:number;
+  waterline?:Point & { slope:number };
+  bank?:{dx:number;dy:number;offset:number};
+};
 
 // Find the first exposed surface crossed by a moving point. Using the clipped
 // edges keeps splashes off banks and lets them work in separate stacked pools.
@@ -309,7 +316,16 @@ export function waterCrossing(surfaces:readonly FluidSurface[], from:Point, to:P
 const airPolygons = cases.map((_, mask) => {
   if(mask===15) return [];
   const polygons = mask===5 ? [cases[8],cases[2]] : mask===10 ? [cases[1],cases[4]] : [cases[15-mask]];
-  return polygons.map(polygon=>polygon.map(i=>ring[i]));
+  return polygons.map(polygon=>{
+    const points=polygon.map(i=>ring[i]);
+    // The pair of edge midpoints bounds the rock. Cache its linear
+    // falloff once per contour, including both disjoint diagonal cases.
+    const k=polygon.findIndex((slot,j)=>(slot&1) && (polygon[(j+1)%polygon.length]&1));
+    if(k<0)return {points};
+    const [u,v]=points[k],[s,t]=points[(k+1)%points.length];
+    const dx=2*Math.sign(v-t),dy=2*Math.sign(s-u);
+    return {points,edge:{dx,dy,offset:1-dx*(u+.5)-dy*(v+.5)}};
+  });
 });
 
 function clip(points:Point[], distance:(p:Point)=>number):Point[] {
@@ -406,7 +422,7 @@ function clipRibbons(ribbons:Ribbon[],solid:Uint8Array,width:number,height:numbe
     for(let y=firstY;y<=lastY;y++) {
       const i=x+y*width;
       const mask=Number(!!solid[i])+2*Number(!!solid[i+1])+4*Number(!!solid[i+width+1])+8*Number(!!solid[i+width]);
-      for(const polygon of airPolygons[mask]) {
+      for(const {points:polygon,edge} of airPolygons[mask]) {
         let face=polygon.map(([u,v])=>({x:x+.5+u,y:y+.5+v}));
         face=clip(face,p=>p.x-left.x);
         face=clip(face,p=>right.x-p.x);
@@ -419,6 +435,10 @@ function clipRibbons(ribbons:Ribbon[],solid:Uint8Array,width:number,height:numbe
         if(drop)patch.drop=drop;
         patches.push(patch);
         if(sampleX!==undefined) continue; // Contact only needs the front face.
+        if(edge && !lava && !drop){
+          const {dx,dy,offset}=edge;
+          patch.bank={dx,dy,offset:offset-dx*x-dy*y};
+        }
         if(waterline) patch.waterline=waterline;
         if(!left.cap && !right.cap) continue;
         // Only a left-to-right upper edge on the actual waterline has a top

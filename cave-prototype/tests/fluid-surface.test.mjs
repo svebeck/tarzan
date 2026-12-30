@@ -172,6 +172,24 @@ test('a higher pool meets the rock above a flooded passage', () => {
   }
 });
 
+test('a partly filled excavation does not pull the surface down the rock wall',()=>{
+  for(const bank of [3,5])for(const amount of [.1,.48,.93,1]){
+    const c=channel();
+    c.floor(4,2);
+    c.floor(bank,2);
+    c.floor(8-bank,8);
+    for(let y=2;y<7;y++)c.fill(4,y,1);
+    c.fill(4,7,.35);
+    c.fill(bank,2,amount);
+    for(let y=3;y<=7;y++)c.rock(bank,y);
+    const patches=c.patches();
+    const edge=bank===3 ? 4 : 5;
+    assert.ok(covers(patches,edge+(4-bank)*.02,7.3),'pool stays full right up to the wall');
+    assert.ok(!covers(patches,edge-(4-bank)*.02,6.5),'solid rock stays dry');
+    assert.ok(!patches.some(p=>p.surface?.some(v=>v.y>3.5 && v.y<7.3)),'no lip down the wall');
+  }
+});
+
 test('a full column remains continuous beside a submerged divider when the lower band is compacted', () => {
   for(const lava of [false,true]) {
     const c=channel();

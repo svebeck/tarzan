@@ -84,6 +84,50 @@ test('the first rush over a ledge distinguishes lateral spray from a second full
   assert.deepEqual(fallingStreams(render()).map(d=>d.x),[5.5,6.5]);
 });
 
+test('removing a single sand tile in Sandfall Cavern draws evenly from the deep pool',()=>{
+  const {layout}=storyChapter(13).level;
+  const cave=new Cave(0,layout);
+  for(let n=0;n<60;n++)cave.flow();
+  const level=x=>cave.waterSurfaceAt(x+.5,28.5);
+  const initial=level(31);
+  cave.fracture(32,25);
+  for(let n=0;n<40;n++){
+    cave.flow();
+    const heights=[27,28,29,30,31].map(level);
+    assert.ok(Math.max(...heights)-Math.min(...heights)<.1,'no single-column drawdown');
+    assert.ok(Math.min(...heights)>initial-.2,'a single cut only lowers the pool slightly');
+  }
+  assert.ok(cave.water[32+25*WIDTH]>.99);
+  assert.ok(Math.abs(initial-level(31)-1/8)<.01,'one tile of volume shared by eight surface tiles');
+});
+
+for(const freeFlow of [false,true]){
+  test(`${freeFlow?'Free flow':'Story'} fills submerged cuts without a waterfall below the surface ledge`,()=>{
+    const width=14,height=16,size=width*height;
+    const cave=new Cave(0,{width,height,water:new Float32Array(size),solid:new Uint8Array(size),lava:new Float32Array(size)});
+    cave.freeFlow=freeFlow;
+    const {solid,water}=cave;
+    solid.fill(1);
+    for(let y=3;y<=11;y++)for(let x=2;x<=11;x++){
+      if(y<11 && (x===2 || x===11))continue;
+      solid[x+y*width]=0;
+      water[x+y*width]=1;
+    }
+    const volume=()=>water.reduce((sum,n)=>sum+n,0);
+    const initial=volume();
+    for(const [x,y] of [[2,4],[11,4],[5,2]]){
+      cave.openGate(x,y,1);
+      for(let tick=0;tick<30;tick++){
+        cave.flow();
+        assert.ok(water[x+y*width]>0,'water enters the new pocket immediately');
+        assert.ok(Math.abs(volume()-initial)<.0001);
+        for(let col=3;col<=10;col++)assert.ok(cave.isWaterAt(col+.5,7.5));
+        assert.equal(fallingStreams(fluidPatches(water,solid,width,height,0)).length,0);
+      }
+    }
+  });
+}
+
 for(const freeFlow of [false,true])for(const widths of [[1],[1,1,1],[1,2,3,5,8]]){
   test(`${freeFlow?'Free flow':'Story'} drains ${widths.join('+')} tile openings without floating pools or missing lanes`,()=>{
     const width=widths.reduce((sum,n)=>sum+n+1,9),height=20,size=width*height;

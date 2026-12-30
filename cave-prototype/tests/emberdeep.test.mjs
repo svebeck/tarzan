@@ -208,6 +208,28 @@ test('bedrock chips extend into the passage on either wall and stay shallow unde
   assert.ok(far>near && far<left.y+.3);
 });
 
+test('natural walls extend their actual texture past the bank across mixed strata',()=>{
+  for(const [a,b] of [[Material.Sand,Material.Sand],[Material.Sand,Material.Stone],
+    [Material.Stone,Material.Bedrock],[Material.Clay,Material.Gravel],
+    [Material.Foundation,Material.Foundation],[Material.Wood,Material.Wood]]){
+    for(const dy of [-1,1]){
+      const edge=[{x:5,y:7,material:a},{x:5,y:7+dy,material:b}];
+      const mesh=geology({faces:[],edges:[edge],version:0});
+      const {position,minerals}=mesh.attributes;
+      assert.equal(position.count,12,'reuse the original edge strip');
+      const natural=a!==Material.Foundation && a!==Material.Wood;
+      for(let i=0;i<position.count;i++){
+        const extension=(5-position.getX(i))*dy;
+        if(extension>0)assert.equal(minerals.getZ(i),6);
+      }
+      mesh.computeBoundingBox();
+      const outer=dy>0 ? mesh.boundingBox.min.x : mesh.boundingBox.max.x;
+      assert.equal((5-outer)*dy>0,natural);
+      mesh.dispose();
+    }
+  }
+});
+
 test('The Tollworks uses the pool surface for lighting beneath the submerged launch ramp',()=>{
   const {water,solid}=storyChapter(AMBUSH_CHAPTER).level.layout;
   const patches=fluidPatches(water,solid,WIDTH,HEIGHT,0);
@@ -221,6 +243,38 @@ test('The Tollworks uses the pool surface for lighting beneath the submerged lau
   }
   assert.ok(underRamp>0);
   geometry.dispose();
+});
+
+test('submerged banks use the existing pool channel on both sides and at diagonal cuts',()=>{
+  const width=10, height=10;
+  for(const material of [Material.Sand,Material.Stone]){
+    const water=new Float32Array(width*height),solid=new Uint8Array(width*height).fill(material);
+    for(let y=2;y<9;y++)for(let x=2;x<8;x++){
+      if(x===2 && y===2)continue;
+      solid[x+y*width]=0;
+      if(y<7)water[x+y*width]=1;
+    }
+    const patches=fluidPatches(water,solid,width,height,0);
+    const body=liquidGeometry(patches),tint=liquidGeometry(patches,false,true);
+    const {position,waterData}=body.attributes;
+    const contacts=new Set();
+    for(let i=0;i<position.count;i++){
+      const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+      const value=waterData.getW(i);
+      assert.ok(value>=0 && value<=1);
+      if(z!==Math.fround(LIQUID_FRONT) || x>=3 && x<=7 && y>=3)assert.ok(value===0);
+      if(value===1)contacts.add(`${x},${y}`);
+    }
+    for(const point of ['2,4.5','8,4.5','4.5,2','2.5,3','3,2.5'])assert.ok(contacts.has(point),point);
+    // The foreground tint must fade at the same terrain edge as the pool.
+    const tintData=tint.attributes.waterData,tintPosition=tint.attributes.position;
+    const tintContacts=new Set();
+    for(let i=0;i<tintData.count;i++)if(tintData.getW(i)===1)
+      tintContacts.add(`${tintPosition.getX(i)},${tintPosition.getY(i)}`);
+    assert.deepEqual(tintContacts,contacts);
+    body.dispose();
+    tint.dispose();
+  }
 });
 
 test('water shading uses local depth and fluid type regardless of elevation',()=>{

@@ -57,6 +57,8 @@ export const strata:Record<number,number> = {
 
 export const ROCK_FRONT=.65;
 export const PACKED_SNOW_FRONT=1.46;
+const naturalWall=(m:number)=>m===Material.Bedrock || m===Material.Stone || m===Material.Sand ||
+  m===Material.Dirt || m===Material.Clay || m===Material.Gravel;
 
 // Materials can coexist on any map, including the Sandbox test chamber.
 // Interpolate masks across contour triangles, never the material IDs themselves.
@@ -100,20 +102,18 @@ export function geology(chunk:Chunk,timberHull=false) {
     }
     f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x,b.y,-1.7],[a.x,a.y,-1.7],color,1.05+.42*dx/len);
     edgeMasks(dx/len);
-    if(dx>=0 && a.material===Material.Bedrock && b.material===Material.Bedrock) {
-      // Only extend the visible rock. The shader trims these strips in world
-      // pixels, leaving the collision surface and the dig grid untouched.
-      if(dx===0) {
-        const out=-Math.sign(dy)*8/22;
-        f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x+out,b.y,z],[a.x+out,a.y,z],color);
-        edgeMasks(5,6);
-      } else {
-        // Deeper chips at the back, shallow ones at the player's feet.
-        for(const depth of [z,-1.7]) {
-          const lift=(depth===z ? 3 : 6)/22;
-          f.quad([a.x,a.y,depth],[b.x,b.y,depth],[b.x,b.y+lift,depth],[a.x,a.y+lift,depth],color);
-          edgeMasks(3,4);
-        }
+    if(dx===0 && naturalWall(a.material) && naturalWall(b.material)) {
+      // Run the terrain itself past the grid line, including where sand
+      // meets rock. The material shader trims the strip in world pixels.
+      const out=-Math.sign(dy)*8/ART_PIXELS;
+      f.quad([a.x,a.y,z],[b.x,b.y,z],[b.x+out,b.y,z],[a.x+out,a.y,z],color);
+      edgeMasks(5,6);
+    } else if(dx>0 && a.material===Material.Bedrock && b.material===Material.Bedrock) {
+      // Deeper chips at the back, shallow ones at the player's feet.
+      for(const depth of [z,-1.7]) {
+        const lift=(depth===z ? 3 : 6)/22;
+        f.quad([a.x,a.y,depth],[b.x,b.y,depth],[b.x,b.y+lift,depth],[a.x,a.y+lift,depth],color);
+        edgeMasks(3,4);
       }
     } else {
       const ix=dy/len*.075,iy=-dx/len*.075;
@@ -175,6 +175,8 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
     const [body,edge,top]=hot ? LAVA_COLORS : acid && mud>.3 ? ACID_COLORS : icy ? ICY_WATER_COLORS : marsh ? MARSH_COLORS :
       waterToSwamp[Math.min(16,Math.round(mud*16))];
     f.polygon(face,z,body);
+    const bank=patch.bank;
+    const faceEnd=f.positions.length;
     if(lip) f.polygon(lip,z+.002,edge);
     if(surface && !frontOnly) {
       const [a,b]=surface;
@@ -202,7 +204,12 @@ export function liquidGeometry(patches:readonly FluidPatch[], hot=false, frontOn
       if(fall && patch.drop){
         const axis=patch.drop.x;
         waterData.push(-streamDensity(fall,patch.drop,depth),mud,icy ? -axis : axis,Math.max(0,depth));
-      }else waterData.push(depth>1e-8 ? depth : 0,mud,Number(icy),0);
+      }else{
+        // Both the pool and its foreground tint need the same distance
+        // to the wall. Reuse the stream travel channel on pool faces.
+        const contact=bank && i<faceEnd ? Math.max(0,bank.offset+bank.dx*f.positions[i]+bank.dy*f.positions[i+1]) : 0;
+        waterData.push(depth>1e-8 ? depth : 0,mud,Number(icy),contact);
+      }
     }
   }
   const geometry=f.geometry();

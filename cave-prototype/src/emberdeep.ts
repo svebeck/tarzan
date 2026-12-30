@@ -118,19 +118,17 @@ const terrainFunctions=/* glsl */`
     color+=glint*max(0.,plate.r-.29)*(terrainDetail==2 ? .28+.55*fracture((p.x+p.y)/34.,17.) : .55);
     if(edge>=3.){
       // Follow each exposed side continuously across tile and chunk seams.
-      bool wall=edge>=5.;
       bool rear=rock.z<0.;
-      float span=wall ? 8. : rear ? 6. : 3.;
-      float depth=(edge-(wall ? 5. : 3.))*span;
+      float span=rear ? 6. : 3.;
+      float depth=(edge-3.)*span;
       // Measure from the original contour so every pixel in a chip shares
       // its silhouette, including where a sloped floor meets a flat one.
-      float s=wall ? p.y+.35*floor(rock.x+.5)*22. : p.x+.35*(rock.y*22.-depth);
+      float s=p.x+.35*(rock.y*22.-depth);
       float shape=fracture(s/14.,21.)+.52*fracture(s/6.,15.)+.18*fracture(s/3.,8.);
       float lip=floor(clamp((shape-.45)*1.3,0.,1.)*(span-1.))-floor(depth);
       if(lip<0.) discard;
-      if(wall) color*=.54+.46*smoothstep(0.,3.,lip);
       if(rear) color=mix(color,glint,.055);
-      if(lip<1.) color=mix(color,glint,(wall ? .08 : rear ? .13 : .39)*(.35+.65*grit));
+      if(lip<1.) color=mix(color,glint,(rear ? .13 : .39)*(.35+.65*grit));
     } else if(edge>.1){
       float chip=grain(floor(p/vec2(4.,2.)));
       float highlight=edge>1.5 ? .32+.54*chip : .04+.12*chip;
@@ -280,6 +278,16 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
       float grit=grain(p);
       float edge=ore.z;
       float lip=0.;
+      // Use one contour across all strata. Sample from the original wall,
+      // so the outline stays put when water moves or a chunk is rebuilt.
+      bool wall=edge>=5.;
+      if(wall){
+        float s=p.y+.35*floor(rock.x+.5)*22.;
+        float shape=fracture(s/19.,21.)+.67*fracture(s/7.,15.)+.31*fracture(s/3.,8.);
+        lip=floor(clamp((shape-.53)*7.5,0.,7.))-floor((edge-5.)*8.);
+        if(lip<0.) discard;
+        edge=0.;
+      }
       if(edge<=-2.){
         float depth=(-edge-2.)*11.;
         float roofY=rock.y*22.+depth;
@@ -519,6 +527,7 @@ export function emberdeepRock(damDemo:boolean,detail={value:2}) {
         if(edge>.7 || (glint<1. && tint>.52))glass=vec3(.58,1.,.84);
         stone=mix(stone,glass,smoothstep(.04,.91,deposit.w));
       }
+      if(wall)stone*=.48+.52*smoothstep(0.,3.,lip);
       diffuseColor.rgb=stone+vec3(.28,.023,.55)*magic*(lum*3.+.15);
     `);
   };

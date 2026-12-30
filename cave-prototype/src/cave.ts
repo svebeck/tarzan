@@ -52,6 +52,21 @@ export function fallingSpan(mass:Float32Array|Uint8Array,solid:Uint8Array,w:numb
   }
   // A single row of runoff hugs the bevel instead of becoming a jet.
   if(lip-poolEnd<2)return;
+  if(floor && lip<=last){
+    // A cut below the surface borrows water from its neighbours. A
+    // partial cell under a full column is not an air gap. Require an
+    // exposed side or sustained thin flow through a confined opening.
+    let exposed=false;
+    for(let row=poolEnd;row<lip;row++){
+      const i=x+row*w;
+      if(!solid[i-1] && mass[i-1]<.08 || !solid[i+1] && mass[i+1]<.08 ||
+         mass[i]<.5 && mass[i+w]<.5){
+        exposed=true;
+        break;
+      }
+    }
+    if(!exposed)return;
+  }
   if(lip>last){
     // Lateral spray from a nearby outlet has no independent source.
     if(solid[x+(last+1)*w])return;
@@ -716,6 +731,25 @@ export class Cave {
     return {water,lava};
   }
 
+  // Spread a local loss through submerged neighbours before the row above
+  // falls into it. Only move between supported cells under deep water, so
+  // an open drain or a falling sheet keeps its normal downward momentum.
+  private shareWater(i:number,left:number,right:number) {
+    const {water,solid,width:w}=this;
+    if(water[i+w]<.94 || water[i]>.999 || !solid[i-w] && water[i-w]<.94)return;
+    const row=i-i%w;
+    const full=(j:number)=>water[j]===1 && water[j+w]>=.94 && (solid[j-w] || water[j-w]>=.94)
+      && !this.basin?.pools?.protectedCells[j] && !this.spillways?.[j];
+    let a=i,b=i;
+    while(a>Math.max(i-4,row+left) && full(a-1))a--;
+    while(b<Math.min(i+4,row+right) && full(b+1))b++;
+    // Relay from the nearest cells first. Each step replaces its neighbours'
+    // contributions minus one share, preserving both water and dissolved mud.
+    const share=(1-water[i])/(b-a+1);
+    for(let j=i-1;j>=a;j--)this.transfer('water',j,j+1,share*(j-a+1));
+    for(let j=i+1;j<=b;j++)this.transfer('water',j,j-1,share*(b-j+1));
+  }
+
   private sweep(liquid:Liquid, fallRate:number, levelRate:number, listener?:FlowListener) {
     const mass=this[liquid];
     const left=this.basin?.left ?? this.left,right=this.basin?.right ?? this.right;
@@ -739,7 +773,10 @@ export class Cave {
         const outlet=this.freeFlow && !this.solid[below] && (this.solid[below-1] || this.solid[below+1]) &&
           !this.solid[below-this.width] && mass[below-this.width]<.95;
         const amount=outlet ? Math.min(mass[i],.42) : mass[i];
-        if(this.transfer(liquid,i,below,amount*fallRate,listener)) moved=true;
+        if(this.transfer(liquid,i,below,amount*fallRate,listener)){
+          moved=true;
+          if(liquid==='water')this.shareWater(i,left,right);
+        }
       }
     }
     const support=this.freeFlow ? this.support ??= new Uint8Array(this.width) : undefined;
@@ -769,7 +806,11 @@ export class Cave {
           const diff=(mass[a]-mass[b])*levelRate;
           if(!diff || support && !support[diff>0 ? x : x+1])continue;
           if(pass && (!support?.[x] || !support[x+1] || !mass[a] || !mass[b]))continue;
-          if(this.transfer(liquid,diff>0 ? a : b,diff>0 ? b : a,Math.abs(diff),listener))moved=true;
+          const from=diff>0 ? a : b;
+          if(this.transfer(liquid,from,diff>0 ? b : a,Math.abs(diff),listener)){
+            moved=true;
+            if(liquid==='water')this.shareWater(from,left,right);
+          }
         }
       }
     }

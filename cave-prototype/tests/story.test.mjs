@@ -11,7 +11,7 @@ import { debugMaps } from '../src/debug-maps.ts';
 import { cableY } from '../src/woodlands.ts';
 import { environments, LAGOON_Y } from '../src/environments.ts';
 import { Cave, HEIGHT, Material, VISIBLE_FLUID, WIDTH } from '../src/cave.ts';
-import { touchesLava } from '../src/fluid-surface.ts';
+import { fluidRibbons, touchesLava } from '../src/fluid-surface.ts';
 import { FUEL_SECONDS } from '../src/upgrades.ts';
 import { AMBUSH_CHAPTER, BURIED_STEPS_CHAPTER, COTTAGE_LEFT_X, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER, INTRO_QUIET_SECONDS, LAST_CHAPTER, MOUNTAIN_CHAPTERS, STORY_ORDER, SURFACE_Y, completeStoryMap, formatMapTime, introLineAt, newStorySave, nextStoryChapter, readStorySave, storyChapter, storyChapterName, storyPortalReady, storyResults } from '../src/story.ts';
 import { MOUNTAIN_INTRO_SECONDS, MOUNTAIN_SLIP_START, mountainGust, mountainInteriorShade, mountainLevel } from '../src/mountain-levels.ts';
@@ -1429,7 +1429,15 @@ test('Sandfall Cavern can be cleared by shoveling through submerged sand and swi
       assert.equal(material,Material.Sand);
       if(game.inWater) underwaterColumns.add(x);
     };
+    const cave=game.cave;
+    let revision=-1;
     advanceUntil(game,()=>position().x>=38.95,220,1,{},()=>{
+      if(revision!==cave.waterRevision){
+        revision=cave.waterRevision;
+        assert.ok(cave.isWaterAt(31.5,28.5),'the dive shaft stays submerged while digging');
+        const ribbons=fluidRibbons(cave.water,cave.solid,cave.width,cave.height,0);
+        assert.ok(!ribbons.some(r=>r.drop),'no waterfall flicker during a submerged cut');
+      }
       useDigger(game,right,'shovel');
       if(!game.digCooldown) useDigger(game,{x:1,y:1},'shovel');
     });
