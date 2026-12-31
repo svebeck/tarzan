@@ -37,7 +37,9 @@ export function guardianTrial(seed:number,kind:'scarab'|'orchid'|'bellwing'|'loc
   level.spawn={x:boss.x-6,y:boss.y+.82};
   level.startingGear=['shovel','pickaxe','roll','spin','grapple'];
   if(kind==='orchid')level.startingGear=[...level.startingGear,'drill'];
-  return {game:new Game(seed,level),level};
+  const game=new Game(seed,level);
+  if(kind==='orchid')game.expedition!.relics.add('orchidHeart');
+  return {game,level};
 }
 
 export function centipedeTrial(seed:number){

@@ -12,9 +12,9 @@ export const seals=[
     rows:['...www...','...l.l...','....l....','..lllll..','....l....','l...l...l','ll..l..ll','.lllllll.','...lll...']},
   {id:'pharaoh',name:'Sun',region:'Desert',route:'Below the oasis, cross the causeway. Descend the ladders into the Bottomless Shaft.',ink:'y',
     rows:['....y....','.y..y..y.','...yyy...','..ywwyy..','yyyyyyyyy','..yyyyy..','...yyy...','.y..y..y.','....y....']},
-  {id:'serpent',name:'Serpent',region:'Jungle',route:'Climb out east of the tomb. Swing across the swamp to the shrine.',ink:'L',
+  {id:'serpent',name:'Serpent',region:'Jungle',route:'Below the jungle camp, roll east to find the stone Viper’s heart.',ink:'L',
     rows:['...LLLLL.','..LLLw.LL','..LL..LL.','..LL.....','...LLLL..','......LL.','.LL...LL.','..LLLLL..','.........']},
-  {id:'yeti',name:'Frost',region:'Peaks',route:'East of the jungle, cross Mirror Lake and climb the summit.',ink:'h',
+  {id:'yeti',name:'Frost',region:'Peaks',route:'Beyond Mirror Lake, grapple up the beams and spin jump between ice shelves.',ink:'h',
     rows:['....h....','.h.hhh.h.','..h.h.h..','.h.hwh.h.','hhhwwwhhh','.h.hwh.h.','..h.h.h..','.h.hhh.h.','....h....']}
 ] as const satisfies readonly {id:Encounter['id'];name:string;region:string;route:string;ink:string;rows:readonly string[]}[];
 export type SealId=typeof seals[number]['id'];

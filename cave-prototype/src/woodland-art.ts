@@ -78,11 +78,32 @@ function forestPainter(root:T.Group,left:number,bottom:number,z:number,width:num
     crown(cx,cy);
   }
   function brace(cx:number,y:number,radius:number,dirs=[-1,1]){
-    for(const dir of dirs) for(let i=0;i<radius;i++) {
-      const v=y-13-(radius-i)*.76;
-      rect(cx+i*dir,v,2,9,'#211023');rect(cx+i*dir,v+2,2,5,'#803324');
-      rect(cx+i*dir,v+6,2,1,'#da702c');
+    // Rasterise along the grain at the same resolution as the deck.
+    // Both braces meet in a bolted iron saddle on the trunk.
+    const x=Math.round(cx*ART_PIXELS/s),top=Math.round(y*ART_PIXELS/s)-12;
+    const run=Math.round(radius*ART_PIXELS/s),rise=Math.round(run*.72),base=top-rise;
+    const bolt=(u:number,v:number)=>{
+      paint(u-4,v-4,9,9,'#1d1020');paint(u-3,v-3,7,7,'#674044');
+      paint(u-2,v-2,5,5,'#ae6032');paint(u-2,v+1,4,2,'#efaa5b');
+      paint(u-1,v-1,3,3,'#462332');
+    };
+    for(const dir of dirs){
+      for(let i=0;i<=run;i++){
+        const u=x+i*dir,v=base+Math.round(i*rise/run);
+        paint(u,v-8,1,16,'#210f1b');paint(u,v-6,1,12,'#512024');
+        paint(u,v-3,1,9,'#873727');paint(u,v+3,1,3,'#b95529');
+        paint(u,v+5,1,1,'#e48136');
+        const grain=Math.floor(1.7*Math.sin(i*.14+dir));
+        if((i+7)%31<20)paint(u,v+grain,1,1,'#642125');
+        if(i%23>8)paint(u,v+grain+1,1,1,'#a14824');
+        if(i>run-14 && i<run-9)paint(u,v-6,1,12,i===run-13?'#936054':'#372131');
+      }
+      const end=x+dir*(run-3);
+      paint(end-6,top-6,13,16,'#271225');paint(end-5,top-4,11,13,'#57303a');
+      bolt(end,top);
     }
+    paint(x-8,base-10,17,21,'#211124');paint(x-6,base-8,13,17,'#4a2a38');
+    paint(x-6,base+7,13,2,'#97614a');bolt(x,base);
   }
   return {s,rect,paint,crown,supportTree,brace};
 }

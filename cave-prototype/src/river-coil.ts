@@ -1,4 +1,6 @@
 import {Material as M} from './generator.ts';
+import type {AuthoredLevel} from './game.ts';
+import {terrainBox} from './deep-transit.ts';
 import type {JungleFeatures} from './jungle.ts';
 
 // The first two vines hang from the fig behind the islet. Its branches stay in the
@@ -14,6 +16,42 @@ export const mangrove:JungleFeatures={
   ]
 };
 export const riverCoil={x:447,y:95};
+export const coffin={x:439.5,y:183};
+export const shrineGate={x:456.5,bottom:191,top:196,width:.84};
+
+export function carveShrine(level:AuthoredLevel){
+  const box=terrainBox(level);
+  // A branch off the second ladder. Roll beneath the stone lintel,
+  // then jump the two broken steps to reach the burial niche.
+  const shaft=level.ladders!.find(l=>l.x===427 && l.top>=187)!;
+  // A landing stops a descent at the crypt. Continue down on the west.
+  level.ladders=[...level.ladders!,{x:424,bottom:175,top:180,landing:true},
+    {x:427,bottom:shaft.bottom,top:175,landing:true}];
+  shaft.bottom=180;
+  box(423,175,3,8);
+  box(422,174,4,1,M.Stone);
+  box(425,179,1,1,M.Stone);
+  box(426,179,2,1,M.Bedrock);
+  box(428,179,15,8,M.Bedrock);
+  box(428,180,4,1);
+  box(428,181,2,2);
+  level.rollPassages!.push({x:430,y:180,width:2});
+  box(432,180,10,6);
+  box(434,180,2,2,M.Foundation);
+  box(436,180,2,1,M.Foundation);
+  box(438,180,4,3,M.Foundation);
+  box(438,186,3,1);
+  // Mossy buttress over the eastern doorway. Key it into the shrine
+  // floor and carry it above the neighbouring canopy.
+  for(let y=196;y<224;y++){
+    const left=y<199?451:y<206?453:y<216?452:454;
+    box(left,y,457-left,1,y===196 || y===205 || y===216 ? M.Foundation : M.Bedrock);
+  }
+  box(453,174,4,17,M.Bedrock);
+  box(436,189,19,1,M.Bedrock);
+  level.machines!.push({id:'sarcophagus',control:'lever',stations:[coffin],target:coffin,width:1,travel:0});
+}
+
 export const gliderRoost={x:476,y:123};
 
 export function growMangrove(surface:Uint8Array,

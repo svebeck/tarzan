@@ -4,6 +4,10 @@ import {panel} from './woodland-art.ts';
 import {campfire,sharedFireMap} from './fire-art.ts';
 import {spritePart} from './pixel-sheet.ts';
 import {chapelFall,leverStroke,liftsBars} from './mechanisms.ts';
+import {treasures,arenas} from './exploration.ts';
+import {grips} from './high-pass.ts';
+import {depth} from './world-depth.ts';
+import {gildedLid} from './desert-art.ts';
 import {enhancements} from './depths-art.ts';
 
 const ink='#201326',iron='#584052',light='#b09385',oak='#7b3826',rim='#ce7040',gold='#ffb137',glint='#fff1ab';
@@ -70,6 +74,65 @@ export function mechanismArt(scene:T.Scene,g:Game,texture:T.Texture){
       }
     }
   }
+  if(g.expedition){
+    // Leave the socket in place after collection. A mined support takes
+    // its fixture with it. Low tunnels use a flush inlay under the ball.
+    const sockets=[...g.pickups.filter(p=>p.kind!=='shovel'),...treasures.filter(t=>
+      !t.id.startsWith('heart') && !('icon' in t) && !('rows' in t) && t.id!=='orchidHeart' &&
+      !arenas.some(a=>a.reward===t.id))];
+    for(const p of sockets){
+      const y=Math.floor(p.y),cell=Math.floor(p.x)+(y-1)*g.cave.width;
+      const low=!!g.cave.solid[cell+2*g.cave.width];
+      const {mesh,r}=plate(p.x,y-(low?9:2)/22,36,13,.64);
+      r(1,0,34,4,ink);r(3,2,30,3,iron);r(6,4,24,6,ink);
+      r(8,4,20,5,'#34525a');r(9,5,18,3,'#628682');
+      r(3,8,30,5,ink);r(4,9,28,3,rim);r(5,11,26,1,glint);
+      for(const u of [6,26]){r(u,3,4,7,ink);r(u+1,4,2,6,gold);}
+      for(let j=-4;j<=4;j++){
+        const w=4-Math.abs(j);
+        r(17-w,6+j,w*2+2,1,ink);
+        if(w)r(18-w,6+j,w*2,1,j>=0?'#99ffdb':'#31b5b6');
+      }
+      updates.push(()=>{mesh.visible=!!g.cave.solid[cell];});
+    }
+    // Tie the hollow's low lintel into the deck with recessed timbers.
+    const {r:frame}=plate(183.5,depth+118,66,46,-.22);
+    for(const x of [3,35]){
+      frame(x,0,9,46,ink);frame(x+1,0,7,45,'#53252a');frame(x+2,1,2,43,oak);
+      for(const y of [2,17]){
+        frame(x-1,y,11,4,ink);frame(x,y+1,9,2,iron);frame(x+4,y+1,2,2,rim);
+      }
+    }
+    for(const [x,y] of grips){
+      // Back the grapple beam with a braced mast planted in the launch shelf.
+      // Keep the crossbeam and brass ring in front of this non-solid layer.
+      const {r:post}=plate(x+.5,y+depth,66,249,-.28);
+      post(26,0,14,249,ink);post(28,0,10,249,'#542837');post(29,0,5,249,'#773d36');
+      post(29,0,1,249,'#ba6342');post(35,0,1,249,'#381e2b');
+      for(const side of [-1,1])for(let i=0;i<24;i++){
+        const u=33+side*(4+i);
+        post(u,208+i,1,14,ink);post(u,211+i,1,8,'#743539');post(u,217+i,1,2,'#b06141');
+      }
+      for(const v of [4,62,136,208]){
+        post(24,v,18,10,ink);post(25,v+2,16,6,iron);post(26,v+7,14,1,light);
+        post(31,v+3,4,4,ink);post(32,v+4,2,2,rim);
+      }
+      // A brass chevron marks the launch spot even on a short viewport.
+      const {r:mark}=plate(x+.5,y+depth-.12,22,22,-.15);
+      mark(8,0,6,17,ink);mark(10,1,3,14,oak);
+      mark(1,5,20,16,ink);mark(2,6,18,14,iron);mark(3,7,16,12,'#352438');
+      for(let i=0;i<6;i++)for(const side of [-1,1])mark(10+side*i,15-i,2,3,i<2?glint:gold);
+      const {r}=plate(x+.5,y+depth+10.55,66,33,.72);
+      for(const u of [4,55]){
+        r(u,10,7,23,ink);r(u+1,11,5,21,rim);r(u+2,12,2,20,gold);
+        r(u+2,15,3,3,glint);r(u+2,27,3,3,glint);
+      }
+      r(22,9,22,10,ink);r(24,11,18,6,rim);r(24,15,18,2,gold);
+      r(26,3,14,9,ink);r(28,1,10,3,ink);
+      r(28,4,10,9,gold);r(30,3,6,2,gold);r(30,5,6,6,ink);
+      r(28,6,2,5,glint);r(25,12,2,2,glint);r(39,12,2,2,glint);
+    }
+  }
   for(const beam of g.castle?.upper?.beams??[]){
     for(const x of [beam.x-1.4,beam.x+1.4]){
       let top=beam.y+1;
@@ -79,6 +142,21 @@ export function mechanismArt(scene:T.Scene,g:Game,texture:T.Texture){
   }
   for(const d of g.machinery.devices){
     const {id,control,stations,target:{x,y},width:w,travel}=d;
+    if(id==='sarcophagus'){
+      const {r}=plate(x,y,74,68,-.32);
+      for(let i=0;i<60;i++){
+        const w=i<48 ? 28 : 28-Math.floor((i-48)**2/11);
+        r(37-w,i,w*2,1,ink);r(39-w,i,w*2-4,1,'#254443');
+        if(i%9)r(41-w,i,w*2-8,1,'#406454');
+      }
+      r(18,3,38,51,ink);r(22,4,30,51,'#170f21');
+      r(9,0,56,5,iron);r(11,3,52,2,gold);
+      const lid=plate(x,y-.18,30,60,.58);
+      gildedLid(lid.r,15);
+      // The heavy lid slides into the left recess in whole pixels.
+      updates.push(()=>{lid.mesh.position.x=x-Math.round(d.progress*29)/22;});
+      continue;
+    }
     if(id==='toolGate'){
       const s=stations[0];
       // The brass handle slides horizontally through a fixed iron collar.
@@ -118,6 +196,27 @@ export function mechanismArt(scene:T.Scene,g:Game,texture:T.Texture){
     }
     for(const s of stations){
       if(control==='plate')continue;
+      if(control==='bullseye'){
+        // A straw archery butt on a timber stand, with the latch chain
+        // running under the bridge to the compartment below.
+        const {r}=plate(s.x,s.y-.12,38,43,-.12);
+        for(const x of [6,25]){
+          r(x,0,7,23,ink);r(x+1,1,5,21,oak);r(x+1,2,2,16,rim);
+        }
+        const face=plate(s.x,s.y-.12,38,43,-.08);
+        for(const [radius,color] of [[17,ink],[15,oak],[14,gold],[13,'#fff0bc'],[10,'#b33028'],
+          [7,'#fff0bc'],[4,'#b33028'],[2,gold]] as const){
+          for(let j=-radius;j<=radius;j++){
+            const l=Math.floor(Math.sqrt(radius*radius-j*j));
+            face.r(18-l,24+j,2*l+1,1,color);
+          }
+        }
+        const pin=plate(s.x,s.y+.75,29,12,.69);
+        pin.r(0,4,27,4,ink);pin.r(0,5,26,2,glint);
+        for(let j=0;j<4;j++)for(const d of [-1,1])pin.r(22-j,5+d*j,6,2,'#46dfc9');
+        updates.push(()=>{pin.mesh.visible=d.used;face.mesh.material.color.setScalar(d.used ? .65 : 1);});
+        continue;
+      }
       if(id==='idol'){
         // Carved mask with a protruding sun button in its mouth.
         const {r}=plate(s.x,s.y,52,80,.66);
@@ -361,12 +460,16 @@ export function mechanismArt(scene:T.Scene,g:Game,texture:T.Texture){
         const {r}=plate(u,top-.12,34,10,1.1);
         r(0,0,34,10,ink);r(2,2,30,6,iron);r(2,7,30,2,gold);
         for(const x of [4,15,26])r(x,3,4,3,glint);
-      }else if(control==='kick')chain(a.x,a.y+2,top-a.y-2,false,.65);
+      }else if(id==='bowRack'){
+        // Drop from the upper lever to the turning wheel beside the locker.
+        chain(a.x,top,a.y-top+.56);
+      }else if(control==='bullseye')chain(a.x,top,a.y-top+.7,false,.65);
+      else if(control==='kick')chain(a.x,a.y+2,top-a.y-2,false,.65);
       else {
         chain(a.x,a.y,rail-a.y);
         if(rail>top)chain(u,top,rail-top,false,1.08);
       }
-      chain((a.x+u)/2,rail,Math.abs(a.x-u),true,.65);
+      chain((a.x+u)/2,rail,Math.abs(a.x-u),true,control==='bullseye' ? 1.08 : .65);
       pulley(a.x,rail,.72);pulley(u,rail,1.12);
       if(id==='balance'){
         const {mesh,r}=plate(a.x,a.y,132,10,1.1);
@@ -379,7 +482,7 @@ export function mechanismArt(scene:T.Scene,g:Game,texture:T.Texture){
       for(let i=2;i<n-2;i+=7){r(i,0,5,h,iron);r(i,0,2,h,light);}
       for(const j of [0,h-8,h/2]){r(0,j,n,8,oak);r(0,j+6,n,2,gold);r(3,j+2,3,3,glint);}
       const base=mesh.position.y;
-      if(id==='idol'||id==='cistern'||g.castle)retract(mesh,travel,()=>d.progress);
+      if(id==='idol'||id==='cistern'||id==='bowRack'||id==='powderStore'||id==='archery'||g.castle)retract(mesh,travel,()=>d.progress);
       else updates.push(()=>{mesh.position.y=base+travel*d.progress;});
     }else{
       const n=w*22,{mesh,r}=plate(x+w/2,y,n,20,.96);

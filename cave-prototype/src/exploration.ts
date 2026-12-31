@@ -16,8 +16,8 @@ import {Cove,deck} from './coastal-pass.ts';
 import {bolts,portalAt,relicClues,safeLanding,socketFor,type Passage} from './relic-portals.ts';
 import {insideVault,vault} from './royal-vault.ts';
 import {seals,sealFlightTime,type SealId} from './royal-seals.ts';
-import {summit,summitFire,iceHeart} from './high-pass.ts';
-import {riverCoil,gliderRoost} from './river-coil.ts';
+import {summit,summitFire,iceHeart,peakCamps} from './high-pass.ts';
+import {riverCoil,gliderRoost,coffin,shrineGate} from './river-coil.ts';
 import {burialChamber,burialFire,tombFire} from './sun-tomb.ts';
 import {lookout,lairFire,lair} from './forest-canopy.ts';
 import {mineFire,mineHeart} from './shovel-mine.ts';
@@ -33,21 +33,22 @@ export const upperCamps=[
   {x:140,y:98},{x:73,y:97},{x:222,y:98},{x:288,y:66},
   {x:331,y:39},cryptFire,{x:422,y:97},{x:535,y:113},mineFire,silkCamp,lookout,coveFire,tombFire,summitFire
 ];
-export const camps=[...upperCamps.map(raised),...deepCamps,burialFire,lastFire,...passageCamps,raised(lairFire)];
+export const camps=[...upperCamps.map(raised),...deepCamps,burialFire,lastFire,...passageCamps,raised(lairFire),...peakCamps.map(raised)];
 export const treasures=[...([
   ...finds,
   mineHeart,
   {id:'map',x:154.6,y:94.8,label:'Cartographer’s map'},
   {id:'echo',x:112,y:39.8,label:'Echo crystal · Reveals nearby chambers on the map'},
   {id:'glider',x:gliderRoost.x,y:gliderRoost.y+.8,label:'Glider · Hold jump while falling'},
-  {id:'heart1',x:176,y:117.8,label:'Heart container'},
-  {id:'heart10',x:85,y:91.8,label:'Heart container'},
-  {id:'heart2',x:462,y:39.8,label:'Heart container'},
+  {id:'heart1',x:175.5,y:114.8,label:'Heart container'},
+  {id:'heart10',x:91,y:90.8,label:'Heart container'},
+  {id:'heart2',x:471,y:39.8,label:'Heart container'},
   {id:'heart3',x:iceHeart.x,y:iceHeart.y+.8,label:'Heart container'},
   {id:'bearskin',x:lair.x,y:lair.y+.8,label:'Bearskin Armour · Rest at a fire to recharge'},
   {id:'tank',x:riverCoil.x,y:riverCoil.y+.8,label:'Air tank · Double oxygen'},
   {id:'key',x:302,y:39.8,label:'Royal vault key'},
   ] as const).map(raised),
+  {id:'orchidHeart',x:coffin.x,y:coffin.y+.9,label:'Orchid Heart · Return to the Viper statue above the crypt'},
   ...tombRunes,
   {id:'thermo',x:241.5,y:21.8,label:'Thermo Suit · Cool off on dry rock'},
   {id:'lining',x:163,y:20.8,label:'Fireproof lining · Longer lava dives'},
@@ -111,6 +112,9 @@ export class Expedition {
   readonly relics=new Set<Relic>();
   readonly shortcuts;
   readonly cove:Cove;
+  readonly shrineDoor:KeyDoor;
+  private readonly coffinLatch;
+  private sawStatue=false;
   openedShortcut?:KeyDoor;
   readonly discovered=new Set<string>();
   readonly installed=new Set<typeof finds[number]['id']>();
@@ -131,6 +135,8 @@ export class Expedition {
   constructor(game:Game) {
     this.tomb=new Tomb(game);
     this.cove=new Cove(game);
+    this.coffinLatch=game.machinery.devices.find(d=>d.id==='sarcophagus');
+    this.shrineDoor=new KeyDoor(game.physics,shrineGate.x,shrineGate.bottom,shrineGate.top-shrineGate.bottom);
     this.abyss=new Abyss(game);
     this.shortcuts=bolts.map(b=>({...b,door:new KeyDoor(game.physics,b.x,b.y,b.height)}));
     this.chart=new Uint8Array(game.cave.solid.length);
@@ -172,6 +178,7 @@ export class Expedition {
     this.camp=this.resting=camp;
   }
   available(id:Relic) {
+    if(id==='orchidHeart' && (!this.coffinLatch?.latched || this.won.has('serpent')))return false;
     if(id==='heart13' && this.pendingHearts.has('centipede'))return false;
     if((id==='bearskin' && !this.looted.has('bear')) || (id==='tank' && !this.looted.has('serpent')))return false;
     const guardian=arenas.find(a=>a.reward===id);
@@ -180,6 +187,10 @@ export class Expedition {
   victory(game:Game,arena:Encounter,restoring=false) {
     if(this.won.has(arena.id))return;
     this.won.add(arena.id);
+    if(arena.id==='serpent'){
+      if(restoring)this.shrineDoor.restoreOpen();
+      else this.shrineDoor.unlocked=true;
+    }
     if(arena.id==='captain'){
       this.cove.seal(false);
       const door=this.shortcuts.find(s=>s.id==='sea')!.door;
@@ -346,6 +357,15 @@ export class Expedition {
     this.purse.tick(game,dt);
     this.updateSeals(game,p,dt);
     this.openedShortcut=undefined;
+    if(!this.sawStatue && Math.abs(p.x-riverCoil.x)<6 && Math.abs(p.y-riverCoil.y-depth)<3 &&
+       !this.won.has('serpent') && !this.relics.has('orchidHeart')){
+      this.sawStatue=true;
+      this.notice='A heart-shaped hollow… There’s a crypt beneath the western ladder.';
+    }
+    if(this.shrineDoor.unlocked && this.shrineDoor.lift<1){
+      if(!this.shrineDoor.lift)this.openedShortcut=this.shrineDoor;
+      this.shrineDoor.step(game.physics,p,p.y-game.footOffset,true,dt);
+    }
     if(this.cove.step(game,p,dt)){
       this.openedShortcut=this.cove.grate;
       this.notice='Grate open · Follow the lower tunnel left and surface.';
@@ -366,6 +386,8 @@ export class Expedition {
     if(gate && game.grounded)this.discover(gate);
     let next:PatrolMonster|undefined;
     for(const [boss,a] of this.bosses) {
+      if(a.id==='serpent' && (!this.relics.has('orchidHeart') || p.x>=shrineGate.x ||
+         this.active!==boss && (p.x<436 || p.y<a.y || p.y>a.y+5)))continue;
       if(a.id==='captain' && this.active===boss && boss.hearts && p.x<31.5 && p.y>=deck-.4 && p.y<deck+18){
         next=boss;
         break;
@@ -634,7 +656,7 @@ export class Expedition {
       'Jump the paw slam. Hit his lowered head.' : 'Jump his charge. Strike from behind.';
     if(this.active?.kind==='yeti'){
       if(game.yeti?.grabbing || game.yeti?.thrown)return '';
-      if(p.y<132)return 'Climb the ladder on the east wall.';
+      if(p.y<summit.y-4)return 'Climb the ladder on the east wall.';
       if(game.yeti?.windup)return 'Jump to the next ledge!';
       return game.owned.has('grapple') ? 'Attack from a distance with the hook or snowballs.' :
         'Use Hands on snow to scoop. Throw at the Yeti.';
@@ -642,7 +664,7 @@ export class Expedition {
     if(p.x>=538 && p.y>=111){
       if(this.won.has('yeti') && p.x>=593){
         if(!game.owned.has('jet'))return 'Open the summit chest for the jet pack.';
-        if(this.relics.has('heart3') && !this.discovered.has('sky') && p.y>=136)return 'The arch is on the west ice ledge.';
+        if(this.relics.has('heart3') && !this.discovered.has('sky') && p.y>=136)return 'The arch is on the ice ledge above the lake camp.';
         if(!this.relics.has('heart3'))return p.x>617 ? 'Fly west to the high ice ledge.' : 'Refuel on the ice. The heart is farther west.';
       }
       if(p.x<557 && p.y<125 && game.cave.solid[554+(118+depth)*game.cave.width]===Material.Tungsten){
@@ -651,7 +673,9 @@ export class Expedition {
       if(p.x<564 && p.y>=125 && this.relics.has('glider'))return 'Hold Jump to glide across the lake.';
       if(p.x>=565 && p.x<586 && p.y<121)return 'Jump between the floes to stay warm.';
       if(!this.won.has('yeti') && p.x>=586){
-        if(p.x>=605)return 'Beyond the snowbank, climb to the summit.';
+        if(p.y>=summit.landing.y && p.x>=613)return 'Climb the ladder to the Bellwing’s perch.';
+        if(p.y>=136)return game.owned.has('grapple') ? 'Hook the brass-bound beams. Reel up, then jump sideways.' : 'The ghost captain guards the grappling hook.';
+        if(p.x>=605)return 'Cross the dip and climb to the first hook beam.';
         if(p.y<132)return 'Rest at the fire above the lake.';
       }
     }
@@ -666,13 +690,18 @@ export class Expedition {
       if(p.y<96)return 'Swim to the ladder or ride the crocodile.';
       return 'Jump and hold Up to catch a vine.';
     }
+    if(p.x>=422 && p.x<457 && p.y>=83 && !this.won.has('serpent')){
+      if(this.relics.has('orchidHeart'))return 'Bring the Orchid Heart to the stone Viper above.';
+      if(p.y<91 && p.x>=432)return 'Open the sarcophagus and take the Orchid Heart.';
+      if(p.y<91)return 'Roll east under the low lintel.';
+      return 'The statue needs its heart. Descend both ladders east of camp.';
+    }
     if(p.x>=429 && p.x<485 && p.y>=81){
       if(p.y>=104){
         if(this.relics.has('glider'))return 'Hold Jump to glide east.';
         if(p.y<108 && p.x>=470)return game.jungle?.held ? 'Jump toward the west branch.' : 'Swing west from the ladder.';
         return 'Climb to the glider in the crown.';
       }
-      if(!this.won.has('serpent') && p.x<457)return 'The Orchid Viper guards an air tank.';
       if(!this.relics.has('tank') && p.x<457)return 'Open the shrine chest for the air tank.';
       if(p.x>=479 && !this.relics.has('glider'))return p.y<94 && !game.weighted ? 'Swim up to the ladder.' : 'The ladder leads to the glider.';
       if(p.x>=457 && p.y<94){
@@ -714,13 +743,20 @@ export class Expedition {
     if(p.x>=146 && p.x<238 && p.y>109){
       if(game.zipline)return 'Ride to the landing.';
       if(p.x<177){
+        const rack=!game.owned.has('bow') && game.machinery.devices.find(m=>m.id==='bowRack');
+        if(rack && p.x>=169 && p.y<114)
+          return rack.latched ?
+            'The bow rack is open beside the ladder.' : 'The bow lever is above the west bridge, beyond the trunk.';
         if(p.y<116)return 'Climb the ladder across the gap.';
         if(p.y<125)return p.x<152 ? 'Climb to the treetops.' : 'Cross the hanging bridge to the west.';
         if(p.x<155)return game.owned.has('pickaxe') ? 'Chop through the trunk.' : 'Find a pickaxe in the old mine.';
+        if(rack && p.x>=155 && p.x<159 && p.y>=126)
+          return rack.latched ?
+            'Return across the bridge and climb down for the bow.' : 'Pull the lever to open the bow rack below.';
         return 'Hold Up to catch the cable.';
       }
       if(p.y<118)return 'Climb back up at either end of the bridge.';
-      if(!game.owned.has('spin'))return 'Jump across the branches to Spin Jump.';
+      if(!game.owned.has('spin'))return p.x>=178 ? 'Roll through the hollow trunk beside the fire.' : 'Ride the cable to the hollow trunk.';
       if(p.x<210)return this.shortcuts.find(s=>s.id==='den')?.door.unlocked ? 'The lair is through the cliff.' : 'Climb the east tree for the lair or go west to the coast.';
       if(!this.won.has('bear'))return 'Rest at the fire before facing the bear.';
       if(!this.relics.has('bearskin') && !this.looted.has('bear'))return 'Open the lair chest for Bearskin Armour.';

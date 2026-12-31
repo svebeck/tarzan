@@ -413,6 +413,8 @@ export function explorerMap(stage:HTMLElement,onClose:()=>void){
     }
     landmark(60,40,e.city.opened?'✓':'⚙',e.city.opened?'#8af9be':'#69e7ff',e.city.opened?'Great Drain · Open':'Great Drain · Valve');
     landmark(86,32,'▥',e.city.opened?'#8af9be':'#ffce68',e.city.opened?'Cathedral gate · Open':'Cathedral gate · Closed');
+    landmark(e.shrineDoor.x,e.shrineDoor.y+1,'▥',e.shrineDoor.unlocked?'#8af9be':'#ffce68',
+      e.shrineDoor.unlocked?'Shrine open':e.relics.has('orchidHeart')?'Defeat the Orchid Viper':'Find the Orchid Heart below the jungle camp');
     for(const {door} of e.shortcuts)mark(door.x,door.y+1,'▥',door.unlocked?'#8af9be':'#ffce68');
     for(const gate of portals){
       const {from,to,color,relic}=gate;

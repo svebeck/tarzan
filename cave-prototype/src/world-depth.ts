@@ -1,7 +1,9 @@
 // The original upper world is also the coordinate system of its authored
 // rooms and scenery. Only translate at the boundary with the live world.
 export const depth=96;
-export const upperHeight=160;
+export const oldUpperHeight=160;
+export const summitRise=80;
+export const upperHeight=oldUpperHeight+summitRise;
 export function raised<T extends {y:number}>(p:T){
   return {...p,y:p.y+depth};
 }

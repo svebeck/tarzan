@@ -442,6 +442,8 @@ test('Expedition hardware persists before taking the pickaxe and after a basic h
   assert.ok(r.owned.has('pickaxe'));
   const old=structuredClone(snapshot(r,seed,0,'pickaxe'));
   old.version=19;
+  const length=openWorld(seed,19).level.layout.solid.length;
+  for(const key of ['chart','solid','water','swamp','lava'])old[key]=old[key].slice(0,length);
   delete old.machines;
   const {game:migrated}=resumeWorld(seed,old);
   t.after(()=>migrated.dispose());

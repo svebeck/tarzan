@@ -1291,7 +1291,14 @@ export class Game {
       const elapsed=hit?.elapsed ?? limit;
       if(!bomb && this.powder){
         const speed=Math.hypot(v.x,v.y) || 1;
-        if(this.powder.strike(shot,{x:v.x/speed,y:v.y/speed},speed*elapsed+.34)){
+        const dir={x:v.x/speed,y:v.y/speed};
+        const target=this.machinery.trace(shot,dir,speed*elapsed,'bullseye');
+        if(target){
+          this.machinery.start(this,target.m);
+          this.missiles.splice(i,1);
+          continue;
+        }
+        if(this.powder.strike(shot,dir,speed*elapsed+.34)){
           this.missiles.splice(i,1);
           continue;
         }

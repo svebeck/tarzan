@@ -448,19 +448,37 @@ function coastRoute(game,step,advance,place,heart=false){
     west(heart ? 81 : 68,heart ? [115.6] : [115.6,82.2]);
     if(heart){
       advance(10);
-      for(let f=0;f<125 && pos().y>185.6;f++)step(0,{vertical:-1});
-      assert.ok(game.ladder && pos().y>185.4,JSON.stringify(pos()));
+      for(let f=0;f<155 && pos().y>185;f++)step(0,{vertical:-1});
+      assert.ok(game.ladder,JSON.stringify(pos()));
+      // Dig towards the powder store, then return to the seam across the ladder.
       game.jump();
-      for(let f=0;f<125 && !game.expedition.relics.has('heart10');f++){
-        if(f>=36 && f%18===0){
-          const t=game.digTarget(1,0,'shovel',true);
-          if(t)game.dig(t.x,t.y,'shovel',{x:1,y:0},true);
+      for(let f=0;f<240 && pos().x>74.5;f++){
+        if(f%18===0){
+          const t=game.digTarget(-1,0,'shovel',true);
+          if(t)game.dig(t.x,t.y,'shovel',{x:-1,y:0},true);
         }
+        step(-1);
+      }
+      assert.ok(game.machinery.use(game),'pull the powder lever '+JSON.stringify(pos()));
+      advance(165);west(66.5,[]);
+      assert.ok(game.owned.has('bombs'));
+      for(let i=0;i<200 && pos().x<83;i++){
+        if(pos().x>78.7 && game.grounded)game.jump();
+        step(1);
+      }
+      assert.ok(game.fireWeapon('bombs',{x:1,y:0}));
+      west(81,[]);advance(140,0,{vertical:1});
+      for(let i=0;i<150 && pos().y>185;i++)step(0,{vertical:-1});
+      game.jump();
+      for(let f=0;f<170 && !game.expedition.relics.has('heart10');f++){
+        if(pos().x>87.3 && game.grounded)game.jump();
         step(1);
       }
       assert.ok(game.expedition.relics.has('heart10'),JSON.stringify(pos()));
+      west(83,[]);
+      advance(15);
       west(81,[]);
-      advance(124,0,{vertical:1});
+      advance(155,0,{vertical:1});
       west(68,[]);
     }
     west(59.3,[]);
@@ -622,31 +640,58 @@ function forestRoute(game,step,advance,place,bearFirst=true,heart=true){
     while(pos().x>162.05)step(-1);
     cross(162);
     climb(135);
+    const seekHeart=heart && !game.expedition.relics.has('heart1');
     cross(171,[166.1]);
     climb(100);
-    if(heart){
-      cross(176,[],true);
-      assert.ok(game.expedition.relics.has('heart1'));
-    }
     const bandit=game.monsters.find(m=>m.kind==='bandit');
-    while(pos().x>150.05){
-      if(pos().x<174 && pos().x>173 && game.grounded)game.jump();
-      if(bandit.hearts && pos().x-bandit.x<1.6){
-        game.strikeMonster({x:-1,y:0},'pickaxe',true);
-        advance(21);
-      }else step(-1);
+    function crownWalk(){
+      while(pos().x>150.05){
+        if(bandit.hearts && pos().x-bandit.x<1.6){
+          game.strikeMonster({x:-1,y:0},'pickaxe',true);
+          advance(21);
+        }else step(-1);
+      }
+      assert.equal(bandit.hearts,0);
+      climb(140);
+      assert.equal(place(),'Crown walk');
     }
-    assert.equal(bandit.hearts,0);
-    climb(140);
-    assert.equal(place(),'Crown walk');
+    crownWalk();
+    if(seekHeart){
+      assert.ok(!game.owned.has('bow') && !game.owned.has('spin'));
+      cross(156.1,[],true);
+      assert.ok(game.machinery.use(game),'pull the bow lever');
+      advance(160);
+      assert.ok(game.machinery.savedDevices.includes('bowRack'));
+      while(pos().x>150.05)step(-1);
+      advance(145,0,{vertical:-1});
+      cross(171);
+      advance(100,0,{vertical:-1});
+      cross(175.5);
+      assert.ok(game.owned.has('bow'));
+      while(pos().x>171.05)step(-1);
+      climb(100);
+      assert.ok(game.fireWeapon('bow',{x:-1,y:0}));
+      advance(165);
+      assert.ok(game.machinery.savedDevices.includes('archery'));
+      for(let f=0;f<80 && pos().y>209.85;f++)step(0,{vertical:-1});
+      game.jump();
+      cross(175.5);
+      assert.ok(game.expedition.relics.has('heart1'),JSON.stringify(pos()));
+      while(pos().x>171.05)step(-1);
+      climb(65);
+      crownWalk();
+    }
     cross(164,[157.2],true);
     ride();
     const e=game.expedition;
     assert.deepEqual(e.checkpoint,{x:180,y:214.9});
-    cross(182);
+    game.requestStance('roll');cross(184.7);
+    game.requestStance('stand');advance(14);
     assert.ok(game.owned.has('spin'));
     if(!bearFirst)return;
-    cross(203.5,[185.6,193.8]);
+    cross(192,[186]);
+    advance(12);
+    cross(203,[193.8]);
     overTheHorn(game,step,advance);
     assert.equal(e.checkpoint.x,212);
     if(e.won.has('bear'))return;
@@ -683,10 +728,16 @@ function descendCanopy(game,step,advance){
     for(let i=0;pos().x>to+.05;i++){
       assert.ok(i<900,'descent '+JSON.stringify(pos()));
       if(game.grounded && jumps.some(x=>pos().x<=x && pos().x>x-.6))game.jump();
+      if(pos().x>186 && i%18===6)game.strikeMonster({x:-1,y:0},'pickaxe',true);
       step(-1);
     }
   }
-  west(171,[198.5,191,179.6]);
+  west(185,[198.5,191]);
+  game.requestStance('roll');
+  west(181.6);
+  game.requestStance('stand');
+  advance(25);
+  west(171,[177.6]);
   advance(114,0,{vertical:-1});
   west(162,[169.8]);
   advance(150,0,{vertical:-1});

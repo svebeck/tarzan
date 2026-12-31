@@ -43,8 +43,9 @@ test('Expedition has a timed reveal and combat music for each guardian and both 
   assert.equal(d.begin(g),undefined);
   for(const [act,x,y] of [
     ['webSpider',148,135],['bear',215,217],['captain',28,191],['pharaoh',370,59],
-    ['serpent',439,191],['yeti',622,233],['wizard',307,135],['guards',322,13],['demon',278,3]
+    ['serpent',439,191],['yeti',622,313],['wizard',307,135],['guards',322,13],['demon',278,3]
   ]){
+    if(act==='serpent')g.expedition.relics.add('orchidHeart');
     if(act==='demon')g.expedition.won.add('king');
     g.player.setTranslation({x,y:y+.82},true);
     g.step(0);

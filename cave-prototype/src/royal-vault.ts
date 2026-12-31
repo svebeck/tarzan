@@ -17,7 +17,7 @@ export function carveRoyalPassage(box:(x:number,y:number,w:number,h:number,m:num
   box(291,83,8,3,M.Air);
   box(294,82,2,1,M.Air);
   box(stairRoom.x-1,82,2,1,M.Bedrock);
-  box(skyArch.x-1,139,2,1,M.Bedrock);
+  box(skyArch.x-1,skyArch.y-1,2,1,M.Bedrock);
 
   // A ladder replaces the foot of the stairs so eastbound travellers
   // can walk to the camp instead of getting routed back up the slope.

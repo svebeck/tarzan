@@ -365,6 +365,10 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
   background:#ffdf91;box-shadow:0 0 0 2px #a95a32;
 }
 #stage:has(#boss-intro:not([hidden])) :is(header,.mission,.touch,#speech-bubble,#status,#gear,#chart-button,#purse) {visibility:hidden}
+/* With hints off the mission shrinks to its text. Reserve space for the
+   meter independently of the objective, as the compact HUD already does. */
+#stage:not([data-compact]) .mission:has(#boss-health:not([hidden])) {min-width:min(440px,94%)}
+#objective[hidden] + #boss-health:not([hidden]) {margin-top:0}
 #boss-health:not([hidden]) {
   --fill:#c64fee;--shine:#ffabff;
   display:flex;align-items:center;gap:8px;margin-top:7px;color:#edb3ff;
@@ -372,7 +376,7 @@ kbd[data-arrow]::after {content:attr(data-arrow);margin-left:3px;color:#693122}
 }
 #boss-health[data-boss="webSpider"] {--fill:#db334c;--shine:#ff9775;color:#ffb29c}
 #boss-health[data-boss="yeti"] {--fill:#378ee9;--shine:#a2f6ff;color:#aff2ff}
-.boss-track {position:relative;flex:1;min-width:0;border:1px solid #925a80;box-shadow:0 0 0 2px #100a16}
+.boss-track {position:relative;flex:1;min-width:min(100px,32vw);border:1px solid #925a80;box-shadow:0 0 0 2px #100a16}
 .boss-track::after {
   content:"";position:absolute;inset:0;
   background:linear-gradient(to right,transparent calc(100% - 2px),#210f22 0) 0 0 / calc(100% / var(--segments)) 100%;

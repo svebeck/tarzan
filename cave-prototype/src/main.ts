@@ -31,6 +31,7 @@ import {drainArt} from './great-drain-art.ts';
 import {atTomb} from './tomb.ts';
 import {tombArt,plinth} from './tomb-art.ts';
 import {openWorld,locationAt,alpineAt,keep} from './open-world.ts';
+import {grips} from './high-pass.ts';
 import {depth as worldDepth} from './world-depth.ts';
 import * as T from 'three';
 import { bindControlTips, pickupHint, renderHint, type HintInput } from './control-hints.ts';
@@ -715,6 +716,9 @@ async function start() {
   const bootsThought=document.createElement('span');
   bootsThought.append(pixels(pickupPixels.gravityBoots));
   bootsThought.setAttribute('aria-label',upgrades.gravityBoots.name);
+  const hookThought=document.createElement('span');
+  hookThought.append(pixels(pickupPixels.grapple));
+  hookThought.setAttribute('aria-label',upgrades.grapple.name);
   const thoughtButtons={shovel:shovelButton,pickaxe:pickaxeButton,drill:drillButton};
   const toolThoughts=Object.fromEntries(Object.entries(thoughts).map(([id,{icon,label}])=>{
     const row=document.createElement('span');
@@ -1460,6 +1464,8 @@ async function start() {
     const use=usingPad?'RT':touch?'Tap Use':aimMode==='mouse'?'Left-click':'E';
     if(game.expedition?.city.nearby(game))return use+' · Open the drain';
     if(!hit)return;
+    if(hit.m.id==='bowRack')return use+' · Unlock bow rack';
+    if(hit.m.id==='sarcophagus')return use+' · Open the sarcophagus';
     if(hit.m.id==='coal')return use+(hit.s===hit.m.deck?' · Pull chain':' · Call lift');
     if(hit.m.id==='toolGate')return hit.m.latched ? 'Door open · '+use+' to push back in' : use+' · Pull lever out';
     return use+' · '+(hit.m.control==='lever'?'Throw lever':hit.m.control==='button'?'Push button':'Pull piston');
@@ -1560,6 +1566,7 @@ async function start() {
     game=next;chapter=nextChapter;cooledTiles.length=0;oilAudible=false;
     const doorCleared=()=>audio.puzzle('solved',game.inWater);
     if(game.keyDoor)game.keyDoor.onClear=doorCleared;
+    if(game.expedition)game.expedition.shrineDoor.onClear=doorCleared;
     for(const door of game.castle?.doors ?? [])door.onClear=doorCleared;
     for(const {door} of game.expedition?.shortcuts ?? [])door.onClear=doorCleared;
     game.cave.onCooled=i=>cooledTiles.push(i);
@@ -4598,7 +4605,8 @@ async function start() {
         // Clear the raised snow lip at the bottom of the bob without moving the trigger.
         const tile=Math.floor(x)+Math.floor(pickup.y)*game.cave.width;
         const onSnow=game.cave.solid[tile-game.cave.width]===Material.Snow && !game.cave.solid[tile+game.cave.width];
-        positionPickup(marker,x,pickup.y+(onSnow ? .34 : 0),time,i,previewPickupFrames);
+        const pedestal=game.expedition && pickup.kind!=='shovel' && !game.cave.solid[tile+game.cave.width];
+        positionPickup(marker,x,pickup.y+(pedestal ? .32 : onSnow ? .34 : 0),time,i,previewPickupFrames);
       }
       const dx=pickup.x-p.x, dy=pickup.y-p.y, distance=Math.hypot(dx,dy);
       if(!game.surface && !game.trial?.hoistPreview && !owned && distance<closestDistance) {
@@ -5691,10 +5699,14 @@ async function start() {
       keyNoticeUntil=time+2.25;
     }
     const keyNotice=time<keyNoticeUntil ? keyNoticeDoor : undefined;
-    const suggestRoll=game===storyGame && rollHint.update(game,p,time,canThink && !suggestedTool && !keyNotice);
+    const passage=game.expedition && game.owned.has('roll') && !game.rolling && canThink && !suggestedTool && !keyNotice &&
+      connected.level?.rollPassages?.some(r=>Math.abs(p.y-r.y-.8)<.7 && p.x>=r.x-1.6 && p.x<=r.x+r.width+1.6);
+    const suggestHook=canThink && game.expedition && game.grounded && p.y>=worldDepth+136 && !game.grapple.deployed &&
+      tool!=='grapple' && !game.owned.has('jet') && grips.some(([x,y])=>Math.abs(p.x-x-.5)<2 && Math.abs(p.y-y-worldDepth-.8)<.7);
+    const suggestRoll=passage || game===storyGame && rollHint.update(game,p,time,canThink && !suggestedTool && !keyNotice);
     const suggestBoots=canThink && game.expedition && !game.weighted && game.inWater &&
       ((p.x>=13 && p.x<33 && Math.abs(p.y-worldDepth-86)<1.6) || game.expedition.cove.trapped);
-    const thoughtBubble=suggestedTool ? toolThoughts[suggestedTool] : suggestRoll ? ballThought : suggestBoots ? bootsThought : mineThought;
+    const thoughtBubble=suggestedTool ? toolThoughts[suggestedTool] : suggestRoll ? ballThought : suggestBoots ? bootsThought : suggestHook ? hookThought : mineThought;
     const spokenHint=keyNotice ? (game.expedition && !game.expedition.vaultReady ?
       (game.hasKey ? 'Six seals for six bolts…' : 'Six seals and a key…') :
       game.island?.id===215 ? (game.keyHidden ? 'The pirate below has the key!' : 'The key is below deck!') : 'You need a key') :

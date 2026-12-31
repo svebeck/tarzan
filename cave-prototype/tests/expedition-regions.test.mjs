@@ -35,7 +35,7 @@ test('migration preserves excavations except inside the new structural ribs',()=
   const old=structuredClone(snapshot(game,seed,10,'hands'));
   game.dispose();
   const base=openWorld(seed,35).level.layout;
-  Object.assign(old,{version:35,solid:base.solid,water:base.water,swamp:base.swamp,lava:base.lava});
+  Object.assign(old,{version:35,chart:old.chart.slice(0,base.solid.length),solid:base.solid,water:base.water,swamp:base.swamp,lava:base.lava});
   const rib=98+10*640;
   const rock=base.solid.findIndex((m,i)=>m===M.Stone && i%640===64 && i>4*640 && i<20*640);
   assert.ok(rock>0);
@@ -114,6 +114,7 @@ test('an earlier Tide rune keeps the cathedral accessible after migration',t=>{
   const save=structuredClone(snapshot(g,1479,40,'hands'));
   Object.assign(save,{version:37,relics:['tideRune'],cityDrained:undefined});
   const old=openWorld(1479,37).level.layout;
+  save.chart=save.chart.slice(0,old.solid.length);
   for(const name of ['solid','water','lava','swamp'])save[name]=old[name];
   const {game:r}=resumeWorld(1479,save);
   t.after(()=>r.dispose());

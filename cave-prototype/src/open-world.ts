@@ -1,3 +1,4 @@
+import {carveCaches} from './equipment-caches.ts';
 import {buildDrain} from './great-drain.ts';
 import {growHighBoughs} from './high-boughs.ts';
 import {divideRegions,linkEquipmentRoutes} from './expedition-regions.ts';
@@ -21,11 +22,11 @@ import {carveSettlements,settlementAt} from './lost-settlements.ts';
 import {classicPortals} from './relic-portals.ts';
 import {carveShovelMine,carveToolRoom,shapeStarterMine,mineFire,toolCache,toolGate,mineSpider,mineRoosts} from './shovel-mine.ts';
 import {carveRoyalPassage,insideVault,vault} from './royal-vault.ts';
-import {carveHighPass,liftHead,summit,summitFire} from './high-pass.ts';
-import {growMangrove,mangrove,riverCoil} from './river-coil.ts';
+import {carveHighPass,liftHead,summit,summitFire,oldSummit} from './high-pass.ts';
+import {growMangrove,mangrove,riverCoil,carveShrine} from './river-coil.ts';
 import {burialChamber,connectSunTomb,carveSunTomb,tombFire,oldSunKing} from './sun-tomb.ts';
 import {growCanopy,lookout,canopyLines,forestSpin,lair} from './forest-canopy.ts';
-import {depth,upperHeight,deepName} from './world-depth.ts';
+import {depth,upperHeight,oldUpperHeight,deepName} from './world-depth.ts';
 import {expandWorld,drownedCity} from './deep-world.ts';
 import {deepMaterials} from './deep-materials.ts';
 import {upperCamps,coveFire} from './exploration.ts';
@@ -78,12 +79,14 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
     return y<77 ? 'Buried passage' : 'Sun causeway';
   }
   if(x>=391 && x<417 && y>=89)return 'Mangrove crossing';
+  if(x>=427 && x<443 && y>=84 && y<92)return 'Orchid crypt';
   if(x>=433 && x<457 && y>=91)return 'Serpent shrine';
   if(x>=457 && x<485 && y>=81 && y<95)return 'Root spring';
   if(x>=468 && x<485 && y>=104)return 'Glider roost';
   if(x>=538 && x<565 && y>=112)return y>=125 ? 'Eagle lookout' : 'Silver pass';
   if(x>=565 && x<594 && y>=111)return 'Mirror lake';
-  if(x>=593 && x<618 && y>=137)return 'Sky ledges';
+  if(x>=593 && x<618 && y>=summit.y+1)return 'Sky ledges';
+  if(x>=593 && y>=134 && y<summit.landing.y)return y<174 ? 'Hookstone Ridge' : 'The Cloud Stair';
   if(x>=594 && x<613 && y>=119)return 'High camp';
   if(x>=613 && y>=122)return 'Bellwing summit';
   if(x<30 && y>=94)return y>=100 ? 'Crow’s nest' : 'The Silent Bell';
@@ -103,12 +106,12 @@ export function locationAt(surface:Uint8Array,x:number,y:number) {
 }
 
 // Older layouts are reconstructed only to recover player edits on load.
-export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42;
-export const worldVersion=42;
+export type WorldVersion=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44;
+export const worldVersion=44;
 
 export function openWorld(seed:number,version:WorldVersion=worldVersion) {
   const legacy=version===1,shortcuts=version>=3,mine=version>=4,canopy=version>=6,coast=version>=7,tomb=version>=8,river=version>=9,highPass=version>=10;
-  const width=worldWidth,height=upperHeight,size=width*height;
+  const width=worldWidth,height=version>=43 ? upperHeight : oldUpperHeight,size=width*height;
   const solid=new Uint8Array(size),water=new Float32Array(size),swamp=new Float32Array(size),lava=new Float32Array(size);
   const surface=new Uint8Array(width);
   const ladders:Ladder[]=[];
@@ -527,7 +530,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     box(137,97,2,1,M.Bedrock);
   }
   if(highPass){
-    carveHighPass(surface,box,shaft,fillWater,version>=11);
+    carveHighPass(surface,box,shaft,fillWater,version>=11,version>=43);
     box(summitFire.x-1,summitFire.y-1,2,1,M.Bedrock);
   }
   if(version>=11){
@@ -616,10 +619,11 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     patrols.push({kind:'troll',caveTroll:true,x:558.5,y:118,left:556,right:562},
       {kind:'bat',x:569,y:125,left:564,right:574,icicle:true});
   }
+  const peak=version>=43 ? summit : oldSummit;
   const level:AuthoredLevel={rollPassages,
     mangrove:river ? mangrove : undefined,
     locksmith:{x:302,y:39+depth,left:286,right:309},keyDoor:{x:318.5,y:13},
-    yeti:highPass ? {...summit,bellwing:true} : {x:630,y:122,landing:{x:614,y:113}},
+    yeti:highPass ? {...peak,bellwing:true} : {x:630,y:122,landing:{x:614,y:113}},
     webSpider:{x:163,y:39,left:151,right:174,arenaLeft:148,dropSpots:[{x:151,y:39.8},{x:174,y:39.8}]},
     surface,layout:{width,height,solid,water,lava,swamp},ladders,patrols,crates:[],
     spawn:{x:141.5,y:99},startingGear:[],
@@ -672,7 +676,7 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     reinforceFloor(layout,15,25,100+depth,105+depth); // grapple route off the ship
     reinforceFloor(layout,284,286,39+depth,40+depth); // west step in the locksmith's hall
     reinforceFloor(layout,432,457,riverCoil.y+depth-2,riverCoil.y+depth+2);
-    reinforceFloor(layout,613,638,summit.landing.y+depth-2,summit.y+depth+3);
+    reinforceFloor(layout,613,638,peak.landing.y+depth-2,peak.y+depth+3);
     if(version>=21)reinforceFloor(layout,361,382,burialChamber.y-2,burialChamber.y);
     // Preserve the flooded city's surfacing ledge and the floating log crossing.
     if(version>=19)recessPools(level.layout,(left,right,top)=>
@@ -692,6 +696,12 @@ export function openWorld(seed:number,version:WorldVersion=worldVersion) {
     if(version>=36)divideRegions(level);
     if(version>=37){growHighBoughs(level);linkEquipmentRoutes(level);}
     if(version>=38)buildDrain(level);
+    if(version>=43){
+      carveShrine(level);
+      reinforceFloor(layout,451,457,196,224);
+      reinforceFloor(layout,592,638,depth+136,depth+224);
+      carveCaches(level,version>=44);
+    }
     return {surface:level.surface!,level};
   }
   return {surface,level};

@@ -53,7 +53,7 @@ test('Expedition protects the footing of every boss without sealing the tomb exi
       [6,29,190],[15,19,200],[19,25,196], // deck and spars
       [432,436,192],[436,438,191],[438,457,190], // River Coil
       [361,382,58], // Sun King
-      [613,621,221],[621,624,232],[624,634,231],[634,638,231], // Yeti
+      [613,621,301],[621,624,312],[624,634,311],[634,638,311], // Bellwing
       [284,310,134],[284,286,135], // Wizard
       [320,350,12], // guards and King
       [253,284,2] // demon

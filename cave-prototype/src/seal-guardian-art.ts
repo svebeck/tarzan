@@ -1,5 +1,6 @@
 import type {PatrolMonster} from './patrol-monster.ts';
 import type {BossIntro} from './boss-intro.ts';
+import {SealGuardian} from './seal-guardian.ts';
 import type {Guardian} from './seal-guardian.ts';
 import {pixelRig} from './forest-enemies.ts';
 import {ART_PIXELS as px} from './render-scale.ts';
@@ -367,6 +368,21 @@ const venom=[
  '..keeeeuk',
  '...kkkkk'
 ];
+
+// The same silhouette rears up in colour during the reveal.
+export function orchidStatue(){
+  const rig=pixelRig({
+    k:'#101624',s:'#14202b',b:'#1e363e',v:'#355052',l:'#65847c',
+    d:'#1a2631',r:'#294046',a:'#48615b',g:'#648476',y:'#9cb99a',w:'#dfd9a1',
+    n:'#15252f',t:'#334f51',c:'#547469',i:'#98b492',f:'#bd9651',
+    m:'#172833',q:'#263a44',p:'#3f5557',h:'#658075',j:'#92a385',
+    u:'#1b3035',e:'#304643',o:'#42564c',x:'#687f59',z:'#abb779'
+  });
+  const pose=orchid(rig);
+  pose(new SealGuardian('orchid'),0,.32);
+  rig.body.scale.x=-1;
+  return rig.group;
+}
 
 export function sealGuardianModel(kind:Guardian){
   const rig=pixelRig(inks);

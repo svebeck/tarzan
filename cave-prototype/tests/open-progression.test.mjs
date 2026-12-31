@@ -478,6 +478,7 @@ play('the demon commits to the telegraphed side for every shot of a volley',(g,e
 });
 
 play('all ten arenas have local fights, reset on retreat and pay out once',(g,e,step,place)=>{
+  e.relics.add('orchidHeart');
   assert.equal(e.bosses.size,10);
   for(const [boss,a] of e.bosses){
     place(a.x-3,a.y+.9);
@@ -1066,6 +1067,55 @@ play('an early vault visit has a return climb through the bell shaft without fli
   assert.ok(e.checkpoint.x===288 && !g.dead && !g.respawns);
 });
 
+play('a pre-summit save keeps the mine, old victories and the fog above the old roof',(g,e)=>{
+  const old=openWorld(1479,42).level.layout;
+  const chart=new Uint8Array(old.solid.length);
+  const cell=154+192*old.width;
+  assert.ok(old.solid[cell]);
+  old.solid[cell]=0;chart[cell]=mapAir;
+  const {game:back}=resumeWorld(1479,{...snapshot(g,1479,0,'hands'),...old,chart,version:42,
+    gear:['spin','grapple','bow'],won:['serpent','yeti'],relics:['tank']});
+  try{
+    assert.equal(back.cave.height,old.height+80);
+    assert.ok(back.owned.has('bow') && back.expedition.won.has('yeti'));
+    assert.equal(back.expedition.shrineDoor.lift,1);
+    assert.equal(back.cave.solid[cell],0);
+    assert.equal(back.expedition.chart[cell],mapAir);
+    assert.equal(back.expedition.chart[608+306*old.width],0);
+    assert.equal(back.cave.solid[610+(old.height-1)*old.width],0);
+  }finally{back.dispose();}
+});
+
+for(const [id,kind,side] of [['bowRack','bow',1],['powderStore','bombs',-1]])
+play(kind+' locker stays closed until its lever is pulled and stays open on reload',(g,e,step,place)=>{
+  const {target,stations:[lever]}=g.machinery.devices.find(m=>m.id===id);
+  const cell=target.x+target.y*g.cave.width;
+  place(target.x+.5-side*1.5,target.y+.85);
+  step(25,side);
+  assert.ok(g.cave.solid[cell] && !g.owned.has(kind));
+  if(kind==='bow'){
+    const target=g.machinery.devices.find(m=>m.id==='archery').stations[0];
+    assert.ok(lever.y>target.y && target.x-lever.x>=10);
+    place(165,206.8);
+    assert.ok(!g.machinery.use(g));
+  }
+  place(lever.x-side*.3,lever.y+.8);
+  step(2,kind==='bow' ? -side : side);
+  assert.ok(g.machinery.use(g));
+  step(65);
+  assert.equal(g.machinery.preview.pan,1);
+  step(95);
+  assert.equal(g.cave.solid[cell],0);
+  if(kind==='bow')place(171.9,207.8);
+  for(let i=0;i<130 && !g.owned.has(kind);i++)step(1,side);
+  assert.ok(g.owned.has(kind),JSON.stringify(g.player.translation()));
+  const {game:back}=resumeWorld(1479,snapshot(g,1479,0,'hands'));
+  try{
+    assert.ok(back.owned.has(kind) && !back.cave.solid[cell]);
+    assert.ok(back.machinery.savedDevices.includes(id));
+  }finally{back.dispose();}
+});
+
 play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids and permanent upgrades',(g,e,step,place)=>{
   for(const t of treasures.filter(t=>t.id.startsWith('heart') || ['map','glider','echo'].includes(t.id)))place(t.x,t.y);
   assert.equal(g.maxHearts,15);
@@ -1086,7 +1136,7 @@ play('a fresh game resumes at the last fire with fog, unclaimed prizes, fluids a
     assert.deepEqual(r.cave.lava,g.cave.lava);
     assert.ok(r.expedition.relics.has('map'));
     assert.equal(r.pickups.filter(p=>p.kind==='spin').length,1);
-    r.player.setTranslation({x:182,y:214.8},true);r.step(0);
+    r.player.setTranslation({x:185.5,y:214.8},true);r.step(0);
     assert.ok(r.owned.has('spin'));
   }finally{r.dispose();}
 });
@@ -1126,12 +1176,51 @@ test('a v5 save retains earned Spin Jump and excavations while gaining the canop
   }finally{game.dispose();}
 });
 
-play('the canopy cache and summit ledge grant separate hearts',(g,e,step,place)=>{
-  g.owned.add('spin');
-  place(176,213.82);step(9);
+play('existing heart claims survive the move and the old bow shutter leaves a solid landing',(g,e)=>{
+  const old=openWorld(1479,43).level.layout;
+  const roof=173+209*old.width;
+  for(let i=0;i<3;i++)old.solid[roof-i*old.width]=0;
+  const {game:back}=resumeWorld(1479,{...snapshot(g,1479,0,'hands'),...old,version:43,
+    machines:['bowRack'],gear:['bow'],relics:['heart1','heart10','heart2']});
+  try{
+    assert.equal(back.cave.solid[roof],Material.Wood);
+    assert.equal(back.cave.solid[roof-old.width],0);
+    assert.equal(back.maxHearts,6);
+    for(const id of ['heart1','heart10','heart2'])assert.ok(!back.expedition.available(id));
+  }finally{back.dispose();}
+});
+
+play('the ore lift stops beside a low passage that needs a roll in both directions',(g,e,step,place)=>{
+  place(463,135.82);step(60,1);
+  assert.ok(g.player.translation().x<466 && !e.relics.has('heart2'));
+  g.owned.add('roll');g.requestStance('roll');step(45,1);
+  assert.ok(e.relics.has('heart2'),JSON.stringify(g.player.translation()));
+  step(72,-1);
+  assert.ok(g.player.translation().x<466 && !g.dead);
+});
+
+play('the canopy latch needs a bow shot and stays open independently of the bow locker',(g,e,step,place)=>{
+  g.owned.add('bow');g.ammo.bow=2;
+  const gate=173+210*g.cave.width;
+  place(172.5,213.9);step(4);
+  assert.ok(!e.relics.has('heart1'));
+  assert.ok(g.fireWeapon('bow',{x:1,y:0}));step(65);
+  assert.ok(g.cave.solid[gate] && !g.machinery.busy);
+  assert.ok(g.fireWeapon('bow',{x:-1,y:0}));step(170);
+  assert.equal(g.cave.solid[gate],0);
+  assert.ok(g.cave.solid[gate-3*g.cave.width]);
+  const {game:back}=resumeWorld(1479,snapshot(g,1479,0,'bow'));
+  try{
+    assert.equal(back.cave.solid[gate],0);
+    assert.ok(back.cave.solid[gate-g.cave.width]);
+  }finally{back.dispose();}
+  place(175.5,210.82);step(9);
   assert.ok(e.relics.has('heart1'));
+});
+
+play('the summit ledge grants a separate heart',(g,e,step,place)=>{
   g.owned.add('jet');
-  place(604,227);step(110,0,{jet:true});step(72,-1);
+  place(598,316.8);step(8);
   assert.ok(e.relics.has('heart3'));
 });
 
@@ -1709,6 +1798,46 @@ function recoverCanopy(g,e,step){
   assert.ok(!e.available('tank'));
 }
 
+function recoverOrchidHeart(g,e,step){
+  const pos=()=>g.player.translation();
+  function walk(x){
+    const dir=Math.sign(x-pos().x);
+    for(let i=0;i<145 && (x-pos().x)*dir>.04;i++)step(1,dir);
+    step(15);
+  }
+  function jump(x){
+    g.jump();
+    const dir=Math.sign(x-pos().x);
+    for(let i=0;i<150;i++){
+      step(1,(x-pos().x)*dir>.2?dir:0);
+      if(i>6 && g.grounded)break;
+    }
+    step(12);
+  }
+  walk(431);step(92,0,{vertical:-1});
+  walk(427);step(100,0,{vertical:-1});
+  walk(429);g.requestStance('roll');walk(432.8);
+  g.requestStance('stand');step(14);
+  jump(435);jump(439.5);
+  assert.ok(!e.available('orchidHeart') && !g.activeBoss);
+  assert.ok(g.machinery.use(g));step(96);
+  assert.ok(e.relics.has('orchidHeart') && !g.machinery.use(g));
+  jump(435);walk(433);
+  g.requestStance('roll');walk(428.6);
+  g.requestStance('stand');step(15);walk(427);step(120,0,{vertical:1});
+  walk(431);step(105,0,{vertical:1});
+  assert.ok(pos().y>193 && !g.activeBoss);
+}
+
+play('the Viper sleeps through a visit and the stone gate stays shut until victory',(g,e,step,place)=>{
+  place(440,191.9);step(230,1);
+  assert.ok(g.player.translation().x>455 && g.player.translation().x<456.5);
+  assert.ok(!e.shrineDoor.lift && !e.available('orchidHeart') && !g.activeBoss);
+  assert.equal(g.hearts,g.maxHearts);
+  e.relics.add('orchidHeart');step(8);
+  assert.ok(g.activeBoss?.guardian.kind==='orchid' && !e.shrineDoor.lift);
+});
+
 play('swing from the tomb exit, defeat the Orchid Viper, dive for the roost and glide to the mountains',(g,e,step,place)=>{
   const pos=()=>g.player.translation();
   function cross(x){
@@ -1737,6 +1866,8 @@ play('swing from the tomb exit, defeat the Orchid Viper, dive for the roost and 
   assert.deepEqual(caught,[395.5,408.5]);
   assert.ok(pos().y<192);
   recoverCanopy(g,e,step);
+  g.owned.add('roll');g.owned.add('spin');
+  recoverOrchidHeart(g,e,step);
   cross(429);
   g.jump();
   step(42,1);
@@ -1744,11 +1875,16 @@ play('swing from the tomb exit, defeat the Orchid Viper, dive for the roost and 
   finishBoss(g);
   assert.ok(phases.has('spit') && phases.has('snap') && e.won.has('serpent'));
   assert.equal(g.maxHearts,3);
-  cross(447);
+  cross(449);
   step(44);
   assert.ok(g.openGuardianChest());
   assert.equal(g.hearts,4);
-  assert.ok(e.relics.has('tank'));
+  assert.ok(e.relics.has('tank') && e.shrineDoor.lift===1);
+  const {game:back}=resumeWorld(1479,snapshot(g,1479,0,'pickaxe'));
+  try{
+    assert.equal(back.expedition.shrineDoor.lift,1);
+    assert.ok(back.expedition.relics.has('orchidHeart'));
+  }finally{back.dispose();}
   cross(459.5);
   step(18);
   for(let i=0;i<790 && pos().y>181.6;i++)step();
@@ -1852,7 +1988,7 @@ test('a v9 save moves an unclaimed jet pack to the new summit and preserves the 
   try{
     assert.equal(game.player.translation().x,535);
     assert.equal(game.cave.solid[534+207*640],Material.Air);
-    game.player.setTranslation({x:630,y:232.8},true);
+    game.player.setTranslation({x:630,y:312.8},true);
     game.step(0);
     assert.equal(game.openGuardianChest().item,'jet');
     assert.ok(!game.activeBoss && game.owned.has('jet'));
@@ -1933,23 +2069,62 @@ play('spin over the mountain seam, glide across the lake and recover a missed ju
   assert.equal(g.respawns,0);
 });
 
+play('six hook ascents and spin jumps connect the lake camp to the Bellwing summit',(g,e,step,place)=>{
+  g.owned.add('spin');g.owned.add('grapple');
+  const pos=()=>g.player.translation();
+  function walk(x){
+    const dir=Math.sign(x-pos().x);
+    for(let i=0;i<145 && (x-pos().x)*dir>.04;i++)step(1,dir);
+    step(15);
+    assert.ok(Math.abs(pos().x-x)<.8,'reach takeoff at '+x);
+  }
+  function leap(x,hook=false){
+    if(hook){
+      g.useGrapple({x:0,y:1});step(158,0,{grappleReel:1});
+      assert.ok(g.grapple.attached,'grip above '+pos().x);
+    }
+    g.jump();
+    const dir=Math.sign(x-pos().x);
+    for(let i=0;i<150;i++){
+      step(1,(x-pos().x)*dir>.2?dir:0);
+      if(i>6 && g.grounded)break;
+    }
+    step(12);
+    assert.ok(!g.activeBoss && !g.respawns);
+  }
+  place(606,226.9);step(12);
+  hike(g,step,620);step(155,0,{vertical:1});walk(626);
+  leap(620,true);walk(617);leap(612);walk(612);
+  leap(607,true);walk(604);leap(601);leap(597);walk(598);
+  leap(603,true);walk(606);leap(610);walk(612);leap(616);walk(615);
+  leap(619,true);walk(621);leap(626);leap(630);walk(629);
+  leap(625,true);walk(621);leap(617);leap(612);walk(611);
+  leap(607,true);leap(603);leap(608);leap(616);walk(620);
+  assert.ok(e.visited.has(camps.length-2) && e.visited.has(camps.length-1));
+  step(155,0,{vertical:1});hike(g,step,622);
+  assert.equal(g.activeBoss?.guardian.kind,'bellwing');
+  const {game:back}=resumeWorld(1479,snapshot(g,1479,0,'grapple'));
+  try{assert.deepEqual(back.expedition.checkpoint,{x:608,y:306.9});}finally{back.dispose();}
+});
+
 play('Bellwing waits for the summit and the ladder lets a fallen climber return',(g,e,step,place)=>{
-  place(615,222.9);step(9);
+  place(615,302.9);step(9);
   assert.ok(!g.activeBoss);
   hike(g,step,620);step(155,0,{vertical:1});
   hike(g,step,622);
   const boss=g.activeBoss;
   assert.equal(boss.guardian.kind,'bellwing');
-  place(615,222.9);step(12);
+  place(615,302.9);step(12);
   assert.equal(g.activeBoss,boss);
   hike(g,step,620);step(155,0,{vertical:1});
-  assert.ok(g.player.translation().y>233 && g.activeBoss===boss);
+  assert.ok(g.player.translation().y>313 && g.activeBoss===boss);
 });
 
 for(const grapple of [false,true])play('beat the Bellwing with '+(grapple?'the hook':'snowballs')+' and fly to the heart',(g,e,step,place)=>{
   e.relics.add('glider');
   if(grapple){g.owned.add('spin');g.owned.add('grapple');}
-  place(606,226.9);step(9);
+  place(608,306.9);step(9);
+  g.jump();step(58,1);step(48);
   hike(g,step,620);step(155,0,{vertical:1});
   hike(g,step,626);step(8);
   assert.ok(!g.pickups.some(p=>p.kind==='jet'));
@@ -1976,15 +2151,15 @@ for(const grapple of [false,true])play('beat the Bellwing with '+(grapple?'the h
   assert.equal(g.openGuardianChest().item,'jet');
   assert.ok(e.won.has('yeti') && g.owned.has('jet'));
   step(94,-1,{jet:true});step(72,-1,{stroke:true});step(145,0,{stroke:true});
-  assert.ok(g.grounded && g.player.translation().y>239);
+  assert.ok(g.grounded && g.player.translation().y>319);
   step(61,-1,{jet:true});step(84,-1,{stroke:true});step(245,0,{stroke:true});
   assert.ok(e.relics.has('heart3') && !g.respawns);
   const {game}=resumeWorld(1479,structuredClone(snapshot(g,1479,50,'hands')));
   try{
     assert.ok(game.owned.has('jet') && game.expedition.won.has('yeti'));
-    assert.equal(game.expedition.checkpoint.x,606);
+    assert.equal(game.expedition.checkpoint.x,608);
     assert.ok(!game.pickups.some(p=>p.kind==='jet'));
-    game.player.setTranslation({x:630,y:232.8},true);
+    game.player.setTranslation({x:630,y:312.8},true);
     game.step(0);
     assert.ok(!game.activeBoss && !game.pickedUp.includes('jet'));
   }finally{game.dispose();}

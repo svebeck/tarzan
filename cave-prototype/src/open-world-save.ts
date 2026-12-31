@@ -1,6 +1,6 @@
 import {stairs} from './deep-world.ts';
 import {tombRunes,type RuneId} from './tomb.ts';
-import {depth,upperHeight} from './world-depth.ts';
+import {depth,oldUpperHeight} from './world-depth.ts';
 import {toolGate} from './shovel-mine.ts';
 import {portals} from './relic-portals.ts';
 import {seals,type SealId} from './royal-seals.ts';
@@ -53,7 +53,7 @@ export function resumeWorld(seed:number,save?:WorldSave) {
   const {level}=openWorld(seed);
   if(save){
     if((!Number.isInteger(save.version) || save.version<1 || save.version>worldVersion) || save.seed!==seed ||
-        [save.solid,save.water,save.lava,save.swamp,save.chart].some(a=>a.length!==worldWidth*(save!.version<12 ? upperHeight : worldHeight)))
+        [save.solid,save.water,save.lava,save.swamp,save.chart].some(a=>a.length!==worldWidth*(save!.version<12 ? oldUpperHeight : save!.version<43 ? oldUpperHeight+depth : worldHeight)))
       throw Error('Incompatible exploration save');
     const {solid,water,swamp,lava}=save;
     if(save.version<worldVersion){

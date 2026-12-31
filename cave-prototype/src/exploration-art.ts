@@ -10,6 +10,9 @@ import {framedPickup,positionPickup} from './gear-art.ts';
 import {portalEffect} from './portal-effect.ts';
 import {liftingGateArt} from './cave-trial-art.ts';
 import {boardingHatches,bootVault,deck} from './coastal-pass.ts';
+import {depth} from './world-depth.ts';
+import {orchidStatue} from './seal-guardian-art.ts';
+import {riverCoil,shrineGate} from './river-coil.ts';
 import {panel} from './woodland-art.ts';
 import {bolts,portals} from './relic-portals.ts';
 import {runePixels} from './tomb.ts';
@@ -25,6 +28,11 @@ import {seals,sealFlightTime} from './royal-seals.ts';
 
 import {bearskinPixels} from './bearskin.ts';
 const icons={...enhancements,bearskin:bearskinPixels,
+  orchidHeart:[
+    '..kkk...kkk..','.kLLLkkkLLLk.','kLYYLkkkLYYLk','kLkkkLVkkkLLk',
+    '.kPwwPVPPPVk.','.kPPRRPRRRVk.','..kPRRRRRVk..','...kPRRRVk...',
+    '....kPRVk....','.....kVk.....','......k......'
+  ],
   spool:[
     '..kkkkkkkkk..','.kywwyyyyygk.','.kggggggccck.','..kWlllTaak..',
     '..kllTWLLTk..','..kTWLLTaak..','..kLLTaalTk..','..kTaalLTak..',
@@ -125,6 +133,14 @@ export function explorationArt(texture:T.Texture){
   const shell=buriedShell(group,texture,crown.x,pit.floor-.9);
   const vaultTrim=royalSockets(),depths=depthArt(group);
   const {gate,bed,plate}=bootVault;
+  const shrine=liftingGateArt(group,shrineGate);
+  const statue=orchidStatue();
+  statue.position.set(riverCoil.x,riverCoil.y+depth,.74);
+  group.add(statue);
+  const socket=pixelRig();
+  socket.piece(['.kkk.kkk.','kyyykyyyk','kykkkkkgk','kykkkkkgk','.kgkkkgk.','..kgkgk..','...kgk...','....k....'],0,0,.24,4,4);
+  socket.group.position.set(riverCoil.x-.76,riverCoil.y+depth+1.5,.76);
+  group.add(socket.group);
   const grate=liftingGateArt(group,{x:gate,bottom:bed,top:bed+3,width:.84});
   const pedal=panel(group,plate,bed-.09,.9,2,8/22,22);
   const pad=pedal.rect;
@@ -246,6 +262,9 @@ export function explorationArt(texture:T.Texture){
     shutters.forEach((show,i)=>show(e.shortcuts[i].door.lift));
     for(const mesh of hatches)mesh.visible=e.cove.sealed;
     grate(e.cove.grate.lift);
+    shrine(e.shrineDoor.lift);
+    statue.visible=!e.won.has('serpent') && e.active?.boss!=='serpent';
+    socket.group.visible=statue.visible && !e.relics.has('orchidHeart');
     pedal.mesh.position.y=bed+.21-(g.owned.has('gravityBoots') && !e.cove.trapped ? .17 : 0);
     for(const {gate,rig,socket,field,halo} of gates){
       const visible=Math.abs(gate.from.x-x)<40 && Math.abs(gate.from.y-y)<26;
@@ -260,7 +279,11 @@ export function explorationArt(texture:T.Texture){
     }
     for(const [i,t] of treasures.entries()){
       items[i].visible=e.available(t.id);
-      if(items[i].visible)positionPickup(items[i],t.x,t.y,time,i,pickupFrames,1.3);
+      if(items[i].visible){
+        const raised=!t.id.startsWith('heart') && !('icon' in t) && !('rows' in t) &&
+          t.id!=='key' && t.id!=='crown' && !g.cave.solid[Math.floor(t.x)+(Math.floor(t.y)+1)*g.cave.width];
+        positionPickup(items[i],t.x,t.y+(raised ? .32 : 0),time,i,pickupFrames,1.3);
+      }
     }
     fires.forEach((fire,i)=>fire.update(time,e.camp===i));
     wing.group.visible=e.gliding && !g.dead;

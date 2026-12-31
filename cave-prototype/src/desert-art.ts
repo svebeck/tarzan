@@ -51,7 +51,7 @@ const enamel:Record<string,string>={
   t:'#123144',T:'#175066',a:'#267b86',l:'#57ae9b'
 };
 
-function gildedLid(r:Paint,x:number){
+export function gildedLid(r:Paint,x:number){
   const gold='#efac45',edge='#2b1326',blue='#26818a';
   for(let j=0;j<31;j++){
     const d=7+Math.floor(j/6);

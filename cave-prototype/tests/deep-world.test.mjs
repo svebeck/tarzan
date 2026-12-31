@@ -681,7 +681,7 @@ test('v11 carries terrain edits, exploration, pins and the crypt camp into the r
   }finally{old.dispose();}
   const {game}=resumeWorld(seed,save);
   try{
-    assert.equal(game.cave.height,256);
+    assert.equal(game.cave.height,336);
     assert.equal(game.cave.water[tile+shift],.5);
     assert.equal(game.expedition.chart[tile+shift],101);
     assert.deepEqual(game.expedition.pins,[{x:184,y:69+depth}]);

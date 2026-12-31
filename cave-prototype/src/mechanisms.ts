@@ -3,8 +3,8 @@ import {Material as M} from './generator.ts';
 
 type Point={x:number;y:number};
 export type Machine={
-  id:'chapel'|'gallery'|'bookcase'|'cistern'|'oilDrain'|'idol'|'coal'|'bell'|'balance'|'chute'|'toolGate'|'timber'|'bars'|'cryptLoft'|'iceSpire'|'hoistStore';
-  control:'lever'|'button'|'plate'|'piston'|'pull'|'kick';
+  id:'chapel'|'gallery'|'bookcase'|'cistern'|'oilDrain'|'idol'|'coal'|'bell'|'balance'|'chute'|'toolGate'|'timber'|'bars'|'cryptLoft'|'iceSpire'|'hoistStore'|'sarcophagus'|'bowRack'|'powderStore'|'archery';
+  control:'lever'|'button'|'plate'|'piston'|'pull'|'kick'|'bullseye';
   stations:Point[]; // feet of the operator
   target:Point; // deck centre or foot of gate
   width:number;
@@ -14,7 +14,7 @@ export type Machine={
 // The bell accelerates for three tiles before hitting the floor and falls five more into the crypt.
 export const chapelFall=(progress:number)=>8*progress*progress;
 export function liftsBars(m:Machine){
-  return m.id==='cistern'||m.id==='bookcase'||m.id==='idol' || m.id==='bars' || m.id==='balance' || m.id==='hoistStore' || m.control==='kick';
+  return m.id==='cistern'||m.id==='bookcase'||m.id==='idol' || m.id==='bars' || m.id==='balance' || m.id==='hoistStore' || m.id==='bowRack' || m.id==='powderStore' || m.id==='archery' || m.control==='kick';
 }
 function mechanism(m:Machine){
   return {...m,progress:0,extension:0,used:false,latched:false,deck:{...m.target,hearts:m.id==='coal'?1:0}};
@@ -63,7 +63,7 @@ export class Machinery {
     if(!this.devices.length || this.busy || g.dead || g.stunned)return;
     const p=g.player.translation();
     for(const m of this.devices){
-      if(m.control==='plate'||m.control==='kick'||!this.available(g,m))continue;
+      if(m.control==='plate'||m.control==='kick'||m.control==='bullseye'||!this.available(g,m))continue;
       if(onCage(m,p,p.y-g.footOffset))return {m,s:m.deck};
       for(const s of m.stations){
         if(m.id==='toolGate'){
@@ -74,7 +74,7 @@ export class Machinery {
              (g.facing>0 || p.x>=grip-.32))return {m,s};
           continue;
         }
-        if(m.id==='idol' && Math.abs(p.x-s.x)<=1.65 && Math.abs(p.y-g.footOffset-s.y)<.8)return {m,s};
+        if((m.id==='idol' || m.id==='sarcophagus' || m.id==='bowRack') && Math.abs(p.x-s.x)<=1.65 && Math.abs(p.y-g.footOffset-s.y)<.8)return {m,s};
         const dx=(s.x-p.x)*g.facing;
         if(dx>=-.17 && dx<=1.65 && Math.abs(p.y-g.footOffset-s.y)<.8)return {m,s};
       }
@@ -93,9 +93,9 @@ export class Machinery {
       if(Math.abs(wall.x-s.x)<.22 && Math.abs(wall.y-s.y-1)<1.15)this.start(g,m);
     }
   }
-  trace(from:Point,dir:Point,limit:number){
+  trace(from:Point,dir:Point,limit:number,control:'button'|'bullseye'='button'){
     for(const m of this.devices){
-      if(m.control!=='button'||m.used)continue;
+      if(m.control!==control||m.used)continue;
       const s=m.stations[0],x=s.x-from.x,y=s.y+1-from.y;
       const chord=.53**2-(x*dir.y-y*dir.x)**2;
       if(chord<0)continue;

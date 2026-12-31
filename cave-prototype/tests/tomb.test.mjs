@@ -57,6 +57,7 @@ test('a v21 player who reached the old suit keeps access to the stairs',()=>{
   const data=save(old);
   old.dispose();
   Object.assign(data,openWorld(seed,21).level.layout,{version:21});
+  data.chart=data.chart.slice(0,data.solid.length);
   delete data.tombSockets;
   for(const past of [false,true]){
     data.relics=past?['thermo']:[];
