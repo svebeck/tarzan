@@ -69,8 +69,8 @@ export function positionPixelCamera(camera:OrthographicCamera,center:number,focu
   camera.updateMatrixWorld();
 }
 
-export function resizePixelCamera(camera:OrthographicCamera,aspect:number) {
-  const height=Math.max(5.75,Math.min(7.6,12.1/aspect));
+export function resizePixelCamera(camera:OrthographicCamera,aspect:number,minHalfWidth=0) {
+  const height=Math.max(5.75,Math.min(7.6,12.1/aspect),Math.min(11,minHalfWidth/aspect));
   // Even buffer dimensions put the view center on a pixel boundary. Derive
   // the frustum from that exact buffer, compensating for the tilted Y axis.
   const columns=Math.max(1,Math.round(height*aspect*ART_PIXELS));

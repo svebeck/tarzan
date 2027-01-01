@@ -19,6 +19,21 @@ test('standard gamepad can run, aim behind, jump, thrust and attack together',()
   assert.equal(pad.held,Pad.jump|Pad.use|Pad.jet|Pad.right);
 });
 
+test('safe transitions preserve a held stick, suppress actions and honour release',()=>{
+  const pad=new Controller();
+  pad.sample([sample([0,7],[1,-1,0,0])],10);
+  pad.clearForTransition(true);
+  pad.sample([sample([0,7],[1,-1,0,0])],20);
+  assert.equal(pad.held,Pad.right);
+  assert.equal(pad.pressed,0);
+  pad.sample([sample([])],30);
+  assert.equal(pad.held,0);
+  pad.sample([sample([14])],40);
+  pad.clearForTransition();
+  pad.sample([sample([14])],50);
+  assert.equal(pad.held,0);
+});
+
 test('stick drift and nonstandard devices leave desktop controls alone',()=>{
   const pad=new Controller();
   assert.equal(pad.sample([{...sample([0]),mapping:''},sample([],[.12,.13,-.09,.12],1)],10),false);

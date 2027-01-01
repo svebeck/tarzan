@@ -44,7 +44,7 @@ const lines={
     tinkerer:"That toy cart needs a bell."
   },
   taken:{
-    hearthkeeper:"They took my tools too. I'll dig you out by hand!",
+    hearthkeeper:"That purple trail… It leads to the portal!",
     wayfarer:"They took my pack. I can still track them. Hold on!",
     tinkerer:"They took my whole kit! Hold on, you two. I'm coming."
   },

@@ -64,7 +64,7 @@ const LAVA_DAMAGE_RATE=4;
 const FIRE_EXTINGUISH_SPEED=13;
 const FIRE_EXTINGUISH_TICKS=12;
 const ATTACK_RECOVERY_TICKS=66;
-const MAUL_TICKS=63;
+const KNOCKDOWN_TICKS=63;
 const CLUB_STUN_TICKS=42;
 const SHOCK_TICKS=18;
 const WEB_SLOW_TICKS=66;
@@ -549,9 +549,9 @@ export class Game {
   private attackRecovery=0;
   get combatGrace(){return this.dead ? 0 : this.attackRecovery/ATTACK_RECOVERY_TICKS;}
   private stunTicks=0;
-  private mauled=false;
+  private knockedDown=false;
   get knockdown() {
-    return this.mauled ? Math.min(1,(MAUL_TICKS-this.stunTicks+1)/12,this.stunTicks/17) : 0;
+    return this.knockedDown ? Math.min(1,(KNOCKDOWN_TICKS-this.stunTicks+1)/12,this.stunTicks/17) : 0;
   }
   get stunned() { return this.stunTicks>0 || !!(this.yeti?.grabbing || this.yeti?.thrown); }
   private webSlowTicks=0;
@@ -1071,6 +1071,7 @@ export class Game {
 
   cleanseStatusEffects() {
     this.onFire=false;
+    this.knockedDown=false;
     this.fireTicks=this.fastFireTicks=this.attackRecovery=this.stunTicks=this.webSlowTicks=0;
     if(this.lastDamage==='poison' || this.lastDamage==='lava') {
       this.lastDamage=null;
@@ -1518,7 +1519,7 @@ export class Game {
     this.drillCoast=this.drillHeat=this.drillCooldownTicks=this.grace=this.jumpBuffer=0;
     this.swimStrokeTicks=0;
     this.stunTicks=0;
-    this.mauled=false;
+    this.knockedDown=false;
   }
 
   crossPortal(gate:Passage) {
@@ -1929,7 +1930,7 @@ export class Game {
     // A swimming bite can carry the fish's center past the swimmer before
     // its jaws shut. Keep the attack direction while their bodies overlap.
     const away=monster.fish && distance<.43 ? monster.facing : Math.sign(startX-monster.x) || -monster.facing;
-    if(contact && distance<=contact && !(this.mauled && monster.boss==='bear')) {
+    if(contact && distance<=contact && !(this.knockedDown && monster.boss==='bear')) {
       const gap=contact-(p.x-monster.x)*away;
       this.separatePlayer(p,v,away,gap);
     }
@@ -1971,6 +1972,18 @@ export class Game {
       monster.kind==='snake' || monster.kind==='spider' || monster.kind==='scorpion' ? 'poison' : 'bite',away);
   }
 
+  // Scripted impacts can use the same fall and recovery as a charge
+  // without dealing damage or starting the combat invulnerability flash.
+  knockDown(vx:number,vy:number){
+    this.knockedDown=true;
+    this.facing=-Math.sign(vx) || this.facing;
+    this.stunTicks=KNOCKDOWN_TICKS;
+    this.jumpBuffer=this.swimStrokeTicks=this.grace=0;
+    this.spinning=this.jetting=this.drilling=this.rollFlight=this.rollLatched=false;
+    this.grounded=false;
+    this.player.setLinvel({x:vx,y:vy},true);
+  }
+
   private knockBack(cause:DamageCause,away:number,maul=false) {
     const club=cause==='club';
     this.attackRecovery=ATTACK_RECOVERY_TICKS;
@@ -1980,16 +1993,19 @@ export class Game {
       this.jungle?.release();
       this.riding=undefined;
       this.grapple.release();
-      if(club || maul || cause==='shock') {
-        this.mauled=maul;
-        if(maul) this.facing=-away;
-        this.stunTicks=maul ? MAUL_TICKS : club ? CLUB_STUN_TICKS : SHOCK_TICKS;
+      const recoil=this.goldshaft?.loadout.equipment==='plate' ? .5 : 1;
+      if(maul){
+        this.knockDown(away*(this.expedition ? 7.5 : 15.5)*recoil,5.2*recoil);
+        return;
+      }
+      if(club || cause==='shock') {
+        this.knockedDown=false;
+        this.stunTicks=club ? CLUB_STUN_TICKS : SHOCK_TICKS;
         this.jumpBuffer=this.swimStrokeTicks=0;
         this.spinning=this.jetting=this.drilling=this.rollFlight=this.rollLatched=false;
       }
-      const push=maul ? (this.expedition ? 7.5 : 15.5) : cause==='snowball' || cause==='grenade' || cause==='ram' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
-      const lift=maul ? 5.2 : cause==='grenade' ? 6.5 : cause==='sabre' ? 4.6 : cause==='stab' ? 1.65 : club ? 3.8 : 3.4;
-      const recoil=this.goldshaft?.loadout.equipment==='plate' ? .5 : 1;
+      const push=cause==='snowball' || cause==='grenade' || cause==='ram' ? 9 : cause==='sabre' ? 7.2 : cause==='stab' ? 6.6 : club ? 6.2 : 4.7;
+      const lift=cause==='grenade' ? 6.5 : cause==='sabre' ? 4.6 : cause==='stab' ? 1.65 : club ? 3.8 : 3.4;
       this.player.setLinvel({x:away*push*recoil,y:lift*recoil},true);
       this.grounded=false;
       this.grace=0;
@@ -2231,7 +2247,7 @@ export class Game {
     this.attackRecovery=Math.max(0,this.attackRecovery-1);
     this.webSlowTicks=Math.max(0,this.webSlowTicks-1);
     if(this.stunned) {
-      if(this.stunTicks>0 && --this.stunTicks===0) this.mauled=false;
+      if(this.stunTicks>0 && --this.stunTicks===0) this.knockedDown=false;
       axis=0;input={};
     }
     this.digCooldown = Math.max(0, this.digCooldown - STEP);
@@ -2428,7 +2444,7 @@ export class Game {
     const drift=this.river?.id===142 ? this.river.ferryMomentum(this,this.riding?.monster,jumping,STEP) : 0;
     if(!axis && !jumping)target+=drift;
     const acceleration = fast ? (axis ? (this.grounded ? 29 : 9) : 1.8) : sliding ? 42 : this.grounded ? 65 : 36;
-    const change=this.kickTicks>0 || (this.mauled && !this.grounded) || grappleJump || (this.transferTarget && axis>0) || this.yeti?.thrown || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
+    const change=this.kickTicks>0 || (this.knockedDown && !this.grounded) || grappleJump || (this.transferTarget && axis>0) || this.yeti?.thrown || this.attackRecovery>ATTACK_RECOVERY_TICKS-9 || (this.grapple.attached && !axis && !this.grounded)
       ? 0 : acceleration*STEP*traction*(waterDrag ? .72 : 1)*(this.brew==='frog' && !wasGrounded ? .55 : 1);
     const grip=current ? Math.min(change,STEP*(17+9*Math.max(0,-axis*downhill))) : change;
     let vx=velocity.x + Math.max(-grip,Math.min(grip,target-velocity.x));

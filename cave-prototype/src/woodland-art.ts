@@ -2,7 +2,7 @@ import * as T from 'three';
 import { deckTile, timberPost, lashing, binding } from './timber-art.ts';
 import { ART_PIXELS, snapActor } from './render-scale.ts';
 import { forestWall, rockTone } from './forest-wall.ts';
-import { paintTrunk } from './forest-trunk.ts';
+import { barkMargin, paintCuttableOak, paintOakCut, paintTrunk } from './forest-trunk.ts';
 import { pixelMap } from './pixel-sheet.ts';
 import {boughs} from './high-boughs.ts';
 import { lair } from './forest-canopy.ts';
@@ -205,6 +205,46 @@ export function bearDen(root:T.Group,foot:{x:number;y:number}){
   root.add(den);
 }
 
+// Bake the grain once per oak. A cut or restored save only needs to mask
+// the missing cells and expose the new edges.
+export function cuttableOak(root:T.Group,tree:ForestPlan['trees'][number],stride:number,post=false){
+  const {x,y,width,top}=tree,rows=top-y,s=ART_PIXELS,pad=barkMargin;
+  const {mesh,rect}=panel(root,x+width/2,y,.69,width+2*pad/s,rows+pad/s,s);
+  const map=mesh.material.map!,canvas=map.image as HTMLCanvasElement;
+  const ctx=canvas.getContext('2d')!;
+  const paint:typeof rect=(u,v,w,h,color)=>rect(u+pad,v,w,h,color);
+  paintCuttableOak(paint,width*s,rows*s,post);
+  const intact=document.createElement('canvas');
+  intact.width=canvas.width;intact.height=canvas.height;
+  intact.getContext('2d')!.drawImage(canvas,0,0);
+  const mask=new Uint8Array(width*rows).fill(255);
+  return (solid:Uint8Array)=>{
+    let changed=false;
+    for(let i=0;i<rows;i++)for(let j=0;j<width;j++){
+      const index=i*width+j,wood=Number(solid[x+j+(y+i)*stride]===Material.Wood);
+      if(mask[index]!==wood){mask[index]=wood;changed=true;}
+    }
+    if(!changed)return;
+    mesh.visible=mask.includes(1);
+    if(!mesh.visible)return;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(intact,0,0);
+    for(let i=0;i<rows;i++)for(let j=0;j<width;j++){
+      const index=i*width+j,u=j*s,v=i*s;
+      if(!mask[index]){
+        const left=j===0?pad:0,right=j===width-1?pad:0,cap=i===rows-1?pad:0;
+        ctx.clearRect(pad+u-left,canvas.height-v-s-cap,s+left+right,s+cap);
+        continue;
+      }
+      if(j && !mask[index-1])paintOakCut(paint,u,v,-1,0);
+      if(j+1<width && !mask[index+1])paintOakCut(paint,u,v,1,0);
+      if(i && !mask[index-width])paintOakCut(paint,u,v,0,-1);
+      if(i+1<rows && !mask[index+width])paintOakCut(paint,u,v,0,1);
+    }
+    map.needsUpdate=true;
+  };
+}
+
 export function canopyTrees(root:T.Group,surface:Uint8Array,anchors:Anchors){
   const left=138,bottom=88,width=96;
   const {s,supportTree,brace,crown}=forestPainter(root,left,bottom,-1.2,width,72,surface);
@@ -216,22 +256,11 @@ export function canopyTrees(root:T.Group,surface:Uint8Array,anchors:Anchors){
   for(const [a,b,y] of boughs)brace((a+b)*.5*s,(y-96+.32)*s,(b-a)*.44*s);
   lairRecess(root);
   bearDen(root,lair);
-  // Paint each cuttable section independently so holes follow the pickaxe.
-  const bark=['#311326','#55202a','#813125','#aa4924','#d87632','#f5a747'];
-  for(let y=126;y<131;y++)for(let x=153;x<155;x++){
-    const {mesh,rect:paint}=panel(root,x+.5,y,.69,1,1,s);
-    anchors.push({group:mesh,cell:x+y*surface.length});
-    for(let i=0;i<s;i++)for(let j=0;j<s;j++){
-      const u=(x-153)*s+i,v=y*s+j;
-      const ridge=Math.floor((u+1.6*Math.sin(v*.19+u*.16))/3);
-      const shade=Math.floor(2.4*(1-u/24)+noise(ridge,22)*2+noise(u,Math.floor(v/6)));
-      paint(i,j,1,1,bark[u===0 || u===23 ? 0 : shade]);
-    }
-  }
   for(const [x,y,r] of [[150,117,3],[150,126,2.7],[163,110,4],[163,127,3],[172,111,3],
       [171,117,1.8],[180,118,2],[192,119,2.4],[202,118,3.8]]){
     brace(x*s,(y+.32)*s,r*s);
   }
+  return cuttableOak(root,{x:153,y:126,width:2,top:131},surface.length,true);
 }
 
 export function woodlandArt(root:T.Group,plan:ForestPlan,anchors:Anchors,lines:readonly Zipline[]) {
@@ -299,6 +328,8 @@ export function woodlandArt(root:T.Group,plan:ForestPlan,anchors:Anchors,lines:r
       }
     }
   }
+  const oaks=plan.trees.map(tree=>cuttableOak(root,tree,WIDTH));
+  return (solid:Uint8Array)=>{for(const update of oaks)update(solid);};
 }
 
 export function timberWalk(root:T.Group,{left,right,y,bridge}:ForestPlan['decks'][number],anchors:Anchors,stride=WIDTH) {

@@ -39,6 +39,10 @@ export class Controller {
   get vertical() { return Number(!!(this.held&Pad.up))-Number(!!(this.held&Pad.down)); }
   get y() { return this.vertical || (this.held&Pad.crouch ? -1 : 0); }
 
+  clearForTransition(keepDirection=false){
+    this.consume(keepDirection ? actions & ~(Pad.left|Pad.right) : actions);
+  }
+
   // A held confirm must never become a jump, skip a scene or activate the next menu.
   consume(mask=actions) {
     this.suppressed|=this.raw&mask;

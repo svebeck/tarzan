@@ -32,6 +32,7 @@ const jump={
   fall:pose(-reach,raised,0,0,-1,0,[[4,-16,-.28],[-5,-14,-.3]]),
   jet:pose(-diagonal,guard,1,1,0,0,[[2,-16,-.32],[-5,-14,-.68]]),
   hang:pose(-raised,reach,0,0,0,0,[[6,-14,.30],[2,-11,.16]]),
+  glide:pose(-reach,reach,0,0,0,0,[[-2,-14,-.16],[-8,-11,-.52]]),
   vine:pose(reach,raised,0,0,0,0,[[4,-16,-.32],[-4,-13,-.65]]),
   swim:pose(-sweep,guard,1,1,0),
 };

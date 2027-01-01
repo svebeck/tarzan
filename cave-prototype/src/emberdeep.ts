@@ -939,8 +939,12 @@ export function characterPicker(root:HTMLElement,play:HTMLButtonElement,roster:R
     }
   });
   equip(selected);
-  root.hidden=false;
-  return ()=>{for(const input of choices)input.disabled=!roster.has(input.value as Character);};
+  function refresh(){
+    for(const input of choices)input.disabled=!roster.has(input.value as Character);
+    root.hidden=!roster.has('wayfarer') && !roster.has('tinkerer');
+  }
+  refresh();
+  return refresh;
 }
 
 function lanternBeam() {

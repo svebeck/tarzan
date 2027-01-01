@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, STEP } from '../src/game.ts';
+import {CottageChase,gustX,wizardX} from '../src/cottage-chase.ts';
 import { lanternRig } from '../src/cave-trials.ts';
 import { readGameMode, atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave, portalPackInView } from '../src/story.ts';
 import { KEEP } from '../src/wizard-duel.ts';
@@ -516,6 +517,52 @@ test('the rock at the bottom of a mountain gap causes a fatal landing', () => {
     advanceUntil(game,()=>game.respawns===1,60);
     assert.equal(game.respawnReason,'fall');
   } finally { game.dispose(); }
+});
+
+test('the wizard knocks the miner onto his back once, even from a standstill',()=>{
+  for(const approach of ['stand','run','jump']){
+    const chapter=storyChapter(0),game=new Game(undefined,chapter.level);
+    const chase=new CottageChase();
+    try{
+      const health=game.hearts;
+      let hits=0,impactX=0,landed=false,recovered=false;
+      for(let i=0;i<530 && !reachedPortal(game,chapter);i++){
+        const {x}=game.player.translation(),t=i*STEP;
+        if(i===17 && approach==='jump')game.jump();
+        if(chase.step(game,t)){
+          hits++;
+          impactX=x;
+          assert.ok(game.player.linvel().x<0);
+          assert.equal(game.combatGrace,0);
+        }
+        if(game.grounded && game.knockdown===1 && x<impactX-.6)landed=true;
+        if(landed && !game.stunned && !game.knockdown)recovered=true;
+        if(t<7.25){
+          assert.ok(x<gustX(t)+.35);
+          assert.ok(x<wizardX(t)-2);
+        }
+        game.step(approach==='stand' && t<2 ? 0 : 1);
+      }
+      assert.equal(hits,1,approach);
+      assert.ok(landed && recovered && reachedPortal(game,chapter),approach);
+      assert.equal(game.hearts,health);
+    }finally{game.dispose();}
+  }
+});
+
+test('the Burrow clay above a dug opening stays in place',()=>{
+  const game=new Game(undefined,storyChapter(1).level);
+  try{
+    for(let i=0;i<230 && !game.cave.mined;i++){
+      if(game.owned.has('pickaxe'))digAhead(game);
+      game.step(1);
+    }
+    const mined=game.cave.mined;
+    assert.ok(mined>0);
+    for(let i=0;i<120;i++)game.step(0);
+    assert.equal(game.cave.mined,mined);
+    assert.equal(game.cave.solid[17+30*game.cave.width],Material.Clay);
+  }finally{game.dispose();}
 });
 
 test('the Burrow can be cleared with the stolen pickaxe', () => {

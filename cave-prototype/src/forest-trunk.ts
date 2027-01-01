@@ -3,6 +3,105 @@ import { ART_PIXELS as S } from './render-scale.ts';
 
 type Paint=(x:number,y:number,width:number,height:number,color:string)=>void;
 
+type Knot={x:number;y:number;size:number};
+
+function barkRow(rect:Paint,shade:(tone:number)=>string,cx:number,seed:number,center:number,
+    y:number,r:number,flare:number,light:number,knot?:Knot){
+  const dy=knot ? (y-knot.y)*.46 : 0;
+  const offset=knot ? dy*.18+Math.sin(dy*.42)-knot.x : 0;
+  const drift=1.5*Math.sin(y*.053+seed);
+  let start=-r,last='';
+  for(let x=-r;x<=r;x++){
+    const side=x/r;
+    const dx=x+offset;
+    const ring=knot ? (Math.sqrt(dx*dx+dy*dy)+.28*Math.abs(dy))/knot.size : Infinity;
+    // Split long bark ridges around knots and fan them into the root flare.
+    const grain=x*(1-.28*flare)+drift+2.2*Math.sin(y*.041+x*.14+seed)
+      +1.4*Math.sin(y*.079-x*.07)-dx*Math.max(0,1.8-ring)*.84;
+    const u=grain/8+seed,b=Math.floor(u),f=u-b;
+    const chip=noise(Math.floor(grain/2),Math.floor((y+grain*.7)/5));
+    const vein=noise(b,cx);
+    const split=noise(b,Math.floor((y+vein*32)/29));
+    let tone=light-2.15*side+vein*1.5+chip*.86-1.1;
+    if(f<.14 && split>.14)tone-=2.2;
+    else if(f<.32 && split>.27)tone+=1.05;
+    else if(f>.72)tone-=.75;
+    if(ring<1.18){
+      if(ring<.49)tone=1+chip;
+      else if(ring<.73)tone=dx>0 ? 4 : 2;
+      else if(ring<.89)tone-=1;
+      else if(dx<0)tone+=1.2;
+    }
+    if(Math.abs(x)>=r-1)tone=x<0 ? 2 : 0;
+    const ink=shade(tone);
+    if(ink!==last){
+      if(last)rect(center+start,y,x-start,1,last);
+      start=x;last=ink;
+    }
+  }
+  rect(center+start,y,r+1-start,1,last);
+}
+
+// Foreground oak. Keep the centre solid to the collision boundary and let
+// the bark and root flare break the silhouette outside it by a few pixels.
+export const barkMargin=11;
+export function paintCuttableOak(rect:Paint,width:number,height:number,post:boolean){
+  const bark=['#210f22','#381327','#52202a','#6a2427','#8d3424','#aa4626','#c55d2c','#e38239','#ffb555'];
+  const shade=(tone:number)=>bark[Math.max(0,Math.min(8,Math.floor(tone)))];
+  const mid=width/2;
+  const knots=[{x:-7,y:Math.round(height*.62),size:7},{x:11,y:Math.round(height*.24),size:4}];
+  for(let y=0;y<height;y++){
+    const lean=Math.round(1.6*Math.sin(y*.068));
+    const flare=Math.max(0,1-y/26)**2;
+    const r=mid+Math.max(Math.abs(lean),2+Math.round(flare*5+Math.sin(y*.17)));
+    const light=4.8+.4*Math.sin(y*.12)-Math.max(0,6-y)*.34;
+    barkRow(rect,shade,mid,3,mid+lean,y,r,flare,light,knots.find(k=>Math.abs(k.y-y)<21));
+  }
+  if(!post){
+    // Let the crown overlap the trunk instead of ending in a straight line.
+    const leaves=['#52122a','#8c1c2a','#bc3428','#e35320','#ff952b'];
+    for(let x=-4;x<width+3;x+=3){
+      const tip=height-6-Math.round(3*Math.sin(x*.29)+noise(x,7)*5);
+      rect(x,tip,6,height-tip+2,leaves[0]);
+      rect(x+1,tip+2,5,height-tip+2,leaves[1]);
+      rect(x,tip+5,4,height-tip,leaves[2]);
+      rect(x+1,tip+8,5,4,leaves[3]);
+      if(noise(x,width)>.6)rect(x+1,tip+10,3,2,leaves[4]);
+    }
+    return;
+  }
+  // The cut log on Crown Walk is clamped to the iron saddle above it.
+  const top=height-6;
+  rect(mid-8,top,16,17,'#201124');
+  rect(mid-6,top,12,15,'#523340');
+  rect(mid-5,top,2,15,'#946052');
+  rect(-2,top-2,width+4,10,'#200f21');
+  rect(-1,top,width+2,7,'#4e3040');
+  rect(0,top+5,width,2,'#9b6150');
+  rect(3,top+6,mid,1,'#e49a55');
+  for(const x of [5,width-6]){
+    rect(x-2,top,5,5,'#291524');
+    rect(x-1,top+1,3,3,'#ac5d33');
+    rect(x-1,top+3,2,1,'#ffcb71');
+  }
+}
+
+// Exposed grain stays inside the surviving tile. Even a narrow cut leaves
+// the full opening clear for the miner and the targeting cursor.
+export function paintOakCut(rect:Paint,x:number,y:number,dx:number,dy:number){
+  const colors=dy<0 ? ['#271226','#7e3526','#bf5d2f','#54212a'] :
+    ['#391527','#ffce74','#db813d','#944025'];
+  for(let i=0;i<S;i++){
+    const chip=noise(Math.floor(i/2),x+y);
+    const length=2+Math.floor(chip*4)+(noise(i,y)>.88 ? 3 : 0);
+    const u=x+(dx ? (dx===1 ? S-1 : 0) : i);
+    const v=y+(dy ? (dy===1 ? S-1 : 0) : i);
+    for(let d=0;d<length;d++){
+      rect(u-d*dx,v-d*dy,1,1,colors[d===0?0:d===length-1?3:d===1 && chip>.25?1:2]);
+    }
+  }
+}
+
 // World pixels, bottom up. Keep all grain, scars and shelf fungi on the same
 // grid as the miner. The terrain in front cuts the final outline of the roots.
 export function paintTrunk(rect:Paint,surface:Uint8Array,cx:number,top:number,tropical:boolean){
@@ -40,40 +139,8 @@ export function paintTrunk(rect:Paint,surface:Uint8Array,cx:number,top:number,tr
     const flare=Math.max(0,1-(v-base)/60)**2;
     const r=radius+Math.round(8*flare+2*Math.sin(v*.046+cx)+Math.min(4,(top-v)*.008));
     const knot=knots.find(k=>Math.abs(k.y-y)<34);
-    const dy=knot ? (y-knot.y)*.46 : 0;
-    const offset=knot ? dy*.18+Math.sin(dy*.42)-knot.x : 0;
     const light=sun+.52*Math.sin(y*.043+seed)-Math.max(0,y-top+96)/36;
-    const drift=1.5*Math.sin(y*.053+seed);
-    let start=-r,last='';
-    for(let x=-r;x<=r;x++){
-      const side=x/r;
-      const dx=x+offset;
-      const ring=knot ? (Math.sqrt(dx*dx+dy*dy)+.28*Math.abs(dy))/knot.size : Infinity;
-      // Split long bark ridges around knots and fan them into the root flare.
-      const grain=x*(1-.28*flare)+drift+2.2*Math.sin(y*.041+x*.14+seed)
-        +1.4*Math.sin(y*.079-x*.07)-dx*Math.max(0,1.8-ring)*.84;
-      const u=grain/8+seed,b=Math.floor(u),f=u-b;
-      const chip=noise(Math.floor(grain/2),Math.floor((y+grain*.7)/5));
-      const vein=noise(b,cx);
-      const split=noise(b,Math.floor((y+vein*32)/29));
-      let tone=light-2.15*side+vein*1.5+chip*.86-1.1;
-      if(f<.14 && split>.14)tone-=2.2;
-      else if(f<.32 && split>.27)tone+=1.05;
-      else if(f>.72)tone-=.75;
-      if(ring<1.18){
-        if(ring<.49)tone=1+chip;
-        else if(ring<.73)tone=dx>0 ? 4 : 2;
-        else if(ring<.89)tone-=1;
-        else if(dx<0)tone+=1.2;
-      }
-      if(Math.abs(x)>=r-1)tone=x<0 ? 2 : 0;
-      const ink=shade(tone);
-      if(ink!==last){
-        if(last)rect(center+start,y,x-start,1,last);
-        start=x;last=ink;
-      }
-    }
-    rect(center+start,y,r+1-start,1,last);
+    barkRow(rect,shade,cx,seed,center,y,r,flare,light,knot);
   }
 
   // Overlapping buttress roots. Each one leaves the trunk high up, curls

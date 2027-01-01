@@ -4,8 +4,7 @@ import {buriedShell} from './mine-echo-art.ts';
 import {pit} from './abyss.ts';
 import {glow} from './art.ts';
 import {campfire} from './fire-art.ts';
-import {spritePart} from './pixel-sheet.ts';
-import {alignActorSprites} from './pixel-sheet.ts';
+import {alignActorSprites,pixelLayers,spriteMap,spritePart} from './pixel-sheet.ts';
 import {framedPickup,positionPickup} from './gear-art.ts';
 import {portalEffect} from './portal-effect.ts';
 import {liftingGateArt} from './cave-trial-art.ts';
@@ -65,7 +64,11 @@ const icons={...enhancements,bearskin:bearskinPixels,
   gem:['....kkk....','...kywyk...','..kcwhcck..','.kcyrrcyck.','kywreercyyk','kcrewwercck','kccreeRRcck','.kccRRrcck.','..kccccck..','...kcyck...','....kkk....'],
   map:['.kkkkk...kkkkk','kwhhhpkkkhhhpk','kwhphhphhhhcpk','kwhhchphyhphpk','kwpphhphhchhpk','kwchhhprrhhppk','kwchhhprrhhppk','kwhhchphhhcppk','kwpphhphhhpppk','kwkkkhppkkpppk','kk...kkk..kkkk'],
   heart:['..kkk...kkk..','.kwwwk.kwwrk.','kwrrrrkrrrrrk','kwrrrrrrrrrRk','kcrrrrrrrrrRk','.kRrrrrrrrRk.','..kRrrrrrRk..','...kRrrrRk...','....kRRRk....','.....kRk.....','......k......'],
-  glider:['.......kk.......','.....kkyykk.....','...kkyywwyykk...','.kkyycrwwrcyykk.','kyyrrRRyyRRrryyk','kkRkkkkyykkkkRkk','...kc..cc..ck...','....kc.cc.ck....','.....kcccck.....','......kkkk......'],
+  glider:[
+    '........kkkkk...','.....kkkywwyykk.','...kkywwgrrrrgyk','..kyygrrggyywygk',
+    '.kgrgyyggkkkkkk.','kRkkk..kck..kck.','kk....kck...kck.',
+    '.....kck....kck.','.....kyggggggyk.','......kkkkkkkk..'
+  ],
   tank:['....kkk....','...kyyyk...','....kgk....','..kkjjjkk..','.kwllaaatk.','.kwlaaaatk.','.kwllaaatk.','.kyyyyyccc.','.kwlaaaatk.','.kwlaaaatk.','.kggaattuk.','..kkkkkkk..'],
   key:['.........kkk..','........kyyyk.','.......kywkcyk','.......kykkkyk','......kycykyck','.....kyckkyck.','....kyck..kk..','...kyck.......','..kycck.......','.kyckck.......','kycykk........','.kkck.........','...k..........'],
   echo:['......k......','.....kwk.....','....kwllk....','...kwlllak...','..kwlllaatk..','.kwlllaatttk.','..kllaauttk..','...kllautk...','....klatk....','.....kak.....','......k......'],
@@ -118,6 +121,113 @@ function socketRim(color:string){
       '.kabnnnnnnnnnbak.','..kabbbbbbbbbak..','...kkaaaaaaakk...','.....kkkkkkk.....'
     ],0,8,0,8.5);
     return crest;
+}
+
+// Glove-height control bar and swept wing share the miner's mirrored pixel grid.
+// The far strut passes behind the helmet, including when a hand is using a tool.
+export function deployedGlider(){
+  const sail=[
+    '.......................kkkkkkkkkkk',
+    '....................kkkywwwwwwwwyykkkkkk',
+    '.................kkkywwwwwwwwwwwwwnnnyyykkkk',
+    '..............kkkywwwwwwnnnnyggggggggggggyyykkk',
+    '............kkywwwwnnyygggggccccBBBBBBBccgggyyykk',
+    '..........kkywwnnnygggccBBBBbbbbbbbbbBBBBBBccggyykk',
+    '........kkynnyyggccBBbbbRRRRrrrrrrryyrrrrRRRbbBcgyykk',
+    '......kkyyyggcBBbbRRRrrrrreeeeeeeeywwyeeerrrrRRbBgyyyk',
+    '....kkyyggcBbbRRrrrreeeeOOOggggggywggwyyyyyyyyyyyywwwyk',
+    '...kyyggcBbRRrrreeOOOgggyyyyyyyyyywggwyywwwwwwyyyygggyk',
+    '..kygccBbRrreeOOggyyyyywwwwwwwnnnnywwyggggggggcccBBBkk',
+    '.kygcBbrreOggyyyywwwwnnnnnnyygggggcggccBBBBBbbkkkkkk',
+    'kygBbrrOggyywwwnnnyyggggggcccBBBBbbkkkkkkkkkk',
+    'kBbrreggyyyynyygggcccBBBBbbkkkkkkkk',
+    'kbrOgyyygggcccBBBbbkkkkkk',
+    'kggggccBBBbbkkkkkk',
+    'kBBbbbkkkkkk',
+    '.kkkkk'
+  ];
+  const frame=[
+    '...............kkkkkkkkk',
+    '..............kByyyyyggBk',
+    '.............kcBkkkkkkkBck',
+    '............kcBk.......kBck',
+    '...........kcBk.........kBck',
+    '..........kgBk...........kBgk',
+    '.........kgBk.............kBgk',
+    '........kgBk...............kBgk',
+    '.......kgBk.................kBgk',
+    '......kgBk...................kBgk',
+    '.....kgBk....................kBgk',
+    '....kgBk.....................kBgk',
+    '....kcBk.....................kBck',
+    '...kcBk......................kBck',
+    '...kcBk......................kBck',
+    '..kcBk.......................kBck',
+    '..kcBk.......................kBck',
+    '.kcBk........................kBck',
+    '.kcBk........................kBck',
+    'kygBk........................kBgyk',
+    'kBck.........................kkcBk',
+    'kBk...........................kBBk',
+    'kygkkkkkkkkkkkkkkkkkkkkkkkkkkkkgyk',
+    '.kBcyggcccBBBBBBBBBBBBBBBcccggycBk',
+    '..kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
+  ];
+  // Only the two pennants flutter. Their knot stays fixed at the wingtip.
+  const tails=[[
+    '....kkkkkk.....kkk',
+    '.kkkrrreeekkkkkywk',
+    'kkRRRkkrrreeeRkggk',
+    '..kkk..kkkrrRkkBk',
+    '..........kkkbrk',
+    '...........krrk',
+    '......kkkkkerk',
+    '....kkrrrrRRk',
+    '...kRRkkkkkk',
+    '...kkk'
+  ],[
+    '........kkkk...kkk',
+    '.....kkkreeekkkywk',
+    '..kkkrrreeRrrRkggk',
+    '.krrrRRkkkRRRkkBk',
+    'kRRkkk....kkkbrk',
+    'kk.....kkkkerrk',
+    '.....kkrrreRRk',
+    '....krrRkkkkk',
+    '....kkkk'
+  ],[
+    '...............kkk',
+    '...........kkkkywk',
+    'kk......kkkreekggk',
+    'kRkkkkkkreeRRkkBk',
+    '.krrrreeRRkkkbrk',
+    '..kkRRRkkkerrrk',
+    '....kkk.kerRRk',
+    '......kkrRkkk',
+    '.....krRRk',
+    '.....kkkk'
+  ],[
+    'kk.............kkk',
+    'kRkk.........kkywk',
+    '.krrkk.....kkekggk',
+    '..kreekkkkkerkkBk',
+    '...kRreeerrRkbrk',
+    '....kkRRRkkkrrk',
+    '......kkk..kerk',
+    '.......kkkerRk',
+    '.....kkrrRRkk',
+    '....kRRkkkk',
+    '....kkk'
+  ]];
+  const [rows,...rest]=tails.map(tail=>pixelLayers([frame,29,12],[sail,13,0],[tail,0,14]));
+  const wing=spritePart([rows,Math.max(...rows.map(row=>row.length)),rows.length,45,41]);
+  const frames=[wing.material.map,...rest.map(spriteMap)];
+  wing.position.z=-.22;
+  wing.visible=false;
+  return {wing,update(open:boolean,time:number){
+    wing.visible=open;
+    if(open)wing.material.map=frames[Math.floor(time*10)%frames.length];
+  }};
 }
 export const heartPixels=icons.heart;
 export const mapPixels=icons.map;
@@ -241,9 +351,6 @@ export function explorationArt(texture:T.Texture){
     flag.group.scale.set(2.2,3.8,1);
     group.add(flag.group);
   }
-  const wing=pixelRig();
-  wing.piece(icons.glider,0,0,0,8,7);
-  wing.group.scale.set(3.2,2.4,1);group.add(wing.group);
   return {group,shell,update(g:Game,x:number,y:number,time:number,pickupFrames:boolean){
     const e=g.expedition;
     group.visible=!!e;if(!e)return;
@@ -286,8 +393,6 @@ export function explorationArt(texture:T.Texture){
       }
     }
     fires.forEach((fire,i)=>fire.update(time,e.camp===i));
-    wing.group.visible=e.gliding && !g.dead;
-    wing.group.position.set(x,y+1.05,1.6);
   }};
 }
 

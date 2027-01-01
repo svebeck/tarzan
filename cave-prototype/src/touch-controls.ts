@@ -51,5 +51,10 @@ export function bindTouchControls(stage:HTMLElement,locked:()=>boolean,
   root.onpointerup=root.onpointercancel=root.onlostpointercapture=e=>{
     if(fingers.delete(e.pointerId))sync(e.timeStamp);
   };
-  return ()=>{ fingers.clear();sync(0); };
+  return (keepDirection=false)=>{
+    if(keepDirection){
+      for(const [id,keys] of fingers)fingers.set(id,keys.filter(key=>key==='KeyA' || key==='KeyD'));
+    }else fingers.clear();
+    sync(0);
+  };
 }

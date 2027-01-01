@@ -1,5 +1,6 @@
 import {ease,floorY,helpAt,homeReply,morningShake,shudder,stomps} from './cottage.ts';
 import {snapActor} from './render-scale.ts';
+import {wizardHover,wizardX} from './cottage-chase.ts';
 import {alignActorSprites} from './pixel-sheet.ts';
 import * as T from 'three';
 import { glow } from './art.ts';
@@ -41,7 +42,7 @@ export function storyArt(texture:T.Texture) {
   }
 
   const yard=new T.Group();
-  yard.position.set(COTTAGE_X,SURFACE_Y,1.15);outside.add(yard);
+  yard.position.set(COTTAGE_X,SURFACE_Y,.62);outside.add(yard);
   const poles=[2.09,5.75];
   for(const x of poles) {
     part(yard,0x765034,x,.78,0,.105,1.56,.105);
@@ -610,7 +611,7 @@ export function storyArt(texture:T.Texture) {
     shirt.rotation.z=(1-hang)*.17+Math.sin(time*3.1)*.056*hang;
     towel.rotation.z=Math.sin(time*2.7+.8)*.047;
     const playing=attack===null ? 0 : 1-T.MathUtils.smoothstep(attack,.26,1.33);
-    const knocking=call(intro ?? familyTime);
+    const knocking=call(attack ?? familyTime);
     toy.position.set(2.74+Math.sin((intro ?? 0)*5.6)*.17*playing,.1*knocking,0);
     toy.rotation.z=.14*knocking;
     if(intro===null) {
@@ -685,20 +686,20 @@ export function storyArt(texture:T.Texture) {
       spider.scale.set(-facing,1,1);
       introSpider.pose(threatTime,motion);
 
-      const wizardEntry=T.MathUtils.smoothstep(threatTime,.58,2.52);
-      const wizardTurn=T.MathUtils.smoothstep(threatTime,2.6,4.35);
-      const wizardExit=T.MathUtils.smoothstep(threatTime,4.3,7.28);
+      // Appear above the laundry so even a portrait viewport sees the cast.
+      if(threatTime<.26)wizardWarp.update(.99*(1-threatTime/.26),wizardX(0),SURFACE_Y+3.45,.72);
+      const cast=T.MathUtils.smoothstep(threatTime,.17,.37)*(1-T.MathUtils.smoothstep(threatTime,.66,1.18));
       const laugh=line?.speaker==='wizard' ? Math.min(1,(threatTime-line.start)*7,(line.end-threatTime)*7) : 0;
       const laughBeat=Math.sin(threatTime*24);
-      wizard.position.set(T.MathUtils.lerp(36.8,28.62,wizardEntry)-3.87*wizardTurn+7.5*wizardExit,
-        SURFACE_Y+.06*Math.abs(Math.sin(threatTime*8))+.09*lift*laugh*Math.max(0,laughBeat),.72);
+      wizard.position.set(wizardX(threatTime),
+        SURFACE_Y+wizardHover(threatTime)+.06*Math.abs(Math.sin(threatTime*8))+.09*lift*laugh*Math.max(0,laughBeat),.72);
       wizard.scale.set(threatTime<4.3 ? -1 : 1,1,1);
       wizardUpper.rotation.z=lift*laugh*(.11+.045*laughBeat)-.04*Math.sin(threatTime*7);
       wizardCape.rotation.z=-.05-.08*Math.sin(threatTime*6)-.09*laugh*laughBeat;
       wizardHead.rotation.z=.06+.22*laugh+.085*laugh*laughBeat;
-      staff.rotation.z=-.10+.17*Math.sin(threatTime*7)+laugh*.22;
+      staff.rotation.z=-.10+.17*Math.sin(threatTime*7)+laugh*.22-cast*.68;
       staffGlow.visible=wizardProgress<.20;
-      staffGlow.material.opacity=.52+.19*laugh*(.5+.5*laughBeat);
+      staffGlow.material.opacity=.52+.19*laugh*(.5+.5*laughBeat)+cast*.45;
     }
     for(const [i,actor] of [wife,child].entries()) {
       const x=i===0 ? WIFE_X : CHILD_X;
@@ -716,7 +717,7 @@ export function storyArt(texture:T.Texture) {
         actor.arms[0].rotation.z=T.MathUtils.lerp(.48+1.79*stretching,1.96+Math.sin(intro*14)*.35,alarm);
         actor.arms[1].rotation.z=T.MathUtils.lerp(.67+1.92*stretching,1.34+Math.sin(intro*12)*.26,alarm);
         actor.head.rotation.z=-.07+.21*stretching+.17*alarm;
-        actor.arms[1].rotation.z-=.85*reply(intro);
+        actor.arms[1].rotation.z-=.85*reply(threatTime);
       } else {
         actor.legs.forEach((leg,j)=>leg.rotation.z=T.MathUtils.lerp(leg.rotation.z,1.60-j*.13,seated));
         actor.knees.forEach((knee,j)=>knee.rotation.z=T.MathUtils.lerp(knee.rotation.z,-.17+j*.18,seated));

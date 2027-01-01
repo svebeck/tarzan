@@ -198,6 +198,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
   const flames:ReturnType<Brazier>[]=[];
   const anchors:{mesh:T.Mesh;cell:number}[]=[];
   const boards:{group:T.Object3D;cell:number}[]=[];
+  let updateOak:ReturnType<typeof canopyTrees>;
   root.add(props);
   const shape=new T.PlaneGeometry(128/22,144/22).translate(0,72/22,0);
   type Prop=Parameters<typeof trailProp>[0];
@@ -215,6 +216,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
     for(const cable of cables)cable.terrainChanged(solid,worldWidth);
     underground.terrainChanged(solid,worldWidth);
     solid=solid.subarray(depth*worldWidth);
+    updateOak?.(solid);
     for(const {mesh,x,y} of castleView.fixtures) mesh.visible=!!solid[x+(y-1)*worldWidth];
     for(const {group,cell} of boards)group.visible=!!solid[cell];
     for(const {mesh,cell} of anchors) mesh.visible=!!solid[cell];
@@ -265,7 +267,7 @@ export function worldScenery(light:T.Texture,fetchSky:(name:Sky)=>T.Texture,braz
       for(const [left,right,y] of [[62,71,96],[52,55,94],[40,42,95]]){
         timberWalk(root,{left,right,y,bridge:false},boards,worldWidth);
       }
-      canopyTrees(root,profile,boards);
+      updateOak=canopyTrees(root,profile,boards);
       mangroveTrees(root,profile);
       for(const [left,right,y] of [[476,480,106],[466,470,107],[468,480,114],[473,478,123]]){
         timberWalk(root,{left,right,y,bridge:false},boards,worldWidth);

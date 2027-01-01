@@ -240,7 +240,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const anchors:{group:T.Object3D;cell:number}[]=[];
   const jungle=chapter.level.jungle;
   const lines=chapter.level.ziplines ?? [];
-  if(chapter.forest) woodlandArt(root,chapter.forest,anchors,lines);
+  const updateOaks=chapter.forest && woodlandArt(root,chapter.forest,anchors,lines);
   const wheels=chapter.level.layout.chutes?.map(c=>waterWheel(root,texture,c,!!jungle));
   const signals=lines.map((line,i)=>cableArt(root,texture,line,lines[i-1]?.transfer));
   const markers=trailMarkers(root,texture,chapter.level,anchors,chapter.forest?.arrows ?? jungle?.arrows ?? chapter.level.upper?.arrows ?? []);
@@ -429,6 +429,7 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
   const leaf=theme==='forest',sand=theme==='desert';
   return {
     terrainChanged(solid:Uint8Array){
+      updateOaks?.(solid);
       for(const signal of signals)signal.terrainChanged(solid,chapter.level.layout.width ?? WIDTH);
       for(const {group,cell} of anchors) group.visible=!!solid[cell];
     },
