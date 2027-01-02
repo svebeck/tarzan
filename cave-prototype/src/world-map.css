@@ -57,6 +57,13 @@
 }
 .atlas-stops button.flag-left canvas {transform:translate(-106%,-50%) scaleX(-1)}
 .atlas-stops .lit:hover canvas {scale:1.28}
+.stop-stars {
+  position:absolute;top:calc(50% + clamp(9px,1.3vmin,16px));left:50%;transform:translateX(-50%);pointer-events:none;
+  color:#ffdf72;font:900 clamp(10px,1.4vmin,16px)/1 Arial,sans-serif;
+  text-shadow:1px 1px #170e1b,-1px -1px #170e1b,1px -1px #170e1b,-1px 1px #170e1b;
+}
+.bonus .stop-stars {margin-top:4px}
+.occupied .stop-stars {visibility:hidden}
 .atlas-stops button:enabled:is(:hover,:focus-visible)::after {background:white;scale:1.35}
 .atlas-stops button:disabled {pointer-events:none}
 .atlas-stops button.occupied::after {visibility:hidden}
@@ -111,6 +118,19 @@
 .atlas-copy {display:grid;gap:.22em;min-width:min(28vw,20em);text-align:left}
 .atlas-copy strong {font-size:1.25em;line-height:1;text-shadow:0 2px #11081b}
 .atlas-copy small {font:inherit;font-size:.74em;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);white-space:pre-wrap}
+.atlas-rating {color:#ffda8a;font-size:.9em;line-height:1.55;white-space:pre-wrap}
+.atlas-rating:empty,#atlas.travelling .atlas-rating {display:none}
+.atlas-rating>span:not(.level-stars) {display:block;color:#9cf2ec}
+.level-stars {display:inline-flex;vertical-align:middle;gap:1px;margin-right:.45em}
+.level-stars canvas {width:1.28em;height:1.28em;image-rendering:pixelated}
+.level-stars canvas.empty {filter:grayscale(1);opacity:.4}
+#story-splits .level-stars canvas {width:13px;height:13px}
+#stage #story-bests {color:#ffd479}
+.score-pop {
+  position:absolute;z-index:5;pointer-events:none;color:#ffdf62;font:900 16px/1 Consolas,monospace;
+  text-shadow:2px 2px #190c1d,-1px -1px #190c1d,1px -1px #190c1d,-1px 1px #190c1d;
+}
+#stage .mission #map-result {margin:0;color:#ffdf97;text-align:center;line-height:1.45}
 .atlas-bar button {
   display:flex;align-items:center;justify-content:center;gap:.5em;min-height:2.1em;
   font:inherit;background:none;border:0;border-radius:0;color:inherit;
@@ -141,8 +161,20 @@
   .atlas-copy {width:calc(100% - 6em);text-align:center}
   #atlas-go {border:0;border-top:1px solid #99523b;width:100%;padding:.4em 0 0}
 }
+@media (max-width:380px) {
+  .atlas-rating {font-size:clamp(10px,3.2vw,12px)}
+  #atlas .atlas-bar {gap:.25em;padding:.2em 0}
+  .atlas-copy {width:calc(100% - 5em)}
+}
 @media (max-height:490px) {
   #atlas .atlas-frame {border-width:8px;border-image-width:16px}
   #atlas .atlas-bar {gap:.24em;padding:0 .24em}
   .atlas-copy strong {font-size:1.05em}
 }
+
+.atlas-stops button.bonus::after {display:none}
+.atlas-stops button.bonus canvas.bonus-arch {
+  position:absolute; width:clamp(24px,4.2vmin,44px);height:auto;transform:none;
+  image-rendering:pixelated;filter:drop-shadow(0 0 5px #46edff);
+}
+.atlas-stops button.bonus.occupied canvas.bonus-arch {transform:translateY(50%)}

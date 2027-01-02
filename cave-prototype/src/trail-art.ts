@@ -361,6 +361,9 @@ export function trailScenery(root:T.Group,theme:Environment,texture:T.Texture,br
         prop('torch',x+1,26);
       }
     }
+  } else if(theme==='desert' && chapter.level.crateGate){
+    plant('torch',[[9,24],[30,24],[34,24]]);
+    plant('obelisk',[[20.5,25,.75]]);
   } else if(theme==='desert'){
     plant('obelisk',[[10.3,27,1.3],[30,27],[41,26,1.1],[49,26,.8],[56,26,1.25]]);
     plant('cactus',[[11.5,27,.6],[13,26],[19.5,26,.48],[26,25,-.75],[35,25],[48,26,.56]]);

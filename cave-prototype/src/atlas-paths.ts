@@ -1,4 +1,5 @@
 import {zoneMap,trailStates,worldTrail} from './atlas-routes.ts';
+import {regions,zoneBonus} from './atlas.ts';
 import type {StorySave} from './story.ts';
 
 export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occupy:(index:number)=>void) {
@@ -13,6 +14,8 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
   let active=-1,destination=-1;
   let states:ReturnType<typeof trailStates>=[];
   let opening=false;
+  let branch:ReturnType<typeof zoneBonus>;
+  let source=-1,exit=-1;
   const pause=650,unfurl=900;
 
   function paint(progress=1) {
@@ -45,6 +48,18 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
       stroke(5,'#35142ae6');stroke(3.6,'#cf6421');stroke(2.2,'#ffcb51');
       stroke(.9,state==='active' ? '#fffedb' : '#ffe997');
     }
+    if(branch){
+      const {x,y}=branch.stop;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(trail.stops[source].x*w,trail.stops[source].y*h);
+      ctx.lineTo(x*w,y*h);
+      ctx.lineTo(trail.stops[exit].x*w,trail.stops[exit].y*h);
+      ctx.setLineDash([4,7]);
+      ctx.lineWidth=5;ctx.strokeStyle='#121331';ctx.stroke();
+      ctx.lineWidth=2.5;ctx.strokeStyle='#7efaff';ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function place(next:number) {
@@ -59,11 +74,22 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
     const previous=destination;
     destination=index;
     trail=region!==undefined ? zoneMap(region).trail : worldTrail;
+    branch=region===undefined ? undefined : zoneBonus(region,save,preview);
+    if(region!==undefined && branch){
+      source=regions[region].chapters.indexOf(branch.source);
+      exit=regions[region].chapters.indexOf(branch.exit);
+    }
     states=trailStates(region,save,preview ? index : undefined);
     opening=region===undefined && fromRegion===index-1 && states[index-1]==='active';
     paint(opening ? 0 : 1);
     hero.classList.remove('walking');
     duration=0;
+    if(branch && index===trail.stops.length){
+      position=trail.distances[source];
+      hero.style.left=branch.stop.x+'%';hero.style.top=branch.stop.y+'%';
+      center();occupy(index);
+      return;
+    }
     target=trail.distances[index];
     // Start the reveal on the first frame with the panorama visible.
     began=opening ? -1 : performance.now();
@@ -76,7 +102,7 @@ export function atlasPaths(land:HTMLElement,hero:HTMLElement,center:()=>void,occ
       return;
     }
     // Older saves can have missing chapters between two replayable ones.
-    const gap=states.slice(Math.min(previous,index),Math.max(previous,index)).includes('mist');
+    const gap=previous===trail.stops.length || states.slice(Math.min(previous,index),Math.max(previous,index)).includes('mist');
     walk(gap ? 0 : Math.min(1150,210+Math.abs(target-position)*8));
   }
   function walk(ms:number) {

@@ -36,10 +36,18 @@ export function lifeDropArt(texture:T.Texture){
     return {root,aura,glint,icon,arrows,bomb,torch};
   }
   const pool:ReturnType<typeof create>[]=[];
-  return {group,icon:pixels(heart),update(drops:CombatDrop[]){
-    while(pool.length<drops.length)pool.push(create());
+  // Share the full-heart sprite without giving the hidden reward a drop lifetime.
+  const bonus:CombatDrop={x:0,y:0,age:0,vy:0,bounced:true,full:true};
+  return {group,icon:pixels(heart),update(drops:CombatDrop[],secret:{x:number;y:number}|undefined,time:number){
+    if(secret){
+      bonus.x=secret.x;
+      bonus.y=secret.y-.48;
+      bonus.age=time;
+    }
+    while(pool.length<drops.length+(secret ? 1 : 0))pool.push(create());
     for(let i=0;i<pool.length;i++){
-      const d=drops[i],{root,aura,glint,icon,arrows,bomb,torch}=pool[i];
+      const d=secret && i===drops.length ? bonus : drops[i];
+      const {root,aura,glint,icon,arrows,bomb,torch}=pool[i];
       root.visible=!!d;
       if(!d)continue;
       icon.visible=!d.ammo && !d.torch;
@@ -54,7 +62,7 @@ export function lifeDropArt(texture:T.Texture){
       const phase=d.age%1.1;
       glint.visible=phase<.26;
       glint.position.set(Math.floor(d.age/1.1)%2 ? -.28:.28,.14+phase*.6,.03);
-      root.scale.setScalar((d.full ? 1.45 : 1)*Math.min(1,(12-d.age)*2));
+      root.scale.setScalar((d.full ? 1.45 : 1)*(d===bonus ? 1 : Math.min(1,(12-d.age)*2)));
     }
   }};
 }

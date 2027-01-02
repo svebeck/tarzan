@@ -6,7 +6,8 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { Game, STEP } from '../src/game.ts';
 import {CottageChase,gustX,wizardX} from '../src/cottage-chase.ts';
 import { lanternRig } from '../src/cave-trials.ts';
-import { readGameMode, atStoryPortal, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave, portalPackInView } from '../src/story.ts';
+import { readGameMode, atStoryPortal, atSecretPortal, SANDFALL_CAVERN_CHAPTER, CASTLE_CHAPTER, emberdeepLevel, emberdeepSave, portalPackInView } from '../src/story.ts';
+import { chapterAction, worldTransition } from '../src/atlas.ts';
 import { KEEP } from '../src/wizard-duel.ts';
 import { debugMaps } from '../src/debug-maps.ts';
 import { cableY } from '../src/woodlands.ts';
@@ -147,14 +148,14 @@ test('Story saves record one split per cleared map and sum them in route order',
   assert.deepEqual(restored,save);
   const result=storyResults(restored);
   assert.deepEqual(result.splits,STORY_ORDER.slice(0,-1).map((chapter,index)=>({
-    level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
+    id:chapter,level:index+1,name:storyChapterName(chapter),duration:(index+1)*12500,
   })));
   assert.equal(result.complete,true);
   assert.equal(formatMapTime(result.total),'2422:30.0');
 
   const partial=readStorySave('{"chapter":4,"elapsedMs":-100,"mapTimes":{"3":4200,"5":-10,"99":2000}}');
   assert.equal(partial.elapsedMs,0);
-  assert.deepEqual(storyResults(partial),{splits:[{level:10,name:'The Troll Den',duration:4200}],total:4200,complete:false});
+  assert.deepEqual(storyResults(partial),{splits:[{id:3,level:10,name:'The Troll Den',duration:4200}],total:4200,complete:false});
 });
 
 test('the ambush follows the Split Basin and an old cleared game resumes at the new act', () => {
@@ -1303,6 +1304,42 @@ test('the Long Seam can be cleared by mining and fighting the spider with the st
   } finally { game.dispose(); }
 });
 
+test('the Long Seam pocket adds one permanent heart and allows a diagonal escape to the portal',t=>{
+  const id=nextStoryChapter(BURIED_STEPS_CHAPTER);
+  const chapter=storyChapter(id,['pickaxe','shovel']);
+  const game=new Game(undefined,chapter.level);
+  t.after(()=>game.dispose());
+  const dig=direction=>()=>{
+    if(!game.strikeMonster(direction,'pickaxe',true))useDigger(game,direction,'pickaxe');
+  };
+  advanceUntil(game,()=>game.player.translation().x>=45.3,430,1,{},dig(right));
+  for(let i=0;i<24;i++)game.step(0);
+  assert.equal(game.maxHearts,3);
+  assert.ok(game.seamHeart);
+  let claims=0;
+  game.rewards.onHeal=(_point,slot,permanent)=>{
+    if(permanent){assert.equal(slot,3);claims++;}
+  };
+  advanceUntil(game,()=>game.hasSeamHeart,380,0,{},dig({x:0,y:-1}));
+  assert.equal(game.maxHearts,4);
+  assert.equal(game.seamHeart,undefined);
+  const save=readStorySave(JSON.stringify({...newStorySave(),chapter:id,seamHeart:game.hasSeamHeart}));
+  const retry=new Game(undefined,storyChapter(id,save.gear).level);
+  t.after(()=>retry.dispose());
+  retry.restoreStoryHearts(save.bossHearts,save.seamHeart);
+  assert.equal(retry.seamHeart,undefined);
+  assert.equal(retry.maxHearts,4);
+  const mineUp=dig({x:1,y:1});
+  advanceUntil(game,()=>game.player.translation().y>29.7,560,1,{},()=>{
+    mineUp();
+    if(game.grounded)game.jump();
+  });
+  advanceUntil(game,()=>reachedPortal(game,chapter),490,1,{},dig(right));
+  assert.equal(game.respawns,0);
+  assert.equal(claims,1);
+  assert.equal(completeStoryMap(save).seamHeart,true);
+});
+
 test('the Drowned Grotto can be dived and surfaced with air to spare', () => {
   const chapter=chapterNamed('The Drowned Grotto');
   const game=new Game(undefined,chapter.level);
@@ -1451,6 +1488,60 @@ test('the Old Quarry key opens a real door on the return walk from the bridge', 
     game.step(0);
     assert.equal(game.keysCarried,1);
   } finally { game.dispose(); }
+});
+
+test('digging below Sandfall leads to a separate gate without changing the normal route',()=>{
+  const chapter=storyChapter(SANDFALL_CAVERN_CHAPTER,['pickaxe','shovel']);
+  const game=new Game(undefined,chapter.level);
+  const pos=()=>game.player.translation();
+  try {
+    advanceUntil(game,()=>pos().x<21.5,110,-1,{facing:-1,swim:true},()=>{if(game.grounded)game.jump();});
+    for(let i=0;i<20;i++)game.step(0);
+    advanceUntil(game,()=>pos().y<17,1100,0,{},()=>useDigger(game,{x:0,y:-1},'pickaxe'));
+    advanceUntil(game,()=>atSecretPortal(chapter,pos()),335,1);
+    assert.equal(game.respawns,0);
+    assert.equal(reachedPortal(game,chapter),false);
+    assert.equal(atSecretPortal(chapter,chapter.portal),false);
+    assert.equal(completeStoryMap({...newStorySave(),chapter:SANDFALL_CAVERN_CHAPTER}).chapter,3);
+  } finally { game.dispose(); }
+});
+
+test('the Frostwell can be resumed, flooded and crossed with early gear to reach the cave finale',()=>{
+  const start={...newStorySave(),chapter:SANDFALL_CAVERN_CHAPTER,introSeen:true,gear:['pickaxe','shovel'],elapsedMs:24000};
+  const reload=save=>readStorySave(JSON.stringify(save));
+  const bonus=reload(completeStoryMap(start,true));
+  assert.equal(storyChapterName(bonus.chapter),'The Frostwell');
+  assert.equal(bonus.elapsedMs,0);
+  assert.deepEqual(bonus.mapTimes,{[SANDFALL_CAVERN_CHAPTER]:start.elapsedMs});
+  const chapter=storyChapter(bonus.chapter,bonus.gear);
+  const game=new Game(undefined,chapter.level);
+  const pos=()=>game.player.translation();
+  const swim=()=>{if(game.grounded)game.jump();};
+  try {
+    assert.equal(chapter.secretPortal,undefined);
+    assert.equal(game.trailLocked,true);
+    advanceUntil(game,()=>pos().x>29.3,190,1);
+    for(let i=0;i<45;i++){useDigger(game,{x:0,y:1},'pickaxe');game.step(0);}
+    assert.equal(game.cave.mined,1);
+    for(let i=0;i<410;i++)game.step(0);
+    advanceUntil(game,()=>pos().x<22,170,-1);
+    advanceUntil(game,()=>pos().x<14.5,290,-1,{swim:true},swim);
+    advanceUntil(game,()=>game.hasKey,80);
+    advanceUntil(game,()=>pos().x>38,520,1);
+    advanceUntil(game,()=>reachedPortal(game,chapter),280,1,{swim:true},swim);
+    assert.equal(game.trailLocked,false);
+    assert.equal(game.respawns,0);
+  } finally {game.dispose();}
+  const arrival=reload(completeStoryMap({...bonus,elapsedMs:18000}));
+  assert.equal(storyChapterName(arrival.chapter),'The Wizard’s Lock');
+  assert.equal(worldTransition(bonus.chapter,arrival.chapter),undefined);
+  assert.equal(chapterAction(arrival,3),'Play');
+  assert.equal(chapterAction(arrival,FIRST_MOUNTAIN_CHAPTER),'Unreached');
+  assert.equal(completeStoryMap(arrival).chapter,FIRST_MOUNTAIN_CHAPTER);
+  assert.equal(storyResults(arrival).total,42000);
+  let end=arrival;
+  while(end.chapter!==LAST_CHAPTER)end=completeStoryMap(end);
+  assert.equal(reload(end).chapter,LAST_CHAPTER);
 });
 
 test('Sandfall Cavern can be cleared by shoveling through submerged sand and swimming out', () => {

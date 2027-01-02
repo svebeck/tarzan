@@ -116,6 +116,7 @@ import { BossEnding,revealSeconds,type RewardReveal } from './boss-ending.ts';
 import type {Fire,FireSave} from './story-fires.ts';
 import {Machinery,type Machine} from './mechanisms.ts';
 export type AuthoredLevel = EnemyPlan & {
+  seamHeart?:RAPIER.Vector;
   rollPassages?:{x:number;y:number;width:number}[];
   machines?:Machine[];
   fires?:Fire[];
@@ -269,12 +270,18 @@ export class Game {
   private readonly storyBoss?:PatrolMonster;
   get worldBoss() {return this.expedition?.active ?? this.storyBoss;}
   readonly storyBossHearts=new Set<BossId>();
+  seamHeart?:RAPIER.Vector;
+  hasSeamHeart=false;
   get maxHearts() {
     return this.expedition?.maxHearts ?? MAX_HEARTS+(this.goldshaft ?
-      this.goldshaft.extraHearts+this.goldshaft.guardianHearts : this.storyBossHearts.size);
+      this.goldshaft.extraHearts+this.goldshaft.guardianHearts : this.storyBossHearts.size+Number(this.hasSeamHeart));
   }
-  restoreBossHearts(ids:readonly BossId[]){
+  restoreStoryHearts(ids:readonly BossId[]=[],seamHeart=false){
     for(const id of ids)this.storyBossHearts.add(id);
+    if(seamHeart){
+      this.hasSeamHeart=true;
+      this.seamHeart=undefined;
+    }
     this.hearts=this.maxHearts;
   }
   guardianChest(){
@@ -293,7 +300,7 @@ export class Game {
     if(heart)this.hearts=Math.min(this.maxHearts,this.hearts+1);
     return {...prize,heart};
   }
-  private gainBossHeart(point:RAPIER.Vector){
+  private gainStoryHeart(point:RAPIER.Vector){
     this.hearts=Math.min(this.maxHearts,this.hearts+1);
     this.rewards.onHeal?.(point,this.maxHearts-1,true);
   }
@@ -560,6 +567,7 @@ export class Game {
   digCooldown = 0;
 
   constructor(seed?:number,level?:AuthoredLevel) {
+    this.seamHeart=level?.seamHeart;
     this.fires=level?.fires ?? [];
     this.machinery=new Machinery(level?.machines);
     for(const m of this.machinery.devices)if(['coal','bell','gallery','timber'].includes(m.id))
@@ -1161,6 +1169,7 @@ export class Game {
     const fight=this.expedition?.bosses.get(monster);
     if(monster.hearts)return true;
     const id=monster.bossId;
+    this.rewards.onScore?.(id ? 'boss' : 'kill',monster.center);
     // The Expedition king already has a longer, playable transformation scene.
     if(id && !(fight && monster.king)){
       const drop=this.goldshaft && monster.spawnPoint.warden ? this.goldshaft.chestPosition(monster) :
@@ -1188,7 +1197,7 @@ export class Game {
       this.goldshaft.defeated(monster);
     }else if(id && !this.expedition && !this.storyBossHearts.has(id)){
       this.storyBossHearts.add(id);
-      this.gainBossHeart(monster.center);
+      this.gainStoryHeart(monster.center);
     }
     if(id)this.rewards.bossBurst(origin,!!(this.expedition || this.goldshaft));
     this.rewards.defeat(this,monster);
@@ -1748,6 +1757,9 @@ export class Game {
     }
     if(this.dead)return;
     const trap=this.castle?.step(this.physics,p,this.footOffset,STEP);
+    if(this.castle && this.rewards.onScore)for(const cue of this.castle.events){
+      if(cue.type==='key')this.rewards.onScore('pickup',cue);
+    }
     const shape=this.rolling ? this.ball : this.crouching ? this.crouchCapsule : this.capsule;
     const shot=this.projectiles.step(this.physics,this.cave,p,this.footOffset,shape,STEP);
     const thorn=this.jungle?.thornContact(this.cave,p,this.footOffset);
@@ -2265,7 +2277,10 @@ export class Game {
       }
       if(this.flood?.kind==='lava') {
         for(const guard of this.monsters) {
-          if(guard.hearts && guard.y+.6<this.flood.surface)guard.hearts=0;
+          if(guard.hearts && guard.y+.6<this.flood.surface){
+            guard.hearts=0;
+            this.rewards.onScore?.('kill',guard.center);
+          }
         }
       }
     }
@@ -2723,7 +2738,10 @@ export class Game {
     if(this.zipline?.signalX!==undefined && start.x<this.zipline.signalX && p.x>=this.zipline.signalX)
       this.litSignals.add(this.zipline);
     if(this.key && !this.keyHidden && !this.hasKey && !this.river?.keySuspended && !this.trial?.keyBlocked && !this.alpine?.keyBuried &&
-       Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) this.hasKey=true;
+       Math.hypot(p.x-this.key.x,p.y-this.key.y)<.94) {
+      this.hasKey=true;
+      this.rewards.onScore?.('pickup',this.key);
+    }
     if(this.keyDoor?.step(this.physics,p,p.y-this.footOffset,this.hasKey && !this.keyUsed &&
        (!this.expedition || this.expedition.vaultReady),STEP)) {
       this.keyUsed=true;
@@ -2736,6 +2754,7 @@ export class Game {
         if(usesAmmo(pickup.kind) && pickup.kind!==this.stolenPickup?.kind)
           this.ammo[pickup.kind]=starterAmmo[pickup.kind];
         this.owned.add(pickup.kind);
+        this.rewards.onScore?.('pickup',pickup);
         if(pickup.kind==='gravityBoots')this.expedition?.cove.takeBoots(p);
         this.pickedUp.push(pickup.kind);
         if(pickup===this.stolenPickup) this.stolenPickup=null;
@@ -2807,6 +2826,14 @@ export class Game {
     }
     if(this.castle && this.duel && !this.dead)this.castle.sealCourt(this.duel);
     this.updateIcicles(p);
+    const heart=this.seamHeart;
+    if(heart && !this.dead && Math.hypot(p.x-heart.x,p.y-heart.y)<.8 &&
+       !this.physics.castRay(new RAPIER.Ray(p,{x:heart.x-p.x,y:heart.y-p.y}),1,true,RAPIER.QueryFilterFlags.ONLY_FIXED)){
+      this.seamHeart=undefined;
+      this.hasSeamHeart=true;
+      this.rewards.onScore?.('pickup',heart);
+      this.gainStoryHeart(heart);
+    }
     if(!this.dead)this.rewards.step(this,p,STEP);
     if(!this.dead && this.goldshaft){
       this.goldshaft.stepOre(this.cave,p,STEP);

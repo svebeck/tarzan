@@ -4,7 +4,9 @@ import {storyFires,readFire,type FireSave} from './story-fires.ts';
 import {buildKeyExit} from './key-exits.ts';
 import {bossNames,type BossId} from './enemy-catalog.ts';
 import {expedition,routes,caves,snows,forests,swamps,deserts,islands,castles,entryGear} from './expedition.ts';
-import { HEIGHT, Material, WIDTH, profile } from './generator.ts';
+import { bonusLevels, bonusFrom, bonusById, hidePortal } from './bonus-levels.ts';
+import { rateLevel, recordClear, type LevelRecord } from './story-rating.ts';
+import { HEIGHT, Material, WIDTH, profile, tiles } from './generator.ts';
 import {recessPools} from './cave.ts';
 import {patrol} from './enemy-catalog.ts';
 import type { AuthoredLevel } from './game.ts';
@@ -24,7 +26,12 @@ export function readGameMode(mode:string|null):GameMode {
   return mode==='expedition' ? mode : 'story';
 }
 export type StorySave = {
+  bonusPoints?:number;
+  records?:Partial<Record<number,LevelRecord>>;
   bossHearts?:BossId[];
+  seamHeart?:boolean;
+  sideTimes?:Partial<Record<number,number>>;
+  discovered?:number[];
   camp?:FireSave;
   chapter:number;introSeen:boolean;gear:Upgrade[];equippedTool:Tool|null;
   weatherSeed?:number;
@@ -36,6 +43,8 @@ export type StoryChapter = {
   name:string;
   objective:string;
   portal:{x:number;y:number}|null;
+  secretPortal?:{x:number;y:number};
+  backdrop?:EmberScene;
   level:AuthoredLevel;
   outdoors?:boolean;
   rain?:boolean;
@@ -81,7 +90,7 @@ const HANGING_GALLERY_CHAPTER=9;
 const FLOODED_MINE_CHAPTER=10;
 const CINDER_SHAFT_CHAPTER=11;
 const OLD_QUARRY_CHAPTER=12;
-const SANDFALL_CAVERN_CHAPTER=13;
+export const SANDFALL_CAVERN_CHAPTER=13;
 const SPLIT_BASIN_CHAPTER=14;
 export const AMBUSH_CHAPTER=15;
 export const TWIN_SLUICES_CHAPTER=16;
@@ -108,6 +117,13 @@ export const STORY_ORDER:readonly number[]=[
   AMBUSH_CHAPTER,TWIN_SLUICES_CHAPTER,...caves,WIZARDS_LOCK_CHAPTER,...MOUNTAIN_CHAPTERS.slice(0,-1),...snows,SUMMIT_CHAPTER,...trailOrder,LAST_CHAPTER
 ];
 const TIMED_CHAPTERS=STORY_ORDER.slice(0,-1);
+// Optional stops have stable save IDs, but never renumber the main campaign.
+const routesTaken=bonusLevels.map(route=>({...route,skips:STORY_ORDER.slice(
+  STORY_ORDER.indexOf(route.source)+1,STORY_ORDER.indexOf(route.exit))}));
+export function skippedByRoute(save:Pick<StorySave,'mapTimes'>,id:number) {
+  return routesTaken.some(route=>save.mapTimes[route.id]!==undefined && route.skips.includes(id));
+}
+export function storyIndex(id:number){return STORY_ORDER.indexOf(bonusById(id)?.source ?? id);}
 const CHAPTER_NAMES:Readonly<Record<number,string>>={
   0:'The Cottage',1:'The Burrow',2:'The Sluice',3:'The Troll Den',
   [LAST_CHAPTER]:'Home Again',[BURIED_STEPS_CHAPTER]:'The Buried Steps',
@@ -143,6 +159,8 @@ export function newStorySave():StorySave {
 }
 
 export function storyChapterName(chapter:number) {
+  const bonus=bonusById(chapter);
+  if(bonus)return bonus.name;
   const extra=routes.get(chapter);
   if(extra) return extra.name;
   const wing=upperMaps.find(map=>map.id===chapter);
@@ -180,21 +198,35 @@ export function readStorySave(value:string|null):StorySave|null {
     const saved=JSON.parse(value ?? 'null');
     if(!saved) return null;
     const resumeChapter=saved.chapter===sealedSpringSuccessor.retired ? sealedSpringSuccessor.next : saved.chapter;
-    if(!STORY_ORDER.includes(resumeChapter))return null;
+    if(!STORY_ORDER.includes(resumeChapter) && !bonusById(resumeChapter))return null;
     const mapTimes:StorySave['mapTimes']={};
-    for(const chapter of TIMED_CHAPTERS) {
+    const sideTimes:StorySave['mapTimes']={};
+    const records:NonNullable<StorySave['records']>={};
+    for(const chapter of [...TIMED_CHAPTERS,...bonusLevels.map(b=>b.id)]) {
+      const side=savedTime(saved.sideTimes?.[chapter]);
+      if(side!==undefined)sideTimes[chapter]=side;
       const duration=savedTime(saved.mapTimes?.[chapter]);
       if(duration!==undefined) mapTimes[chapter]=duration;
+      const record=saved.records?.[chapter];
+      if((duration!==undefined || side!==undefined) && savedTime(record?.ms)!==undefined &&
+        Number.isSafeInteger(record.score) && record.score>=0)records[chapter]={ms:record.ms,score:record.score};
     }
-    const resumesAtAmbush=saved.chapter===LAST_CHAPTER && mapTimes[SPLIT_BASIN_CHAPTER]!==undefined &&
+    const discovered=bonusLevels.filter(b=>Array.isArray(saved.discovered) && saved.discovered.includes(b.id)).map(b=>b.id);
+    // Migrate the original shared Sandfall checkpoint without moving anyone back from the Mountains.
+    const frost=bonusFrom(SANDFALL_CAVERN_CHAPTER)!;
+    const inWell=resumeChapter===frost.source && saved.sandfallRoute==='bonus';
+    if(saved.sandfallRoute==='shortcut' && mapTimes[frost.source]!==undefined) mapTimes[frost.id]=0;
+    const missing=(id:number)=>mapTimes[id]===undefined && !skippedByRoute({mapTimes},id);
+    const resumesAtAmbush=mapTimes[frost.id]===undefined && saved.chapter===LAST_CHAPTER && mapTimes[SPLIT_BASIN_CHAPTER]!==undefined &&
       mapTimes[WIZARDS_LOCK_CHAPTER]===undefined;
     const resumesAtMountain=saved.chapter===LAST_CHAPTER && mapTimes[WIZARDS_LOCK_CHAPTER]!==undefined &&
       mapTimes[MOUNTAIN_CHAPTERS[2]]===undefined;
     const nextMountain=saved.chapter===LAST_CHAPTER && mapTimes[MOUNTAIN_CHAPTERS[2]]!==undefined ?
       MOUNTAIN_CHAPTERS.slice(3).find(id=>mapTimes[id]===undefined) : undefined;
     const nextTrail=saved.chapter===LAST_CHAPTER && mapTimes[MOUNTAIN_CHAPTERS[6]]!==undefined ?
-      (mapTimes[CASTLE_CHAPTER]!==undefined && mapTimes[castles[castles.length-1]]===undefined ? backfill : trailOrder).find(id=>mapTimes[id]===undefined) : undefined;
-    const chapter=resumesAtAmbush ? AMBUSH_CHAPTER : resumesAtMountain ? FIRST_MOUNTAIN_CHAPTER : nextMountain ?? nextTrail ?? resumeChapter;
+      (mapTimes[CASTLE_CHAPTER]!==undefined && mapTimes[castles[castles.length-1]]===undefined ? backfill : trailOrder)
+        .find(missing) : undefined;
+    const chapter=inWell ? frost.id : resumesAtAmbush ? AMBUSH_CHAPTER : resumesAtMountain ? FIRST_MOUNTAIN_CHAPTER : nextMountain ?? nextTrail ?? resumeChapter;
     const savedGear:unknown[]|null=Array.isArray(saved.gear) ? saved.gear : null;
     const gear=savedGear ? Array.from(new Set(savedGear.filter(isStoryUpgrade))) : legacyGear(resumeChapter,saved.shovelUnlocked===true);
     const selected=saved.equippedTool;
@@ -211,15 +243,21 @@ export function readStorySave(value:string|null):StorySave|null {
     const introSeen=chapter===JUNGLE_CHAPTER ? resumesAtNewAct || saved.introSeen!==false || gear.includes('jet') :
       frostfang ? frostfangSeen : !hasStoryIntro(chapter) || !resumesAtNewAct && saved.introSeen===true;
     return {chapter,...(bossHearts.length?{bossHearts}:{}),...(camp?{camp}:{}),introSeen,
+      ...(Object.keys(records).length ? {records}:{}),
+      ...(!resumesAtNewAct && Number.isSafeInteger(saved.bonusPoints) && saved.bonusPoints>0 ? {bonusPoints:saved.bonusPoints}:{}),
+      ...(saved.seamHeart===true ? {seamHeart:true} : {}),
+      ...(discovered.length ? {discovered}:{}),...(Object.keys(sideTimes).length ? {sideTimes}:{}),
       ...(Number.isFinite(saved.weatherSeed) && saved.weatherSeed>=0 && saved.weatherSeed<1 ? {weatherSeed:saved.weatherSeed} : {}),
       ...(frostfangSeen ? {frostfangIntroSeen:true as const} : {}),
       ...(!resumesAtNewAct && (!frostfang || frostfangSeen) && saved.familySeen===true ? {familySeen:true} : {}),
       gear:sealed ? [] : gear,equippedTool:sealed ? 'hands' : equippedTool,
-      elapsedMs:resumesAtNewAct ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
+      elapsedMs:resumesAtNewAct && !inWell ? 0 : savedTime(saved.elapsedMs) ?? 0,mapTimes};
   } catch { return null; }
 }
 
 export function nextStoryChapter(chapter:number):number|undefined {
+  const bonus=bonusById(chapter);
+  if(bonus)return bonus.exit;
   const index=STORY_ORDER.indexOf(chapter);
   return index<0 ? undefined : STORY_ORDER[index+1];
 }
@@ -239,26 +277,40 @@ export function atStoryPortal(chapter:StoryChapter,player:{x:number;y:number}) {
   return Math.hypot(dx,dy)<.91;
 }
 
-export function completeStoryMap(save:StorySave):StorySave|null {
+export function atSecretPortal(chapter:StoryChapter,player:{x:number;y:number}) {
+  const gate=chapter.secretPortal;
+  return !!gate && Math.hypot(player.x-gate.x,player.y-gate.y)<.91;
+}
+
+export function completeStoryMap(save:StorySave,secret=false):StorySave|null {
+  const branch=secret && bonusFrom(save.chapter);
   // Completed saves play only the missing trails, preserving the original rescue and times.
-  const next=(backfill.includes(save.chapter) || save.chapter===SUMMIT_CHAPTER) && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
-    backfill.find(id=>id!==save.chapter && save.mapTimes[id]===undefined) ?? LAST_CHAPTER : nextStoryChapter(save.chapter);
+  const next=branch ? branch.id :
+    (backfill.includes(save.chapter) || save.chapter===SUMMIT_CHAPTER) && save.mapTimes[CASTLE_CHAPTER]!==undefined ?
+    backfill.find(id=>id!==save.chapter && save.mapTimes[id]===undefined && !skippedByRoute(save,id)) ?? LAST_CHAPTER :
+    nextStoryChapter(save.chapter);
   if(next===undefined) return null;
   const gear=next===ENTRY.id ? [] : entryGear(next,save.gear.filter(isStoryUpgrade));
   const disarmed=next===ENTRY.id || isEquipment(save.equippedTool) && !gear.includes(save.equippedTool);
-  const {familySeen:_,frostfangIntroSeen:__,camp:___,...progress}=save;
+  const {familySeen:_,frostfangIntroSeen:__,camp:___,bonusPoints,...progress}=save;
   const introSeen=next===JUNGLE_CHAPTER ? !save.gear.includes('jet') : !hasStoryIntro(next);
   return {...progress,chapter:next,introSeen,elapsedMs:0,gear,
+    records:recordClear(save,save.chapter,rateLevel(save.chapter,save.elapsedMs,bonusPoints)),
     equippedTool:disarmed ? 'hands' : save.equippedTool,
     mapTimes:{...save.mapTimes,[save.chapter]:save.elapsedMs}};
 }
 
 export function storyResults(save:StorySave) {
-  const splits=TIMED_CHAPTERS.flatMap((chapter,index)=>{
-    const duration=save.mapTimes[chapter];
-    return duration===undefined ? [] : [{level:index+1,name:storyChapterName(chapter),duration}];
+  // The clock follows the route actually played. Optional return trips live in sideTimes.
+  const splits=TIMED_CHAPTERS.flatMap((id,index)=>{
+    const route=bonusFrom(id);
+    return [id,...(route ? [route.id] : [])].flatMap(chapter=>{
+      const duration=save.mapTimes[chapter];
+      return duration===undefined ? [] : [{id:chapter,level:chapter===id ? index+1 : 0,name:storyChapterName(chapter),duration}];
+    });
   });
-  return {splits,total:splits.reduce((sum,split)=>sum+split.duration,0),complete:splits.length===TIMED_CHAPTERS.length};
+  const complete=TIMED_CHAPTERS.every(id=>save.mapTimes[id]!==undefined || skippedByRoute(save,id));
+  return {splits,total:splits.reduce((sum,split)=>sum+split.duration,0),complete};
 }
 
 export function formatMapTime(ms:number) {
@@ -268,18 +320,10 @@ export function formatMapTime(ms:number) {
   return `${minutes}:${String(seconds).padStart(2,'0')}.${tenths%10}`;
 }
 
-function tiles(fill:number=Material.Bedrock) {
-  const solid=new Uint8Array(WIDTH*HEIGHT).fill(fill);
-  const water=new Float32Array(solid.length),lava=new Float32Array(solid.length);
-  function rect(x0:number,y0:number,x1:number,y1:number,value:number,array:Uint8Array|Float32Array=solid) {
-    for(let y=y0;y<y1;y++) array.fill(value,x0+y*WIDTH,x1+y*WIDTH);
-  }
-  return {layout:{solid,water,lava},rect};
-}
-
 export type EmberScene='start'|'cave'|'snow'|Environment;
 
 export function emberSceneFor(chapter:StoryChapter|null):EmberScene {
+  if(chapter?.backdrop)return chapter.backdrop;
   if(chapter?.environment) return chapter.environment;
   if(chapter?.mountain!==undefined) return 'snow';
   return chapter?.outdoors ? 'start' : 'cave';
@@ -630,6 +674,8 @@ function unityChapter(index:number,scene:3|5|6,startingGear:readonly Upgrade[]):
   return {
     name:storyChapterName(index),objective,portal,
     level:{layout,spawn,pickups:[],crates:[],startingGear,spider,
+      // The slanted pocket below the slime's gallery, behind the last stone rib.
+      seamHeart:scene===3 ? point(31.5,2.85) : undefined,
       patrols:scene===5 ? [patrol('eel',21,21.5,4.6)] :
         scene===3 ? [patrol('crystalSlime',43,28,2.25)] : [patrol('lavaFly',26.25,28.6,1)],
       ladders:scene===3 ? [{x:54.5,bottom:30,top:36},{x:66.5,bottom:30,top:36}] : undefined,
@@ -792,8 +838,12 @@ function wizardsLock(startingGear:readonly Upgrade[]):StoryChapter {
 }
 
 export function storyChapter(index:number,startingGear:readonly Upgrade[]=[],introPending=false):StoryChapter {
-  const chapter=buildStoryChapter(index,startingGear.filter(isStoryUpgrade),introPending);
-  chapter.level.fires=storyFires[index];
+  const gear=startingGear.filter(isStoryUpgrade);
+  const bonus=bonusById(index);
+  const chapter=bonus ? bonus.build(gear) : buildStoryChapter(index,gear,introPending);
+  if(!bonus)chapter.level.fires=storyFires[index];
+  const branch=bonusFrom(index);
+  if(branch)hidePortal(chapter,branch);
   const {level,portal}=chapter;
   if(level.key && portal && !level.keyDoor && level.flood?.kind!=='lava' && level.alpine?.id!==127)
     buildKeyExit(chapter,index);

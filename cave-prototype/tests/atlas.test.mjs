@@ -67,7 +67,10 @@ test('map navigation skips unreached worlds and levels, even between recorded cl
   assert.deepEqual(availableStops(save),[0,mountains]);
   assert.deepEqual(availableStops(save,mountains),[0,2,3]);
   assert.deepEqual(availableStops(save,1),[]);
-  assert.equal(availableStops(save,mountains,true).length,mountainStops.length);
+  // Preview also exposes the hidden Ice Flume branch just after Cracked Glacier.
+  const preview=availableStops(save,mountains,true);
+  assert.equal(preview.length,mountainStops.length+1);
+  assert.equal(preview[regions[mountains].chapters.indexOf(122)+1],mountainStops.length);
 });
 
 test('each regional trail has one distinct reachable marker per level in Story order',()=>{

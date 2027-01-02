@@ -1,3 +1,4 @@
+import {bonusLevels} from './bonus-levels.ts';
 import { AMBUSH_CHAPTER, FIRST_MOUNTAIN_CHAPTER, LAST_CHAPTER, STORY_ORDER, emberSceneFor,
   hasStoryIntro, newStorySave, storyChapter, storyLevelNumber, type StorySave } from './story.ts';
 import type { Upgrade } from './upgrades.ts';
@@ -41,6 +42,10 @@ export function mapPicker(root:HTMLElement,launch:(save:StorySave)=>void) {
   const world=root.querySelector<HTMLSelectElement>('select')!;
   const list=root.querySelector<HTMLElement>('#map-list')!;
   const maps=debugMaps();
+  for(const bonus of bonusLevels){
+    const source=maps.find(m=>m.id===bonus.source)!;
+    maps.push({...source,id:bonus.id,name:bonus.name,number:'★'});
+  }
   for(const name of new Set(maps.map(m=>m.world))) world.add(new Option(name,name));
   const rows=maps.map(map=>{
     const button=document.createElement('button');

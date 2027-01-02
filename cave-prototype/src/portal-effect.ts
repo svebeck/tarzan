@@ -67,17 +67,20 @@ const fragmentShader=/* glsl */`
       openColor += vec3(.0,.68,1.)*pow(1.-radius*.77,4.)*(.25+strands+ribbons);
       sealedColor = openColor * vec3(.78,.68,.96);
     #endif
+    #ifdef FROST
+      openColor = vec3(openColor.g * .45, openColor.b * .93, openColor.b * 1.45) + rim * .65;
+    #endif
     float opacity = max(body * mix(0.65, 0.94, uOpen), max(rim * 0.85, halo * (0.20 + 0.20 * uFlare)));
     gl_FragColor = vec4(mix(sealedColor, openColor, uOpen), opacity);
     #include <colorspace_fragment>
   }
 `;
 
-export function portalEffect(texture:T.Texture,emberdeep=false) {
+export function portalEffect(texture:T.Texture,emberdeep=false,frost=false) {
   const group=new T.Group();
   const uniforms={uTime:{value:0},uOpen:{value:0},uFlare:{value:0}};
   const surface=new T.Mesh(new T.PlaneGeometry(2.5,2.5),new T.ShaderMaterial({
-    uniforms,vertexShader,fragmentShader,defines:emberdeep ? {EMBERDEEP:1} : {},transparent:true,depthWrite:false
+    uniforms,vertexShader,fragmentShader,defines:{...emberdeep && {EMBERDEEP:1},...frost && {FROST:1}},transparent:true,depthWrite:false
   }));
   surface.scale.set(.67,1.06,1);
   const aura=glow(texture,0x63efd0,3.6,4.2,0,0,-.07,.55);

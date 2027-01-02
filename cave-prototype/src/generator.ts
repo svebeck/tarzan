@@ -157,3 +157,12 @@ export function generate(seed: number) {
     if(border(x,y)) map[index(x,y)]=Material.Bedrock;
   return map;
 }
+
+export function tiles(fill:number=Material.Bedrock) {
+  const solid=new Uint8Array(WIDTH*HEIGHT).fill(fill);
+  const water=new Float32Array(solid.length),lava=new Float32Array(solid.length);
+  function rect(x0:number,y0:number,x1:number,y1:number,value:number,array:Uint8Array|Float32Array=solid) {
+    for(let y=y0;y<y1;y++) array.fill(value,x0+y*WIDTH,x1+y*WIDTH);
+  }
+  return {layout:{solid,water,lava},rect};
+}

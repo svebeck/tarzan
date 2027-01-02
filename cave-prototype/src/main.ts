@@ -1,4 +1,7 @@
 /// <reference types="vite/client" />
+import {bonusById} from './bonus-levels.ts';
+import {awards,levelBest,rateLevel,recordClear,type LevelRecord} from './story-rating.ts';
+import {starStrip} from './star-art.ts';
 import {cottageArt} from './cottage-art.ts';
 import {collapseAt,titleAt,ease,floorY,shaftX,homeReply,homeBeats,mineReveal,morningCamera,morningEnd,morningShake,morningWalk,stomps,helpAt,tremors,shudder,walkAt} from './cottage.ts';
 import {BossIntroductions,blackKnights,encounter} from './boss-intro.ts';
@@ -93,7 +96,7 @@ import {
   AMBUSH_CHAPTER, AMBUSH_LAUGH_SECONDS, AMBUSH_SECONDS, AMBUSH_SPELL_SECONDS, AMBUSH_WARP_START, COTTAGE_WARP_START, COTTAGE_X, FIRST_MOUNTAIN_CHAPTER, FROSTFANG_CHAPTER,
   INTRO_QUIET_SECONDS, INTRO_SECONDS, JUNGLE_CHAPTER, LAST_CHAPTER, MODE_STORAGE, PORTAL_GLIMPSE_SECONDS, PORTAL_GLIMPSE_WARP_FRACTION,
   PORTAL_PACK_SECONDS, PORTAL_PACK_WARP, portalPackInView, familyEscapeTime, TWIN_SLUICES_CHAPTER,
-  STORY_ORDER, STORY_STORAGE, SURFACE_Y, completeStoryMap, emberSceneFor, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
+  STORY_ORDER, STORY_STORAGE, SURFACE_Y, storyIndex as chapterIndex, atSecretPortal, completeStoryMap, emberSceneFor, formatMapTime, hasStoryIntro, introLineAt, newStorySave, readStorySave,
   atStoryPortal, emberdeepLevel, emberdeepSave, storyChapter, storyChapterName, storyLevelNumber, storyPortalReady, storyResults, readGameMode, type GameMode, type IntroLine, type StoryChapter, type StorySave,
 } from './story.ts';
 import { storyArt } from './story-art.ts';
@@ -294,7 +297,7 @@ async function start() {
   let chapter:StoryChapter|null=null;
   let storySave:StorySave|null=null;
   let introTime:number|null=null,portalGlimpseTime:number|null=null,currentIntroLine:IntroLine|undefined;
-  let portalTravel:{phase:'depart'|'arrive';elapsed:number;link?:Passage;keepDirection?:boolean}|null=null;
+  let portalTravel:{phase:'depart'|'arrive';elapsed:number;link?:Passage;keepDirection?:boolean;secret?:boolean}|null=null;
   let selectedMode:GameMode='story';
   let hasStarted=false;
   let lastSavedElapsedMs=0,splitUntil=0;
@@ -1719,7 +1722,10 @@ async function start() {
     };
     let nextHealSound=0;
     game.rewards.onHeal=(p,slot,permanent)=>{
-      if(permanent)showHearts(game.hearts,game.hearts,game.maxHearts);
+      if(permanent){
+        showHearts(game.hearts,game.hearts,game.maxHearts);
+        if(game===storyGame)saveStory();
+      }
       const origin=new T.Vector3(p.x,p.y,1.42).project(camera);
       pickupEffects.flyToSlot(permanent ? 'container' : 'life',heartSlot(slot,game.maxHearts),(origin.x+1)*screenWidth/2,(1-origin.y)*screenHeight/2,
         {sprite:life.icon,flightMs:chestScene?.heartFlightMs});
@@ -1810,6 +1816,7 @@ async function start() {
     if(!storySave || game!==storyGame) return;
     storySave.camp=game.campSave;
     if(game.storyBossHearts.size)storySave.bossHearts=[...game.storyBossHearts];
+    if(game.hasSeamHeart)storySave.seamHeart=true;
     storySave.gear=game.dead || continuingMap && !!game.camp ? [...game.checkpointProgress.gear] : [...game.owned];
     if(continuingMap && !game.camp && !game.dead && game.stolenPickup) storySave.gear.push(game.stolenPickup.kind);
     storySave.equippedTool=tool==='hands' || storySave.gear.includes(tool) ? tool : 'hands';
@@ -1821,7 +1828,7 @@ async function start() {
     lastSavedElapsedMs=storySave.elapsedMs;
     try { localStorage.setItem(STORY_STORAGE,JSON.stringify(storySave)); } catch { /* Storage is optional. */ }
   }
-  function showAtlas(id=storySave?.chapter ?? 0,detail=false,result?:number,fromRegion?:number) {
+  function showAtlas(id=storySave?.chapter ?? 0,detail=false,result?:LevelRecord,fromRegion?:number) {
     confirmingStoryRestart=false;
     updateMenu();
     atlas.show(storySave,mapHero(dialogue.character),id,detail,result,fromRegion);
@@ -1835,7 +1842,8 @@ async function start() {
     if(action==='Start' || action==='Continue') {playButton.click();return;}
     // Reconstruct gear from the campaign up to this point, never from a later save.
     replayMaps??=debugMaps();
-    const fresh=debugStart(replayMaps.find(map=>map.id===id)!);
+    const fresh=debugStart(replayMaps.find(map=>map.id===(bonusById(id)?.source ?? id))!);
+    fresh.chapter=id;
     if(!debug) {
       // Park the live simulation, including dug terrain, cutscenes and the split timer.
       const parked={game,chapter,storyGame,storyMap,storySave,trail,dialogue,hasStarted,
@@ -1858,12 +1866,26 @@ async function start() {
     closeMenu();
   }
   function leaveReplay(finished=false) {
-    const {chapter:id,elapsedMs}=storySave!;
+    const {chapter:id,elapsedMs,bonusPoints,records}=storySave!;
+    const result=finished ? rateLevel(id,elapsedMs,bonusPoints) : undefined;
     const restore=replayReturn!;
     replayReturn=undefined;
     restore();
+    // A replay can clear a source stage and then enter its hidden room.
+    // Transfer just the records, keeping the parked campaign and its gear.
+    if(storySave){
+      if(bonusById(id) && chapterAction(storySave,id)==='Unreached')
+        (storySave.discovered??=[]).push(id);
+      for(const [key,clear] of Object.entries({...records,[id]:result})){
+        const level=Number(key);
+        if(!clear)continue;
+        storySave.records=recordClear(storySave,level,clear);
+        if(chapterAction(storySave,level)==='Play') (storySave.sideTimes??={})[level]=clear.ms;
+      }
+      saveStory();
+    }
     openMenu();
-    showAtlas(id,true,finished ? elapsedMs : undefined);
+    showAtlas(id,true,result);
   }
   function enterStory(save:StorySave,arriving=false) {
     clearIntroCaption();
@@ -1880,8 +1902,22 @@ async function start() {
       storyMap.level.patrols=[];
     }
     storyGame=new Game(undefined,storyMap.level);
+    storyGame.rewards.onScore=(kind,p)=>{
+      const points=awards[kind];
+      save.bonusPoints=(save.bonusPoints ?? 0)+points;
+      const origin=new T.Vector3(p.x,p.y+.85,1).project(camera);
+      if(Math.abs(origin.x)>1 || Math.abs(origin.y)>1)return;
+      const tag=document.createElement('span');
+      tag.className='score-pop';
+      tag.textContent='+'+points;
+      tag.style.left=(origin.x+1)*50+'%';
+      tag.style.top=(1-origin.y)*50+'%';
+      stage.append(tag);
+      tag.animate([{transform:'translate(-50%,-50%)'},{opacity:1,offset:.55},
+        {transform:'translate(-50%,-180%)',opacity:0}],750).onfinish=()=>tag.remove();
+    };
     if(save.camp)storyGame.resumeCamp(save.camp);
-    if(save.bossHearts)storyGame.restoreBossHearts(save.bossHearts);
+    storyGame.restoreStoryHearts(save.bossHearts,save.seamHeart);
     storyGame.weather=new Weather(storyMap,save);
     const sealGear=arriving && save.chapter===ENTRY.id && previous?.owned.size;
     dialogue.enter(save.chapter,!sealGear && save.elapsedMs===0 && (introTime!==null || !hasStoryIntro(save.chapter)));
@@ -1966,7 +2002,7 @@ async function start() {
     }
     if(game===storyGame && storySave) {
       captureStoryGear();
-      enterStory({...storySave,camp:undefined,elapsedMs:0,familySeen:undefined});
+      enterStory({...storySave,camp:undefined,elapsedMs:0,bonusPoints:0,familySeen:undefined});
     }
     else if(game.expedition && !debug)replaceWorld('restart');
   }
@@ -2426,18 +2462,21 @@ async function start() {
           openMenu();
           return;
         }
-        if(replayReturn) {leaveReplay(true);return;}
+        const secret=portalTravel.secret;
+        if(replayReturn && !secret) {leaveReplay(true);return;}
         captureStoryGear(false);
-        const next=completeStoryMap(storySave);
+        const next=completeStoryMap(storySave,secret);
         if(!next) {portalTravel=null;return;}
         const fromRegion=worldTransition(storySave.chapter,next.chapter);
-        const split=`${storyChapterName(storySave.chapter)} finished in ${formatMapTime(storySave.elapsedMs)}`;
+        const clear=rateLevel(storySave.chapter,storySave.elapsedMs,storySave.bonusPoints);
+        const split=secret ? 'Bonus · '+storyChapterName(next.chapter) : chapter.name;
         const keepDirection=portalTravel.keepDirection;
         enterStory(next,true);
         portalTravel={phase:'arrive',elapsed:0,keepDirection};
         playWorldEffect('portalBlink');
         if(next.chapter!==LAST_CHAPTER) {
-          mapResult.textContent=split;mapResult.hidden=false;splitUntil=time+3.6;
+          mapResult.replaceChildren(starStrip(clear.stars),split+' · '+formatMapTime(clear.ms)+' · '+clear.score+' pts');
+          mapResult.hidden=false;splitUntil=time+3.6;
         }
         if(!debug && !standalone && fromRegion!==undefined) {
           openMenu();showAtlas(next.chapter,false,undefined,fromRegion);
@@ -2447,13 +2486,14 @@ async function start() {
       }
       return;
     }
-    if(!chapter.portal || game.dead || !portalReady()) return;
-    if(chapter.portalEscape?.kind==='pack' && !chapter.portalEscape.family && (portalGlimpseTime ?? 0)<PORTAL_PACK_SECONDS) return;
+    if(!chapter.portal || game.dead) return;
     const p=game.player.translation();
-    if(!atStoryPortal(chapter,p)) return;
+    const secret=atSecretPortal(chapter,p);
+    if(!secret && (!portalReady() || !atStoryPortal(chapter,p))) return;
+    if(chapter.portalEscape?.kind==='pack' && !chapter.portalEscape.family && (portalGlimpseTime ?? 0)<PORTAL_PACK_SECONDS) return;
     // The Burrow opens onto a flat runway to the pickaxe. The Sluice
     // starts near a drop, so resume normal input resets after this portal.
-    portalTravel={phase:'depart',elapsed:0,keepDirection:storySave.chapter===0};
+    portalTravel={phase:'depart',elapsed:0,secret,keepDirection:storySave.chapter===0};
     game.cleanseStatusEffects();
     clearInput(portalTravel.keepDirection);swing=undefined;pointerKnown=false;
     game.grapple.release();
@@ -3324,7 +3364,8 @@ async function start() {
           (!finale || lastObjective===finale) && (!game.yeti || lastObjective===(ascent || chapter.objective))) return;
       lastPhase=phase;
       const level=storyLevelNumber(storySave.chapter);
-      label.textContent=(level && !standalone ? `Level ${level} · ${chapter.name}` : chapter.name).toUpperCase();
+      label.textContent=(bonusById(storySave.chapter) ? `Bonus · ${chapter.name}` :
+        level && !standalone ? `Level ${level} · ${chapter.name}` : chapter.name).toUpperCase();
       const goal=vault ? (vaultIntro ? chapter.objective : '') :
         raceHint || (game.desert && ready && (race || game.sealOpen) ? 'The portal is open!' : '') || (chapter.forest && game.hasKey ? chapter.forest.afterKey : practicing ? (crossed ? lesson.after : lesson.instruction) :
         game.crateOnPlate ? chapter.objectiveAfterGate ?? chapter.objective : chapter.objective);
@@ -3333,7 +3374,7 @@ async function start() {
         standalone && sceneName==='cave' && aimMode==='keyboard' ? 'Hold ↓ + E to break the clay dam' :
         goal);
       renderHint(objective,lastObjective,hintInput());
-      const progress=STORY_ORDER.indexOf(storySave.chapter);
+      const progress=chapterIndex(storySave.chapter);
       progressBars.forEach((el,i)=>el.classList.toggle('on',i<progress));
       return;
     }
@@ -3396,16 +3437,20 @@ async function start() {
     if(!result?.splits.length) return;
     resultsLabel.textContent=result.complete ? 'Final time' : 'Recorded time';
     resultsTotal.textContent=formatMapTime(result.total);
+    let points=0,stars=0;
     for(const split of result.splits) {
+      const best=levelBest(storySave,split.id)!;
+      points+=best.score;stars+=best.stars;
       const row=document.createElement('div'),level=document.createElement('span');
       const name=document.createElement('dt'), duration=document.createElement('dd');
       level.className='split-number';
-      level.textContent=`${split.level}.`;
+      level.textContent=split.level ? `${split.level}.` : "★";
       name.append(level,` ${split.name}`);
-      duration.textContent=formatMapTime(split.duration);
+      duration.append(formatMapTime(split.duration),document.createElement('br'),starStrip(best.stars),String(best.score));
       row.append(name,duration);
       resultsSplits.append(row);
     }
+    document.getElementById('story-bests')!.textContent='Level bests · '+stars+' ★ · '+points+' pts';
     resultsScroll.scrollTop=0;
   }
 
@@ -5144,7 +5189,7 @@ async function start() {
       if(view.group.visible)snapActor(view.group);
     });
     endingArt.update(game.bossEnding,game.rewardReveal,entrance);
-    life.update(game.rewards.drops);
+    life.update(game.rewards.drops,game.seamHeart,game.simulationTime);
     ranged.update(game);
     extras.update(game,renderX,renderY,time,previewPickupFrames);
     const ruler=game.king;
@@ -5771,16 +5816,18 @@ async function start() {
     updatePortalGlimpse(dt,p);
     const departure=portalTravel?.phase==='depart' ? portalTravel.elapsed/PORTAL_DEPARTURE_SECONDS : 0;
     const arrival=portalTravel?.phase==='arrive' ? portalTravel.elapsed/PORTAL_ARRIVAL_SECONDS : 1;
-    const destination=portalTravel?.phase==='depart' ? portalTravel.link?.from ?? chapter?.portal : null;
+    const secretGate=portalTravel?.secret ? chapter?.secretPortal : undefined;
+    const destination=portalTravel?.phase==='depart' ? portalTravel.link?.from ?? secretGate ?? chapter?.portal : null;
     const warp=destination ? departure : Math.min(.999,1-T.MathUtils.smoothstep(arrival,.01,.64));
     const carriedCrate=destination && game.crates.carried ? crateMeshes.get(game.crates.carried)?.mesh : undefined;
     if(!dead) playerDeath.reset();
-    playerWarp.update(warp,destination?.x ?? renderX,destination ? (portalTravel?.link ? destination.y+1 : storyVisuals.portal.position.y) : renderY+.06,destination ? .82 : 1,carriedCrate);
+    playerWarp.update(warp,destination?.x ?? renderX,destination ? (portalTravel?.link ? destination.y+1 :
+      secretGate ? secretGate.y+.72 : storyVisuals.portal.position.y) : renderY+.06,destination ? .82 : 1,carriedCrate);
     arrivalBlink.update(arrival,renderX,renderY+.06);
     const storyIndex=game===cottagePreview?.game ? 0 : storySave?.chapter ?? 0;
     const sceneTime=game===cottagePreview?.game ? Math.min(time,INTRO_QUIET_SECONDS-.01) : chapter ? introTime : null;
     storyVisuals.update(chapter,storyIndex,sceneTime,portalGlimpseTime,
-      portalReady(),time,Math.sin(departure*Math.PI),game.crateGateLift,game.duel,family?.elapsed,hookAscent(p.y),entrance?.act==='wizard' ? entrance.pose : 0,game.simulationTime,game.crateOnPlate,game.castle?.apparition);
+      portalReady(),time,secretGate ? 0 : Math.sin(departure*Math.PI),game.crateGateLift,game.duel,family?.elapsed,hookAscent(p.y),entrance?.act==='wizard' ? entrance.pose : 0,game.simulationTime,game.crateOnPlate,game.castle?.apparition);
     storyVisuals.family(family,p);
     cottage.root.visible=!!game.expedition && Math.abs(camera.position.x-145)<halfWidth+11 && Math.abs(camera.position.y-CAMERA_LIFT-floorY)<halfHeight+8;
     if(cottage.root.visible){
@@ -5843,7 +5890,7 @@ async function start() {
     const tunnelSurface=interior && renderX>=interior.left && renderX<=interior.right ? mountainInteriorCeiling(interior,renderX) : 0;
     const outdoorSurface=game.surface?.[Math.floor(renderX)] ?? (chapter?.outdoors ? chapter.mountain===undefined ? SURFACE_Y : tunnelSurface : undefined);
     // Portals restart local map coordinates, so offset the entry depth by story progress.
-    const surface=game.goldshaft?.surface ?? outdoorSurface ?? (chapter ? game.spawn.y+11+STORY_ORDER.indexOf(storyIndex)*1.65 : game.cave.height-2);
+    const surface=game.goldshaft?.surface ?? outdoorSurface ?? (chapter ? game.spawn.y+11+chapterIndex(storyIndex)*1.65 : game.cave.height-2);
     const depth=(surface-renderY)*(interior ? mountainInteriorShade(interior,renderX) : 1);
     // Ease into torchlight in the keep. A deep-cave beam hides the windup
     // of the King's mace and the wizard's next casting position.
@@ -5933,7 +5980,8 @@ async function start() {
     }
     wallLights.update(game,headlamp.field,camera.position.x,viewY,halfWidth,halfHeight,time);
     scenery.update(time,camera.position.x,viewY,halfWidth,halfHeight,game.cave.cooled>0,storyVisuals.portal.visible,
-      game.hasKey || game.keyHidden,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle,graphics.density,game.expedition?.city.drop);
+      game.hasKey || game.keyHidden,game.litSignals,game.simulationTime,game.weather,game.wheelsLit,game.bridgeAngle,graphics.density,game.expedition?.city.drop,
+      secretGate ? Math.sin(departure*Math.PI) : 0);
     worn=armourFor(game,worn);
     pixelHero.wear(worn);
     pixelHero.update(time,dt,strideSpeed,game.grounded ? 0 : v.y,game.inWater,

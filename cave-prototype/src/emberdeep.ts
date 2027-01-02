@@ -9,6 +9,7 @@ import * as T from 'three';
 import { ART_PIXELS, CAMERA_DISTANCE, CAMERA_LIFT, snapPixel as snap } from './render-scale.ts';
 import { glow, noise, PACKED_SNOW_FRONT, ROCK_FRONT, type miner } from './art.ts';
 import { COTTAGE_X, SURFACE_Y, emberSceneFor, type EmberScene, type StoryChapter } from './story.ts';
+import {portalEffect} from './portal-effect.ts';
 import type { FluidPatch } from './fluid-surface.ts';
 import { HEIGHT, WIDTH, Material } from './generator.ts';
 import { trails, type Environment } from './environments.ts';
@@ -1529,7 +1530,7 @@ function winterForest(root:T.Group,texture:T.Texture) {
   shelter.add(lamp,light);
   function reset(chapter:StoryChapter,solid:Uint8Array) {
     // Suspended pillars have clouds beneath them all the way across.
-    forest.visible=!chapter.level.mountain?.drops.some(drop=>drop.left<=0 && drop.right>=WIDTH);
+    forest.visible=chapter.mountain!==undefined && !chapter.level.mountain?.drops.some(drop=>drop.left<=0 && drop.right>=WIDTH);
     let next=0;
     for(const tree of trees) tree.visible=false;
     const original=chapter.level.layout.solid;
@@ -1628,6 +1629,16 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
   for(const {fire,light} of torches) gateway.add(fire,light);
   const aura=glow(texture,0x9729ff,5,6,0,1.6,-1,.49);
   gateway.add(gate,aura);
+  function makeFrostGate(){
+    const group=new T.Group(),vortex=portalEffect(texture,true,true);
+    vortex.group.position.set(0,1.6,-.14);
+    vortex.group.scale.set(1.89,1.68,1);
+    group.add(gate.clone(),vortex.group,glow(texture,0x32cdff,5,6,0,1.6,-1,.58));
+    for(const {fire,light} of torches)group.add(fire.clone(),light.clone());
+    root.add(group);
+    return {group,vortex};
+  }
+  let frostGate:ReturnType<typeof makeFrostGate>|undefined;
   const furnace=glow(texture,0xff4218,13,5,21,25,-2,.6);
   furnace.visible=damDemo;
   root.add(gateway,furnace);
@@ -1716,6 +1727,11 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     for(const [name,group] of Object.entries(layers)) group.visible=!level && name===scene;
     embers.length=0;
     const frame=chapter && portalFrame(chapter);
+    if(chapter?.secretPortal){
+      frostGate??=makeFrostGate();
+      frostGate.group.position.set(chapter.secretPortal.x,chapter.secretPortal.y-.88,0);
+    }
+    if(frostGate)frostGate.group.visible=!!chapter?.secretPortal;
     if(frame) {
       gateway.position.set(frame.x,frame.base,0);
       portal.position.set(frame.x,frame.center,-.14);
@@ -1725,7 +1741,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     lastTick=-1;
   }
   function lights(field:LightField){world?.lights(field);}
-  return {root,steam,reset,terrainChanged,lavaChanged,lights,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number,bridgeAngle=0,density=1,cityDrop=0) {
+  return {root,steam,reset,terrainChanged,lavaChanged,lights,update(time:number,cx:number,cy:number,halfWidth:number,halfHeight:number,cooled:boolean,showPortal:boolean,hasKey:boolean,litSignals:ReadonlySet<Zipline>,simulationTime:number,weather:Weather,wheelsLit:number,bridgeAngle=0,density=1,cityDrop=0,secretFlare=0) {
     const {kind,intensity,drift}=weather;
     const storm=kind==='thunderstorm';
     // Keep passing clouds lighter than the two permanent thunderstorms.
@@ -1735,6 +1751,7 @@ export function emberdeepScenery(texture:T.Texture,damDemo:boolean,lagoon:Lagoon
     if(current?.level.alpine)passage?.alpine?.(current.level.alpine);
     if(current?.level.trial)passage?.cues(current.level.trial,simulationTime);
     gateway.visible=!!current?.portal && showPortal;
+    if(frostGate?.group.visible)frostGate.vortex.update(time,true,secretFlare);
     if(world?.root.visible) world.update(cx,cy,halfWidth,halfHeight,bridgeAngle,simulationTime,cityDrop);
     else if(scene==='cave' || scene==='snow' || scene==='start') {
       views[scene].sky(cx,cy,halfWidth,halfHeight,time,shade);

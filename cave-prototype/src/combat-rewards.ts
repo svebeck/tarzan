@@ -31,6 +31,7 @@ export class CombatRewards {
   onChestGold?:(point:Point,source:'cache'|'chest')=>void;
   onBossCoins?:(point:Point)=>void;
   onHeal?:(point:Point,slot:number,permanent?:boolean)=>void;
+  onScore?:(kind:'pickup'|'kill'|'boss',point:Point)=>void;
   random=()=>Math.random();
 
   cacheHeart(p:Point){
@@ -112,6 +113,7 @@ export class CombatRewards {
         (r<.01 || !game.physics.castRay(new RAPIER.Ray(d,{x:dx,y:dy}),1,true,fixed))){
         if(r<.52){
           this.drops.splice(i,1);
+          this.onScore?.('pickup',d);
           if(d.torch && e){
             e.addTorches(1);
             e.revision++;
